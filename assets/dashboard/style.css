@@ -364,3 +364,4 @@ textarea { resize: vertical; }
 .lanes { background: var(--form); border: var(--rule); padding: 0.75rem 1rem 1rem; margin-bottom: 1rem; }
 .lanes h2 { font-size: var(--size-m); font-weight: 800; }
 .lanes .check-list { font-size: var(--size-s); color: var(--ink-2); }
+.skills-line strong { color: var(--ink-2); font-weight: 700; }

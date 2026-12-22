@@ -24,6 +24,12 @@ export interface AgentAdapter {
    * not type the command. Lets `bridge approve` refuse an agent.
    */
   isAgentShell?(env: AgentEnv): boolean;
+  /**
+   * Agent Skills folders in a project, relative to the worktree: where bridge
+   * installs a skill for this agent, and every folder the agent loads skills
+   * from (some agents read other agents' folders too).
+   */
+  skills: { install: string; reads: string[] };
 }
 
 export type AgentEnv = Readonly<Record<string, string | undefined>>;

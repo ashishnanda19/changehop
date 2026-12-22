@@ -23,6 +23,8 @@ import { BridgeError } from "../core/errors.js";
 import { tryGit } from "../core/git.js";
 import { loadLanes, uncommittedByWorktree } from "../core/lanes.js";
 import { andList } from "../core/words.js";
+import { skillsOnDisk, skillsUsed } from "../core/skills.js";
+import { skillDirs } from "../adapters/index.js";
 import { addRequirement, linkChange, parseRequirementId, setRequirementDone, unlinkChange, listRequirements, requirementsFor } from "../core/requirements.js";
 import * as model from "./model.js";
 import { approvedShapes, checkContract, scanWorktree, segmentsOf, type Finding, type Scanned, type ShapeVersion } from "../core/contract/check.js";
@@ -177,6 +179,14 @@ export function startDashboard(opts: DashboardOptions): Promise<Dashboard> {
     };
   }
 
+  function skillsInfo() {
+    try {
+      return { onDisk: skillsOnDisk(db, opts.worktree, skillDirs(model.agentIds(db))), used: skillsUsed(db) };
+    } catch {
+      return undefined; // a page must never fail because a skill folder is odd
+    }
+  }
+
   function lanesInfo(ctx: PageContext) {
     const loaded = loadLanes(opts.root, model.agentIds(db));
     return { loaded, edits: loaded.config ? uncommittedByWorktree(db, opts.root, loaded.config, ctx.names) : [] };
@@ -258,7 +268,7 @@ export function startDashboard(opts: DashboardOptions): Promise<Dashboard> {
     }
     if (path === "/agents") {
       const reqOf = (id: string) => requirementsFor(db, [parseId(id, "dashboard")]);
-      return send(res, 200, page(ctx, { title: "Agents", section: "agents", body: agentsBody(model.activity(db, 50), reqOf, ctx, lanesInfo(ctx)) }));
+      return send(res, 200, page(ctx, { title: "Agents", section: "agents", body: agentsBody(model.activity(db, 50), reqOf, ctx, lanesInfo(ctx), skillsInfo()) }));
     }
     if (path === "/check") {
       const { scan, error } = scanned();

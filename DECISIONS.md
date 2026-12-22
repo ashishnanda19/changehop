@@ -259,3 +259,28 @@ Small technical decisions, made without asking, with the reason. Newest at the b
 
 94. **Messages that named "the other agent" now say "other agents", and lists of names use "A, B and C".** The approve message adds "bridge tracks each of them separately" when there is more than one receiver.
 
+95. **Skill sources are approved in the terminal and kept in the database, not in `bridge.config.json`.** The brief says "sources I approve". An agent can edit and commit a config file, but it cannot answer bridge's `[y/N]` in a terminal. So adding a source has the same guard as `bridge approve`: an interactive terminal, and not an agent's shell (README's note applies: this is not a full security boundary).
+
+96. **Sources are git URLs or folders, and only `bridge skills fetch` uses the network.** bridge otherwise runs entirely locally, so downloads happen only when you ask. git runs with `core.hooksPath=/dev/null`, no submodules, LFS filters off and `core.symlinks=false`, so nothing in the repository runs on download. Agents may run `fetch` too, because it only downloads sources a person already approved. Folders are read in place, with their HEAD commit recorded when they are in git.
+
+97. **"Fits this project" is a word match, and every reason is shown.**
+    - bridge collects facts: file types, `package.json` dependencies (minus generic names like `core` and `parser`), Docker and GitHub Actions files, API routes in server code, and API changes published through bridge.
+    - It looks for them in each skill's name, description and metadata, with a few aliases (API: rest, endpoint, openapi).
+    - It is predictable, needs no model and no index, and the output says why ("express (package.json)").
+
+    Feature 6 (a vector store) is for when this is not good enough.
+
+98. **Each adapter lists its agent's skill folders: where bridge installs, and every folder the agent reads.** Cursor's docs say it also loads `.agents/skills/` and `.claude/skills/`. Antigravity reads legacy `.agent/skills/`. bridge picks the fewest folders that reach the agents asked for, preferring each agent's own folder. For all three agents that means `.claude/skills/` and `.agents/skills/`. It says which agents will see the skill without being asked for, and that Cursor then sees two identical copies, because no single folder reaches all three.
+
+99. **Install copies bytes and nothing else.**
+    - Files are written with `wx`, so nothing is overwritten. Any existing target file stops the whole install before a byte is written.
+    - The executable bit is kept, so an agent can still run the skill's scripts later. bridge itself never runs them, and says which files are scripts.
+    - Skills with symbolic links, files over 2 MB, more than 500 files or 10 MB in total are not offered.
+    - `!`command`` lines (which some agents run when loading a skill) and `allowed-tools` are flagged before you answer.
+
+100. **"Which agent has which skill" is read from disk, plus bridge's records.** You or an agent can add skills without bridge, so the skill folders are the truth for a checkout. `skill_installs` adds where a skill came from and at which commit, and `change_skills` adds which changes used it. Both are in migration 7.
+
+101. **`skills_used` is optional and only recorded.** bridge checks the name format (the open standard's rule), not whether the agent really has the skill: it cannot see what an agent loaded. The shared guidance asks agents to fill it in, so `bridge init` refreshes the rule files once.
+
+102. **Skill names follow the open standard:** lowercase letters, digits and single hyphens, at most 64, matching the folder. Antigravity allows a missing `name` (it then uses the folder name), so bridge does the same. A skill with no description is not offered, because bridge could not say what it does.
+

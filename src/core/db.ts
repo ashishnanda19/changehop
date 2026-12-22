@@ -126,6 +126,31 @@ export const MIGRATIONS: readonly string[] = [
    INSERT INTO change_warnings_v6 SELECT change_seq, position, kind, message FROM change_warnings;
    DROP TABLE change_warnings;
    ALTER TABLE change_warnings_v6 RENAME TO change_warnings;`,
+  // 7: skills. Sources the developer approved, what bridge installed, and
+  // the skills an agent says it used for a change.
+  `CREATE TABLE skill_sources (
+     seq         INTEGER PRIMARY KEY,
+     location    TEXT NOT NULL UNIQUE,
+     kind        TEXT NOT NULL CHECK (kind IN ('git', 'folder')),
+     added_at    TEXT NOT NULL,
+     fetched_at  TEXT,
+     commit_hash TEXT
+   ) STRICT;
+   CREATE TABLE skill_installs (
+     seq          INTEGER PRIMARY KEY,
+     name         TEXT NOT NULL,
+     source       TEXT NOT NULL,
+     source_rev   TEXT,
+     worktree     TEXT NOT NULL,
+     folder       TEXT NOT NULL,
+     files        TEXT NOT NULL,
+     installed_at TEXT NOT NULL
+   ) STRICT;
+   CREATE TABLE change_skills (
+     change_seq INTEGER NOT NULL REFERENCES changes (seq) ON DELETE CASCADE,
+     skill      TEXT NOT NULL,
+     PRIMARY KEY (change_seq, skill)
+   ) STRICT;`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

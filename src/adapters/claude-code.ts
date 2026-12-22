@@ -27,6 +27,9 @@ export const claudeCode: AgentAdapter = {
   // CLAUDECODE=1 in the shells it runs commands in.
   // Source: https://code.claude.com/docs/en/mcp and /settings (checked 2026-12-22).
   projectDir: (env) => env.CLAUDE_PROJECT_DIR,
+  // Project skills: .claude/skills/<name>/SKILL.md.
+  // Source: https://code.claude.com/docs/en/skills (checked 2026-12-22).
+  skills: { install: ".claude/skills", reads: [".claude/skills"] },
   isAgentShell: (env) => env.CLAUDECODE === "1",
   afterInstall: [
     "Run `claude` in this folder and approve the \"bridge\" server when it asks (check with `claude mcp list`).",

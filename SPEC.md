@@ -184,3 +184,30 @@ The core, the MCP server, the CLI and the dashboard never name an agent. They ge
 - `bridge show` lists who handled the change and who has not yet. The dashboard has one "Applied by" step per receiving agent. Approve messages name every receiver.
 - `bridge init` sets up every supported agent. `bridge init --agents claude-code,cursor` sets up only those listed.
 - An existing two-agent setup changes only when `bridge init` runs again. Then Antigravity's files are added and it is registered. Existing files, data and acknowledgements stay. The new agent receives the approved API so far, grouped by endpoint, like any agent that has not applied it.
+
+## FEATURE 5: SKILL SUGGESTIONS (2026-12-22)
+
+bridge suggests Agent Skills (folders with a `SKILL.md`, per the open standard) that fit this project, taken only from sources the developer approved. For each, it shows what the skill does, where it comes from and which files it would add. It installs one only after the developer says yes in a terminal, and it never runs a skill's scripts. It records which agent has which skill, including skills the agents say they used in published changes. Done when: nothing is installed without the developer's yes.
+
+### Sources
+- A source is a git repository URL or a local folder. `bridge skills sources add <location>` asks the developer to confirm, in a terminal and not from an agent's shell, like `bridge approve`. Approved sources are stored in the database, not in a file an agent could edit and commit.
+- Git sources are downloaded only by `bridge skills fetch`, into `.bridge/skill-sources/`. git runs with hooks, submodules, LFS filters and symlinks turned off. Folders are read in place. No other command uses the network.
+
+### Suggestions (`bridge skills`)
+- bridge reads what it can see about the project: file types, `package.json` dependencies, Docker and GitHub Actions files, API routes in the backend, and API changes published through bridge.
+- A skill fits when its name, description or metadata mentions one of those. The reasons are listed, each with where bridge saw it.
+- For each skill that fits: its name, source and commit, what it does, why it fits, and the files it would add, in which folders and for which agents. It also lists scripts it contains, `!`command`` lines that some agents run when they load a skill, pre-approved tools, and its license.
+- Skills that fit nothing are counted (`--all` lists them). Folders bridge cannot install are listed with the reason: no description, an invalid name, symbolic links, too large.
+
+### Install (`bridge skills install <name> [--agents a,b] [--source N]`)
+- A person at a terminal only. bridge shows the same details, then asks `[y/N]`. Anything but yes writes nothing.
+- Each agent's skill folders come from its adapter:
+  - Claude Code: `.claude/skills`.
+  - Cursor: `.cursor/skills`; it also reads `.agents/skills` and `.claude/skills`.
+  - Antigravity: `.agents/skills`; it also reads the legacy `.agent/skills`.
+- bridge picks the fewest folders that reach every agent asked for, and names any other agent that will load the skill too.
+- Install copies bytes only. It never overwrites a file, and it runs nothing from the skill.
+
+### Records
+- `bridge skills agents` lists, per agent, the skills it loads from this checkout. Each one says whether bridge installed it (from which source and commit), and which of the agent's changes used it.
+- `publish_change` takes an optional `skills_used` list. It shows in `bridge pending`, `bridge show`, the dashboard and the Agents page.

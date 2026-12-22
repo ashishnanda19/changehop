@@ -147,6 +147,8 @@ Reviewing changes (for you, not your agents):
 | `bridge reject <id> [note...]`  | Rejects it. Other agents never see it; the publishing agent sees the rejection and your note          |
 | `bridge log`                    | Every change, newest first (`merged` = a draft of a newer change, `dropped` = no net change). Filters: `--status pending\|approved\|rejected\|superseded`, `--agent cursor`, `--limit 20` |
 | `bridge check`                  | Do the frontend's API calls match the backend? Wrong paths, methods and field names, with file and line. See [Contract check](#contract-check) |
+| `bridge skills`                 | Agent Skills from sources you approved that fit this project: what each does, where it comes from, which files it would add. See [Skills](#skills) |
+| `bridge skills install <name>`  | Copies one skill into the agents' skill folders after you answer yes. Nothing in it is run |
 | `bridge lanes`                  | Which folders belong to which agent, and the uncommitted edits in each agent's folders. See [Lanes](#lanes) |
 | `bridge dashboard [--port N]`   | The same review in your browser, on this computer only, with history, what each agent did and your requirements. See [Dashboard](#dashboard) |
 
@@ -213,6 +215,32 @@ When a change touches another agent's folder, bridge warns you. In `bridge pendi
 - **git shows the file edited, but the change does not list it.** Then bridge says it **cannot tell who edited it**: the other agent, you, or the publisher.
 
 Lanes only warn. Nothing is blocked, and approving is still up to you. The most specific folder wins (`backend/client` can belong to Cursor inside Claude Code's `backend`), and files in no lane are shared. If the file has a mistake, lanes are turned off and `bridge pending` says what to fix. `bridge lanes` shows the lanes and each worktree's uncommitted edits, grouped by lane.
+
+## Skills
+
+bridge can suggest [Agent Skills](https://agentskills.io) (folders with a `SKILL.md`) that fit your project. It only uses sources you approve:
+
+```sh
+bridge skills sources add https://github.com/<owner>/<repo>   # or a folder; asks you to confirm
+bridge skills fetch                                            # downloads git sources (git only, nothing run)
+bridge skills                                                  # what fits, and why
+bridge skills install api-design                               # shows the files, asks [y/N]
+bridge skills agents                                           # which agent has which skill
+```
+
+For each suggestion, `bridge skills` shows:
+- what the skill does;
+- where it comes from (source and commit);
+- why it fits (for example "express (package.json)");
+- which files it would add, in which folders, for which agents.
+
+It also points out scripts, commands that run when an agent loads the skill, and pre-approved tools.
+
+**Installing only copies files.** bridge never runs anything from a skill, never overwrites a file, and installs nothing unless you answer `y` in your own terminal. Agents cannot approve sources or install skills.
+
+Each agent reads skills from its own folders: Claude Code `.claude/skills/`, Cursor `.cursor/skills/` (and also `.agents/skills/` and `.claude/skills/`), Antigravity `.agents/skills/`. bridge picks the fewest folders that reach the agents you chose and tells you who else will see the skill. Skills are files in your checkout, so commit them to share them across worktrees.
+
+Agents can list the skills they used in `publish_change` (`skills_used`). They show in `bridge pending`, the dashboard and `bridge skills agents`.
 
 ## When something is wrong
 

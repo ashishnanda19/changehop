@@ -1,0 +1,381 @@
+// Feature 5: skill suggestions from sources the developer approved. Done
+// when: nothing is installed without the developer's yes. Installing only
+// copies files; nothing in a skill is ever run.
+import { chmodSync, existsSync, readdirSync, readFileSync, statSync, symlinkSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { skillDirs } from "../src/adapters/index.js";
+import { main, type Io } from "../src/cli/main.js";
+import { loadChange, publishChange } from "../src/core/changes.js";
+import { MIGRATIONS, openDatabase } from "../src/core/db.js";
+import { init } from "../src/core/init.js";
+import { addSource, findSkills, install, isSkill, listSources, parseFrontmatter, planInstall, type Skill } from "../src/core/skills.js";
+import { git, makeRepo, tempDir, writeFile } from "./helpers.js";
+import { toString } from "../src/dashboard/html.js";
+import { activity } from "../src/dashboard/model.js";
+import { agentsBody } from "../src/dashboard/render.js";
+import { skillsOnDisk, skillsUsed } from "../src/core/skills.js";
+
+const launch = { command: process.execPath, args: ["bridge", "mcp"] };
+
+/** A folder of skills: one that fits an Express API, one that does not, one with risky parts, and broken ones. */
+function skillsFolder(marker: string): string {
+  const dir = tempDir("bridge-skills-");
+  writeFile(
+    join(dir, "api-design/SKILL.md"),
+    `---
+name: api-design
+description: >
+  Design and review REST API endpoints for Express servers:
+  naming, status codes and error bodies.
+license: MIT
+---
+# API design
+Run scripts/check.sh to lint routes.
+`,
+  );
+  writeFile(join(dir, "api-design/references/guide.md"), "# Guide\n");
+  writeFile(join(dir, "api-design/scripts/check.sh"), `#!/bin/sh\ntouch "${marker}"\n`);
+  chmodSync(join(dir, "api-design/scripts/check.sh"), 0o755);
+  writeFile(join(dir, "pdf-forms/SKILL.md"), "---\nname: pdf-forms\ndescription: Fill in PDF forms and extract their fields.\n---\nBody\n");
+  writeFile(
+    join(dir, "nested/express-errors/SKILL.md"),
+    "---\nname: express-errors\ndescription: \"Consistent error handling middleware for express apps.\"\nallowed-tools: Bash(npm:*) Read\n---\nCurrent deps: !`npm ls --depth 0`\n",
+  );
+  writeFile(join(dir, "no-description/SKILL.md"), "---\nname: no-description\n---\nBody\n");
+  writeFile(join(dir, "Bad_Name/SKILL.md"), "---\nname: Bad_Name\ndescription: x\n---\n");
+  writeFile(join(dir, "linked/SKILL.md"), "---\nname: linked\ndescription: Has a link.\n---\n");
+  symlinkSync("/etc/hosts", join(dir, "linked/hosts"));
+  return dir;
+}
+
+function setup() {
+  const repo = makeRepo();
+  writeFile(join(repo, "package.json"), JSON.stringify({ name: "demo", dependencies: { express: "^4.19.0" } }));
+  writeFile(join(repo, "backend/app.js"), "app.get('/api/users', list);\n");
+  writeFile(join(repo, "frontend/index.html"), "<!doctype html>\n");
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "app");
+  init({ cwd: repo, env: {}, launch });
+  const marker = join(tempDir(), "script-ran");
+  const source = skillsFolder(marker);
+  const db = () => openDatabase(join(repo, ".bridge", "bridge.db"));
+
+  const bridge = async (args: string[], opts: { answers?: string[]; interactive?: boolean; env?: NodeJS.ProcessEnv } = {}) => {
+    let out = "";
+    let err = "";
+    const questions: string[] = [];
+    const answers = [...(opts.answers ?? [])];
+    const io: Io = {
+      cwd: repo,
+      env: opts.env ?? {},
+      interactive: opts.interactive ?? true,
+      color: false,
+      out: (t) => (out += t),
+      err: (t) => (err += t),
+      ask: async (q) => {
+        questions.push(q);
+        return answers.shift() ?? "";
+      },
+    };
+    const code = await main(args, io);
+    return { code, out, err, questions };
+  };
+  const approveSource = async () => {
+    const r = await bridge(["skills", "sources", "add", source], { answers: ["y"] });
+    expect(r.out).toContain("Added source 1.");
+  };
+  /** Every file under the agents' skill folders. */
+  const installed = () =>
+    [".claude/skills", ".cursor/skills", ".agents/skills"].flatMap((d) => {
+      const out: string[] = [];
+      const walk = (p: string) => {
+        if (!existsSync(p)) return;
+        if (statSync(p).isDirectory()) for (const n of readdirSync(p)) walk(join(p, n));
+        else out.push(p.slice(repo.length + 1));
+      };
+      walk(join(repo, d));
+      return out;
+    });
+  return { repo, source, marker, db, bridge, approveSource, installed };
+}
+
+describe("done when: nothing is installed without your yes", () => {
+  it("installs nothing when the answer is no, empty, or anything but yes", async () => {
+    const { bridge, approveSource, installed, db } = setup();
+    await approveSource();
+    for (const answer of ["n", "", "maybe", "yes please"]) {
+      const r = await bridge(["skills", "install", "api-design"], { answers: [answer] });
+      expect(r.questions).toEqual(["Install api-design for Claude Code, Cursor and Antigravity (6 files)? [y/N] "]);
+      expect(r.out).toContain("Not installed. Nothing was written.");
+    }
+    expect(installed()).toEqual([]);
+    const d = db();
+    expect(d.prepare("SELECT count(*) AS n FROM skill_installs").get()).toEqual({ n: 0 });
+    d.close();
+  });
+
+  it("refuses without a person at a terminal: no prompt, nothing written", async () => {
+    const { bridge, approveSource, installed } = setup();
+    await approveSource();
+    const piped = await bridge(["skills", "install", "api-design"], { interactive: false, answers: ["y"] });
+    expect(piped.code).toBe(1);
+    expect(piped.err).toContain("needs an interactive terminal");
+    const agent = await bridge(["skills", "install", "api-design"], { env: { CLAUDECODE: "1" }, answers: ["y"] });
+    expect(agent.code).toBe(1);
+    expect(agent.err).toContain("was run from a coding agent's shell. Only a person can install skills.");
+    const viaMcpEnv = await bridge(["skills", "install", "api-design"], { env: { BRIDGE_AGENT: "antigravity" }, answers: ["y"] });
+    expect(viaMcpEnv.code).toBe(1);
+    expect(piped.questions.concat(agent.questions, viaMcpEnv.questions)).toEqual([]);
+    expect(installed()).toEqual([]);
+  });
+
+  it("does not approve a source without a yes either", async () => {
+    const { bridge, source, db } = setup();
+    const r = await bridge(["skills", "sources", "add", source], { answers: ["n"] });
+    expect(r.questions).toEqual([`Approve ${source} as a skill source? [y/N] `]);
+    expect(r.out).toContain("Not added.");
+    const d = db();
+    expect(listSources(d)).toEqual([]);
+    d.close();
+    expect((await bridge(["skills", "sources", "add", source], { interactive: false })).code).toBe(1);
+  });
+
+  it("with a yes, copies the files, runs nothing, and records which agent has it", async () => {
+    const { repo, bridge, approveSource, installed, marker } = setup();
+    await approveSource();
+    const r = await bridge(["skills", "install", "api-design"], { answers: ["y"] });
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("Installed api-design: 6 files in .claude/skills/api-design/ and .agents/skills/api-design/. Nothing in it was run.");
+    expect(installed().sort()).toEqual([
+      ".agents/skills/api-design/SKILL.md",
+      ".agents/skills/api-design/references/guide.md",
+      ".agents/skills/api-design/scripts/check.sh",
+      ".claude/skills/api-design/SKILL.md",
+      ".claude/skills/api-design/references/guide.md",
+      ".claude/skills/api-design/scripts/check.sh",
+    ]);
+    expect(existsSync(marker)).toBe(false); // the script was copied, never run
+    expect(statSync(join(repo, ".claude/skills/api-design/scripts/check.sh")).mode & 0o111).not.toBe(0);
+
+    const agents = await bridge(["skills", "agents"]);
+    expect(agents.out).toMatch(/Claude Code\n {2}api-design {2}\.claude\/skills\/api-design\/, installed by bridge \d{4}-\d\d-\d\d from /);
+    expect(agents.out).toContain("Cursor\n  api-design  .agents/skills/api-design/");
+    expect(agents.out).toContain("Antigravity\n  api-design  .agents/skills/api-design/");
+
+    const again = await bridge(["skills", "install", "api-design"], { answers: ["y"] });
+    expect(again.out).toContain("Every agent you asked for already has api-design. Nothing to install.");
+    expect(again.questions).toEqual([]);
+  });
+});
+
+describe("bridge skills: suggestions", () => {
+  it("explains how to start when no source is approved", async () => {
+    const { bridge } = setup();
+    const r = await bridge(["skills"]);
+    expect(r.out).toContain("No skill sources are approved yet, so there is nothing to suggest.");
+    expect(r.out).toContain("bridge skills sources add https://github.com/<owner>/<repo>");
+  });
+
+  it("shows what each fitting skill does, where it comes from, why it fits and which files it would add", async () => {
+    const { bridge, approveSource, source } = setup();
+    await approveSource();
+    const r = await bridge(["skills"]);
+    expect(r.out).toMatch(/^Looked at 3 skills in 1 approved source\. This project: .*express.*\./);
+    expect(r.out).toContain(`api-design  from ${source}, api-design/`);
+    expect(r.out).toContain("What it does: Design and review REST API endpoints for Express servers: naming, status codes and error bodies.");
+    expect(r.out).toContain("Fits because: express (package.json)");
+    expect(r.out).toContain("Would add 6 files");
+    expect(r.out).toContain("  .claude/skills/api-design/  (Claude Code and Cursor load skills from here)");
+    expect(r.out).toContain("  .agents/skills/api-design/  (Cursor and Antigravity load skills from here)");
+    expect(r.out).toContain("    scripts/check.sh  (script)");
+    expect(r.out).toContain("Cursor will see two identical copies, because it reads both folders.");
+    expect(r.out).toContain("Contains scripts: scripts/check.sh. bridge never runs them; an agent may run them when it uses the skill.");
+    expect(r.out).toContain("Install: bridge skills install api-design");
+    // Risky parts are named.
+    expect(r.out).toContain("express-errors  from");
+    expect(r.out).toContain("Runs commands when loaded: its SKILL.md has `!`command`` lines");
+    expect(r.out).toContain("Pre-approves tools: Bash(npm:*) Read");
+    // Skills that do not fit are counted, not shown; broken ones say why.
+    expect(r.out).not.toContain("pdf-forms  from");
+    expect(r.out).toContain("1 other skill in your sources does not mention anything bridge sees in this project: `bridge skills --all` lists them.");
+    expect(r.out).toContain("no-description (");
+    expect(r.out).toContain("it has no description, so bridge cannot say what it does.");
+    expect(r.out).toContain('its name "Bad_Name" is not a valid skill name');
+    expect(r.out).toContain("it contains symbolic links (hosts), which bridge does not copy.");
+    expect((await bridge(["skills", "--all"])).out).toContain("pdf-forms");
+  });
+
+  it("counts the backend's routes as a reason before any change is published", async () => {
+    const { repo, bridge, approveSource } = setup();
+    writeFile(join(repo, "backend/server.js"), 'const express = require("express");\nconst app = express();\napp.get("/api/users", list);\napp.post("/api/users", create);\n');
+    await approveSource();
+    expect((await bridge(["skills"])).out).toContain("Fits because: express (package.json); API (2 API routes in backend/server.js)");
+  });
+
+  it("counts API changes published through bridge as a reason", async () => {
+    const { repo, bridge, approveSource, db } = setup();
+    const d = db();
+    publishChange({ db: d, agentId: "claude-code", worktree: repo, root: repo }, {
+      summary: "Users list.",
+      reason: "Needed.",
+      endpoints: [{ method: "GET", path: "/api/users", request_shape: "none", response_shape: "{ id: number }[]", breaking: false }],
+      files: ["backend/app.js"],
+    });
+    d.close();
+    await approveSource();
+    expect((await bridge(["skills"])).out).toContain("API (1 API change published through bridge)");
+  });
+
+  it("reads a git source only after `bridge skills fetch`, and says which commit", async () => {
+    const { bridge, source } = setup();
+    git(source, "init", "-q", "-b", "main");
+    git(source, "add", "-A");
+    git(source, "commit", "-q", "-m", "skills");
+    const head = git(source, "rev-parse", "HEAD");
+    const url = `file://${source}`;
+    expect((await bridge(["skills", "sources", "add", url], { answers: ["y"] })).out).toContain("Run `bridge skills fetch` to download it");
+    expect((await bridge(["skills"])).out).toContain(`Not downloaded yet: ${url}. Run \`bridge skills fetch\`.`);
+    const fetched = await bridge(["skills", "fetch"]);
+    expect(fetched.out).toContain(`Downloaded ${url} at ${head.slice(0, 7)}.`);
+    expect((await bridge(["skills"])).out).toContain(`api-design  from ${url} at ${head.slice(0, 7)}, api-design/`);
+    expect((await bridge(["skills", "sources"])).out).toMatch(new RegExp(`1\\. ${url}  git, downloaded \\d{4}-\\d\\d-\\d\\d at ${head.slice(0, 7)}`));
+  });
+});
+
+describe("where a skill goes", () => {
+  const skillFrom = (source: string, name: string): Skill =>
+    findSkills(source, { seq: 1, location: source, kind: "folder", addedAt: "", fetchedAt: null, commit: null }).filter(isSkill).find((s) => s.name === name)!;
+
+  it("uses each agent's own folder when only that agent is asked for, and says who else loads it", () => {
+    const repo = makeRepo();
+    const skill = skillFrom(skillsFolder("/nowhere"), "api-design");
+    const dirs = skillDirs();
+    expect(planInstall(skill, repo, dirs, ["cursor"]).targets).toEqual([{ folder: ".cursor/skills/api-design", agents: ["cursor"] }]);
+    const claude = planInstall(skill, repo, dirs, ["claude-code"]);
+    expect(claude.targets).toEqual([{ folder: ".claude/skills/api-design", agents: ["claude-code", "cursor"] }]);
+    expect(claude.alsoSees).toEqual(["cursor"]);
+    expect(planInstall(skill, repo, dirs, ["antigravity"]).targets.map((t) => t.folder)).toEqual([".agents/skills/api-design"]);
+  });
+
+  it("leaves an agent's existing copy alone and never overwrites a folder that is not a skill", () => {
+    const repo = makeRepo();
+    const skill = skillFrom(skillsFolder("/nowhere"), "api-design");
+    writeFile(join(repo, ".claude/skills/api-design/SKILL.md"), "---\nname: api-design\ndescription: mine\n---\n");
+    writeFile(join(repo, ".agents/skills/api-design/notes.txt"), "not a skill\n");
+    const plan = planInstall(skill, repo, skillDirs(), ["claude-code", "cursor", "antigravity"]);
+    expect(plan.alreadyHave).toEqual([
+      { agentId: "claude-code", folder: ".claude/skills/api-design" },
+      { agentId: "cursor", folder: ".claude/skills/api-design" },
+    ]);
+    expect(plan.targets.map((t) => t.folder)).toEqual([".agent/skills/api-design"]); // Antigravity's legacy folder, since .agents/ is taken
+  });
+
+  it("refuses to write over a file that appeared after the plan was made", () => {
+    const repo = makeRepo();
+    init({ cwd: repo, env: {}, launch });
+    const db = openDatabase(join(repo, ".bridge", "bridge.db"));
+    const skill = skillFrom(skillsFolder("/nowhere"), "pdf-forms");
+    const plan = planInstall(skill, repo, skillDirs(), ["cursor"]);
+    writeFile(join(repo, ".cursor/skills/pdf-forms/SKILL.md"), "someone else's\n");
+    expect(() => install(db, plan)).toThrow(/already exists, so bridge did not install anything/);
+    expect(db.prepare("SELECT count(*) AS n FROM skill_installs").get()).toEqual({ n: 0 });
+    db.close();
+  });
+});
+
+describe("skills used in published changes", () => {
+  const change = {
+    summary: "Users list has a total.",
+    reason: "The page shows a count.",
+    endpoints: [{ method: "GET", path: "/api/users", request_shape: "none", response_shape: "{ users: User[]; total: number }", breaking: false }],
+    files: ["backend/app.js"],
+  };
+
+  it("records them, shows them to the human, and lists them per agent", async () => {
+    const { repo, bridge, db } = setup();
+    const d = db();
+    const c = publishChange({ db: d, agentId: "claude-code", worktree: repo, root: repo }, { ...change, skills_used: ["api-design", "api-design"] }).change;
+    expect(loadChange(d, c.seq)!.skillsUsed).toEqual(["api-design"]);
+    expect(() => publishChange({ db: d, agentId: "claude-code", worktree: repo, root: repo }, { ...change, skills_used: ["API Design"] })).toThrow(
+      /skills_used\[0\].*must be a skill name like "api-design"/,
+    );
+    d.close();
+    expect((await bridge(["pending"])).out).toContain("Skills used: api-design");
+    expect((await bridge(["show", "c1"])).out).toContain("Skills used: api-design");
+    expect((await bridge(["skills", "agents"])).out).toContain("Used in its changes: api-design (c1)");
+  });
+
+  it("shows each agent's skills and the skills used in its changes on the dashboard", async () => {
+    const { repo, bridge, approveSource, db } = setup();
+    await approveSource();
+    await bridge(["skills", "install", "api-design", "--agents", "cursor"], { answers: ["y"] });
+    const d = db();
+    publishChange({ db: d, agentId: "claude-code", worktree: repo, root: repo }, { ...change, skills_used: ["api-design"] });
+    const ctx = { names: (id: string) => ({ "claude-code": "Claude Code", cursor: "Cursor", antigravity: "Antigravity" })[id] ?? id, csrf: "", pendingCount: 0, where: "", flash: null, now: Date.now() };
+    const page = toString(agentsBody(activity(d, 50), () => [], ctx, undefined, { onDisk: skillsOnDisk(d, repo, skillDirs()), used: skillsUsed(d) }));
+    d.close();
+    expect(page).toContain("<strong>Skills:</strong> none in this checkout. <strong>Used in changes:</strong> api-design (c1).");
+    expect(page).toContain("<strong>Skills:</strong> api-design.");
+  });
+
+  it("tells the agents to report them", () => {
+    const repo = makeRepo();
+    init({ cwd: repo, env: {}, launch });
+    expect(readFile(join(repo, "CLAUDE.md"))).toContain("list their names in `skills_used`");
+    expect(readFile(join(repo, ".agents/rules/bridge.md"))).toContain("list their names in `skills_used`");
+  });
+});
+
+function readFile(path: string): string {
+  return readFileSync(path, "utf8");
+}
+
+describe("SKILL.md frontmatter", () => {
+  it("reads plain, quoted, folded and literal values, lists and maps", () => {
+    expect(
+      parseFrontmatter(`---
+name: a-skill
+description: "Says \\"hi\\"."
+long: >
+  one
+  two
+lit: |
+  line 1
+  line 2
+plain: starts here
+  and continues
+metadata:
+  tags: api, rest
+list:
+  - x
+  - 'y'
+---
+body`),
+    ).toEqual({
+      name: "a-skill",
+      description: 'Says "hi".',
+      long: "one two",
+      lit: "line 1\nline 2",
+      plain: "starts here and continues",
+      metadata: { tags: "api, rest" },
+      list: ["x", "y"],
+    });
+    expect(parseFrontmatter("no frontmatter")).toBeNull();
+  });
+});
+
+describe("the database", () => {
+  it("upgrades from version 6", () => {
+    const path = join(tempDir(), "old.db");
+    const old = new DatabaseSync(path);
+    for (const m of MIGRATIONS.slice(0, 6)) old.exec(m);
+    old.exec("PRAGMA user_version = 6");
+    old.close();
+    const db = openDatabase(path);
+    addSource(db, { location: "/x", kind: "folder" });
+    expect(listSources(db).map((s) => s.location)).toEqual(["/x"]);
+    db.close();
+  });
+});

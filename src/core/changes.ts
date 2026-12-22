@@ -36,6 +36,7 @@ const FIELD_HELP: Record<string, string> = {
   response_shape: "the full response body after the change",
   breaking: "true if existing callers stop working (renamed or removed fields, changed types, removed routes)",
   reverts: "ids of your own earlier changes that this change undoes",
+  skills_used: "names of the Agent Skills you used for this change",
 };
 
 const LIKELY_MEANT: Record<string, string> = {
@@ -88,6 +89,9 @@ const endpointSchema = z
   })
   .strict();
 
+/** An Agent Skill name, per the open standard: lowercase letters, digits and single hyphens, at most 64 characters. */
+export const SKILL_NAME = /^(?=.{1,64}$)[a-z0-9]+(-[a-z0-9]+)*$/;
+
 export const publishInputSchema = z
   .object({
     summary: z
@@ -119,6 +123,11 @@ export const publishInputSchema = z
       .describe(
         'Optional. Ids of your own earlier changes that this change undoes, e.g. ["c4"]. Agents that never applied those get neither, so they are not bothered with a change and its undo.',
       ),
+    skills_used: z
+      .array(z.string().trim().regex(SKILL_NAME, 'must be a skill name like "api-design" (lowercase letters, digits and hyphens)'))
+      .max(20, "must list at most 20 skills")
+      .optional()
+      .describe('Optional. Names of the Agent Skills you used for this change (the "name" in their SKILL.md), e.g. ["api-design"]. Leave it out if you used none.'),
   })
   .strict();
 
@@ -268,6 +277,8 @@ export interface Change {
   reverts: number[];
   /** What the git-diff check found when this was published. */
   warnings: Warning[];
+  /** Agent Skills the publisher said it used. */
+  skillsUsed: string[];
 }
 
 export interface ChangeRow {
@@ -372,6 +383,7 @@ export function hydrate(db: Db, row: ChangeRow): Change {
     files,
     reverts,
     warnings: warnings.map((w) => ({ kind: w.kind, message: w.message })),
+    skillsUsed: (db.prepare("SELECT skill FROM change_skills WHERE change_seq = ? ORDER BY skill").all(row.seq) as Array<{ skill: string }>).map((r) => r.skill),
   };
 }
 
@@ -487,6 +499,8 @@ export function publishChange(ctx: PublishContext, raw: unknown): PublishResult 
     for (const old of reverts) addRevert.run(seq, old);
     const addWarning = ctx.db.prepare("INSERT INTO change_warnings (change_seq, position, kind, message) VALUES (?, ?, ?, ?)");
     warnings.forEach((w, i) => addWarning.run(seq, i, w.kind, w.message));
+    const addSkill = ctx.db.prepare("INSERT OR IGNORE INTO change_skills (change_seq, skill) VALUES (?, ?)");
+    for (const skill of input.skills_used ?? []) addSkill.run(seq, skill);
 
     const drafts = absorbDrafts(ctx.db, seq);
     const dropped = dropIfNoNetChange(ctx.db, seq);

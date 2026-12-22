@@ -44,6 +44,9 @@ export const antigravity: AgentAdapter = {
       writeOwnedFile(join(worktree, ".agents", "rules", "bridge.md"), antigravityRule(), RULE_MARKER, worktree),
     ];
   },
+  // Workspace skills: .agents/skills/<name>/ (legacy .agent/skills still read).
+  // Source: https://antigravity.google/docs/skills (checked 2026-12-22).
+  skills: { install: ".agents/skills", reads: [".agents/skills", ".agent/skills"] },
   afterInstall: [
     "Open this folder in Antigravity and trust the workspace when it asks (a workspace's MCP config stays blocked until you do). Check that \"bridge\" is listed under MCP Servers: in the IDE, the \"...\" menu at the top of the agent panel > MCP Servers > Manage MCP Servers; in the Antigravity CLI, `/mcp`.",
     "Ask the agent: \"call the bridge ping tool\" and allow the tool call when it asks.",

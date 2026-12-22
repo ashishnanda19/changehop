@@ -31,6 +31,11 @@ export function inAdapterOrder(ids: string[]): string[] {
   return [...ids].sort((a, b) => rank(a) - rank(b));
 }
 
+/** Each agent's skill folders, for the neutral skills module. */
+export function skillDirs(ids?: string[]): Array<{ agentId: string; install: string; reads: string[] }> {
+  return ADAPTERS.filter((a) => !ids || ids.includes(a.id)).map((a) => ({ agentId: a.id, ...a.skills }));
+}
+
 /** Project folders that the agents name in this environment (see AgentAdapter.projectDir). */
 export function projectDirHints(env: AgentEnv): string[] {
   return ADAPTERS.flatMap((a) => a.projectDir?.(env) ?? []).filter(Boolean);

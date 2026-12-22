@@ -322,6 +322,7 @@ function codeDetails(d: Declaration): Html {
     ${d.net ? html`<h4>Changed since the last version the other agents got</h4><ul class="plain">${d.net.map((e) => html`<li><pre>${netLine(e, false)}</pre></li>`)}</ul>` : ""}
     ${d.drafts.length ? html`<h4>Merged drafts</h4><ul class="plain">${d.drafts.map((x) => html`<li>${code(x.id)}: ${x.summary} Why: ${x.reason}</li>`)}</ul>` : ""}
     ${d.warnings.length ? html`<h4>What the git and lane checks found</h4><ul class="plain">${d.warnings.map((w) => html`<li>${w.message}${d.drafts.length ? ` (${w.changeId})` : ""}</li>`)}</ul>` : ""}
+    ${d.skillsUsed.length ? html`<h4>Skills the agent used</h4><p>${d.skillsUsed.join(", ")}</p>` : ""}
     <h4>Files</h4><ul class="plain files">${d.files.map((f) => html`<li><pre>${f}</pre></li>`)}</ul>
     <h4>Where</h4><p>Branch ${c.gitBranch}${c.gitCommit ? html`, commit <span class="mono">${c.gitCommit.slice(0, 12)}</span>${c.gitDirty ? " with uncommitted edits" : ""}` : ", no commit yet"}.</p>
   </div>
@@ -468,7 +469,22 @@ function lanesSection(info: LanesInfo, ctx: PageContext): Html {
 </section>`;
 }
 
-export function agentsBody(activity: AgentActivity[], reqOf: (id: string) => Requirement[], ctx: PageContext, lanes?: LanesInfo): Html {
+/** Skills an agent loads from this checkout, and the ones it said it used in changes. */
+export interface AgentSkillsInfo {
+  onDisk: Map<string, Array<{ name: string; folder: string; installed: unknown }>>;
+  used: Map<string, Array<{ skill: string; changes: string[] }>>;
+}
+
+function agentSkills(id: string, info: AgentSkillsInfo | undefined): Html {
+  if (!info) return html``;
+  const have = info.onDisk.get(id) ?? [];
+  const used = info.used.get(id) ?? [];
+  return html`<p class="meta skills-line"><strong>Skills:</strong> ${have.length ? have.map((k, i) => html`${i ? ", " : ""}${k.name}`) : "none in this checkout"}${
+    used.length ? html`. <strong>Used in changes:</strong> ${used.map((u, i) => html`${i ? "; " : ""}${u.skill} (${u.changes.join(", ")})`)}` : ""
+  }.</p>`;
+}
+
+export function agentsBody(activity: AgentActivity[], reqOf: (id: string) => Requirement[], ctx: PageContext, lanes?: LanesInfo, skills?: AgentSkillsInfo): Html {
   return html`<h1>What each agent did</h1>
 ${lanes ? lanesSection(lanes, ctx) : ""}
 ${
@@ -477,6 +493,7 @@ ${
         (a) => html`<section class="agent-log">
   <h2>${a.agent.displayName}</h2>
   <p class="meta">${a.agent.lastSeenAt ? html`Last talked to bridge ${when(a.agent.lastSeenAt, ctx.now)}` : "Has not talked to bridge yet"}</p>
+  ${agentSkills(a.agent.id, skills)}
   ${
     a.events.length
       ? html`<ol class="events long">${a.events.map((e) => {

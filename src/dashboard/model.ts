@@ -48,6 +48,8 @@ export interface Declaration {
   warnings: Array<Warning & { changeId: string }>;
   /** Files from the change and its drafts. */
   files: string[];
+  /** Agent Skills the publisher said it used, from the change and its drafts. */
+  skillsUsed: string[];
   /** Agents other than the publisher (who would receive it). */
   receivers: AgentRecord[];
   acks: Array<{ agentId: string; ackedAt: string; autoReason: string | null }>;
@@ -68,6 +70,7 @@ export function declaration(db: Db, change: Change): Declaration {
     requirements: requirementsFor(db, members.map((m) => m.seq)),
     warnings,
     files: [...new Set(members.flatMap((m) => m.files))].sort(),
+    skillsUsed: [...new Set(members.flatMap((m) => m.skillsUsed))].sort(),
     receivers: listAgents(db).filter((a) => a.id !== change.fromAgent),
     acks: acksFor(db, change.seq),
   };

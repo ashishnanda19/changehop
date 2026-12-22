@@ -26,6 +26,17 @@ Review changes (you, not your agents):
   lanes                    Which folders belong to which agent (bridge.config.json),
                            and uncommitted edits in each agent's folders
 
+Skills (Agent Skills from sources you approve):
+  skills [--all]           Skills from your approved sources that fit this project: what each
+                           does, where it comes from and which files it would add
+  skills install <name> [--agents a,b] [--source N]
+                           Copy one skill into the agents' skill folders, after you say yes.
+                           Nothing in it is run
+  skills agents            Which agent has which skill, and the skills used in its changes
+  skills sources [add <git URL or folder> | remove <N>]
+                           The sources you approved (adding one asks you to confirm)
+  skills fetch             Download your git sources (with git only; nothing in them is run)
+
 Set up:
   init [--agents a,b]      Set bridge up in this git repository for every supported agent
                            (${ADAPTERS.map((a) => a.id).join(", ")}), or only those listed.
@@ -100,7 +111,7 @@ export function formatInit(result: InitResult): string {
   return lines.join("\n") + "\n";
 }
 
-function parse(args: string[], options: Record<string, { type: "string" }> = {}) {
+function parse<const T extends Record<string, { type: "string" } | { type: "boolean" }>>(args: string[], options: T = {} as T) {
   try {
     return parseArgs({ args, options, allowPositionals: true, strict: true });
   } catch (err) {
@@ -190,6 +201,11 @@ export async function main(argv: string[], partial: Io = defaultIo): Promise<num
         noArgs("lanes", rest);
         commands.lanes(cmdIo);
         return 0;
+      case "skills": {
+        const { positionals, values } = parse(rest, { all: { type: "boolean" }, agents: { type: "string" }, source: { type: "string" } });
+        const { skills } = await import("./skills.js");
+        return await skills(cmdIo, positionals, values as { all?: boolean; agents?: string; source?: string });
+      }
       case "dashboard": {
         const { positionals, values } = parse(rest, { port: { type: "string" } });
         noArgs("dashboard", positionals);

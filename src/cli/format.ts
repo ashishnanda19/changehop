@@ -146,6 +146,8 @@ export function formatPendingOne(c: Change, ctx: PendingContext, s: Style): stri
     }
   }
   lines.push(`  ${s.bold("Files:")} ${[...new Set([...drafts, c].flatMap((m) => m.files))].sort().join(", ")}`);
+  const skills = [...new Set([...drafts, c].flatMap((m) => m.skillsUsed))].sort();
+  if (skills.length) lines.push(`  ${s.bold("Skills used:")} ${skills.join(", ")}`);
   lines.push(s.dim(`  Details: bridge show ${c.id}   Approve: bridge approve ${c.id}   Reject: bridge reject ${c.id} "why"`));
   return lines.join("\n");
 }
@@ -203,6 +205,7 @@ export function formatShow(c: Change, ctx: ShowContext, s: Style): string {
     lines.push("", s.bold("Net change for the other agents:"), ...ctx.net.map((e) => `  ${netLine(e, false)}`));
   }
   lines.push("", `${s.bold("Files:")} ${c.files.join(", ")}`);
+  if (c.skillsUsed.length) lines.push(`${s.bold("Skills used:")} ${c.skillsUsed.join(", ")}`);
   if (c.reverts.length) lines.push(`${s.bold("Undoes:")} ${c.reverts.map((x) => `c${x}`).join(", ")}`);
   const lanes = c.warnings.filter(isLaneWarning);
   const others = c.warnings.filter((w) => !isLaneWarning(w));

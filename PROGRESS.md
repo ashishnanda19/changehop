@@ -13,6 +13,7 @@
 | F2 | `bridge check`: frontend API calls against the backend | **Done, waiting for your check** |
 | F3 | Lane lock: folders per agent, warnings in the CLI and dashboard | **Done, waiting for your check** |
 | F4 | Antigravity as a third agent; one adapter per agent, neutral core | **Done, waiting for your check** |
+| F5 | Skill suggestions from approved sources; install only after your yes | **Done, waiting for your check** |
 
 ## Step 1: Foundation (2026-12-22)
 
@@ -247,3 +248,25 @@ Antigravity is the third agent. Its adapter writes `.agents/mcp_config.json` and
 4. `node ~/Desktop/Bridge/bin/bridge.js approve c1` (your terminal). It names both receivers and says it tracks each of them separately.
 5. Ask Cursor, then Antigravity, to get and apply bridge updates. Between the two, `bridge show c1` lists "Handled by: Cursor" and "Not yet: Antigravity". The dashboard change page shows "Applied by Cursor" done and "Applied by Antigravity: not yet".
 6. Existing setup: in your Feature 3 demo (`~/bridge-demo-f3`), run `node ~/Desktop/Bridge/bin/bridge.js init`. It lists both MCP configs as `unchanged` and creates the two `.agents/` files. `CLAUDE.md` and `.cursor/rules/bridge.mdc` show `updated` once, because the shared guidance now says "other agents" (DECISIONS #94). Your changes and history stay.
+
+## Feature 5: Skill suggestions (2026-12-22)
+
+`bridge skills` suggests Agent Skills from sources you approved. For each one it shows what the skill does, where it comes from, why it fits this project, and which files it would add, in which folders and for which agents. `bridge skills install <name>` copies one only after you answer `y` in your own terminal, and nothing in the skill is run. `bridge skills agents` shows which agent has which skill and the skills used in its changes (`skills_used` in `publish_change`). See SPEC.md "Feature 5"; DECISIONS #95–#102.
+- **Done when:** in `test/skills.test.ts`:
+  - The answers `n`, empty, `maybe` and `yes please` each write nothing and record nothing.
+  - A piped terminal, `CLAUDECODE=1` and `BRIDGE_AGENT` are refused before any question is asked.
+  - Approving a source needs a `y` too.
+  - With `y`, 6 files land in `.claude/skills/` and `.agents/skills/`. The skill's script (which would create a marker file) is never run.
+- **Database:** migration 7 adds `skill_sources`, `skill_installs` and `change_skills`.
+- **Tests:** 289 passing. New: `test/skills.test.ts` (17 tests): the "done when", suggestions and their reasons, the Agents page, git sources and fetch, choosing folders, refusing to overwrite, `skills_used`, frontmatter parsing, and the migration.
+- **Not tested here:** a real agent loading an installed skill, and fetching a real GitHub repository. The tests use a local git repository over `file://`.
+
+### How to try Feature 5
+1. `cd ~/Desktop/Bridge && npm run build`, then `npm run demo -- ~/bridge-demo-f5` and `cd ~/bridge-demo-f5`.
+2. Make a test source:
+   `mkdir -p ~/my-skills/api-design/scripts && printf -- '---\nname: api-design\ndescription: Design REST API endpoints for Express servers.\n---\n# API design\n' > ~/my-skills/api-design/SKILL.md && printf 'echo ran > /tmp/skill-ran\n' > ~/my-skills/api-design/scripts/check.sh`
+   Or use a skills repository you trust.
+3. `node ~/Desktop/Bridge/bin/bridge.js skills`. It says no source is approved. Then run `... skills sources add ~/my-skills` and answer `y`. For a git URL, also run `... skills fetch`.
+4. `... skills`. You should see api-design: what it does, from where, "Fits because: express (package.json); API (… routes in backend/app.js)", and the files under `.claude/skills/api-design/` and `.agents/skills/api-design/`, with `scripts/check.sh (script)`.
+5. `... skills install api-design` and answer `n`. Nothing is written (`ls .claude .agents/skills`). Run it again and answer `y`. The files appear, and `/tmp/skill-ran` does not exist.
+6. `... skills agents` lists the skill for each agent. Ask Claude Code to use the skill while making an API change and to say so in `skills_used`. Then `bridge pending` shows "Skills used: api-design".

@@ -36,7 +36,7 @@ export interface CommandIo {
   color: boolean;
 }
 
-function withDb<T>(io: CommandIo, run: (db: Db) => T): T {
+export function withDb<T>(io: CommandIo, run: (db: Db) => T): T {
   const location = resolveLocation(io.cwd, io.env);
   const db = openDatabase(location.dbPath);
   try {
@@ -66,7 +66,7 @@ function findChange(db: Db, seq: number): Change {
  * that follows its rules from approving by accident; it is not a security
  * boundary against an agent that tries to get around it (see README).
  */
-function requirePerson(io: CommandIo, command: string, what = `${command} changes`): void {
+export function requirePerson(io: CommandIo, command: string, what = `${command} changes`): void {
   const agentShell = inAgentShell(io.env) || Boolean(io.env.BRIDGE_AGENT);
   if (agentShell) {
     throw new BridgeError(

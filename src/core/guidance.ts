@@ -20,6 +20,7 @@ Several changes to the same endpoints arrive as one update, with an id like \`c1
 **After you change any API route, request shape or response shape:**
 - Call \`publish_change\` before you finish. List every changed endpoint with its complete request and response shape after the change, not just the difference: the other agents may not have your files.
 - Set \`breaking: true\` if code using the old version stops working (renamed or removed fields, changed types, removed routes).
+- If you used any Agent Skills for the change, list their names in \`skills_used\`.
 - Publish once per logical change. If you undo an earlier change of yours, publish the undo with \`reverts: ["c4"]\` (its id).
 - If the reply lists routes that changed in git but are not in your change, publish those too.
 - A published change waits for the user's approval before other agents see it. Tell the user its id so they can review it with \`bridge pending\`.

@@ -37,6 +37,10 @@ export const cursor: AgentAdapter = {
       writeOwnedFile(join(worktree, ".cursor", "rules", "bridge.mdc"), cursorRule(), RULE_MARKER, worktree),
     ];
   },
+  // Project skills: .cursor/skills/ and .agents/skills/, and for compatibility
+  // also .claude/skills/. Source: cursor.com/docs/skills, which redirects to
+  // docs.grok.com/build/agents-window/skills (checked 2026-12-22).
+  skills: { install: ".cursor/skills", reads: [".cursor/skills", ".agents/skills", ".claude/skills"] },
   afterInstall: [
     "Open this folder in Cursor, open Customize in the sidebar (older versions: Cursor Settings > MCP) and turn \"bridge\" on.",
     "In Agent chat, ask: \"call the bridge ping tool\" and click Run tool. Logs: Output panel > MCP Logs.",
