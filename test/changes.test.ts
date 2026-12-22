@@ -2,7 +2,19 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { registerAgent } from "../src/core/agents.js";
-import { ackUpdate, AUTO_APPROVE, getDetails, listUpdates, loadChange, parseId, publishChange, validatePublishInput } from "../src/core/changes.js";
+import {
+  ackUpdate,
+  approveChange,
+  AUTO_APPROVE,
+  getDetails,
+  listUpdates,
+  loadChange,
+  parseId,
+  publishChange,
+  rejectChange,
+  validatePublishInput,
+  type PublishContext,
+} from "../src/core/changes.js";
 import { openDatabase, type Db } from "../src/core/db.js";
 import { git, makeRepo } from "./helpers.js";
 
@@ -35,6 +47,13 @@ function input(overrides: Record<string, unknown> = {}, endpoint: Record<string,
 }
 
 const ids = (db: Db, agent: string) => listUpdates(db, agent).map((c) => c.id);
+
+/** Publish, then approve as the human would with `bridge approve`. */
+function publishApproved(ctx: PublishContext, raw: unknown) {
+  const { change } = publishChange(ctx, raw);
+  const superseded = approveChange(ctx.db, change.seq);
+  return { change: loadChange(ctx.db, change.seq)!, superseded };
+}
 
 describe("publish_change input", () => {
   const repo = "/repo";
@@ -106,15 +125,18 @@ describe("publish_change input", () => {
 });
 
 describe("publish_change", () => {
-  it("is approved automatically in step 2", () => {
-    expect(AUTO_APPROVE).toBe(true);
+  it("stores new changes as pending: nothing reaches another agent without approval", () => {
+    expect(AUTO_APPROVE).toBe(false);
+    const { db, as } = setup();
+    expect(publishChange(as("claude-code"), input()).change.status).toBe("pending");
+    expect(ids(db, "cursor")).toEqual([]);
   });
 
   it("stores the full change with branch, commit and normalized files", () => {
     const { repo, db, as } = setup();
     const { change } = publishChange(as("claude-code"), input());
     expect(change.id).toBe("c1");
-    expect(change.status).toBe("approved");
+    expect(change.status).toBe("pending");
     expect(change.fromAgent).toBe("claude-code");
     expect(change.gitBranch).toBe("main");
     expect(change.gitCommit).toBe(git(repo, "rev-parse", "HEAD"));
@@ -150,15 +172,15 @@ describe("publish_change", () => {
 describe("get_updates", () => {
   it("never returns the caller's own changes", () => {
     const { db, as } = setup();
-    publishChange(as("claude-code"), input());
+    publishApproved(as("claude-code"), input());
     expect(ids(db, "claude-code")).toEqual([]);
     expect(ids(db, "cursor")).toEqual(["c1"]);
   });
 
   it("never returns acknowledged changes", () => {
     const { db, as } = setup();
-    publishChange(as("claude-code"), input());
-    publishChange(as("claude-code"), input({}, { path: "/api/orders" }));
+    publishApproved(as("claude-code"), input());
+    publishApproved(as("claude-code"), input({}, { path: "/api/orders" }));
     ackUpdate(db, "cursor", "c1");
     expect(ids(db, "cursor")).toEqual(["c2"]);
   });
@@ -166,7 +188,7 @@ describe("get_updates", () => {
   it("keeps read state per agent", () => {
     const { db, as } = setup();
     registerAgent(db, "third", "Third");
-    publishChange(as("claude-code"), input());
+    publishApproved(as("claude-code"), input());
     ackUpdate(db, "cursor", "c1");
     expect(ids(db, "cursor")).toEqual([]);
     expect(ids(db, "third")).toEqual(["c1"]);
@@ -174,38 +196,72 @@ describe("get_updates", () => {
 
   it("lists breaking changes first, then oldest first", () => {
     const { db, as } = setup();
-    publishChange(as("claude-code"), input({}, { path: "/api/a", breaking: false }));
-    publishChange(as("claude-code"), input({}, { path: "/api/b", breaking: true }));
-    publishChange(as("claude-code"), input({}, { path: "/api/c", breaking: false }));
+    publishApproved(as("claude-code"), input({}, { path: "/api/a", breaking: false }));
+    publishApproved(as("claude-code"), input({}, { path: "/api/b", breaking: true }));
+    publishApproved(as("claude-code"), input({}, { path: "/api/c", breaking: false }));
     expect(ids(db, "cursor")).toEqual(["c2", "c1", "c3"]);
   });
 
-  it("never shows pending or rejected changes to other agents", () => {
+  it("shows the publisher its own rejected change, with the note, until it acknowledges it", () => {
     const { db, as } = setup();
     publishChange(as("claude-code"), input());
-    publishChange(as("claude-code"), input({}, { path: "/api/orders" }));
-    db.exec("UPDATE changes SET status = 'pending' WHERE seq = 1; UPDATE changes SET status = 'rejected' WHERE seq = 2");
+    rejectChange(db, 1, "Use camelCase");
+    expect(ids(db, "claude-code")).toEqual(["c1"]);
+    expect(listUpdates(db, "claude-code")[0]!.rejectReason).toBe("Use camelCase");
+    ackUpdate(db, "claude-code", "c1");
+    expect(ids(db, "claude-code")).toEqual([]);
+  });
+});
+
+describe("approval: nothing unapproved reaches another agent", () => {
+  it("a pending change is invisible to other agents in get_updates, get_details and ack_update", () => {
+    const { db, as } = setup();
+    publishChange(as("claude-code"), input());
     expect(ids(db, "cursor")).toEqual([]);
-    expect(() => getDetails(db, "cursor", "c1")).toThrow(/waiting for human approval/);
-    expect(() => getDetails(db, "cursor", "c2")).toThrow(/rejected/);
+    expect(() => getDetails(db, "cursor", "c1")).toThrow(/c1 is waiting for human approval[\s\S]*What to do next/);
     expect(() => ackUpdate(db, "cursor", "c1")).toThrow(/waiting for human approval/);
   });
 
-  it("shows the publisher its own rejected change until it acknowledges it", () => {
+  it("a rejected change is invisible to other agents, forever", () => {
     const { db, as } = setup();
     publishChange(as("claude-code"), input());
-    db.exec("UPDATE changes SET status = 'rejected', reject_reason = 'wrong field' WHERE seq = 1");
-    expect(ids(db, "claude-code")).toEqual(["c1"]);
-    ackUpdate(db, "claude-code", "c1");
-    expect(ids(db, "claude-code")).toEqual([]);
+    rejectChange(db, 1, "no");
+    expect(ids(db, "cursor")).toEqual([]);
+    expect(() => getDetails(db, "cursor", "c1")).toThrow(/c1 was rejected/);
+    expect(() => ackUpdate(db, "cursor", "c1")).toThrow(/c1 was rejected/);
+    expect(() => approveChange(db, 1)).toThrow(/already rejected/);
+    expect(ids(db, "cursor")).toEqual([]);
+  });
+
+  it("a change appears for other agents only once approved", () => {
+    const { db, as } = setup();
+    publishChange(as("claude-code"), input());
+    approveChange(db, 1);
+    expect(ids(db, "cursor")).toEqual(["c1"]);
+    expect(getDetails(db, "cursor", "c1").status).toBe("approved");
+  });
+
+  it("approve and reject only work on pending changes, with a next step", () => {
+    const { db, as } = setup();
+    publishChange(as("claude-code"), input());
+    approveChange(db, 1);
+    expect(() => approveChange(db, 1)).toThrow(/c1 is already approved[\s\S]*bridge pending/);
+    expect(() => rejectChange(db, 1, null)).toThrow(/already approved[\s\S]*publish a correcting change/);
+    expect(() => approveChange(db, 9)).toThrow(/There is no change c9/);
+  });
+
+  it("an empty note is stored as no note", () => {
+    const { db, as } = setup();
+    publishChange(as("claude-code"), input());
+    expect(rejectChange(db, 1, "   ").rejectReason).toBeNull();
   });
 });
 
 describe("superseding", () => {
   it("a newer approved change on the same endpoint replaces the older one", () => {
     const { db, as } = setup();
-    publishChange(as("claude-code"), input());
-    const second = publishChange(as("claude-code"), input({ summary: "Now also returns avatarUrl." }));
+    publishApproved(as("claude-code"), input());
+    const second = publishApproved(as("claude-code"), input({ summary: "Now also returns avatarUrl." }));
     expect(second.superseded).toEqual(["c1"]);
     expect(loadChange(db, 1)!.status).toBe("superseded");
     expect(loadChange(db, 1)!.supersededBy).toBe(2);
@@ -216,31 +272,40 @@ describe("superseding", () => {
     const { db, as } = setup();
     const both = input();
     both.endpoints.push({ ...both.endpoints[0]!, path: "/api/users" });
-    publishChange(as("claude-code"), both);
-    expect(publishChange(as("claude-code"), input()).superseded).toEqual([]);
+    publishApproved(as("claude-code"), both);
+    expect(publishApproved(as("claude-code"), input()).superseded).toEqual([]);
     expect(ids(db, "cursor")).toEqual(["c1", "c2"]);
   });
 
   it("never lets a non-breaking change hide a breaking one", () => {
     const { db, as } = setup();
-    publishChange(as("claude-code"), input({}, { breaking: true }));
-    expect(publishChange(as("claude-code"), input({}, { breaking: false })).superseded).toEqual([]);
+    publishApproved(as("claude-code"), input({}, { breaking: true }));
+    expect(publishApproved(as("claude-code"), input({}, { breaking: false })).superseded).toEqual([]);
     expect(ids(db, "cursor")).toEqual(["c1", "c2"]);
   });
 
   it("does not supersede another agent's change", () => {
     const { db, as } = setup();
-    publishChange(as("cursor"), input());
-    expect(publishChange(as("claude-code"), input()).superseded).toEqual([]);
+    publishApproved(as("cursor"), input());
+    expect(publishApproved(as("claude-code"), input()).superseded).toEqual([]);
     expect(loadChange(db, 1)!.status).toBe("approved");
   });
 
-  it("a pending change never hides an approved one", () => {
+  it("a pending change never hides an approved one; the newer one replaces it only once approved", () => {
     const { db, as } = setup();
-    publishChange(as("claude-code"), input());
-    // Simulate step 3: a newer change that is still pending.
-    publishChange(as("claude-code"), input());
-    db.exec("UPDATE changes SET status = 'approved', superseded_by = NULL WHERE seq = 1; UPDATE changes SET status = 'pending' WHERE seq = 2");
+    publishApproved(as("claude-code"), input());
+    publishChange(as("claude-code"), input({ summary: "Second version." }));
+    expect(ids(db, "cursor")).toEqual(["c1"]);
+    expect(loadChange(db, 1)!.status).toBe("approved");
+    expect(approveChange(db, 2)).toEqual(["c1"]);
+    expect(ids(db, "cursor")).toEqual(["c2"]);
+  });
+
+  it("a rejected newer change leaves the approved one in place", () => {
+    const { db, as } = setup();
+    publishApproved(as("claude-code"), input());
+    publishChange(as("claude-code"), input({ summary: "Second version." }));
+    rejectChange(db, 2, "no");
     expect(ids(db, "cursor")).toEqual(["c1"]);
   });
 });
@@ -261,28 +326,28 @@ describe("get_details and ack_update", () => {
 
   it("lets a publisher read its own change in any state", () => {
     const { db, as } = setup();
-    publishChange(as("claude-code"), input());
+    publishApproved(as("claude-code"), input());
     db.exec("UPDATE changes SET status = 'pending'");
     expect(getDetails(db, "claude-code", "c1").status).toBe("pending");
   });
 
   it("acknowledging twice is harmless", () => {
     const { db, as } = setup();
-    publishChange(as("claude-code"), input());
+    publishApproved(as("claude-code"), input());
     expect(ackUpdate(db, "cursor", "c1").alreadyAt).toBeNull();
     expect(ackUpdate(db, "cursor", "c1").alreadyAt).toMatch(/^\d{4}-/);
   });
 
   it("refuses to acknowledge your own approved change", () => {
     const { db, as } = setup();
-    publishChange(as("claude-code"), input());
+    publishApproved(as("claude-code"), input());
     expect(() => ackUpdate(db, "claude-code", "c1")).toThrow(/your own change/);
   });
 
   it("can acknowledge a superseded change", () => {
     const { db, as } = setup();
-    publishChange(as("claude-code"), input());
-    publishChange(as("claude-code"), input());
+    publishApproved(as("claude-code"), input());
+    publishApproved(as("claude-code"), input());
     expect(ackUpdate(db, "cursor", "c1").change.status).toBe("superseded");
   });
 });

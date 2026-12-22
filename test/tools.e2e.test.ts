@@ -6,6 +6,8 @@ import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { afterEach, describe, expect, it } from "vitest";
+import { approveChange } from "../src/core/changes.js";
+import { openDatabase } from "../src/core/db.js";
 import { init } from "../src/core/init.js";
 import { makeRepo } from "./helpers.js";
 
@@ -31,6 +33,14 @@ async function agent(name: string, repo: string) {
   };
 }
 
+/** The human's `bridge approve`, without the terminal prompt. */
+function approveAll(repo: string) {
+  const db = openDatabase(join(repo, ".bridge", "bridge.db"));
+  const pending = db.prepare("SELECT seq FROM changes WHERE status = 'pending' ORDER BY seq").all() as Array<{ seq: number }>;
+  for (const { seq } of pending) approveChange(db, seq);
+  db.close();
+}
+
 function setup() {
   const repo = makeRepo();
   init({ cwd: repo, env: {}, launch: { command: process.execPath, args: [BIN, "mcp"] } });
@@ -48,6 +58,63 @@ const renameChange = {
 };
 
 describe("the four tools over stdio", () => {
+  it("has no tool that can approve or reject", async () => {
+    const repo = setup();
+    const transport = new StdioClientTransport({
+      command: process.execPath,
+      args: [BIN, "mcp"],
+      env: { ...(process.env as Record<string, string>), BRIDGE_AGENT: "claude-code", BRIDGE_WORKTREE: repo },
+    });
+    const client = new Client({ name: "t", version: "0" });
+    await client.connect(transport);
+    clients.push(client);
+    const { tools } = await client.listTools();
+    for (const t of tools) {
+      expect(`${t.name} ${JSON.stringify(t.inputSchema)}`).not.toMatch(/approv|reject|status/i);
+    }
+    const claude = await agent("claude-code", repo);
+    await claude("publish_change", renameChange);
+    for (const name of ["approve", "approve_change", "reject", "reject_change"]) {
+      const r = await claude(name, { id: "c1" });
+      expect(r.isError).toBe(true);
+      expect(r.text).toContain(`There is no bridge tool called "${name}"`);
+    }
+    // Extra fields cannot sneak a status in either.
+    const sneaky = await claude("publish_change", { ...renameChange, status: "approved" });
+    expect(sneaky.isError).toBe(true);
+    expect(sneaky.text).toContain("Unknown field status");
+    const db = new DatabaseSync(join(repo, ".bridge", "bridge.db"));
+    expect(db.prepare("SELECT DISTINCT status FROM changes").all()).toEqual([{ status: "pending" }]);
+    db.close();
+  });
+
+  it("pending and rejected changes never reach the other agent over MCP", async () => {
+    const repo = setup();
+    const claude = await agent("claude-code", repo);
+    const cursor = await agent("cursor", repo);
+    await claude("publish_change", renameChange);
+    await claude("publish_change", { ...renameChange, summary: "Second.", endpoints: [{ ...renameChange.endpoints[0]!, path: "/api/orders" }] });
+
+    const db = openDatabase(join(repo, ".bridge", "bridge.db"));
+    const { rejectChange } = await import("../src/core/changes.js");
+    rejectChange(db, 2, "Keep the old orders route");
+    db.close();
+
+    expect((await cursor("get_updates")).text).toContain("No new updates");
+    for (const id of ["c1", "c2"]) {
+      const details = await cursor("get_details", { id });
+      expect(details.isError).toBe(true);
+      expect(details.text).not.toContain("fullName");
+      expect((await cursor("ack_update", { id })).isError).toBe(true);
+    }
+    expect((await cursor("get_details", { id: "c1" })).text).toContain("waiting for human approval");
+    expect((await cursor("get_details", { id: "c2" })).text).toContain("was rejected");
+
+    const own = await claude("get_updates");
+    expect(own.text).toContain("c2  YOUR CHANGE WAS REJECTED: Keep the old orders route");
+    expect(own.text).not.toContain("c1");
+  });
+
   it("advertises all tools, with publish_change's required fields in its schema", async () => {
     const repo = setup();
     const transport = new StdioClientTransport({
@@ -73,8 +140,11 @@ describe("the four tools over stdio", () => {
 
     const published = await claude("publish_change", renameChange);
     expect(published.isError).toBe(false);
-    expect(published.text).toContain("Published c1. It was approved automatically");
+    expect(published.text).toContain("Published c1. It is waiting for human approval");
+    expect(published.text).toContain("Do not run `bridge approve`");
+    expect((await cursor("get_updates")).text).toContain("No new updates");
 
+    approveAll(repo);
     expect((await claude("get_updates")).text).toContain("No new updates");
 
     const updates = await cursor("get_updates");
@@ -141,6 +211,7 @@ describe("the four tools over stdio", () => {
     ]);
     expect(db.prepare("SELECT count(*) AS n FROM change_endpoints").get()).toEqual({ n: 2 * N });
     db.close();
+    approveAll(repo);
 
     // Each side sees exactly the other's changes, then acknowledges them all at once.
     const forCursor = (await cursor("get_updates")).text;

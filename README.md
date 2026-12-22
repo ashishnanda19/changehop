@@ -4,7 +4,7 @@ bridge lets one developer run several coding agents on one git repo. When one ag
 
 Version 1 covers API changes made by **Claude Code** (backend) and used by **Cursor** (frontend). Everything runs locally: no accounts, no telemetry.
 
-> **Status: step 2 of 5 (tools).** Agents can publish, read, inspect and acknowledge API changes. **In this step, published changes are approved automatically.** Human approval (`bridge approve`) arrives in step 3. See [PROGRESS.md](PROGRESS.md). Publishing and reading updates arrive in step 2, and approval in step 3. See [PROGRESS.md](PROGRESS.md).
+> **Status: step 3 of 5 (human approval).** Agents publish API changes, you review them with `bridge pending`, and only the ones you approve reach the other agent. See [PROGRESS.md](PROGRESS.md). Publishing and reading updates arrive in step 2, and approval in step 3. See [PROGRESS.md](PROGRESS.md).
 
 ## Requirements
 
@@ -109,13 +109,25 @@ Incomplete input is refused with a message that names each missing field, for ex
 
 ## Commands
 
+Reviewing changes (for you, not your agents):
+
+| Command                         | What it does                                                                                          |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `bridge pending`                | What is waiting for approval, in plain English: what changed, why, and what could break. Breaking changes are marked. No code |
+| `bridge show <id>`              | One change in full, including the request and response shapes, and which agents have handled it     |
+| `bridge approve <id>`           | Shows the change and asks `[y/N]`. Only then do other agents see it                                   |
+| `bridge reject <id> [note...]`  | Rejects it. Other agents never see it; the publishing agent sees the rejection and your note          |
+| `bridge log`                    | Every change, newest first. Filters: `--status pending\|approved\|rejected\|superseded`, `--agent cursor`, `--limit 20` |
+
+Setup:
+
 | Command       | What it does                                                    |
 | ------------- | --------------------------------------------------------------- |
 | `bridge init` | Set bridge up in the current git repository                     |
 | `bridge mcp`  | Run the MCP server over stdio. Your agents start this, not you. |
 | `bridge help` | Show help                                                       |
 
-Coming next: `pending`, `show`, `approve`, `reject`, `log`.
+Ids look like `c3`; `3` works too.
 
 ## When something is wrong
 
@@ -123,11 +135,15 @@ Every bridge error ends with **What to do next**. If an agent's MCP config is wr
 
 ## Security note: approval is not a security boundary
 
-Nothing reaches another agent until you approve it with `bridge approve`. That command asks for confirmation in an interactive terminal, and the rules bridge installs tell agents never to run it. **However, the agents have shell access to the same machine.** A determined or confused agent could still bypass this, for example by editing the database directly. Treat approval as a safety net against mistakes, not as protection against a hostile agent.
+Nothing reaches another agent until you approve it. bridge enforces this in three ways:
+
+- No MCP tool can approve or reject. `publish_change` refuses unknown fields, so an agent cannot set a status either.
+- `bridge approve` and `bridge reject` refuse to run without an interactive terminal (piped input, as an agent's shell tool uses, is refused). They also refuse inside Claude Code's shell (`CLAUDECODE=1`) or any shell with `BRIDGE_AGENT` set. `approve` also asks you to confirm.
+- The rules bridge installs tell agents never to run these commands.
+
+**However, the agents have shell access to the same machine, so this is not a security boundary.** An agent that is trying to get around it could, for example, fake a terminal (`script`, `expect`), unset those variables, or edit `.bridge/bridge.db` directly. Treat approval as protection against mistakes and over-eager agents, not against a hostile one.
 
 bridge never stores secrets on purpose: published changes are checked for keys, tokens and `.env` values, and refused if any are found. The check is pattern-based, so it is a safety net and not a guarantee.
-
-**Step 2 only:** changes are approved as soon as they are published, so they reach the other agent without you seeing them first. Step 3 turns this off.
 
 ## Development
 

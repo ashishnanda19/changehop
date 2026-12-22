@@ -19,6 +19,7 @@ export const GUIDANCE_BODY = `This project uses bridge (the "bridge" MCP server)
 - Call \`publish_change\` before you finish. List every changed endpoint with its complete request and response shape after the change, not just the difference: the other agent may not have your files.
 - Set \`breaking: true\` if code using the old version stops working (renamed or removed fields, changed types, removed routes).
 - Publish once per logical change.
+- A published change waits for the user's approval before other agents see it. Tell the user its id so they can review it with \`bridge pending\`.
 
 **Never:**
 - Never run \`bridge approve\` or \`bridge reject\`, and never edit the \`.bridge/\` folder. Approving changes is the human's job.

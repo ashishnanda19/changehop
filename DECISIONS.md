@@ -71,3 +71,23 @@ Small technical decisions, made without asking, with the reason. Newest at the b
 31. **`ack_update` rules.** Acknowledging twice is harmless and says so. You cannot acknowledge your own approved change, because only readers acknowledge. You can acknowledge your own rejected change, to dismiss it. Superseded changes can be acknowledged. Pending changes from others are refused and described as "waiting for human approval".
 
 32. **Concurrency.** Every write is one `BEGIN IMMEDIATE` transaction with a 5-second busy timeout. The end-to-end test runs 50 publishes and 25 reads in parallel across two server processes, then 25 acknowledgements in parallel with reads, and checks that nothing is lost or duplicated.
+
+## Step 3: Human approval (2026-12-22)
+
+33. **`AUTO_APPROVE` is now `false`.** New changes are `pending`. The `publish_change` reply tells the agent to give the user the id and not to approve it itself, and the rules say the same. Approval uses the same code path that step 2 used automatically.
+
+34. **`bridge approve` checks three things:** (1) stdin and stdout are both a TTY, (2) the shell is not an agent's (`CLAUDECODE=1`, which Claude Code sets in its shell, or `BRIDGE_AGENT` set), and (3) the person types `y` or `yes` at `[y/N]`. Anything else, including an empty answer, leaves the change pending. There is deliberately no `--yes` flag. Known bypasses are listed in the README: a fake terminal, unsetting the variables, or editing the database directly. Cursor does not document an equivalent environment variable for its agent shell, so the TTY check is what applies there.
+
+35. **`bridge reject` uses the same person checks but asks no `[y/N]`.** Rejecting is the safe direction, because nothing reaches anyone, and the agent can always publish again. Agents still must not reject, since that could silently block information, so an agent's shell is refused.
+
+36. **Only pending changes can be approved or rejected.** There is no "un-reject" and no retracting an approved change. Other agents may already have acted on it, so the error says to have the agent publish a correcting change. This keeps the history honest and simple.
+
+37. **`bridge pending` shows routes but no shapes.** "No code" is read as no request or response shapes, which `bridge show` has. Method and path stay, because they say *what* is affected. "What could break" is worded from each endpoint's `breaking` flag: ✗ "code that calls this the old way will stop working until it is updated", or ✓ "existing callers should keep working". The list also says when approving would replace an earlier version (using the same superseding rule as approval). Pending changes are listed oldest first, so you review them in the order they happened.
+
+38. **Colour only when stdout is a terminal and `NO_COLOR` is not set.** Red marks breaking and rejected changes, green marks approved ones, and yellow marks pending ones. The "BREAKING" and ✗ markers are text, so they work without colour too.
+
+39. **`bridge log` prints one line per change:** id, status, local time, agent, BREAKING, summary. `--status`, `--agent` and `--limit` are validated with a next step. Argument parsing now uses `node:util` `parseArgs`, so unknown options are errors.
+
+40. **No MCP tool can change a status.** There are no approve or reject tools, `publish_change` refuses unknown fields such as `status`, and the server returns "There is no bridge tool called ..." for anything else. Tests check all three.
+
+41. **The rejection note is stored as `reject_reason` and is not checked for secrets.** It is the human's own text. It is shown only to the publishing agent.

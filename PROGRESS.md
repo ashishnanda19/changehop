@@ -5,8 +5,8 @@
 | Step | What | Status |
 | ---- | ---- | ------ |
 | 1 | Foundation: setup, database, ping, `bridge init`, demo app, README | Done |
-| 2 | Tools: publish_change, get_updates, get_details, ack_update, agent rules | **Done, waiting for your check** |
-| 3 | Approval CLI: pending, approve, reject, log | Not started |
+| 2 | Tools: publish_change, get_updates, get_details, ack_update, agent rules | Done |
+| 3 | Approval CLI: pending, approve, reject, log | **Done, waiting for your check** |
 | 4 | Less noise: diff checks, merging, reverts | Not started |
 | 5 | EVAL.md | Not started |
 
@@ -59,6 +59,27 @@ Verified for real (2026-12-22, fresh demo):
 5. Cursor, without mentioning the rename: *Add a "Loading users…" message to the users list while it loads.* Click **Run tool** for the bridge calls.
 6. Check: `npm start`, open http://localhost:3000, and confirm the names show and "Orders for …" uses the full name.
 
+## Step 3: Human approval (2026-12-22)
+
+**Done when:** a rejected change never reaches Cursor.
+
+Built:
+- New changes are **pending**. `get_updates` and `get_details` only give other agents approved (or superseded) changes.
+- CLI: `bridge pending` (plain English: what changed, why, what could break, with breaking changes marked and no shapes), `show <id>` (everything, including shapes), `approve <id>` (asks `[y/N]`), `reject <id> [note]`, and `log [--status] [--agent] [--limit]`.
+- Approve and reject refuse without an interactive terminal or inside an agent's shell. No MCP tool can approve, reject or set a status.
+- The rejected change and your note go back to the publishing agent only, until it acknowledges them.
+
+Tests: 147 passing. New tests cover pending and rejected changes never appearing in `get_updates`, `get_details` or `ack_update` for other agents (in the core and over MCP), every CLI command and its errors, the approval prompt (only y or yes approves), refusals without a terminal, in an agent's shell and via the real binary with piped input, the absence of approve or reject tools, and the done criterion end to end: Claude Code publishes over MCP, the human rejects in the CLI, and Cursor's `get_updates` and `get_details` never show it, while an approved change does arrive.
+
+Verified for real (2026-12-22, fresh demo, real terminal through a pty): `bridge pending` output as intended; `bridge reject` with a note, then Cursor's `get_updates` showed only the approved change and `get_details c1` was refused; Claude Code's `get_updates` showed the rejection and the note. `echo y | bridge approve c1` from Claude Code's shell was refused.
+
+### How to try step 3
+1. `cd ~/Desktop/Bridge && npm run build`, then `npm run demo -- ~/bridge-demo-3` (or run `bridge init` again in an existing demo to refresh the rules).
+2. Claude Code in `~/bridge-demo-3`: *Rename the user field `name` to `fullName` in the backend API. Only edit backend/.* It publishes and tells you the id (c1).
+3. In **your own terminal** in `~/bridge-demo-3`: `bridge pending`, then `bridge reject c1 "Keep name; the mobile app still reads it"`.
+4. Cursor, new Agent chat: *Add a "Loading users…" message to the users list.* It calls `get_updates` and finds nothing, so the frontend keeps using `name`.
+5. Optional: ask Claude Code *Check bridge for updates.* It sees the rejection and your note.
+6. Optional control: have Claude Code publish another change, run `bridge approve c2`, and check that Cursor picks that one up.
+
 ### Open items
-- DECISIONS #3 (the server starts on setup errors) and #23 (stricter superseding) are flagged for your review.
-- Step 3 must set `AUTO_APPROVE = false`.
+- DECISIONS #3 (the server starts on setup errors) and #23 (stricter superseding) are still flagged for your review.

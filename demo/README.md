@@ -27,4 +27,4 @@ Data lives in memory and resets when the server restarts.
 
 ## The scenario bridge is built for
 
-Ask Claude Code to rename `name` to `fullName` on users, or `unitPrice` to `price` on order items. Cursor's frontend breaks unless someone tells it. With bridge, Claude Code publishes the change, you approve it, and Cursor picks it up on its next task. (Publishing arrives in step 2. In step 1, both agents can only call `ping`.)
+Ask Claude Code to rename `name` to `fullName` on users, or `unitPrice` to `price` on order items. Cursor's frontend breaks unless someone tells it. With bridge, Claude Code publishes the change, you review it with `bridge pending` and approve it with `bridge approve`, and Cursor picks it up on its next task. If you reject it instead, Cursor never sees it.

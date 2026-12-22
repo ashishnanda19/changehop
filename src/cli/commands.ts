@@ -1,0 +1,170 @@
+import { listAgents } from "../core/agents.js";
+import {
+  acksFor,
+  approveChange,
+  listChanges,
+  listPending,
+  loadChange,
+  parseId,
+  rejectChange,
+  STATUSES,
+  wouldSupersede,
+  type Change,
+  type Status,
+} from "../core/changes.js";
+import { openDatabase, type Db } from "../core/db.js";
+import { BridgeError } from "../core/errors.js";
+import { resolveLocation } from "../core/location.js";
+import { formatLog, formatPending, formatPendingOne, formatShow, makeStyle, namesFrom, type Style } from "./format.js";
+
+export interface CommandIo {
+  out: (text: string) => void;
+  cwd: string;
+  env: NodeJS.ProcessEnv;
+  /** stdin and stdout are both a terminal, so a person can answer. */
+  interactive: boolean;
+  ask: (question: string) => Promise<string>;
+  color: boolean;
+}
+
+function withDb<T>(io: CommandIo, run: (db: Db) => T): T {
+  const location = resolveLocation(io.cwd, io.env);
+  const db = openDatabase(location.dbPath);
+  try {
+    return run(db);
+  } finally {
+    db.close();
+  }
+}
+
+function idArg(args: string[], command: string): number {
+  if (args.length === 0) {
+    throw new BridgeError(`\`bridge ${command}\` needs a change id.`, `Run \`bridge pending\` to see the ids, then \`bridge ${command} c3\` (for example).`);
+  }
+  return parseId(args[0], `bridge ${command}`, "Run `bridge pending` or `bridge log` to see the ids.");
+}
+
+function findChange(db: Db, seq: number): Change {
+  const change = loadChange(db, seq);
+  if (!change) {
+    throw new BridgeError(`There is no change c${seq}.`, "Run `bridge log` to see every change.");
+  }
+  return change;
+}
+
+/**
+ * Only a person at a terminal may approve or reject. This stops an agent
+ * that follows its rules from approving by accident; it is not a security
+ * boundary against an agent that tries to get around it (see README).
+ */
+function requirePerson(io: CommandIo, command: string): void {
+  const agentShell = io.env.CLAUDECODE === "1" || Boolean(io.env.BRIDGE_AGENT);
+  if (agentShell) {
+    throw new BridgeError(
+      `\`bridge ${command}\` was run from a coding agent's shell. Only a person can ${command} changes.`,
+      `Run \`bridge ${command}\` yourself, in your own terminal (not through an agent).`,
+    );
+  }
+  if (!io.interactive) {
+    throw new BridgeError(
+      `\`bridge ${command}\` needs an interactive terminal so that a person confirms it, and this is not one (input or output is redirected).`,
+      `Run \`bridge ${command}\` yourself, directly in a terminal window.`,
+    );
+  }
+}
+
+function pendingContext(db: Db) {
+  const pending = listPending(db);
+  const replaces = new Map(pending.map((c) => [c.seq, wouldSupersede(db, c)]));
+  return { pending, ctx: { replaces, names: namesFrom(listAgents(db)) } };
+}
+
+export function pending(io: CommandIo): void {
+  withDb(io, (db) => {
+    const { pending: changes, ctx } = pendingContext(db);
+    io.out(formatPending(changes, ctx, makeStyle(io.color)));
+  });
+}
+
+export function show(io: CommandIo, args: string[]): void {
+  withDb(io, (db) => {
+    const change = findChange(db, idArg(args, "show"));
+    io.out(formatShow(change, { names: namesFrom(listAgents(db)), acks: acksFor(db, change.seq) }, makeStyle(io.color)));
+  });
+}
+
+function otherAgents(db: Db, change: Change, s: Style): string {
+  const names = namesFrom(listAgents(db));
+  const others = listAgents(db).filter((a) => a.id !== change.fromAgent);
+  return others.length ? others.map((a) => s.bold(names(a.id))).join(" and ") : "other agents";
+}
+
+export async function approve(io: CommandIo, args: string[]): Promise<void> {
+  requirePerson(io, "approve");
+  const location = resolveLocation(io.cwd, io.env);
+  const s = makeStyle(io.color);
+  const db = openDatabase(location.dbPath);
+  try {
+    const seq = idArg(args, "approve");
+    const change = findChange(db, seq);
+    if (change.status !== "pending") {
+      throw new BridgeError(`${change.id} is already ${change.status}, so there is nothing to approve.`, "Run `bridge pending` to see the changes waiting for you.");
+    }
+    const { ctx } = pendingContext(db);
+    io.out(formatPendingOne(change, ctx, s) + "\n\n");
+    const answer = await io.ask(`Approve ${change.id} and send it to ${otherAgents(db, change, s)}? [y/N] `);
+    if (!/^\s*y(es)?\s*$/i.test(answer)) {
+      io.out(`Not approved. ${change.id} is still pending.\n`);
+      return;
+    }
+    const replaced = approveChange(db, seq);
+    const others = otherAgents(db, change, s);
+    io.out(`${s.green("Approved")} ${change.id}. ${others} will get it the next time ${others.includes(" and ") ? "they call" : "it calls"} get_updates.\n`);
+    if (replaced.length) io.out(`It replaces ${replaced.join(", ")}, which they will no longer see.\n`);
+  } finally {
+    db.close();
+  }
+}
+
+export function reject(io: CommandIo, args: string[]): void {
+  requirePerson(io, "reject");
+  withDb(io, (db) => {
+    const seq = idArg(args, "reject");
+    const note = args.slice(1).join(" ").trim() || null;
+    const change = rejectChange(db, seq, note);
+    const s = makeStyle(io.color);
+    const publisher = namesFrom(listAgents(db))(change.fromAgent);
+    io.out(
+      `${s.red("Rejected")} ${change.id}. ${otherAgents(db, change, s)} will never see it.\n` +
+        `${publisher} will see the rejection${note ? " and your note" : ""} the next time it calls get_updates.\n`,
+    );
+    if (!note) io.out(s.dim(`Tip: add a note next time so ${publisher} knows what to fix: bridge reject ${change.id} "use camelCase"\n`));
+  });
+}
+
+export interface LogOptions {
+  status?: string | undefined;
+  agent?: string | undefined;
+  limit?: string | undefined;
+}
+
+export function log(io: CommandIo, options: LogOptions): void {
+  withDb(io, (db) => {
+    if (options.status && !(STATUSES as readonly string[]).includes(options.status)) {
+      throw new BridgeError(`Unknown status "${options.status}".`, `Use one of: ${STATUSES.join(", ")}.`);
+    }
+    const agents = listAgents(db);
+    if (options.agent && !agents.some((a) => a.id === options.agent)) {
+      throw new BridgeError(`Unknown agent "${options.agent}".`, `Use one of: ${agents.map((a) => a.id).join(", ")}.`);
+    }
+    let limit: number | undefined;
+    if (options.limit !== undefined) {
+      limit = Number(options.limit);
+      if (!Number.isInteger(limit) || limit < 1) {
+        throw new BridgeError(`--limit must be a whole number above 0 (got "${options.limit}").`, "Try `bridge log --limit 20`.");
+      }
+    }
+    const changes = listChanges(db, { status: options.status as Status | undefined, agent: options.agent, limit });
+    io.out(formatLog(changes, namesFrom(agents), makeStyle(io.color)));
+  });
+}

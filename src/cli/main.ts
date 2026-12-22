@@ -1,30 +1,56 @@
 import { relative } from "node:path";
+import { createInterface } from "node:readline/promises";
+import { parseArgs } from "node:util";
 import { BridgeError, describeError } from "../core/errors.js";
 import { init, type InitResult } from "../core/init.js";
 import { BRIDGE_VERSION } from "../core/version.js";
+import * as commands from "./commands.js";
 
 const HELP = `bridge ${BRIDGE_VERSION}: short, human-approved updates between coding agents
 
 Usage: bridge <command>
 
-Commands:
-  init       Set bridge up in this git repository (safe to run again)
-  mcp        Run the MCP server over stdio (your agents start this, not you)
-  help       Show this help
+Review changes (you, not your agents):
+  pending                  What is waiting for your approval, in plain English
+  show <id>                One change in full, including request and response shapes
+  approve <id>             Approve a change so other agents get it (asks to confirm)
+  reject <id> [note...]    Reject a change; only its publisher sees it, with your note
+  log [--status S] [--agent A] [--limit N]
+                           Every change, newest first
 
-Coming in later steps: pending, show, approve, reject, log.
+Set up:
+  init                     Set bridge up in this git repository (safe to run again)
+  mcp                      Run the MCP server over stdio (your agents start this, not you)
+  help                     Show this help
 `;
 
 export interface Io {
   out: (text: string) => void;
   err: (text: string) => void;
   cwd: string;
+  env?: NodeJS.ProcessEnv;
+  interactive?: boolean;
+  ask?: (question: string) => Promise<string>;
+  color?: boolean;
+}
+
+async function askOnTerminal(question: string): Promise<string> {
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    return await rl.question(question);
+  } finally {
+    rl.close();
+  }
 }
 
 const defaultIo: Io = {
   out: (t) => process.stdout.write(t),
   err: (t) => process.stderr.write(t),
   cwd: process.cwd(),
+  env: process.env,
+  interactive: Boolean(process.stdin.isTTY && process.stdout.isTTY),
+  ask: askOnTerminal,
+  color: Boolean(process.stdout.isTTY) && !process.env.NO_COLOR,
 };
 
 function show(path: string, base: string): string {
@@ -37,7 +63,7 @@ export function formatInit(result: InitResult): string {
   lines.push(
     result.databaseCreated
       ? `Set up bridge in ${result.root}`
-      : `bridge was already set up in ${result.root}; refreshed the agent configs.`,
+      : `bridge was already set up in ${result.root}; refreshed the agent configs and rules.`,
   );
   if (result.worktree !== result.root) {
     lines.push(`This is a linked worktree (${result.worktree}); it shares the main checkout's database.`);
@@ -63,8 +89,30 @@ export function formatInit(result: InitResult): string {
   return lines.join("\n") + "\n";
 }
 
+function parse(args: string[], options: Record<string, { type: "string" }> = {}) {
+  try {
+    return parseArgs({ args, options, allowPositionals: true, strict: true });
+  } catch (err) {
+    throw new BridgeError((err as Error).message, "Run `bridge help` to see the commands and their options.");
+  }
+}
+
+function noArgs(command: string, rest: string[]): void {
+  if (rest.length > 0) {
+    throw new BridgeError(`\`bridge ${command}\` takes no arguments (got: ${rest.join(" ")}).`, "Run `bridge help` to see the commands.");
+  }
+}
+
 /** Run one CLI command and return the process exit code. */
-export async function main(argv: string[], io: Io = defaultIo): Promise<number> {
+export async function main(argv: string[], partial: Io = defaultIo): Promise<number> {
+  const io: Required<Io> = {
+    env: process.env,
+    interactive: false,
+    ask: async () => "",
+    color: false,
+    ...partial,
+  };
+  const cmdIo: commands.CommandIo = { out: io.out, cwd: io.cwd, env: io.env, interactive: io.interactive, ask: io.ask, color: io.color };
   const [command, ...rest] = argv;
   try {
     switch (command) {
@@ -79,14 +127,35 @@ export async function main(argv: string[], io: Io = defaultIo): Promise<number> 
         io.out(`${BRIDGE_VERSION}\n`);
         return 0;
       case "init":
-        if (rest.length > 0) {
-          throw new BridgeError(`\`bridge init\` takes no arguments (got: ${rest.join(" ")}).`, "Run `bridge init` from inside your repository.");
-        }
-        io.out(formatInit(init({ cwd: io.cwd })));
+        noArgs("init", rest);
+        io.out(formatInit(init({ cwd: io.cwd, env: io.env })));
         return 0;
       case "mcp": {
+        noArgs("mcp", rest);
         const { runStdioServer } = await import("../mcp/server.js");
-        await runStdioServer(io.cwd);
+        await runStdioServer(io.cwd, io.env);
+        return 0;
+      }
+      case "pending":
+        noArgs("pending", rest);
+        commands.pending(cmdIo);
+        return 0;
+      case "show":
+        commands.show(cmdIo, parse(rest).positionals);
+        return 0;
+      case "approve":
+        await commands.approve(cmdIo, parse(rest).positionals);
+        return 0;
+      case "reject": {
+        const { positionals, values } = parse(rest, { note: { type: "string" } });
+        const args = values.note ? [...positionals, values.note] : positionals;
+        commands.reject(cmdIo, args);
+        return 0;
+      }
+      case "log": {
+        const { positionals, values } = parse(rest, { status: { type: "string" }, agent: { type: "string" }, limit: { type: "string" } });
+        noArgs("log", positionals);
+        commands.log(cmdIo, values);
         return 0;
       }
       default:
@@ -94,7 +163,7 @@ export async function main(argv: string[], io: Io = defaultIo): Promise<number> 
     }
   } catch (err) {
     io.err(describeError(err) + "\n");
-    if (process.env.BRIDGE_DEBUG && err instanceof Error && !(err instanceof BridgeError)) {
+    if (io.env.BRIDGE_DEBUG && err instanceof Error && !(err instanceof BridgeError)) {
       io.err((err.stack ?? "") + "\n");
     }
     return 1;

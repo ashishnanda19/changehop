@@ -7,15 +7,16 @@ import { currentBranch, currentCommit } from "./git.js";
 import { findSecret, readEnvValues, type TextField } from "./secrets.js";
 
 /**
- * STEP 2 ONLY: new changes are approved as soon as they are published.
- * Step 3 adds human approval and sets this to false, so publish_change
- * stores changes as pending until someone runs `bridge approve`.
+ * Nothing reaches another agent without human approval: publish_change
+ * stores changes as pending until a person runs `bridge approve`. (Step 2
+ * of the plan approved changes straight away; that switch is now off.)
  */
-export const AUTO_APPROVE = true;
+export const AUTO_APPROVE = false;
 
 export const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"] as const;
 export type Method = (typeof METHODS)[number];
-export type Status = "pending" | "approved" | "rejected" | "superseded";
+export const STATUSES = ["pending", "approved", "rejected", "superseded"] as const;
+export type Status = (typeof STATUSES)[number];
 
 // ---------------------------------------------------------------------------
 // Input
@@ -274,15 +275,16 @@ export function formatId(seq: number): string {
 }
 
 /** Accept "c12", "C12" or "12". */
-export function parseId(value: unknown, tool: string): number {
+export function parseId(
+  value: unknown,
+  tool: string,
+  next = "Call get_updates to see the ids of your updates, then try again with one of them.",
+): number {
   const text = typeof value === "number" ? String(value) : typeof value === "string" ? value : "";
   const m = text.match(/^\s*c?(\d+)\s*$/i);
   if (!m) {
     const shown = value === undefined ? "nothing" : JSON.stringify(value);
-    throw new BridgeError(
-      `${tool} needs a change id like "c12", but got ${shown}.`,
-      "Call get_updates to see the ids of your updates, then try again with one of them.",
-    );
+    throw new BridgeError(`${tool} needs a change id like "c12", but got ${shown}.`, next);
   }
   return Number(m[1]);
 }
@@ -398,49 +400,104 @@ export function publishChange(ctx: PublishContext, raw: unknown): PublishResult 
 }
 
 /**
- * Approve a pending change and supersede what it replaces. An older pending
- * or approved change from the same agent is superseded only when the new
+ * Which older changes approving `change` would replace. An older pending
+ * or approved change from the same agent is replaced only when the new
  * change covers every one of its endpoints, and never when that would turn
  * a breaking endpoint into a non-breaking one: a reader who skipped the old
  * change must still learn that something broke.
  */
-function approveWithin(db: Db, seq: number): string[] {
-  const updated = db
-    .prepare("UPDATE changes SET status = 'approved', decided_at = ? WHERE seq = ? AND status = 'pending'")
-    .run(now(), seq);
-  if (updated.changes === 0) {
-    const change = loadChange(db, seq);
-    throw new BridgeError(
-      change ? `${formatId(seq)} is ${change.status}, not pending, so it cannot be approved.` : `There is no change ${formatId(seq)}.`,
-      "Run `bridge pending` to see the changes waiting for approval.",
-    );
-  }
-  const change = loadChange(db, seq)!;
+export function wouldSupersede(db: Db, change: Change): Change[] {
   const newer = new Map(change.endpoints.map((e) => [`${e.method} ${e.path}`, e.breaking]));
-
   const older = db
     .prepare("SELECT * FROM changes WHERE seq < ? AND from_agent = ? AND status IN ('pending', 'approved') ORDER BY seq")
-    .all(seq, change.fromAgent) as unknown as ChangeRow[];
-  const superseded: string[] = [];
-  const mark = db.prepare("UPDATE changes SET status = 'superseded', superseded_by = ? WHERE seq = ?");
-  for (const row of older) {
-    const old = hydrate(db, row);
-    const covered =
-      old.endpoints.length > 0 &&
-      old.endpoints.every((e) => {
-        const key = `${e.method} ${e.path}`;
-        return newer.has(key) && !(e.breaking && !newer.get(key));
-      });
-    if (covered) {
-      mark.run(seq, old.seq);
-      superseded.push(old.id);
-    }
-  }
-  return superseded;
+    .all(change.seq, change.fromAgent) as unknown as ChangeRow[];
+  return older
+    .map((row) => hydrate(db, row))
+    .filter(
+      (old) =>
+        old.endpoints.length > 0 &&
+        old.endpoints.every((e) => {
+          const key = `${e.method} ${e.path}`;
+          return newer.has(key) && !(e.breaking && !newer.get(key));
+        }),
+    );
 }
 
+function requirePending(db: Db, seq: number, action: "approved" | "rejected"): Change {
+  const change = loadChange(db, seq);
+  if (!change) {
+    throw new BridgeError(`There is no change ${formatId(seq)}.`, "Run `bridge pending` to see the changes waiting for you.");
+  }
+  if (change.status !== "pending") {
+    const when = change.decidedAt ? ` on ${change.decidedAt}` : "";
+    throw new BridgeError(
+      `${change.id} is already ${change.status}${when}, so it cannot be ${action}.`,
+      change.status === "approved" && action === "rejected"
+        ? "Other agents may already have it. Ask the publishing agent to publish a correcting change, then approve that."
+        : "Run `bridge pending` to see the changes waiting for you.",
+    );
+  }
+  return change;
+}
+
+function approveWithin(db: Db, seq: number): string[] {
+  const change = requirePending(db, seq, "approved");
+  db.prepare("UPDATE changes SET status = 'approved', decided_at = ? WHERE seq = ?").run(now(), seq);
+  const replaced = wouldSupersede(db, change);
+  const mark = db.prepare("UPDATE changes SET status = 'superseded', superseded_by = ? WHERE seq = ?");
+  for (const old of replaced) mark.run(seq, old.seq);
+  return replaced.map((c) => c.id);
+}
+
+/** Approve a pending change; returns the ids of the changes it replaced. Only the CLI calls this. */
 export function approveChange(db: Db, seq: number): string[] {
   return transaction(db, () => approveWithin(db, seq));
+}
+
+/** Reject a pending change. Only the publisher will see it again, with the note. Only the CLI calls this. */
+export function rejectChange(db: Db, seq: number, note: string | null): Change {
+  return transaction(db, () => {
+    requirePending(db, seq, "rejected");
+    db.prepare("UPDATE changes SET status = 'rejected', decided_at = ?, reject_reason = ? WHERE seq = ?").run(
+      now(),
+      note && note.trim() !== "" ? note.trim() : null,
+      seq,
+    );
+    return loadChange(db, seq)!;
+  });
+}
+
+export interface LogFilter {
+  status?: Status | undefined;
+  agent?: string | undefined;
+  limit?: number | undefined;
+}
+
+/** All changes, newest first, optionally filtered. */
+export function listChanges(db: Db, filter: LogFilter = {}): Change[] {
+  const rows = db
+    .prepare(
+      `SELECT * FROM changes
+       WHERE (:status IS NULL OR status = :status) AND (:agent IS NULL OR from_agent = :agent)
+       ORDER BY seq DESC LIMIT :limit`,
+    )
+    .all({ status: filter.status ?? null, agent: filter.agent ?? null, limit: filter.limit ?? -1 }) as unknown as ChangeRow[];
+  return rows.map((r) => hydrate(db, r));
+}
+
+export function listPending(db: Db): Change[] {
+  const rows = db.prepare("SELECT * FROM changes WHERE status = 'pending' ORDER BY seq").all() as unknown as ChangeRow[];
+  return rows.map((r) => hydrate(db, r));
+}
+
+/** Which agents have acknowledged a change, and when. */
+export function acksFor(db: Db, seq: number): Array<{ agentId: string; ackedAt: string }> {
+  return (
+    db.prepare("SELECT agent_id, acked_at FROM acks WHERE change_seq = ? ORDER BY acked_at").all(seq) as Array<{
+      agent_id: string;
+      acked_at: string;
+    }>
+  ).map((r) => ({ agentId: r.agent_id, ackedAt: r.acked_at }));
 }
 
 // ---------------------------------------------------------------------------
