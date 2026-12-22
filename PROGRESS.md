@@ -12,6 +12,7 @@
 | F1 | `bridge dashboard`: local review page with requirements | Done |
 | F2 | `bridge check`: frontend API calls against the backend | **Done, waiting for your check** |
 | F3 | Lane lock: folders per agent, warnings in the CLI and dashboard | **Done, waiting for your check** |
+| F4 | Antigravity as a third agent; one adapter per agent, neutral core | **Done, waiting for your check** |
 
 ## Step 1: Foundation (2026-12-22)
 
@@ -224,3 +225,25 @@ All 5 EVAL.md tasks were run in two setups, with Claude (`claude -p`, Sonnet 5.5
 5. `node ~/Desktop/Bridge/bin/bridge.js dashboard`. Box 5 says "It changes 1 file in backend/, which belongs to Claude Code". The **Agents** page lists the lanes and the uncommitted edits.
 6. Optional, to check unknown authors: edit a file in `backend/` yourself, then ask Cursor to change only `frontend/` and publish. The warning says git shows the backend file changed and that **bridge cannot tell who edited it**.
 7. Optional: break the config (for example `"codex": ["x"]`). Publishing still works, and `bridge pending` starts with "Lanes are not checked" and the fix.
+
+## Feature 4: Antigravity, and one adapter per agent (2026-12-22)
+
+Antigravity is the third agent. Its adapter writes `.agents/mcp_config.json` and `.agents/rules/bridge.md` (`trigger: always_on`), following antigravity.google/docs/mcp and /docs/rules. Claude Code's environment variables (`CLAUDE_PROJECT_DIR`, `CLAUDECODE`) moved from the core and the CLI into its adapter. A test now fails if any file outside `src/adapters/` names an agent (SPEC.md "Feature 4"; DECISIONS #88–#94).
+- **Done when:** in `test/agents.test.ts`, three MCP servers start from the config files `bridge init` wrote: `.mcp.json`, `.cursor/mcp.json` and `.agents/mcp_config.json`.
+  - Claude Code publishes, and the human approves.
+  - Cursor and Antigravity both receive the change.
+  - Cursor acknowledges it. Antigravity still has it, and `bridge show` says "Handled by: Cursor (…)" and "Not yet: Antigravity".
+  - Then Antigravity acknowledges it too.
+  - The dashboard has one "Applied by" step per agent.
+- **Existing setups:** re-running `bridge init` on a two-agent setup changes only Antigravity's two new files. Data and Cursor's acknowledgements stay. `bridge init --agents claude-code,cursor` keeps a project at two agents.
+- **Wording:** messages name every receiver ("Cursor and Antigravity").
+- **Tests:** 272 passing. New: `test/agents.test.ts` (9 tests): the "done when", the Antigravity config and rule, re-running init, upgrading from two agents, `--agents`, and the neutral-core check. 9 existing expectations were updated, because they now name three agents.
+- **Not tested here:** a real Antigravity install. I followed its docs but have not run it.
+
+### How to try Feature 4
+1. `cd ~/Desktop/Bridge && npm run build`, then `npm run demo -- ~/bridge-demo-f4` and `cd ~/bridge-demo-f4`. `ls .agents .agents/rules` shows `mcp_config.json` and `bridge.md`.
+2. Open the folder in Antigravity and trust the workspace. Check that bridge is under **… > MCP Servers > Manage MCP Servers** (CLI: `/mcp`). Ask it to **call the bridge ping tool**. It should say `You are: antigravity (Antigravity)`.
+3. Ask Claude Code: *Rename the user field `name` to `fullName` in the backend API. Only edit files in backend/.*
+4. `node ~/Desktop/Bridge/bin/bridge.js approve c1` (your terminal). It names both receivers and says it tracks each of them separately.
+5. Ask Cursor, then Antigravity, to get and apply bridge updates. Between the two, `bridge show c1` lists "Handled by: Cursor" and "Not yet: Antigravity". The dashboard change page shows "Applied by Cursor" done and "Applied by Antigravity: not yet".
+6. Existing setup: in your Feature 3 demo (`~/bridge-demo-f3`), run `node ~/Desktop/Bridge/bin/bridge.js init`. It lists both MCP configs as `unchanged` and creates the two `.agents/` files. `CLAUDE.md` and `.cursor/rules/bridge.mdc` show `updated` once, because the shared guidance now says "other agents" (DECISIONS #94). Your changes and history stay.

@@ -3,7 +3,7 @@
  * the main checkout. bridge only warns when a change touches another
  * agent's lane; it never blocks anything.
  *
- *   { "lanes": { "claude-code": ["backend"], "cursor": ["frontend"] } }
+ *   { "lanes": { "<agent id>": ["backend"], "<another agent id>": ["frontend"] } }
  *
  * A file belongs to the agent whose folder is the most specific match.
  * Files in no lane are shared.
@@ -13,15 +13,20 @@ import { join } from "node:path";
 import type { Db } from "./db.js";
 import type { Warning } from "./diffcheck.js";
 import { tryGit } from "./git.js";
+import { andList } from "./words.js";
 
 export const LANES_FILE = "bridge.config.json";
 
-export const LANES_EXAMPLE = `{
+/** An example config for these agents (the first gets "backend", the second "frontend"). */
+export function lanesExample(agentIds: string[]): string {
+  const [a = "agent-one", b = "agent-two"] = agentIds;
+  return `{
   "lanes": {
-    "claude-code": ["backend"],
-    "cursor": ["frontend"]
+    ${JSON.stringify(a)}: ["backend"],
+    ${JSON.stringify(b)}: ["frontend"]
   }
 }`;
+}
 
 export interface Lane {
   agent: string;
@@ -46,7 +51,7 @@ function normalize(folder: string): string | null {
 export function loadLanes(root: string, agentIds: string[]): LoadedLanes {
   const path = join(root, LANES_FILE);
   if (!existsSync(path)) return { config: null, error: null };
-  const fail = (what: string) => ({ config: null, error: `${LANES_FILE} ${what} Lanes are not checked until it is fixed. Example:\n${LANES_EXAMPLE}` });
+  const fail = (what: string) => ({ config: null, error: `${LANES_FILE} ${what} Lanes are not checked until it is fixed. Example:\n${lanesExample(agentIds)}` });
   let raw: unknown;
   try {
     raw = JSON.parse(readFileSync(path, "utf8"));
@@ -178,7 +183,7 @@ export function uncommittedByWorktree(db: Db, root: string, config: LanesConfig,
       for (const g of byLane) {
         if (g.lane && !agents.includes(g.lane.agent)) {
           warnings.push(
-            `${g.files.length === 1 ? "1 uncommitted file" : `${g.files.length} uncommitted files`} in ${g.lane.folder}/ (${names(g.lane.agent)}'s lane), on branch ${branch}, where only ${agents.map(names).join(" and ")} ${agents.length === 1 ? "has" : "have"} published.`,
+            `${g.files.length === 1 ? "1 uncommitted file" : `${g.files.length} uncommitted files`} in ${g.lane.folder}/ (${names(g.lane.agent)}'s lane), on branch ${branch}, where only ${andList(agents.map(names))} ${agents.length === 1 ? "has" : "have"} published.`,
           );
         }
       }
@@ -189,7 +194,7 @@ export function uncommittedByWorktree(db: Db, root: string, config: LanesConfig,
         ? "No agent has published from this branch, so bridge cannot tell who made these edits."
         : agents.length === 1
           ? `Only ${names(agents[0]!)} has published from this branch, but a person or another tool could have made these edits; bridge cannot tell.`
-          : `${agents.map(names).join(" and ")} both work on this branch, so bridge cannot tell which of them (or you) made these edits.`;
+          : `${andList(agents.map(names))} all publish from this branch, so bridge cannot tell which of them (or you) made these edits.`;
     return { path, branch, agents, byLane, warnings, authorNote };
   });
 }

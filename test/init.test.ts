@@ -14,14 +14,14 @@ function readJson(path: string) {
 }
 
 describe("bridge init", () => {
-  it("creates the database, registers both agents and ignores .bridge/", () => {
+  it("creates the database, registers every agent and ignores .bridge/", () => {
     const repo = makeRepo();
     const result = init({ cwd: repo, env: {}, launch });
 
     expect(result.databaseCreated).toBe(true);
     expect(existsSync(join(repo, ".bridge", "bridge.db"))).toBe(true);
     const db = openDatabase(result.dbPath);
-    expect(listAgents(db).map((a) => a.id)).toEqual(["claude-code", "cursor"]);
+    expect(listAgents(db).map((a) => a.id)).toEqual(["claude-code", "cursor", "antigravity"]);
     db.close();
 
     expect(readFileSync(join(repo, ".gitignore"), "utf8")).toContain(".bridge/");

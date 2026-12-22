@@ -8,6 +8,7 @@ import type { Change } from "../core/changes.js";
 import { ago, netLine } from "../cli/format.js";
 import type { Requirement } from "../core/requirements.js";
 import type { LoadedLanes, WorktreeEdits } from "../core/lanes.js";
+import { andList } from "../core/words.js";
 import { LIMITS_NOTE, type ContractReport, type Finding } from "../core/contract/check.js";
 import { esc, html, raw, toString, type Html } from "./html.js";
 import { statusLabel, type ActivityEvent, type AgentActivity, type Declaration, type HistoryFilter, type HistoryRow, type Names } from "./model.js";
@@ -37,10 +38,6 @@ function plural(n: number, word: string): string {
   return `${n} ${word}${n === 1 ? "" : "s"}`;
 }
 
-function andList(items: string[]): string {
-  if (items.length <= 1) return items.join("");
-  return `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
-}
 
 function time(iso: string): string {
   const d = new Date(iso);

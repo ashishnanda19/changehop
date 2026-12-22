@@ -3,12 +3,17 @@ import { dirname, relative } from "node:path";
 import { BridgeError } from "../core/errors.js";
 import type { FileChange } from "./types.js";
 
-/** A local stdio server entry, in the format both Claude Code and Cursor document. */
+/**
+ * A local stdio server entry in an `mcpServers` config. Each agent documents
+ * its own optional fields (Claude Code and Cursor want `type`, Antigravity
+ * takes `cwd`); the adapter decides which to write.
+ */
 export interface McpServerEntry {
-  type: "stdio";
+  type?: "stdio";
   command: string;
   args: string[];
   env: Record<string, string>;
+  cwd?: string;
 }
 
 /**

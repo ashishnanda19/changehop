@@ -2,15 +2,15 @@
 
 bridge lets one developer run several coding agents on one git repo. When one agent changes something another depends on, the other gets a short, human-approved update instead of the whole history.
 
-Version 1 covers API changes made by **Claude Code** (backend) and used by **Cursor** (frontend). Everything runs locally: no accounts, no telemetry.
+It supports **Claude Code**, **Cursor** and **Antigravity**. Any of them can publish an API change, and every other one receives it once you approve it. bridge tracks each agent separately. Everything runs locally: no accounts, no telemetry.
 
-> **Status: step 4 of 5 (less noise).** Agents publish API changes, you review them with `bridge pending`, and only the ones you approve reach the other agent, merged so that only the final shape arrives. See [PROGRESS.md](PROGRESS.md). Publishing and reading updates arrive in step 2, and approval in step 3. See [PROGRESS.md](PROGRESS.md).
+> **Status:** version 1 plus Features 1–4 (dashboard, contract check, lanes, Antigravity). Agents publish API changes, you review them with `bridge pending` or `bridge dashboard`, and only the ones you approve reach the other agents, merged so that only the final shape arrives. See [PROGRESS.md](PROGRESS.md).
 
 ## Requirements
 
 - macOS or Linux, with git
 - Node **22.13 or later** (check with `node --version`; bridge uses the built-in `node:sqlite`)
-- Claude Code (`claude --version`) and/or Cursor
+- At least two of: Claude Code (`claude --version`), Cursor, Antigravity
 
 ## Setup (exact steps)
 
@@ -67,13 +67,22 @@ Repo root: /Users/you/bridge-demo
 
 The reply should say `You are: cursor (Cursor)`, show the same repo root, and list `claude-code` as last seen.
 
+### 5. Ping from Antigravity
+
+1. Open `~/bridge-demo` in Antigravity and **trust the workspace** when it asks. Until you do, it does not start the servers in the folder's `.agents/mcp_config.json`.
+2. Check that **bridge** is listed: in the IDE, the **…** menu at the top of the agent panel > **MCP Servers** > **Manage MCP Servers**. In the Antigravity CLI, type `/mcp`.
+3. Ask the agent: **call the bridge ping tool**, and allow the tool call.
+
+The reply should say `You are: antigravity (Antigravity)`.
+
 ### If ping fails
 
 - **Claude Code:** `claude mcp get bridge` shows the problem. If you rejected the server by mistake, run `claude mcp reset-project-choices` and start `claude` again.
 - **Cursor:** open the Output panel (`Cmd+Shift+U`) and pick **MCP Logs**.
+- **Antigravity:** open **Manage MCP Servers** (CLI: `/mcp`). Restart **bridge** there after running `bridge init` again. If it is not listed, check that the workspace is trusted.
 - If the tool runs but returns an error, the error says what to do next. Most fixes are "run `bridge init` again in the project".
 
-> Config formats were checked against the official docs on 2026-12-22: [Claude Code MCP](https://code.claude.com/docs/en/mcp) and Cursor's MCP page. `cursor.com/docs/mcp` now redirects to `docs.grok.com/build/agents-window/mcp`, which documents the same `.cursor/mcp.json` format.
+> Config formats were checked against the official docs on 2026-12-22: [Claude Code MCP](https://code.claude.com/docs/en/mcp) and Cursor's MCP page. `cursor.com/docs/mcp` now redirects to `docs.grok.com/build/agents-window/mcp`, which documents the same `.cursor/mcp.json` format. Antigravity: [MCP](https://antigravity.google/docs/mcp) and [Rules](https://antigravity.google/docs/rules).
 
 ## Use it in your own project
 
@@ -85,11 +94,13 @@ bridge init
 `bridge init` is safe to run again. It:
 
 - creates `.bridge/bridge.db` in the repo's main checkout and adds `.bridge/` to `.gitignore`
-- registers the two agents, `claude-code` and `cursor`
-- adds a `bridge` server (`"type": "stdio"`) to `.mcp.json` (Claude Code) and `.cursor/mcp.json` (Cursor). It leaves every other server alone, and it refuses to replace a `bridge` entry that some other tool wrote.
-- adds the agent rules: a marked section in `CLAUDE.md` (your own text in that file is kept), and `.cursor/rules/bridge.mdc` (always applied). Both say: call `get_updates` before a task and always before frontend work, then apply and `ack_update` each update. After changing an API, call `publish_change`. Never approve changes.
+- registers the agents: `claude-code`, `cursor` and `antigravity`. To set up only some of them, run `bridge init --agents claude-code,cursor`.
+- adds a `bridge` server to each agent's MCP config: `.mcp.json` (Claude Code), `.cursor/mcp.json` (Cursor) and `.agents/mcp_config.json` (Antigravity). It leaves every other server alone, and it refuses to replace a `bridge` entry that some other tool wrote.
+- adds the agent rules: a marked section in `CLAUDE.md` (your own text in that file is kept), `.cursor/rules/bridge.mdc` and `.agents/rules/bridge.md` (both always applied). They all say: call `get_updates` before a task and always before frontend work, then apply and `ack_update` each update. After changing an API, call `publish_change`. Never approve changes.
 
 The configs contain absolute paths to this copy of bridge and to the Node that ran `init`. If you move either one, run `bridge init` again.
+
+**Already set up for two agents?** Nothing changes until you run `bridge init` again. When you do, it adds Antigravity's two files and registers it, and it refreshes bridge's own section of the rules. Your MCP configs, your own text and all data stay as they are. Antigravity then gets one update per endpoint with the approved API so far, and it tracks its own acknowledgements.
 
 ### Worktrees
 
@@ -143,7 +154,7 @@ Setup:
 
 | Command       | What it does                                                    |
 | ------------- | --------------------------------------------------------------- |
-| `bridge init` | Set bridge up in the current git repository                     |
+| `bridge init [--agents a,b]` | Set bridge up in the current git repository, for every agent or only those listed |
 | `bridge mcp`  | Run the MCP server over stdio. Your agents start this, not you. |
 | `bridge help` | Show help                                                       |
 
@@ -229,8 +240,8 @@ npm run typecheck # type-checks src and tests
 
 Layout:
 
-- `src/core/`: database (schema in `db.ts`), location, agents, init. No MCP or CLI code here.
-- `src/adapters/`: one file per agent (Claude Code, Cursor). Adding an agent means adding an adapter.
+- `src/core/`: database (schema in `db.ts`), location, agents, init. No MCP or CLI code here, and no agent names: a test checks that nothing outside `src/adapters/` names one.
+- `src/adapters/`: one file per agent (Claude Code, Cursor, Antigravity). Each has its config files, its rule format, its next steps and any environment variables it sets. Adding an agent means adding an adapter and listing it in `src/adapters/index.ts`.
 - `src/mcp/`: the MCP server and its tools.
 - `src/cli/`: the `bridge` command.
 - `bin/bridge.js`: entry point. It checks the Node version first.

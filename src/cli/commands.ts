@@ -1,3 +1,4 @@
+import { inAdapterOrder, inAgentShell } from "../adapters/index.js";
 import { listAgents } from "../core/agents.js";
 import {
   acksFor,
@@ -20,6 +21,7 @@ import { BridgeError } from "../core/errors.js";
 import { resolveLocation } from "../core/location.js";
 import { runCheck } from "../core/contract/check.js";
 import { loadLanes, uncommittedByWorktree } from "../core/lanes.js";
+import { andList } from "../core/words.js";
 import { formatCheck, formatLanes, formatLog, formatPending, formatPendingOne, formatShow, makeStyle, namesFrom, type Style } from "./format.js";
 
 export interface CommandIo {
@@ -65,7 +67,7 @@ function findChange(db: Db, seq: number): Change {
  * boundary against an agent that tries to get around it (see README).
  */
 function requirePerson(io: CommandIo, command: string, what = `${command} changes`): void {
-  const agentShell = io.env.CLAUDECODE === "1" || Boolean(io.env.BRIDGE_AGENT);
+  const agentShell = inAgentShell(io.env) || Boolean(io.env.BRIDGE_AGENT);
   if (agentShell) {
     throw new BridgeError(
       `\`bridge ${command}\` was run from a coding agent's shell. Only a person can ${what}.`,
@@ -92,7 +94,7 @@ export function pending(io: CommandIo): void {
   const { root } = resolveLocation(io.cwd, io.env);
   withDb(io, (db) => {
     const { pending: changes, ctx } = pendingContext(db);
-    const lanesError = loadLanes(root, listAgents(db).map((a) => a.id)).error;
+    const lanesError = loadLanes(root, inAdapterOrder(listAgents(db).map((a) => a.id))).error;
     io.out(formatPending(changes, { ...ctx, lanesError }, makeStyle(io.color)));
   });
 }
@@ -102,9 +104,9 @@ export function lanes(io: CommandIo): void {
   withDb(io, (db) => {
     const agents = listAgents(db);
     const names = namesFrom(agents);
-    const loaded = loadLanes(root, agents.map((a) => a.id));
+    const loaded = loadLanes(root, inAdapterOrder(agents.map((a) => a.id)));
     const edits = loaded.config ? uncommittedByWorktree(db, root, loaded.config, names) : [];
-    io.out(formatLanes({ loaded, edits, names, agentIds: agents.map((a) => a.id) }, makeStyle(io.color)));
+    io.out(formatLanes({ loaded, edits, names, agentIds: inAdapterOrder(agents.map((a) => a.id)) }, makeStyle(io.color)));
   });
 }
 
@@ -114,6 +116,7 @@ export function show(io: CommandIo, args: string[]): void {
     const ctx = {
       names: namesFrom(listAgents(db)),
       acks: acksFor(db, change.seq),
+      receivers: inAdapterOrder(listAgents(db).map((a) => a.id)).filter((id) => id !== change.fromAgent),
       drafts: draftsOf(db, change.seq),
       net: change.status === "pending" ? netEndpoints(db, change) : null,
     };
@@ -124,7 +127,7 @@ export function show(io: CommandIo, args: string[]): void {
 function otherAgents(db: Db, change: Change, s: Style): string {
   const names = namesFrom(listAgents(db));
   const others = listAgents(db).filter((a) => a.id !== change.fromAgent);
-  return others.length ? others.map((a) => s.bold(names(a.id))).join(" and ") : "other agents";
+  return others.length ? andList(others.map((a) => s.bold(names(a.id)))) : "other agents";
 }
 
 export async function approve(io: CommandIo, args: string[]): Promise<void> {
@@ -144,7 +147,8 @@ export async function approve(io: CommandIo, args: string[]): Promise<void> {
     }
     const replaced = approveChange(db, seq);
     const others = otherAgents(db, change, s);
-    io.out(`${s.green("Approved")} ${change.id}. ${others} will get it the next time ${others.includes(" and ") ? "they call" : "it calls"} get_updates.\n`);
+    const several = listAgents(db).filter((a) => a.id !== change.fromAgent).length > 1;
+    io.out(`${s.green("Approved")} ${change.id}. ${others} will get it the next time ${several ? "they call" : "it calls"} get_updates${several ? ", and bridge tracks each of them separately" : ""}.\n`);
     const drafts = ctx.drafts.get(seq) ?? [];
     if (drafts.length) io.out(`It includes ${drafts.map((d) => d.id).join(", ")}, which go out with it as one update.\n`);
     if (replaced.length) io.out(`It replaces ${replaced.join(", ")}. An agent that has not applied ${replaced.length === 1 ? "that" : "those"} yet gets ${replaced.length === 1 ? "it" : "them"} merged with ${change.id} into one update.\n`);

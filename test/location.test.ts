@@ -36,9 +36,10 @@ describe("resolveLocation", () => {
     expect(resolveLocation(elsewhere, { BRIDGE_WORKTREE: repo }).worktree).toBe(repo);
   });
 
-  it("falls back to CLAUDE_PROJECT_DIR, which Claude Code sets for its servers", () => {
+  it("falls back to a folder the agent names (an adapter hint), then cwd", () => {
     const repo = makeRepo();
-    expect(resolveLocation(tempDir(), { CLAUDE_PROJECT_DIR: repo }).worktree).toBe(repo);
+    expect(resolveLocation(tempDir(), {}, ["/no/such/folder", repo]).worktree).toBe(repo);
+    expect(resolveLocation(repo, {}, ["/no/such/folder"]).worktree).toBe(repo);
   });
 
   it("lets BRIDGE_ROOT override the database location", () => {

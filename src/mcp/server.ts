@@ -9,6 +9,7 @@ import { openDatabase, type Db } from "../core/db.js";
 import { describeError } from "../core/errors.js";
 import { currentBranch } from "../core/git.js";
 import { resolveLocation, type Location } from "../core/location.js";
+import { projectDirHints } from "../adapters/index.js";
 import { BRIDGE_VERSION } from "../core/version.js";
 import { readerHasFiles } from "../core/diffcheck.js";
 import { formatAck, formatDetails, formatPublished, formatUpdates } from "./format.js";
@@ -31,13 +32,14 @@ export interface ServerEnv {
   BRIDGE_AGENT?: string | undefined;
   BRIDGE_ROOT?: string | undefined;
   BRIDGE_WORKTREE?: string | undefined;
-  CLAUDE_PROJECT_DIR?: string | undefined;
+  /** Anything else the agent sets; adapters may read it (AgentAdapter.projectDir). */
+  [name: string]: string | undefined;
 }
 
 export function setUp(cwd: string, env: ServerEnv): Setup {
   let db: Db | undefined;
   try {
-    const location = resolveLocation(cwd, env);
+    const location = resolveLocation(cwd, env, projectDirHints(env));
     db = openDatabase(location.dbPath);
     const agent = resolveAgent(db, env.BRIDGE_AGENT);
     return { ok: true, ctx: { db, agent, location } };
@@ -117,7 +119,7 @@ export const TOOLS: ToolDef[] = [
       title: "Get updates from other agents",
       description:
         "List approved changes from other agents that you have not acknowledged yet, breaking changes first. " +
-        "Each update gives the endpoints, what changed since the version you had and the complete new shapes; trust them instead of re-reading the other agent's code. " +
+        "Each update gives the endpoints, what changed since the version you had and the complete new shapes; trust them instead of re-reading other agents' code. " +
         "Repeated changes to the same endpoints are merged into one update with an id like c1+c3; changes that were undone are skipped. " +
         "Call it before starting a task, and always before frontend work. For each update: update your code, then ack_update with the same id. Call get_details only for the reasons or full history.",
       inputSchema: { type: "object", properties: {} },

@@ -204,7 +204,7 @@ describe("bridge dashboard: reviewing a change", () => {
     expect(loadChange(db, c.seq)!.status).toBe("approved");
     expect(listUpdates(db, "cursor").map((u) => u.id)).toEqual([c.id]);
     const page = text((await b.get(`/c/${c.id}`)).body);
-    expect(page).toContain(`Cleared ${c.id}. Cursor gets it the next time it calls get_updates.`);
+    expect(page).toContain(`Cleared ${c.id}. Cursor and Antigravity get it the next time they call get_updates.`);
     expect(page).toMatch(/Cleared \d{4}-\d\d-\d\d \d\d:\d\d/);
     expect(page).not.toContain("I have read this change");
   });
@@ -240,9 +240,9 @@ describe("bridge dashboard: reviewing a change", () => {
       const shown = text(shownByDefault(html));
       expect(shown).toContain("What changed Users now have fullName instead of name.");
       expect(shown).toContain("Why Product wants full names on the profile page.");
-      expect(shown).toContain("Net change for Cursor GET /api/users/:id: new to the other agents");
-      expect(shown).toContain("Breaks: GET /api/users/:id. Cursor's code that calls it the old way stops working");
-      expect(shown).toContain("Breaking Cursor's code will stop working until it is updated.");
+      expect(shown).toContain("Net change for Cursor and Antigravity GET /api/users/:id: new to the other agents");
+      expect(shown).toContain("Breaks: GET /api/users/:id. Cursor and Antigravity's code that calls it the old way stops working");
+      expect(shown).toContain("Breaking Cursor and Antigravity's code will stop working until it is updated.");
       // No shapes, types or file names until "Show code" is opened.
       expect(shown).not.toContain("fullName: string");
       expect(shown).not.toContain("backend/app.js");

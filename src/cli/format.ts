@@ -4,7 +4,7 @@ import type { AgentRecord } from "../core/agents.js";
 import { isBreaking, type Change, type NetEndpoint } from "../core/changes.js";
 import type { ContractReport } from "../core/contract/check.js";
 import { LIMITS_NOTE } from "../core/contract/check.js";
-import { LANES_EXAMPLE, LANES_FILE, type LoadedLanes, type WorktreeEdits } from "../core/lanes.js";
+import { lanesExample, LANES_FILE, type LoadedLanes, type WorktreeEdits } from "../core/lanes.js";
 import { describeDiff, describeDiffPlain, diffShapes, isEmptyDiff, type ShapeDiff } from "../core/shapes.js";
 
 export interface Style {
@@ -167,6 +167,8 @@ export interface ShowContext {
   /** Only for a pending change: compared with what the other agents last received. */
   net: NetEndpoint[] | null;
   acks: Array<{ agentId: string; ackedAt: string; autoReason: string | null }>;
+  /** Agents other than the publisher; each is tracked separately. */
+  receivers?: string[];
 }
 
 export function formatShow(c: Change, ctx: ShowContext, s: Style): string {
@@ -216,6 +218,8 @@ export function formatShow(c: Change, ctx: ShowContext, s: Style): string {
           ? `${ctx.names(a.agentId)} (skipped: a newer change covered it)`
           : `${ctx.names(a.agentId)} (${localTime(a.ackedAt)})`;
     lines.push(`${s.bold("Handled by:")} ${ctx.acks.length ? ctx.acks.map(how).join(", ") : "nobody yet"}`);
+    const waiting = (ctx.receivers ?? []).filter((id) => !ctx.acks.some((a) => a.agentId === id));
+    if (c.status === "approved" && ctx.acks.length && waiting.length) lines.push(`${s.bold("Not yet:")} ${waiting.map(ctx.names).join(", ")}`);
   }
   if (c.status === "pending") lines.push("", s.dim(`Approve: bridge approve ${c.id}   Reject: bridge reject ${c.id} "why"`));
   return lines.join("\n") + "\n";
@@ -285,7 +289,7 @@ export function formatLanes(v: LanesView, s: Style): string {
       lines.push(
         `No lanes are set. To give each agent its own folders, create ${LANES_FILE} at the top of the repository, for example:`,
         "",
-        ...LANES_EXAMPLE.split("\n").map((l) => `  ${l}`),
+        ...lanesExample(v.agentIds).split("\n").map((l) => `  ${l}`),
         "",
         `Agent ids: ${v.agentIds.join(", ") || "none yet (run \`bridge init\`)"}. Folders are relative to the repository; the most specific folder wins, and files in no lane are shared.`,
         "bridge then warns you when a change touches another agent's folder. It never blocks anything.",

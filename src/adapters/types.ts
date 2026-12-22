@@ -14,7 +14,19 @@ export interface AgentAdapter {
   install(ctx: InstallContext): FileChange[];
   /** Plain-English steps the person must do after `bridge init`. */
   afterInstall: string[];
+  /**
+   * The project folder, if this agent names it in the environment of the
+   * MCP servers it starts. Used only when BRIDGE_WORKTREE is not set.
+   */
+  projectDir?(env: AgentEnv): string | undefined;
+  /**
+   * True when `env` is a shell this agent runs commands in, so a person did
+   * not type the command. Lets `bridge approve` refuse an agent.
+   */
+  isAgentShell?(env: AgentEnv): boolean;
 }
+
+export type AgentEnv = Readonly<Record<string, string | undefined>>;
 
 export interface InstallContext {
   worktree: string;

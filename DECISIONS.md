@@ -240,3 +240,22 @@ Small technical decisions, made without asking, with the reason. Newest at the b
 86. **The agent is told too, but not told to undo.** Its publish reply says the change is outside its lane and that the user will see the warning. It asks the agent to tell the user why, or to leave the files to their owner. The developer decides; bridge does not.
 
 87. **The contract check does not use lanes yet.** `bridge check` still guesses frontend and backend from server frameworks (#78). Lanes say who owns a folder, not whether it is frontend. Mapping one to the other would need another setting, and nothing has asked for it yet.
+
+88. **Adapters gained two optional hooks instead of the core reading agent variables.**
+    - `projectDir(env)`: Claude Code's `CLAUDE_PROJECT_DIR`, used when `BRIDGE_WORKTREE` is missing.
+    - `isAgentShell(env)`: Claude Code's `CLAUDECODE=1`, so `bridge approve` refuses an agent's shell.
+
+    `resolveLocation` now takes the hints as a list, and `src/adapters/index.ts` collects them from every adapter. A test reads every `.ts` file outside `src/adapters/` and fails if one names an agent (id or display name). That makes "keep the core neutral" checkable, not a promise. `core/init.ts` still imports the adapter list as its default. That list names no agent itself; it is where agents are chosen.
+
+89. **Antigravity's rule goes in `.agents/rules/bridge.md`, not `AGENTS.md`.** The docs accept both. `AGENTS.md` is read by other tools as well (including Cursor), which would then get bridge's rules twice. A rule file in `.agents/rules/` must start with `trigger:` frontmatter, or Antigravity silently drops it. A test checks the first line. `.agents/` is the current folder name; the docs call `.agent/` legacy.
+
+90. **Antigravity's MCP entry has no `type` and sets `cwd`.** Its docs list `command`, `args`, `env` and `cwd`, and say a `command` means stdio; `type` is not in its schema. `McpServerEntry.type` became optional, so each adapter writes only the fields its agent documents.
+
+91. **`bridge init` sets up every supported agent by default; `--agents` narrows it.** Before this, init always set up both agents, so setting up all three keeps that rule. Projects that do not use Antigravity can run `bridge init --agents claude-code,cursor`. An agent that is registered but never connects does no harm: nothing waits on it. The dashboard shows "Applied by Antigravity: not yet", which is true.
+
+92. **An agent added later gets the approved API so far.** This is the existing rule for any reader (all approved changes it has not acknowledged, merged per endpoint), so the newcomer gets one update per endpoint, not the whole history. The alternative, marking older changes as handled when an agent joins, would hide changes the new agent's code may not match yet.
+
+93. **Agents are listed in the order they were registered (`ORDER BY rowid`), not alphabetically.** Messages then read "Cursor and Antigravity", the order init sets them up and the order existing setups added them, instead of starting with the newcomer. The lanes example uses the same order.
+
+94. **Messages that named "the other agent" now say "other agents", and lists of names use "A, B and C".** The approve message adds "bridge tracks each of them separately" when there is more than one receiver.
+

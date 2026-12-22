@@ -1,7 +1,7 @@
 /**
  * What every agent should know about bridge, in a neutral form. Each
- * adapter renders this into its own rule format (CLAUDE.md section,
- * Cursor .mdc rule, ...), so all agents get the same instructions.
+ * adapter renders this into its own rule format (a section in a shared
+ * instructions file, a rule file, ...), so all agents get the same text.
  */
 export const GUIDANCE_TITLE = "bridge: keep the other agents in sync";
 
@@ -12,13 +12,13 @@ export const GUIDANCE_BODY = `This project uses bridge (the "bridge" MCP server)
 
 **Before starting a task, and always before any frontend work:**
 1. Call the bridge \`get_updates\` tool.
-2. Each update lists its endpoints, what changed and the complete new shapes. A human approved it: trust it. Do not read the other agent's code (for example the backend) to double-check it; open the files it lists only if something you need is missing from the update. Change the code that uses those endpoints so it matches the new shapes exactly. Call \`get_details\` with its id only if you need the reasons or the change-by-change history.
+2. Each update lists its endpoints, what changed and the complete new shapes. A human approved it: trust it. Do not read another agent's code (for example the backend) to double-check it; open the files it lists only if something you need is missing from the update. Change the code that uses those endpoints so it matches the new shapes exactly. Call \`get_details\` with its id only if you need the reasons or the change-by-change history.
 3. When your code matches, call \`ack_update\` with that id. Do not acknowledge an update you have not applied.
 
 Several changes to the same endpoints arrive as one update, with an id like \`c1+c3\`: apply the final shapes it shows and acknowledge it with that same id.
 
 **After you change any API route, request shape or response shape:**
-- Call \`publish_change\` before you finish. List every changed endpoint with its complete request and response shape after the change, not just the difference: the other agent may not have your files.
+- Call \`publish_change\` before you finish. List every changed endpoint with its complete request and response shape after the change, not just the difference: the other agents may not have your files.
 - Set \`breaking: true\` if code using the old version stops working (renamed or removed fields, changed types, removed routes).
 - Publish once per logical change. If you undo an earlier change of yours, publish the undo with \`reverts: ["c4"]\` (its id).
 - If the reply lists routes that changed in git but are not in your change, publish those too.

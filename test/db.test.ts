@@ -83,7 +83,7 @@ describe("agents", () => {
     registerAgent(db, "cursor", "Cursor");
     registerAgent(db, "claude-code", "Claude Code");
     expect(() => resolveAgent(db, "Cursor")).toThrow(/Did you mean "cursor"/);
-    expect(() => resolveAgent(db, "copilot")).toThrow(/one of: claude-code, cursor/);
+    expect(() => resolveAgent(db, "copilot")).toThrow(/one of: cursor, claude-code/);
     db.close();
   });
 });

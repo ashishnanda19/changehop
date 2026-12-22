@@ -23,6 +23,11 @@ export const claudeCode: AgentAdapter = {
       upsertSection(join(worktree, "CLAUDE.md"), `## ${GUIDANCE_TITLE}\n\n${GUIDANCE_BODY}`, worktree),
     ];
   },
+  // Claude Code sets CLAUDE_PROJECT_DIR for the MCP servers it starts, and
+  // CLAUDECODE=1 in the shells it runs commands in.
+  // Source: https://code.claude.com/docs/en/mcp and /settings (checked 2026-12-22).
+  projectDir: (env) => env.CLAUDE_PROJECT_DIR,
+  isAgentShell: (env) => env.CLAUDECODE === "1",
   afterInstall: [
     "Run `claude` in this folder and approve the \"bridge\" server when it asks (check with `claude mcp list`).",
     "Ask it: \"call the bridge ping tool\".",

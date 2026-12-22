@@ -161,3 +161,26 @@ The developer assigns folders to each agent in a config file. bridge warns, in t
 
 ### Not in this feature
 Blocking, or git hooks that refuse commits. Watching files between publishes. The contract check still guesses which code is frontend and backend (DECISIONS #78); it does not use lanes yet.
+
+## FEATURE 4: ANTIGRAVITY, AND ONE ADAPTER PER AGENT (2026-12-22)
+
+Everything agent-specific lives in one adapter per agent, and the core stays neutral. A third agent, Antigravity, is added as an adapter. Existing setups keep working. Done when: an approved change reaches all three agents, and each is tracked separately.
+
+### What an adapter holds
+- Its id and display name.
+- The MCP config files it writes, in the agent's own format, and its rule file.
+- The steps the developer follows after `bridge init`.
+- Optionally, environment variables the agent sets: the project folder it gives its MCP servers (Claude Code: `CLAUDE_PROJECT_DIR`), and how to tell that a command runs in the agent's shell, so `bridge approve` refuses it (Claude Code: `CLAUDECODE=1`).
+
+The core, the MCP server, the CLI and the dashboard never name an agent. They get these through `src/adapters/index.ts`, the only list of agents. A test fails if any file outside `src/adapters/` names one.
+
+### Antigravity (per antigravity.google/docs/mcp and /docs/rules, checked 2026-12-22)
+- MCP: `.agents/mcp_config.json`, `{"mcpServers": {"bridge": {"command", "args", "env", "cwd"}}}`. There is no `type` field: a `command` means a local stdio server. The developer must trust the workspace before Antigravity starts it.
+- Rules: `.agents/rules/bridge.md`, starting with `trigger: always_on` frontmatter (without frontmatter the file is ignored). It holds the same guidance as the other agents. `AGENTS.md` is not used, because other tools read it too.
+- Antigravity documents no variable that marks its shell, so only `BRIDGE_AGENT` (set in the MCP server's environment) and the interactive-terminal check stop it from approving.
+
+### Several receivers
+- An approved change goes to every agent except its publisher. Each one gets it, acknowledges it and skips it on its own.
+- `bridge show` lists who handled the change and who has not yet. The dashboard has one "Applied by" step per receiving agent. Approve messages name every receiver.
+- `bridge init` sets up every supported agent. `bridge init --agents claude-code,cursor` sets up only those listed.
+- An existing two-agent setup changes only when `bridge init` runs again. Then Antigravity's files are added and it is registered. Existing files, data and acknowledgements stay. The new agent receives the approved API so far, grouped by endpoint, like any agent that has not applied it.

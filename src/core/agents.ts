@@ -33,7 +33,7 @@ export function registerAgent(db: Db, id: string, displayName: string): void {
 }
 
 export function listAgents(db: Db): AgentRecord[] {
-  const rows = db.prepare("SELECT * FROM agents ORDER BY id").all() as unknown as AgentRow[];
+  const rows = db.prepare("SELECT * FROM agents ORDER BY rowid").all() as unknown as AgentRow[];
   return rows.map(toRecord);
 }
 

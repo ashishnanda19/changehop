@@ -161,9 +161,9 @@ describe("bridge approve", () => {
     publish();
     const r = await bridge(["approve", "c1"], { answers: ["y"] });
     expect(r.code).toBe(0);
-    expect(r.questions).toEqual(["Approve c1 and send it to Cursor? [y/N] "]);
+    expect(r.questions).toEqual(["Approve c1 and send it to Cursor and Antigravity? [y/N] "]);
     expect(r.out).toContain("What changed:");
-    expect(r.out).toContain("Approved c1. Cursor will get it the next time it calls get_updates.");
+    expect(r.out).toContain("Approved c1. Cursor and Antigravity will get it the next time they call get_updates, and bridge tracks each of them separately.");
     expect(withDb((db) => listUpdates(db, "cursor").map((c) => c.id))).toEqual(["c1"]);
   });
 
@@ -240,7 +240,7 @@ describe("bridge reject", () => {
     publish();
     const r = await bridge(["reject", "c1", "Use", "camelCase", "please"]);
     expect(r.code).toBe(0);
-    expect(r.out).toContain("Rejected c1. Cursor will never see it.");
+    expect(r.out).toContain("Rejected c1. Cursor and Antigravity will never see it.");
     expect(r.out).toContain("Claude Code will see the rejection and your note the next time it calls get_updates.");
     withDb((db) => {
       expect(loadChange(db, 1)!.rejectReason).toBe("Use camelCase please");
@@ -289,7 +289,7 @@ describe("bridge log", () => {
   it("explains bad filters", async () => {
     const { bridge } = setup();
     expect((await bridge(["log", "--status", "done"])).err).toContain("Use one of: pending, approved, rejected, superseded.");
-    expect((await bridge(["log", "--agent", "Cursor"])).err).toContain("Use one of: claude-code, cursor.");
+    expect((await bridge(["log", "--agent", "Cursor"])).err).toContain("Use one of: claude-code, cursor, antigravity.");
     expect((await bridge(["log", "--limit", "0"])).err).toContain("--limit must be a whole number above 0");
     expect((await bridge(["log", "--colour"])).err).toMatch(/Unknown option[\s\S]*bridge help/);
   });

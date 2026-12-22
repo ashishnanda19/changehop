@@ -3,6 +3,7 @@ import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { BridgeError, describeError } from "../core/errors.js";
 import { init, type InitResult } from "../core/init.js";
+import { ADAPTERS, adaptersFor } from "../adapters/index.js";
 import { BRIDGE_VERSION } from "../core/version.js";
 import * as commands from "./commands.js";
 
@@ -26,7 +27,9 @@ Review changes (you, not your agents):
                            and uncommitted edits in each agent's folders
 
 Set up:
-  init                     Set bridge up in this git repository (safe to run again)
+  init [--agents a,b]      Set bridge up in this git repository for every supported agent
+                           (${ADAPTERS.map((a) => a.id).join(", ")}), or only those listed.
+                           Safe to run again
   mcp                      Run the MCP server over stdio (your agents start this, not you)
   help                     Show this help
 `;
@@ -142,10 +145,14 @@ export async function main(argv: string[], partial: Io = defaultIo): Promise<num
       case "-v":
         io.out(`${BRIDGE_VERSION}\n`);
         return 0;
-      case "init":
-        noArgs("init", rest);
-        io.out(formatInit(init({ cwd: io.cwd, env: io.env })));
+      case "init": {
+        const { positionals, values } = parse(rest, { agents: { type: "string" } });
+        noArgs("init", positionals);
+        const adapters = values.agents === undefined ? undefined : adaptersFor(values.agents.split(",").map((x) => x.trim()).filter(Boolean));
+        if (adapters?.length === 0) throw new BridgeError("`--agents` needs at least one agent id.", `For example: bridge init --agents ${ADAPTERS.map((a) => a.id).join(",")}`);
+        io.out(formatInit(init({ cwd: io.cwd, env: io.env, ...(adapters ? { adapters } : {}) })));
         return 0;
+      }
       case "mcp": {
         noArgs("mcp", rest);
         const { runStdioServer } = await import("../mcp/server.js");

@@ -22,6 +22,7 @@ import type { Db } from "../core/db.js";
 import { BridgeError } from "../core/errors.js";
 import { tryGit } from "../core/git.js";
 import { loadLanes, uncommittedByWorktree } from "../core/lanes.js";
+import { andList } from "../core/words.js";
 import { addRequirement, linkChange, parseRequirementId, setRequirementDone, unlinkChange, listRequirements, requirementsFor } from "../core/requirements.js";
 import * as model from "./model.js";
 import { approvedShapes, checkContract, scanWorktree, segmentsOf, type Finding, type Scanned, type ShapeVersion } from "../core/contract/check.js";
@@ -305,7 +306,7 @@ export function startDashboard(opts: DashboardOptions): Promise<Dashboard> {
           if (!change) throw new HttpError(404, `There is no change ${id}.`, "Open a change from the Waiting or History page.");
           const names = model.names(db);
           const others = model.declaration(db, change).receivers.map((a) => names(a.id));
-          const to = others.length ? others.join(" and ") : "the other agents";
+          const to = others.length ? andList(others) : "the other agents";
           if (decision === "approve") {
             const replaced = approveChange(db, seq);
             return ok(

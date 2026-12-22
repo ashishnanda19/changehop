@@ -205,7 +205,7 @@ describe("bridge lanes", () => {
     expect(r.code).toBe(0);
     expect(r.out).toContain("No lanes are set. To give each agent its own folders, create bridge.config.json");
     expect(r.out).toContain('"claude-code": ["backend"]');
-    expect(r.out).toContain("Agent ids: claude-code, cursor.");
+    expect(r.out).toContain("Agent ids: claude-code, cursor, antigravity.");
   });
 
   it("lists lanes and uncommitted edits per worktree, and warns about edits where the owner never published", async () => {
