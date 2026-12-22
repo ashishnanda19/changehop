@@ -1,15 +1,19 @@
 // Skill fit: how well `bridge skills` picks the skills a project would want.
 //
 //   npm run build && node eval/bench/skillfit.mjs            both sets
-//   node eval/bench/skillfit.mjs dev                          the tuning set only
+//   node eval/bench/skillfit.mjs dev                          one set: dev, heldout or real
 //   BRIDGE_DIST=/other/checkout/dist node eval/bench/skillfit.mjs   another build
 //
 // Two sets:
 // - dev (skills.json): 40 skills labelled for the demo app. The matcher is
 //   tuned on this set, so its score is optimistic.
 // - held-out (skills-heldout.json): 56 skills labelled for three projects,
-//   committed before the matcher changed and not used to tune it.
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+//   committed before the matcher changed and not used to tune it. Its misses
+//   have been looked at since, so it is no longer fully held out.
+// - real (skills-real.json): 195 real skills by other people, labelled
+//   yes / no / any for the same three projects before bridge's matcher ever
+//   saw them. "any" skills (useful in every project) count neither way.
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { execFileSync } from "node:child_process";
@@ -63,16 +67,20 @@ function signalsFor(b, work, name, dir, spec) {
   return signals;
 }
 
+/** isRelevant returns true, false, or "any" (counted neither way). */
 function score(b, catalog, signals, isRelevant) {
   const { fits } = b.suggest(catalog, signals);
-  const suggested = new Set(fits.map((f) => f.skill.name));
-  const relevant = new Set(catalog.filter((k) => isRelevant(k.name)).map((k) => k.name));
+  const anyNames = new Set(catalog.filter((k) => isRelevant(k.name) === "any").map((k) => k.name));
+  const anySuggested = fits.filter((f) => anyNames.has(f.skill.name)).length;
+  const suggested = new Set(fits.map((f) => f.skill.name).filter((n) => !anyNames.has(n)));
+  const relevant = new Set(catalog.filter((k) => isRelevant(k.name) === true).map((k) => k.name));
   const tp = [...suggested].filter((n) => relevant.has(n)).length;
   return {
     signals: signals.map((s) => `${s.label} (${s.evidence})`),
     suggested: suggested.size,
     relevant: relevant.size,
     correct: tp,
+    ...(anyNames.size ? { anySuggested, anyTotal: anyNames.size } : {}),
     precision: suggested.size ? tp / suggested.size : 1,
     recall: relevant.size ? tp / relevant.size : 1,
     missed: [...relevant].filter((n) => !suggested.has(n)),
@@ -80,7 +88,15 @@ function score(b, catalog, signals, isRelevant) {
   };
 }
 
-export async function evaluate({ dist = join(REPO, "dist"), sets = ["dev", "heldout"] } = {}) {
+function totals(results) {
+  const all = Object.values(results);
+  const sum = (k) => all.reduce((t, r) => t + (r[k] ?? 0), 0);
+  const t = { suggested: sum("suggested"), relevant: sum("relevant"), correct: sum("correct") };
+  if (all.some((r) => r.anyTotal)) Object.assign(t, { anySuggested: sum("anySuggested"), anyTotal: sum("anyTotal") });
+  return { ...t, precision: t.correct / t.suggested, recall: t.correct / t.relevant };
+}
+
+export async function evaluate({ dist = join(REPO, "dist"), sets = ["dev", "heldout", "real"] } = {}) {
   const b = await load(dist);
   const work = mkdtempSync(join(tmpdir(), "bridge-skillfit-"));
   const source = (loc) => ({ seq: 1, location: loc, kind: "folder", addedAt: "", fetchedAt: null, commit: null });
@@ -107,11 +123,29 @@ export async function evaluate({ dist = join(REPO, "dist"), sets = ["dev", "held
         out.heldout[name] = score(b, catalog, signalsFor(b, work, name, dir, spec), (n) => label.get(n)[name]);
       }
       // All three projects together: every (project, skill) pair counts once.
-      const all = Object.values(out.heldout);
-      const sum = (k) => all.reduce((t, r) => t + r[k], 0);
-      out.heldout.total = { suggested: sum("suggested"), relevant: sum("relevant"), correct: sum("correct") };
-      out.heldout.total.precision = out.heldout.total.correct / out.heldout.total.suggested;
-      out.heldout.total.recall = out.heldout.total.correct / out.heldout.total.relevant;
+      out.heldout.total = totals(out.heldout);
+    }
+    if (sets.includes("real")) {
+      const held = JSON.parse(readFileSync(join(HERE, "skills-heldout.json"), "utf8"));
+      const real = JSON.parse(readFileSync(join(HERE, "skills-real.json"), "utf8"));
+      const catalog = catalogOf("real", real.skills);
+      // Check that bridge read every description exactly as stored.
+      const read = new Map(catalog.map((k) => [k.name, k.description]));
+      const bad = real.skills.filter((s) => read.get(s.name) !== s.description.replace(/\s+/g, " ").trim() && read.get(s.name) !== s.description);
+      if (catalog.length !== real.skills.length || bad.length) throw new Error(`skills-real.json: ${real.skills.length - catalog.length} not read, ${bad.length} read differently (${bad.slice(0, 3).map((s) => s.name).join(", ")})`);
+      const label = new Map(real.skills.map((s) => [s.name, s.relevant]));
+      const value = (v) => (v === "yes" ? true : v === "any" ? "any" : false);
+      for (const part of ["A", "B", "all"]) {
+        const skills = part === "all" ? catalog : catalog.filter((k) => real.skills.find((s) => s.name === k.name).part === part);
+        const res = {};
+        for (const [name, spec] of Object.entries(held.projects)) {
+          const dir = join(work, "projects", name);
+          if (!existsSync(dir)) makeProject(work, name, spec);
+          res[name] = score(b, skills, signalsFor(b, work, `${name}-${part}`, dir, spec), (n) => value(label.get(n)[name]));
+        }
+        res.total = totals(res);
+        out[`real-${part}`] = res;
+      }
     }
   } finally {
     rmSync(work, { recursive: true, force: true });
@@ -124,7 +158,7 @@ export function report(result) {
   const lines = [];
   for (const [set, projects] of Object.entries(result)) {
     for (const [name, r] of Object.entries(projects)) {
-      lines.push(`${set} ${name}: precision ${pct(r.precision)}, recall ${pct(r.recall)} (${r.correct} right of ${r.suggested} suggested; ${r.relevant} relevant)`);
+      lines.push(`${set} ${name}: precision ${pct(r.precision)}, recall ${pct(r.recall)} (${r.correct} right of ${r.suggested} suggested; ${r.relevant} relevant)${r.anyTotal ? `; also suggested ${r.anySuggested} of ${r.anyTotal} "any project" skills` : ""}`);
       if (r.signals) lines.push(`  project: ${r.signals.join("; ")}`);
       if (r.missed?.length) lines.push(`  missed: ${r.missed.join(", ")}`);
       if (r.wrong?.length) lines.push(`  wrong: ${r.wrong.join("; ")}`);
@@ -134,7 +168,7 @@ export function report(result) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const sets = process.argv[2] ? [process.argv[2]] : ["dev", "heldout"];
+  const sets = process.argv[2] ? [process.argv[2]] : ["dev", "heldout", "real"];
   const result = await evaluate({ dist: process.env.BRIDGE_DIST ? resolve(process.env.BRIDGE_DIST) : undefined, sets });
   if (process.env.SKILLFIT_JSON) writeFileSync(process.env.SKILLFIT_JSON, JSON.stringify(result, null, 2) + "\n");
   console.log(report(result));

@@ -497,7 +497,7 @@ Same benchmark, same machine, same data:
 
 **Question.** The Feature 6 benchmark found skill matching weak (60% precision, 60% recall), and an experiment reached 100%/93%, but on the same skills it was tuned on. Does a better matcher hold up on skills it was not tuned on?
 
-**Answer: mostly.** On the held-out set, **precision went from 55% to 94% and recall from 46% to 69%**. Almost every skill bridge shows now fits. It still misses about a third of the skills a developer would want, because they are described in words bridge does not link to the project.
+**Answer: mostly, on skills I wrote; much less on real skills.** See "Skill fit on real skills" below: on 195 real skills by other people the new matcher scores 38% precision and 46% recall. On the held-out set I wrote, **precision went from 55% to 94% and recall from 46% to 69%**. Almost every skill bridge shows now fits. It still misses about a third of the skills a developer would want, because they are described in words bridge does not link to the project.
 
 ### Method
 - **Two sets, both in `eval/bench/`:**
@@ -540,3 +540,60 @@ Raw results: `eval/bench/skillfit-results-2026-12-22.json`.
 Adding "backend", "server", "UI" and "web" would probably catch most of these. They are broad words, and this held-out set can no longer judge whether they help, because I have now seen its misses. That needs a new held-out set, ideally of real skills written by other people.
 
 **Speed:** matching 400 skills takes 27 ms, up from 22 ms.
+
+## Skill fit on real skills (2026-12-22)
+
+**Question.** Both skill sets so far were written by me. How does matching do on real skills, written by other people for their own catalogs?
+
+**Answer: much worse than my sets suggested.** The new matcher scores **38% precision and 46% recall** on real skills, against 94% and 69% on my held-out set. It is better than the Feature 5 matcher on precision (38% vs 25%, and 91 suggestions instead of 153), and slightly worse on recall (46% vs 51%).
+
+### Method (DECISIONS #111)
+- **Pool:** every skill in 15 public repositories, read with bridge's own reader, keeping only MIT and Apache-2.0 skills. The repositories:
+  - anthropics/skills, openai/skills, obra/superpowers, vercel-labs/agent-skills;
+  - wshobson/agents, antfu/skills, expo/skills, github/awesome-copilot, huggingface/skills;
+  - getsentry/skills, K-Dense-AI/claude-scientific-skills, callstackincubator/agent-skills, supabase/agent-skills, cloudflare/skills, microsoft/skills.
+
+  That is about 1,270 skills. Each entry in `eval/bench/skills-real.json` records its repository, commit, path and license.
+- **Part A, random (111 skills):** up to 8 per repository, in seeded SHA-256 order. Only 9 of the 333 project-skill pairs are relevant. That is realistic: a real catalog is mostly other stacks and other fields.
+- **Part B, web development (84 skills):** whole categories, chosen by the authors' own plugin names before I read any skill in them. They are wshobson/agents' backend, frontend, JavaScript/TypeScript, Python, CI/CD, database, security, observability and UI design plugins, seven awesome-copilot plugins, and all of antfu/skills. Here 67 of 252 pairs are relevant.
+- **Projects:** the same three as before (the demo app, a TypeScript React/Fastify monorepo, a Python FastAPI service).
+- **Labels:** yes, no, or "any" for skills useful in every project (TDD, code review, git, threat modelling). "any" counts neither way, because no fact about a project could pick it out.
+- **Order:** labelled from the descriptions and committed (fad18de) before either matcher was run on them. Each matcher was scored once.
+
+### Results
+
+| | Feature 5 matcher | New matcher |
+| --- | --- | --- |
+| **Real skills, all (585 pairs, 76 relevant)** | **25% precision / 51% recall** (153 suggested) | **38% / 46%** (91 suggested) |
+| Part A, random catalog (9 relevant) | 4% / 33% (83 suggested) | 7% / 33% (45 suggested) |
+| Part B, web development (67 relevant) | 51% / 54% | 70% / 48% |
+| by project: demo app (16 relevant) | 14% / 38% | 18% / 25% |
+| by project: TypeScript monorepo (37 relevant) | 27% / 43% | 45% / 41% |
+| by project: Python service (23 relevant) | 34% / 74% | 44% / 70% |
+| *for comparison:* my held-out set | 55% / 46% | 94% / 69% |
+
+Of the 70 "any project" pairs, one was suggested. Raw results: `eval/bench/skillfit-results-2026-12-22.json`.
+
+### Why it does worse on real skills
+
+Real descriptions are long and mention many things. Mine were one short sentence about one topic.
+
+**Wrong suggestions (56):**
+- **34 are about a product or platform bridge has no word for.** They mention something the project has, but they are about Cloudflare, Vercel, Hugging Face, the ChatGPT or Claude APIs, Microsoft 365, Adobe, Expo, PayPal or Nextflow. The stack list covers languages, frameworks and big clouds, not every product. A real catalog has far more products than stacks.
+- **14 are the right language but a different tool or topic.** Examples: pnpm and uv (these projects use npm and pip), Tailwind and UnoCSS, Temporal, Python packaging.
+- **5 come from a common word taken as a project fact.** "plugin API" and "Jest-compatible API" count as an API, "container queries" counts as Docker, and "express checkout" counts as Express.
+- **3 come from one skill I judged not useful:** generating a whole new app from an OpenAPI spec.
+
+**Missed (41):**
+- **33 mention no word bridge links to the project.**
+  - Databases: bridge does not tell from Prisma or SQLAlchemy that a project uses SQL or PostgreSQL, so every SQL and PostgreSQL skill is missed.
+  - CI/CD: "CI/CD" is not linked to GitHub Actions.
+  - Frontend: "UI", "interfaces", "screen readers" and "web applications" do not count as frontend. "web app" matches, "web applications" does not.
+  - TypeScript: a TypeScript project does not count as JavaScript.
+  - Backend: architecture and "backend" skills.
+- **8 were left out by the other-stack rule.** Real skills often name several stacks: "JavaScript/TypeScript", "REST and GraphQL", "Express/Fastify", "React, Vue, and Svelte". DECISIONS #109 accepted this cost. Real data shows it happens often.
+
+### What this means
+- In a real mixed catalog, most of what bridge suggests does not fit: 7% precision in part A. Each suggestion shows "Fits because", so a wrong one is quick to dismiss, but the list is noisy.
+- Plain word matching runs out on real text. The gaps above could each be patched: database signals from ORM dependencies, more frontend words, products as stacks, and a rule that keeps a skill naming one of the project's stacks. Each patch would need checking on a set not used to make it. This set has now been looked at too.
+- **What would change the Feature 6 answer.** Matching by meaning (embeddings) is the obvious alternative for long, varied descriptions, and Feature 6 measured its cost: brute force is fast enough with no vector store. The cost is the model. It is a product decision, because it needs either a local model download of about 100 MB or sending skill descriptions to an API.

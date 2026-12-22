@@ -309,7 +309,17 @@ Small technical decisions, made without asking, with the reason. Newest at the b
     - `eval/bench/skills-heldout.json` has 56 skills labelled for three projects: the demo app, a TypeScript React/Fastify monorepo, and a Python FastAPI service. It was committed on its own (5efe756) before the matcher changed. The matcher was then tuned on `skills.json` only, committed (a26148e), and scored once on the held-out set.
     - Limits: I wrote both sets and the labels, and I wrote the stack list after writing the held-out set, so it covers stacks I had in mind for both. The held-out score is more honest than the tuning score, not independent.
     - The held-out set is now used up for tuning: any further change to the matcher needs a new held-out set.
+    - Later: on real skills by other people (#111) the same matcher scores 38%/46%, so this set flattered it.
 
 109. **A skill about a stack the project does not use is left out, not ranked lower.** Ranking would still show "Scaffold a REST API in Python with FastAPI" to an Express project, just further down. bridge suggests few skills, so each one shown should be usable. The stack list is fixed in `skills.ts` (languages, major frameworks, cloud platforms) and is matched against the project's file types and dependencies. Left-out skills are counted and `--all` lists them with the reason, so nothing disappears silently. A skill naming both a used and an unused stack ("Express or Koa") is left out too; that is the cost of a simple rule.
 
 110. **Python dependencies are read, and package scopes count.** Without them a Python project shows only "Python", so every Python framework skill looked foreign or unrelated. `@prisma/client` now also counts as `prisma`, and `@angular/core` as `angular`. Dependencies with a `workspace:`, `file:` or `link:` version are the project's own packages and are skipped.
+
+111. **A second held-out set of real skills, written by other people (`eval/bench/skills-real.json`).**
+    - Pool: every skill in 15 public skill repositories, read with bridge's own reader. Only MIT and Apache-2.0 skills are kept, because the file quotes their descriptions. Each entry records repository, commit, path and license, and `skills-real-NOTICE.md` credits the sources. Trail of Bits (CC BY-SA) and Figma's skills (Figma terms) are left out.
+    - **Part A (111 skills), random:** up to 8 per repository, in seeded SHA-256 order. This is what a real catalog looks like, mostly skills for other stacks. It tests precision.
+    - **Part B (84 skills), web development:** whole categories as their authors grouped them, chosen by category name before reading any skill. Random sampling alone gives too few relevant skills to measure recall.
+    - **Labels are yes, no or any.** "any" (TDD, code review, git, threat modelling) is useful in every project, and no project fact could pick it out, so it counts neither way.
+    - Labelled from the descriptions and committed (fad18de) before either matcher was run on them. Each matcher was scored once.
+    - The labels are still one person's judgment. The skill text is not.
+

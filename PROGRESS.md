@@ -298,9 +298,16 @@ Measured, nothing built. `eval/bench/bench.mjs` times bridge's real code and che
 - **Still missed:** a third of the relevant skills, mostly ones that say "backend", "server" or "UI" instead of API or web page. Fixing that needs a new held-out set, because this one has now been looked at (EVAL.md "Skill fit with a held-out set").
 - **Tests:** 301 passing. New in `test/skills.test.ts` (5): plurals and new words, leaving out other stacks (and keeping them for a project that uses them), everyday words that are not stacks, reading Python dependencies and package scopes, and the left-out lines in `bridge skills`.
 
+### Real skills as a second held-out set (2026-12-22)
+- `eval/bench/skills-real.json`: 195 skills by other people from 15 public repositories (MIT and Apache-2.0 only, each with repository, commit and license), labelled yes, no or any for the same three projects and committed (fad18de) before scoring. Part A is a random draw per repository; part B is whole web-development categories as the authors grouped them (DECISIONS #111).
+- **Result:** the new matcher scores **38% precision and 46% recall** (Feature 5's matcher: 25% and 51%). My own held-out set had flattered it (94% and 69%). In a random real catalog, 7% of suggestions fit.
+- **Why:** real descriptions are long and mention products bridge has no word for (Cloudflare, Vercel, Hugging Face…), several stacks at once, and words like "CI/CD", "UI" and "database" that bridge does not link to the project. Details: EVAL.md "Skill fit on real skills".
+- Nothing in bridge changed. The next step is your decision (see below).
+- **Tests:** 303 passing. New: `test/eval-data.test.ts` (2): every skill labelled for every project, and real skills quoted only from listed MIT or Apache-2.0 sources.
+
 ### How to check Feature 6
 1. `cd ~/Desktop/Bridge && npm run build && node eval/bench/bench.mjs`. It takes about 45 s and prints the tables. `BENCH_SIZES=500,5000` changes the sizes.
 2. Spelling: in a scratch repo, approve a change to `GET /api/users/:id`, then publish one to `GET /api/users/{id}`. `bridge pending` says "compared with c1", not "new to the other agents".
-3. Skill fit: `node eval/bench/skillfit.mjs` prints both sets, with what was missed and what was wrongly suggested.
+3. Skill fit: `node eval/bench/skillfit.mjs` prints all three sets (`dev`, `heldout`, `real`; or one of them), with what was missed and what was wrongly suggested. Labels you disagree with can be edited in the JSON files; the scores move accordingly.
 4. Edit the labels in `eval/bench/skills.json` if you disagree with them, and run it again to see the skill-fit numbers move.
 
