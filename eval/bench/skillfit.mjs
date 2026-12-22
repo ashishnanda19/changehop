@@ -1,10 +1,10 @@
 // Skill fit: how well `bridge skills` picks the skills a project would want.
 //
-//   npm run build && node eval/bench/skillfit.mjs            both sets
-//   node eval/bench/skillfit.mjs dev                          one set: dev, heldout or real
+//   npm run build && node eval/bench/skillfit.mjs            every set
+//   node eval/bench/skillfit.mjs dev                          one set: dev, heldout, real or real2
 //   BRIDGE_DIST=/other/checkout/dist node eval/bench/skillfit.mjs   another build
 //
-// Two sets:
+// Four sets:
 // - dev (skills.json): 40 skills labelled for the demo app. The matcher is
 //   tuned on this set, so its score is optimistic.
 // - held-out (skills-heldout.json): 56 skills labelled for three projects,
@@ -12,7 +12,10 @@
 //   have been looked at since, so it is no longer fully held out.
 // - real (skills-real.json): 195 real skills by other people, labelled
 //   yes / no / any for the same three projects before bridge's matcher ever
-//   saw them. "any" skills (useful in every project) count neither way.
+//   saw them. "any" skills (useful in every project) count neither way. The
+//   matcher was patched from its mistakes since (DECISIONS #112).
+// - real2 (skills-real2.json): 219 real skills from other repositories,
+//   labelled the same way after that patch was frozen, before scoring.
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -96,7 +99,7 @@ function totals(results) {
   return { ...t, precision: t.correct / t.suggested, recall: t.correct / t.relevant };
 }
 
-export async function evaluate({ dist = join(REPO, "dist"), sets = ["dev", "heldout", "real"] } = {}) {
+export async function evaluate({ dist = join(REPO, "dist"), sets = ["dev", "heldout", "real", "real2"] } = {}) {
   const b = await load(dist);
   const work = mkdtempSync(join(tmpdir(), "bridge-skillfit-"));
   const source = (loc) => ({ seq: 1, location: loc, kind: "folder", addedAt: "", fetchedAt: null, commit: null });
@@ -125,14 +128,15 @@ export async function evaluate({ dist = join(REPO, "dist"), sets = ["dev", "held
       // All three projects together: every (project, skill) pair counts once.
       out.heldout.total = totals(out.heldout);
     }
-    if (sets.includes("real")) {
+    for (const [set, file] of [["real", "skills-real.json"], ["real2", "skills-real2.json"]]) {
+      if (!sets.includes(set)) continue;
       const held = JSON.parse(readFileSync(join(HERE, "skills-heldout.json"), "utf8"));
-      const real = JSON.parse(readFileSync(join(HERE, "skills-real.json"), "utf8"));
-      const catalog = catalogOf("real", real.skills);
+      const real = JSON.parse(readFileSync(join(HERE, file), "utf8"));
+      const catalog = catalogOf(set, real.skills);
       // Check that bridge read every description exactly as stored.
       const read = new Map(catalog.map((k) => [k.name, k.description]));
       const bad = real.skills.filter((s) => read.get(s.name) !== s.description.replace(/\s+/g, " ").trim() && read.get(s.name) !== s.description);
-      if (catalog.length !== real.skills.length || bad.length) throw new Error(`skills-real.json: ${real.skills.length - catalog.length} not read, ${bad.length} read differently (${bad.slice(0, 3).map((s) => s.name).join(", ")})`);
+      if (catalog.length !== real.skills.length || bad.length) throw new Error(`${file}: ${real.skills.length - catalog.length} not read, ${bad.length} read differently (${bad.slice(0, 3).map((s) => s.name).join(", ")})`);
       const label = new Map(real.skills.map((s) => [s.name, s.relevant]));
       const value = (v) => (v === "yes" ? true : v === "any" ? "any" : false);
       for (const part of ["A", "B", "all"]) {
@@ -141,10 +145,10 @@ export async function evaluate({ dist = join(REPO, "dist"), sets = ["dev", "held
         for (const [name, spec] of Object.entries(held.projects)) {
           const dir = join(work, "projects", name);
           if (!existsSync(dir)) makeProject(work, name, spec);
-          res[name] = score(b, skills, signalsFor(b, work, `${name}-${part}`, dir, spec), (n) => value(label.get(n)[name]));
+          res[name] = score(b, skills, signalsFor(b, work, `${name}-${set}-${part}`, dir, spec), (n) => value(label.get(n)[name]));
         }
         res.total = totals(res);
-        out[`real-${part}`] = res;
+        out[`${set}-${part}`] = res;
       }
     }
   } finally {
@@ -168,7 +172,7 @@ export function report(result) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const sets = process.argv[2] ? [process.argv[2]] : ["dev", "heldout", "real"];
+  const sets = process.argv[2] ? [process.argv[2]] : ["dev", "heldout", "real", "real2"];
   const result = await evaluate({ dist: process.env.BRIDGE_DIST ? resolve(process.env.BRIDGE_DIST) : undefined, sets });
   if (process.env.SKILLFIT_JSON) writeFileSync(process.env.SKILLFIT_JSON, JSON.stringify(result, null, 2) + "\n");
   console.log(report(result));
