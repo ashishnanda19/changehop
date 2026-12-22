@@ -10,7 +10,7 @@ import { main, type Io } from "../src/cli/main.js";
 import { loadChange, publishChange } from "../src/core/changes.js";
 import { MIGRATIONS, openDatabase } from "../src/core/db.js";
 import { init } from "../src/core/init.js";
-import { addSource, findSkills, install, isSkill, listSources, parseFrontmatter, planInstall, type Skill } from "../src/core/skills.js";
+import { addSource, findSkills, install, isSkill, listSources, parseFrontmatter, planInstall, projectSignals, pythonDependencies, suggest, type Signal, type Skill } from "../src/core/skills.js";
 import { git, makeRepo, tempDir, writeFile } from "./helpers.js";
 import { toString } from "../src/dashboard/html.js";
 import { activity } from "../src/dashboard/model.js";
@@ -241,6 +241,91 @@ describe("bridge skills: suggestions", () => {
     expect(fetched.out).toContain(`Downloaded ${url} at ${head.slice(0, 7)}.`);
     expect((await bridge(["skills"])).out).toContain(`api-design  from ${url} at ${head.slice(0, 7)}, api-design/`);
     expect((await bridge(["skills", "sources"])).out).toMatch(new RegExp(`1\\. ${url}  git, downloaded \\d{4}-\\d\\d-\\d\\d at ${head.slice(0, 7)}`));
+  });
+});
+
+/** Skills read from a folder, as bridge reads a source: name -> description. */
+function catalog(entries: Record<string, string>): Skill[] {
+  const dir = tempDir("bridge-catalog-");
+  for (const [name, description] of Object.entries(entries)) writeFile(join(dir, name, "SKILL.md"), `---\nname: ${name}\ndescription: ${JSON.stringify(description)}\n---\n`);
+  return findSkills(dir, { seq: 1, location: dir, kind: "folder", addedAt: "", fetchedAt: null, commit: null }).filter(isSkill);
+}
+const signal = (term: string, label = term): Signal => ({ term, label, evidence: "test" });
+const fitNames = (skills: Skill[], signals: Signal[]) => suggest(skills, signals).fits.map((f) => f.skill.name).sort();
+
+describe("matching skills to the project", () => {
+  const express = [signal("javascript", "JavaScript"), signal("node", "Node.js"), signal("express"), signal("api", "API"), signal("frontend"), signal("html", "HTML"), signal("css", "CSS")];
+
+  it("matches plurals and the words people use for routes and web pages", () => {
+    const skills = catalog({
+      "route-naming": "Choose clear URL paths for server routes.",
+      "body-checks": "Validate incoming request bodies with a schema.",
+      "page-audit": "Audit web pages for accessibility.",
+      "site-type": "Improve the typography of a website.",
+      "browser-fetch": "Load data in the browser with retries.",
+      "pdf-forms": "Fill in PDF forms.",
+    });
+    expect(fitNames(skills, express)).toEqual(["body-checks", "browser-fetch", "page-audit", "route-naming", "site-type"]);
+  });
+
+  it("leaves out skills about a stack the project does not use, and says which", () => {
+    const skills = catalog({
+      "fastapi-service": "Scaffold a REST API in Python with FastAPI.",
+      "spring-api": "Build a Spring Boot REST API with controllers.",
+      "go-client": "Generate a client package from an OpenAPI spec.",
+      "lambda-node": "Deploy Node.js functions to AWS Lambda with API Gateway.",
+      "react-styles": "Migrate styled-components to CSS modules in a React app.",
+      "api-design": "Design REST API endpoints for Express servers.",
+    });
+    const { fits, leftOut } = suggest(skills, express);
+    expect(fits.map((f) => f.skill.name)).toEqual(["api-design"]);
+    expect(Object.fromEntries(leftOut.map((k) => [k.skill.name, k.foreign]))).toEqual({
+      "fastapi-service": ["Python", "FastAPI"],
+      "spring-api": ["Java"],
+      "go-client": ["Go"],
+      "lambda-node": ["AWS"],
+      "react-styles": ["React"],
+    });
+    // The same skills fit a project that does use those stacks.
+    const python = [signal("python", "Python"), signal("fastapi"), signal("api", "API")];
+    expect(fitNames(skills, python)).toEqual(["fastapi-service"]);
+  });
+
+  it("does not take everyday words for stack names", () => {
+    const skills = catalog({
+      "event-ui": "Re-render the UI when users react to a change in a web app.",
+      "endpoint-walk": "Go through each API endpoint and express its errors clearly. Swift responses matter.",
+      "lambda-js": "Use lambda functions and closures in JavaScript.",
+    });
+    expect(suggest(skills, express).leftOut).toEqual([]);
+    expect(fitNames(skills, express)).toEqual(["endpoint-walk", "event-ui", "lambda-js"]);
+  });
+
+  it("reads Python dependencies, package scopes, and skips the project's own packages", () => {
+    expect(pythonDependencies("fastapi==0.115\n# comment\n-r base.txt\nuvicorn[standard]>=0.30\nSQLAlchemy>=2 ; python_version>'3.8'\n", false)).toEqual(["fastapi", "uvicorn", "sqlalchemy"]);
+    expect(pythonDependencies('[project]\nname = "x"\ndependencies = [\n  "Django>=5",\n  "djangorestframework",\n]\n', true)).toEqual(["django", "djangorestframework"]);
+    expect(pythonDependencies('[tool.poetry.dependencies]\npython = "^3.12"\nflask = "^3.0"\n\n[tool.poetry.group.dev.dependencies]\npytest = "^8"\n', true)).toEqual(["flask", "pytest"]);
+
+    const repo = makeRepo();
+    writeFile(join(repo, "requirements.txt"), "fastapi\n");
+    writeFile(join(repo, "app/main.py"), "app = None\n");
+    writeFile(join(repo, "web/package.json"), JSON.stringify({ dependencies: { "@prisma/client": "^5", "@acme/shared": "workspace:*" } }));
+    const db = openDatabase(join(tempDir(), "s.db"), { create: true });
+    const terms = projectSignals(db, repo).map((s) => s.term);
+    db.close();
+    expect(terms).toEqual(expect.arrayContaining(["python", "fastapi", "prisma", "node"]));
+    expect(terms).not.toContain("acme");
+    expect(terms).not.toContain("shared");
+  });
+
+  it("tells you in `bridge skills` what it left out and why", async () => {
+    const { bridge, approveSource, source } = setup();
+    writeFile(join(source, "fastapi-service/SKILL.md"), "---\nname: fastapi-service\ndescription: Serve web pages from Python with FastAPI.\n---\n");
+    await approveSource();
+    const r = await bridge(["skills"]);
+    expect(r.out).not.toContain("fastapi-service  from");
+    expect(r.out).toContain("1 skill mentions this project but is about another stack (Python and FastAPI): `bridge skills --all` lists it.");
+    expect((await bridge(["skills", "--all"])).out).toMatch(/fastapi-service {2}\(.*\) {2}about Python and FastAPI; mentions frontend/);
   });
 });
 

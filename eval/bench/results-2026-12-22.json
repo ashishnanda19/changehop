@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-22T08:04:03.991Z",
+  "date": "2026-12-22T08:40:13.727Z",
   "machine": "Apple M3 Pro, 11 cores, Node v22.16.0",
   "sizes": [
     {
@@ -12,86 +12,86 @@
       },
       "endpointRows": 1742,
       "dbBytes": 1048576,
-      "generateMs": 35.359583,
+      "generateMs": 33.266583,
       "timings": {
         "get_updates, agent up to date (Cursor, 3 new)": {
-          "median": 1.3019579999999848,
-          "max": 1.6527089999999873,
+          "median": 1.2366250000000036,
+          "max": 1.6348330000000146,
           "runs": 9
         },
         "get_updates, agent that joined late (Antigravity, 0 acknowledged)": {
-          "median": 11.169584000000015,
-          "max": 13.384082999999976,
+          "median": 10.36975000000001,
+          "max": 15.998165999999998,
           "runs": 9
         },
         "get_details of one update": {
-          "median": 1.2667920000000095,
-          "max": 1.370207999999991,
+          "median": 1.2369999999999663,
+          "max": 1.8344170000000304,
           "runs": 9
         },
         "ack_update": {
-          "median": 1.7278749999999832,
-          "max": 1.8267920000000117,
+          "median": 1.6289580000000115,
+          "max": 1.6879999999999882,
           "runs": 5
         },
         "approve one change": {
-          "median": 1.0426249999999868,
-          "max": 1.3925419999999917,
+          "median": 1.0136249999999905,
+          "max": 1.0835830000000328,
           "runs": 5
         },
         "publish_change (all of it, including git)": {
-          "median": 343.7091660000001,
-          "max": 349.1551249999999,
+          "median": 336.70941700000003,
+          "max": 337.54058299999997,
           "runs": 5
         },
         "  of which: the git check": {
-          "median": 289.4662079999998,
-          "max": 290.2224590000001,
+          "median": 282.76658399999997,
+          "max": 287.9926660000001,
           "runs": 5
         },
         "bridge pending (20 waiting)": {
-          "median": 55.2318750000004,
-          "max": 67.90929200000028,
+          "median": 51.78837500000009,
+          "max": 58.22862500000065,
           "runs": 9
         },
         "bridge log (every change)": {
-          "median": 24.197042000000692,
-          "max": 24.59491700000035,
+          "median": 23.880208999999923,
+          "max": 48.380708000000595,
           "runs": 9
         },
         "bridge show": {
-          "median": 18.43366700000024,
-          "max": 18.74199999999928,
+          "median": 17.758375000000342,
+          "max": 18.748333000000457,
           "runs": 9
         },
         "bridge check (demo frontend against approved shapes)": {
-          "median": 47.10587499999929,
-          "max": 48.92183300000033,
+          "median": 46.50287500000013,
+          "max": 52.38179200000013,
           "runs": 9
         },
         "dashboard: Waiting page": {
-          "median": 56.159458999999515,
-          "max": 65.72625000000062,
+          "median": 54.651583000000755,
+          "max": 58.16858400000001,
           "runs": 9
         },
         "dashboard: History page (200 rows)": {
-          "median": 15.899250000000393,
-          "max": 17.027084000000286,
+          "median": 15.740375000000313,
+          "max": 17.307792000000518,
           "runs": 9
         },
         "dashboard: Agents page": {
-          "median": 17.511083000000326,
-          "max": 18.879750000000058,
+          "median": 17.871667000000343,
+          "max": 20.06987500000014,
           "runs": 9
         },
         "dashboard: one change": {
-          "median": 15.885709000000134,
-          "max": 16.18829199999982,
+          "median": 15.578416999999718,
+          "max": 18.554791999999907,
           "runs": 9
         },
         "(hypothetical) full-text search of all changes, FTS5": {
-          "median": 0.41266600000017206,
-          "max": 0.42479199999979755,
+          "median": 0.380207999999584,
+          "max": 0.4300839999996242,
           "runs": 9,
           "note": "5 queries per run"
         }
@@ -143,86 +143,86 @@
       },
       "endpointRows": 17551,
       "dbBytes": 9629696,
-      "generateMs": 346.34679199999937,
+      "generateMs": 355.99924999999985,
       "timings": {
         "get_updates, agent up to date (Cursor, 3 new)": {
-          "median": 7.967333999999937,
-          "max": 13.677625000000262,
+          "median": 7.303125000000364,
+          "max": 7.482584000000315,
           "runs": 9
         },
         "get_updates, agent that joined late (Antigravity, 0 acknowledged)": {
-          "median": 150.51466699999946,
-          "max": 166.33908400000018,
+          "median": 141.5681250000007,
+          "max": 154.51879199999985,
           "runs": 9
         },
         "get_details of one update": {
-          "median": 7.5032910000009,
-          "max": 8.126082999999198,
+          "median": 7.241916000000856,
+          "max": 8.292083000000275,
           "runs": 9
         },
         "ack_update": {
-          "median": 8.09649999999965,
-          "max": 8.700875000000451,
+          "median": 8.261709000000337,
+          "max": 12.163790999999037,
           "runs": 5
         },
         "approve one change": {
-          "median": 3.0789590000003955,
-          "max": 3.7757499999988795,
+          "median": 3.0136249999995925,
+          "max": 3.2428749999999127,
           "runs": 5
         },
         "publish_change (all of it, including git)": {
-          "median": 344.89466699999866,
-          "max": 345.9646249999987,
+          "median": 339.9746669999986,
+          "max": 341.63524999999936,
           "runs": 5
         },
         "  of which: the git check": {
-          "median": 287.3704579999994,
-          "max": 290.6975000000002,
+          "median": 290.88216699999975,
+          "max": 355.9510829999999,
           "runs": 5
         },
         "bridge pending (20 waiting)": {
-          "median": 101.90483300000051,
-          "max": 103.02774999999929,
+          "median": 98.72687500000029,
+          "max": 100.72416599999997,
           "runs": 9
         },
         "bridge log (every change)": {
-          "median": 91.64199999999983,
-          "max": 97.31837500000074,
+          "median": 89.30687500000022,
+          "max": 95.20158300000003,
           "runs": 9
         },
         "bridge show": {
-          "median": 19.329666999999972,
-          "max": 19.791333000001032,
+          "median": 18.72362500000054,
+          "max": 19.094334000001254,
           "runs": 9
         },
         "bridge check (demo frontend against approved shapes)": {
-          "median": 69.82720900000095,
-          "max": 75.41600000000108,
+          "median": 67.49745899999834,
+          "max": 70.30937500000073,
           "runs": 9
         },
         "dashboard: Waiting page": {
-          "median": 236.11008399999992,
-          "max": 284.1741669999974,
+          "median": 229.53670799999963,
+          "max": 236.61554100000285,
           "runs": 9
         },
         "dashboard: History page (200 rows)": {
-          "median": 78.53866600000038,
-          "max": 85.61095799999748,
+          "median": 76.20270800000071,
+          "max": 77.42908299999908,
           "runs": 9
         },
         "dashboard: Agents page": {
-          "median": 96.20966700000281,
-          "max": 103.57266700000037,
+          "median": 97.93304200000057,
+          "max": 99.10004199999821,
           "runs": 9
         },
         "dashboard: one change": {
-          "median": 92.98312500000247,
-          "max": 101.79062499999782,
+          "median": 93.23566700000083,
+          "max": 97.03166699999929,
           "runs": 9
         },
         "(hypothetical) full-text search of all changes, FTS5": {
-          "median": 3.790166999999201,
-          "max": 3.7959159999991243,
+          "median": 3.7019169999985024,
+          "max": 3.751791000002413,
           "runs": 9,
           "note": "5 queries per run"
         }
@@ -266,73 +266,176 @@
     }
   ],
   "skills": {
-    "signals": [
-      "JavaScript (4 JavaScript files)",
-      "HTML (1 HTML file)",
-      "CSS (1 CSS file)",
-      "frontend (web pages in the repository)",
-      "Node.js (package.json)",
-      "express (package.json)",
-      "API (6 API routes in backend/app.js)"
-    ],
-    "precision": 0.6,
-    "recall": 0.6,
-    "missed": [
-      "http-route-naming",
-      "request-validation",
-      "fetch-retries",
-      "web-accessibility",
-      "website-typography",
-      "breaking-change-review"
-    ],
-    "wrong": [
-      "aws-lambda-node: JavaScript, Node.js, API",
-      "css-in-js: JavaScript, CSS",
-      "fastapi-service: API",
-      "go-openapi-client: API",
-      "html-email: HTML",
-      "java-spring-api: API"
-    ],
-    "betterWords": {
-      "precision": 1,
-      "recall": 0.9333333333333333,
-      "missed": [
-        "breaking-change-review"
-      ],
-      "wrong": []
+    "fit": {
+      "dev": {
+        "demo": {
+          "signals": [
+            "JavaScript (4 JavaScript files)",
+            "HTML (1 HTML file)",
+            "CSS (1 CSS file)",
+            "frontend (web pages in the repository)",
+            "Node.js (package.json)",
+            "express (package.json)",
+            "API (6 API routes in backend/app.js)"
+          ],
+          "suggested": 15,
+          "relevant": 15,
+          "correct": 14,
+          "precision": 0.9333333333333333,
+          "recall": 0.9333333333333333,
+          "missed": [
+            "breaking-change-review"
+          ],
+          "wrong": [
+            "html-email: HTML"
+          ]
+        }
+      },
+      "heldout": {
+        "demo": {
+          "signals": [
+            "JavaScript (4 JavaScript files)",
+            "HTML (1 HTML file)",
+            "CSS (1 CSS file)",
+            "frontend (web pages in the repository)",
+            "Node.js (package.json)",
+            "express (package.json)",
+            "API (6 API routes in backend/app.js)"
+          ],
+          "suggested": 17,
+          "relevant": 23,
+          "correct": 15,
+          "precision": 0.8823529411764706,
+          "recall": 0.6521739130434783,
+          "missed": [
+            "client-error-handling",
+            "color-contrast",
+            "contract-testing",
+            "dependency-updates",
+            "form-ux",
+            "security-headers",
+            "server-logging",
+            "web-performance"
+          ],
+          "wrong": [
+            "monorepo-workspaces: Node.js",
+            "vite-config: API"
+          ]
+        },
+        "web-ts": {
+          "signals": [
+            "GitHub Actions (.github/workflows/)",
+            "Docker (Dockerfile)",
+            "TypeScript (5 TypeScript files)",
+            "HTML (1 HTML file)",
+            "CSS (1 CSS file)",
+            "frontend (web pages in the repository)",
+            "Node.js (apps/api/package.json)",
+            "fastify (apps/api/package.json)",
+            "@prisma/client (apps/api/package.json)",
+            "zod (apps/api/package.json)",
+            "tsx (apps/api/package.json)",
+            "react (apps/web/package.json)",
+            "react-dom (apps/web/package.json)",
+            "vite (apps/web/package.json)",
+            "@vitejs/plugin-react (apps/web/package.json)",
+            "@vitejs/plugin-react (apps/web/package.json)",
+            "@testing-library/react (apps/web/package.json)",
+            "vitest (package.json)",
+            "eslint (package.json)",
+            "API (3 API routes in apps/api/src/server.ts)"
+          ],
+          "suggested": 21,
+          "relevant": 29,
+          "correct": 21,
+          "precision": 1,
+          "recall": 0.7241379310344828,
+          "missed": [
+            "client-error-handling",
+            "color-contrast",
+            "contract-testing",
+            "dependency-updates",
+            "form-ux",
+            "security-headers",
+            "server-logging",
+            "web-performance"
+          ],
+          "wrong": []
+        },
+        "py-api": {
+          "signals": [
+            "GitHub Actions (.github/workflows/)",
+            "Docker (Dockerfile)",
+            "Python (6 Python files)",
+            "pytest (requirements-dev.txt)",
+            "pytest-asyncio (requirements-dev.txt)",
+            "ruff (requirements-dev.txt)",
+            "fastapi (requirements.txt)",
+            "uvicorn (requirements.txt)",
+            "pydantic (requirements.txt)",
+            "sqlalchemy (requirements.txt)",
+            "alembic (requirements.txt)",
+            "httpx (requirements.txt)",
+            "API (1 API change published through bridge)"
+          ],
+          "suggested": 14,
+          "relevant": 19,
+          "correct": 13,
+          "precision": 0.9285714285714286,
+          "recall": 0.6842105263157895,
+          "missed": [
+            "contract-testing",
+            "cors-setup",
+            "dependency-updates",
+            "input-sanitising",
+            "security-headers",
+            "server-logging"
+          ],
+          "wrong": [
+            "vite-config: API"
+          ]
+        },
+        "total": {
+          "suggested": 52,
+          "relevant": 71,
+          "correct": 49,
+          "precision": 0.9423076923076923,
+          "recall": 0.6901408450704225
+        }
+      }
     },
     "timings": {
       "read the project (signals)": {
-        "median": 9.19616600000154,
-        "max": 10.106125000002066,
+        "median": 9.111957999997685,
+        "max": 9.949584000001778,
         "runs": 9
       },
       "read 40 skills and match them": {
-        "median": 2.419000000001688,
-        "max": 2.706957999998849,
+        "median": 2.8033749999995052,
+        "max": 2.99199999999837,
         "runs": 9
       },
       "read 400 skills and match them": {
-        "median": 22.474291000002268,
-        "max": 23.68224999999802,
+        "median": 27.355999999999767,
+        "max": 28.850875000000087,
         "runs": 9
       }
     }
   },
   "vectors": {
     "1000": {
-      "median": 0.3201249999983702,
-      "max": 0.33391600000322796,
+      "median": 0.31199999999807915,
+      "max": 0.33637499999895226,
       "runs": 9
     },
     "10000": {
-      "median": 3.143458999998984,
-      "max": 3.171875,
+      "median": 3.104749999998603,
+      "max": 3.1906249999992724,
       "runs": 9
     },
     "100000": {
-      "median": 31.44987499999843,
-      "max": 32.22258299999885,
+      "median": 30.90879099999802,
+      "max": 31.614166999999725,
       "runs": 9
     }
   }

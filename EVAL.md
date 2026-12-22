@@ -454,7 +454,7 @@ For scale, each agent model call in the stand-in runs carried about 46,000 token
 
 **One real gap: the spelling of an endpoint** (fixed since, see below). Updates are merged and superseded by the exact text "METHOD path". If one agent writes `/api/users/{id}` and another `/api/users/:id`, bridge treats them as two endpoints. The git and contract checks already use `normalizePath`, but this key does not. Agents copy paths from the server code, so how often this happens is unknown (the generated data never does it). It is a one-line normalisation, not a store.
 
-**Skill fit (Feature 5) is the weak spot.** On the 40 labelled skills, bridge's word match scores **60% precision and 60% recall**.
+**Skill fit (Feature 5) is the weak spot** (improved since, see "Skill fit with a held-out set" below). On the 40 labelled skills, bridge's word match scores **60% precision and 60% recall**.
 - **It misses** http-route-naming, request-validation, fetch-retries, web-accessibility, website-typography and breaking-change-review. They say "routes", "request bodies", "browser", "web pages" (plural), "website" and "public interface", not the words bridge looks for.
 - **It wrongly suggests** fastapi-service, go-openapi-client and java-spring-api (they say "API" but are for another stack), aws-lambda-node, css-in-js (React) and html-email.
 - **An experiment in the benchmark** (not in bridge) added plurals, a few more synonyms, and a rule that drops skills naming a stack the project does not use. It reached **100% precision and 93% recall**. Only breaking-change-review, which needs real understanding, was left.
@@ -492,3 +492,51 @@ Same benchmark, same machine, same data:
 - **Spelling:** `GET /api/users/:id` written as `{id}`, `:userId` or `:id/` is now found in 100% of cases, up from 0%.
 - **Cost:** the database is 1.0 MB and 9.2 MB, up from 0.9 MB and 8.3 MB, because of the new column and its index.
 - **Still slowest:** a late joiner at 10,000 changes takes 0.15 s, because it really does need most of the history. The Waiting page takes 0.24 s, because it renders 20 changes with their net changes. Neither matters next to an agent's model call.
+
+## Skill fit with a held-out set (2026-12-22)
+
+**Question.** The Feature 6 benchmark found skill matching weak (60% precision, 60% recall), and an experiment reached 100%/93%, but on the same skills it was tuned on. Does a better matcher hold up on skills it was not tuned on?
+
+**Answer: mostly.** On the held-out set, **precision went from 55% to 94% and recall from 46% to 69%**. Almost every skill bridge shows now fits. It still misses about a third of the skills a developer would want, because they are described in words bridge does not link to the project.
+
+### Method
+- **Two sets, both in `eval/bench/`:**
+  - `skills.json` (tuning set): the 40 skills from Feature 6, for the demo app. The matcher was tuned on this set only.
+  - `skills-heldout.json` (held-out set): 56 new skills, each labelled for three projects. The projects are the demo app (Express and plain HTML/JS), a TypeScript monorepo (React and Vite, Fastify, Prisma, Docker, GitHub Actions) and a Python service (FastAPI, Pydantic, SQLAlchemy, pytest, Docker, GitHub Actions). That gives 168 project-skill pairs, 71 of them relevant.
+- **Order, visible in git:** the held-out set was committed alone (5efe756), the matcher was committed after tuning on the tuning set (a26148e), and only then was the held-out set scored, once.
+  - One fix came after that. A capitalised everyday word at the start of a sentence ("Go through…") no longer counts as a stack. It came from writing tests, it changed no score, and the run was repeated to check.
+- **Comparison:** the same script scores the Feature 5 matcher (built from 5efe756) on the same sets. Run it with `BRIDGE_DIST=<that build>/dist node eval/bench/skillfit.mjs`.
+- **Limits:** I wrote both sets and all labels, and the stack list after the held-out set. So this is a fairer check than the tuning score, not an independent one. Labels are judgment: edit them and re-run.
+
+### Results
+
+| | Feature 5 matcher | New matcher |
+| --- | --- | --- |
+| Tuning set, demo app (40 skills, 15 relevant) | 60% precision / 60% recall | 93% / 93% |
+| **Held-out, all three projects (168 pairs, 71 relevant)** | **55% / 46%** | **94% / 69%** |
+| held-out: demo app (23 relevant) | 53% / 43% | 88% / 65% |
+| held-out: TypeScript monorepo (29 relevant) | 64% / 55% | 100% / 72% |
+| held-out: Python service (19 relevant) | 44% / 37% | 93% / 68% |
+
+Raw results: `eval/bench/skillfit-results-2026-12-22.json`.
+
+**What changed** (DECISIONS #108–#110):
+- Words match their plurals.
+- A few more words count: route, HTTP and request body for an API; website and browser for web pages.
+- Skills about a stack the project does not use are left out.
+- Python dependencies and npm package scopes are read.
+
+**Where precision came from.** The Feature 5 matcher suggested any skill that said "API" to any project with an API. For all three held-out projects, that included Rails, Django REST Framework, ASP.NET, Angular and GraphQL skills. Leaving out other stacks removed all of them.
+
+**Still wrong (3 of 52 suggested):**
+- vite-config for the demo app and the Python service: it says "a proxy to the dev API", and Vite is not in the stack list.
+- monorepo-workspaces for the demo app: it says "npm", which counts as Node.js.
+
+**Still missed (22 of 71), in three groups:**
+- **Backend topics described without the word API:** server-logging ("backend services"), security-headers ("web server"), cors-setup ("backend"), input-sanitising ("server code"), contract-testing ("services and the clients that call them").
+- **Frontend topics described without "web page" or "browser":** form-ux ("web forms"), color-contrast ("UI colours"), client-error-handling ("the UI"), web-performance ("page load").
+- **General:** dependency-updates ("third-party packages"). It fits any project with dependencies but names none.
+
+Adding "backend", "server", "UI" and "web" would probably catch most of these. They are broad words, and this held-out set can no longer judge whether they help, because I have now seen its misses. That needs a new held-out set, ideally of real skills written by other people.
+
+**Speed:** matching 400 skills takes 27 ms, up from 22 ms.

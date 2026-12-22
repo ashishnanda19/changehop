@@ -107,7 +107,7 @@ function suggestions(io: CommandIo, options: SkillsOptions): number {
     const lines: string[] = [];
     lines.push(
       `Looked at ${plural(catalog.skills.length, "skill")} in ${plural(sourcesList.length, "approved source")}. This project: ${
-        signals.slice(0, 8).map((x) => x.label).join(", ") || "nothing recognisable yet"
+        [...new Set(signals.map((x) => x.label))].slice(0, 8).join(", ") || "nothing recognisable yet"
       }.`,
       "",
     );

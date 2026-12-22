@@ -232,7 +232,7 @@ bridge skills agents                                           # which agent has
 For each suggestion, `bridge skills` shows:
 - what the skill does;
 - where it comes from (source and commit);
-- why it fits (for example "express (package.json)");
+- why it fits (for example "express (package.json)"). Skills about a stack your project does not use, such as a FastAPI skill in an Express app, are left out, and `bridge skills --all` says why;
 - which files it would add, in which folders, for which agents.
 
 It also points out scripts, commands that run when an agent loads the skill, and pre-approved tools.

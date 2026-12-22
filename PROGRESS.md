@@ -14,7 +14,7 @@
 | F3 | Lane lock: folders per agent, warnings in the CLI and dashboard | **Done, waiting for your check** |
 | F4 | Antigravity as a third agent; one adapter per agent, neutral core | **Done, waiting for your check** |
 | F5 | Skill suggestions from approved sources; install only after your yes | **Done, waiting for your check** |
-| F6 | Vector store, only if needed: measured; **not needed**. Fixes (a) and (b) made | **Done, waiting for your check** |
+| F6 | Vector store, only if needed: measured; **not needed**. Fixes (a), (b) and (c) made | **Done, waiting for your check** |
 
 ## Step 1: Foundation (2026-12-22)
 
@@ -291,8 +291,16 @@ Measured, nothing built. `eval/bench/bench.mjs` times bridge's real code and che
 - Quality is unchanged: 100% precision and recall, nothing unapproved leaked. Fix (c), skill matching, is not made.
 - **Tests:** 296 passing. New: `test/endpoints.test.ts` (7 tests): one key for every spelling, "compared with" across spellings, merging drafts and superseding across spellings, one update and one acknowledgement, the duplicate refusal, the migration 8 fill-in, and bulk loading keeping each change's parts with that change.
 
+### Fix (c): skill matching, judged on a held-out set (2026-12-22)
+- A new held-out set of 56 skills labelled for three projects (the demo app, a TypeScript React/Fastify monorepo, a Python FastAPI service) was committed before the matcher changed. The matcher was tuned on the original 40 skills only.
+- **Held-out result:** precision 55% → **94%**, recall 46% → **69%**. Tuning set: 60%/60% → 93%/93%.
+- **What changed:** plurals; a few more words for an API and for web pages; skills about a stack the project does not use are left out (`bridge skills` counts them, `--all` says why); Python dependencies and npm package scopes are read (DECISIONS #108–#110).
+- **Still missed:** a third of the relevant skills, mostly ones that say "backend", "server" or "UI" instead of API or web page. Fixing that needs a new held-out set, because this one has now been looked at (EVAL.md "Skill fit with a held-out set").
+- **Tests:** 301 passing. New in `test/skills.test.ts` (5): plurals and new words, leaving out other stacks (and keeping them for a project that uses them), everyday words that are not stacks, reading Python dependencies and package scopes, and the left-out lines in `bridge skills`.
+
 ### How to check Feature 6
 1. `cd ~/Desktop/Bridge && npm run build && node eval/bench/bench.mjs`. It takes about 45 s and prints the tables. `BENCH_SIZES=500,5000` changes the sizes.
 2. Spelling: in a scratch repo, approve a change to `GET /api/users/:id`, then publish one to `GET /api/users/{id}`. `bridge pending` says "compared with c1", not "new to the other agents".
-3. Edit the labels in `eval/bench/skills.json` if you disagree with them, and run it again to see the skill-fit numbers move.
+3. Skill fit: `node eval/bench/skillfit.mjs` prints both sets, with what was missed and what was wrongly suggested.
+4. Edit the labels in `eval/bench/skills.json` if you disagree with them, and run it again to see the skill-fit numbers move.
 

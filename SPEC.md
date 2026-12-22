@@ -194,8 +194,10 @@ bridge suggests Agent Skills (folders with a `SKILL.md`, per the open standard) 
 - Git sources are downloaded only by `bridge skills fetch`, into `.bridge/skill-sources/`. git runs with hooks, submodules, LFS filters and symlinks turned off. Folders are read in place. No other command uses the network.
 
 ### Suggestions (`bridge skills`)
-- bridge reads what it can see about the project: file types, `package.json` dependencies, Docker and GitHub Actions files, API routes in the backend, and API changes published through bridge.
-- A skill fits when its name, description or metadata mentions one of those. The reasons are listed, each with where bridge saw it.
+- bridge reads what it can see about the project: file types, `package.json` dependencies (including package scopes, without the project's own workspace packages), Python dependencies (`requirements*.txt`, `pyproject.toml`), Docker and GitHub Actions files, API routes in the backend, and API changes published through bridge.
+- A skill fits when its name, description or metadata mentions one of those, or a plural of it, or a word for it (an API: route, endpoint, HTTP, request body; web pages: website, browser). The reasons are listed, each with where bridge saw it.
+- A skill that mentions the project but is about a stack bridge does not see in it (for example Python and FastAPI, for an Express app) is left out. `bridge skills` counts these, and `--all` lists each one with the stack it is about. Stack names that are also everyday words ("React", "Go", "Express") count only when capitalised mid-sentence or as a part of the skill's name.
+- Quality is measured in `eval/bench/skillfit.mjs`: 94% precision and 69% recall on a held-out set of 56 skills across three projects (EVAL.md "Skill fit with a held-out set").
 - For each skill that fits: its name, source and commit, what it does, why it fits, and the files it would add, in which folders and for which agents. It also lists scripts it contains, `!`command`` lines that some agents run when they load a skill, pre-approved tools, and its license.
 - Skills that fit nothing are counted (`--all` lists them). Folders bridge cannot install are listed with the reason: no description, an invalid name, symbolic links, too large.
 

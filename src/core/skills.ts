@@ -541,7 +541,10 @@ function mentions(text: string, word: string): boolean {
 /** The stacks a skill names that this project does not use. */
 function foreignStacks(skill: Skill, terms: Set<string>): string[] {
   const nameParts = skill.name.split("-");
-  const named = (n: string) => nameParts.includes(n.toLowerCase()) || new RegExp(`(^|[^A-Za-z0-9])${n}($|[^A-Za-z0-9])`).test(skill.description);
+  // Capitalised mid-sentence: "in Go", "a React app". At a sentence start "Go" and "Express" are verbs.
+  const named = (n: string) =>
+    nameParts.includes(n.toLowerCase()) ||
+    [...skill.description.matchAll(new RegExp(`(?<![A-Za-z0-9])${n}(?![A-Za-z0-9])`, "g"))].some((m) => !/(^|[.!?:]\s*)$/.test(skill.description.slice(0, m.index).trimEnd()) && m.index > 0);
   return STACKS.filter((st) => !st.uses.some((u) => terms.has(u)))
     .filter((st) => (st.words ?? []).some((w) => mentions(skill.text, w)) || (st.names ?? []).some(named))
     .map((st) => st.label);

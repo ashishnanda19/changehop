@@ -14,6 +14,7 @@ import { approveChange, publishChange } from "../../dist/core/changes.js";
 import { checkGit } from "../../dist/core/diffcheck.js";
 import { ackUpdate, getDetails, readerView } from "../../dist/core/updates.js";
 import { routeKey } from "../../dist/core/routes.js";
+import { evaluate as evaluateSkillFit, report as skillFitReport } from "./skillfit.mjs";
 import { findSkills, isSkill, projectSignals, suggest } from "../../dist/core/skills.js";
 import { main } from "../../dist/cli/main.js";
 import { startDashboard } from "../../dist/dashboard/server.js";
@@ -191,7 +192,7 @@ async function runSize(n, demo) {
 
 // ---------------------------------------------------------------- skills: quality and speed
 
-function skillsBench(demo) {
+async function skillsBench(demo) {
   const labelled = JSON.parse(readFileSync(join(HERE, "skills.json"), "utf8"));
   const write = (dir, skills) => {
     for (const s of skills) {
@@ -207,24 +208,9 @@ function skillsBench(demo) {
   const dbPath = join(work, "skills.db");
   const db = openDatabase(dbPath, { create: true });
   const signals = projectSignals(db, demo);
-  const catalog = findSkills(one, source(one)).filter(isSkill);
-  const { fits } = suggest(catalog, signals);
-  const better = new Set(betterWordMatch(catalog, signals).map((k) => k.name));
-  const suggested = new Set(fits.map((f) => f.skill.name));
-  const relevant = new Set(labelled.skills.filter((s) => s.relevant).map((s) => s.name));
-  const tp = [...suggested].filter((n) => relevant.has(n)).length;
   const result = {
-    signals: signals.map((s) => `${s.label} (${s.evidence})`),
-    precision: tp / suggested.size,
-    recall: tp / relevant.size,
-    missed: [...relevant].filter((n) => !suggested.has(n)),
-    wrong: [...suggested].filter((n) => !relevant.has(n)).map((n) => `${n}: ${fits.find((f) => f.skill.name === n).reasons.map((r) => r.label).join(", ")}`),
-    betterWords: {
-      precision: [...better].filter((n) => relevant.has(n)).length / better.size,
-      recall: [...better].filter((n) => relevant.has(n)).length / relevant.size,
-      missed: [...relevant].filter((n) => !better.has(n)),
-      wrong: [...better].filter((n) => !relevant.has(n)),
-    },
+    // Quality: eval/bench/skillfit.mjs (the tuning set and the held-out set).
+    fit: await evaluateSkillFit(),
     timings: {
       "read the project (signals)": time(() => projectSignals(db, demo)),
       "read 40 skills and match them": time(() => suggest(findSkills(one, source(one)).filter(isSkill), signals)),
@@ -236,30 +222,6 @@ function skillsBench(demo) {
 }
 
 // ---------------------------------------------------------------- experiments (not in bridge)
-
-/**
- * A better word match, to see how far plain words go: plural endings, a few
- * more synonyms, and leaving out skills about a stack the project does not use.
- */
-function betterWordMatch(skills, signals) {
-  const terms = new Set(signals.map((s) => s.term));
-  const ALIASES = {
-    api: ["api", "rest", "endpoint", "openapi", "route", "http verb", "request body", "request bodies"],
-    frontend: ["frontend", "front-end", "web page", "website", "browser"],
-    javascript: ["javascript", "js"],
-    node: ["node", "node.js", "nodejs", "npm"],
-    css: ["css"],
-    html: ["html"],
-    express: ["express"],
-  };
-  const STACKS = ["python", "django", "fastapi", "flask", "go", "golang", "java", "spring", "kotlin", "swift", "swiftui", "ios", "android", "rust", "react", "vue", "angular", "svelte", "c#", "unity", "php", "ruby", "rails", "aws", "lambda", "kubernetes", "terraform", "graphql", "email"];
-  const has = (text, w) => new RegExp(`(^|[^a-z0-9#.])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(s|es)?($|[^a-z0-9#])`).test(text);
-  return skills.filter((k) => {
-    const foreign = STACKS.filter((w) => !terms.has(w) && has(k.text, w));
-    if (foreign.length) return false;
-    return Object.entries(ALIASES).some(([term, words]) => terms.has(term) && words.some((w) => has(k.text, w)));
-  });
-}
 
 /** Brute-force cosine similarity over random vectors the size of a small embedding model's (384 numbers). */
 function vectorScan(count, dims = 384) {
@@ -286,7 +248,7 @@ for (const n of SIZES) {
   process.stderr.write(`size ${n}...\n`);
   results.sizes.push(await runSize(n, demo));
 }
-results.skills = skillsBench(demo);
+results.skills = await skillsBench(demo);
 results.vectors = Object.fromEntries([1_000, 10_000, 100_000].map((n) => [n, vectorScan(n)]));
 const out = join(HERE, `results-${results.date.slice(0, 10)}.json`);
 writeFileSync(out, JSON.stringify(results, null, 2) + "\n");
@@ -309,12 +271,8 @@ for (const [spelling, v] of Object.entries(results.sizes.at(-1).quality["same en
   void v;
 }
 const sk = results.skills;
-lines.push("", `Skill fit on ${JSON.parse(readFileSync(join(HERE, "skills.json"), "utf8")).skills.length} labelled skills: precision ${(sk.precision * 100).toFixed(0)}%, recall ${(sk.recall * 100).toFixed(0)}%.`);
-lines.push(`Project signals: ${sk.signals.join("; ")}`);
-lines.push(`Missed: ${sk.missed.join(", ") || "none"}`, `Wrongly suggested: ${sk.wrong.join("; ") || "none"}`);
-for (const [k, t] of Object.entries(sk.timings)) lines.push(`${k}: ${ms(t)} ms median`);
-const bw = sk.betterWords;
-lines.push(`Experiment, better word match: precision ${(bw.precision * 100).toFixed(0)}%, recall ${(bw.recall * 100).toFixed(0)}%. Missed: ${bw.missed.join(", ") || "none"}. Wrong: ${bw.wrong.join(", ") || "none"}.`);
+lines.push("", "Skill fit (eval/bench/skillfit.mjs):", skillFitReport(sk.fit));
+for (const [op, t] of Object.entries(sk.timings)) lines.push(`${op}: ${ms(t)} ms median`);
 lines.push(`Experiment, brute-force similarity over 384-number vectors: ${Object.entries(results.vectors).map(([n, t]) => `${Number(n).toLocaleString("en")}: ${ms(t)} ms`).join("; ")}.`);
 console.log(lines.join("\n"));
 console.log(`\nFull results: ${out}`);

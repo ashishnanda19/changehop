@@ -1,0 +1,319 @@
+{
+  "about": "Skill fit on the tuning set (dev) and the held-out set, from eval/bench/skillfit.mjs. feature5 = the matcher before this change (commit 5efe756); now = after (commit a26148e and the sentence-start fix). The held-out set was scored once with the new matcher before anything else was changed.",
+  "feature5": {
+    "dev": {
+      "demo": {
+        "signals": [
+          "JavaScript (4 JavaScript files)",
+          "HTML (1 HTML file)",
+          "CSS (1 CSS file)",
+          "frontend (web pages in the repository)",
+          "Node.js (package.json)",
+          "express (package.json)",
+          "API (6 API routes in backend/app.js)"
+        ],
+        "suggested": 15,
+        "relevant": 15,
+        "correct": 9,
+        "precision": 0.6,
+        "recall": 0.6,
+        "missed": [
+          "breaking-change-review",
+          "fetch-retries",
+          "http-route-naming",
+          "request-validation",
+          "web-accessibility",
+          "website-typography"
+        ],
+        "wrong": [
+          "aws-lambda-node: JavaScript, Node.js, API",
+          "css-in-js: JavaScript, CSS",
+          "fastapi-service: API",
+          "go-openapi-client: API",
+          "html-email: HTML",
+          "java-spring-api: API"
+        ]
+      }
+    },
+    "heldout": {
+      "demo": {
+        "signals": [
+          "JavaScript (4 JavaScript files)",
+          "HTML (1 HTML file)",
+          "CSS (1 CSS file)",
+          "frontend (web pages in the repository)",
+          "Node.js (package.json)",
+          "express (package.json)",
+          "API (6 API routes in backend/app.js)"
+        ],
+        "suggested": 19,
+        "relevant": 23,
+        "correct": 10,
+        "precision": 0.5263157894736842,
+        "recall": 0.43478260869565216,
+        "missed": [
+          "accessibility-testing",
+          "auth-sessions",
+          "client-error-handling",
+          "color-contrast",
+          "contract-testing",
+          "dependency-updates",
+          "form-ux",
+          "http-caching",
+          "load-testing",
+          "responsive-images",
+          "security-headers",
+          "server-logging",
+          "web-performance"
+        ],
+        "wrong": [
+          "angular-signals: API",
+          "django-rest-framework: API",
+          "dotnet-minimal-api: API",
+          "graphql-federation: API",
+          "ml-model-serving: API",
+          "monorepo-workspaces: Node.js",
+          "rails-api: API",
+          "vite-config: API",
+          "vue-composition: API"
+        ]
+      },
+      "web-ts": {
+        "signals": [
+          "GitHub Actions (.github/workflows/)",
+          "Docker (Dockerfile)",
+          "TypeScript (5 TypeScript files)",
+          "HTML (1 HTML file)",
+          "CSS (1 CSS file)",
+          "frontend (web pages in the repository)",
+          "Node.js (apps/api/package.json)",
+          "fastify (apps/api/package.json)",
+          "zod (apps/api/package.json)",
+          "prisma (apps/api/package.json)",
+          "tsx (apps/api/package.json)",
+          "react (apps/web/package.json)",
+          "react-dom (apps/web/package.json)",
+          "vite (apps/web/package.json)",
+          "@vitejs/plugin-react (apps/web/package.json)",
+          "vitest (package.json)",
+          "eslint (package.json)",
+          "API (3 API routes in apps/api/src/server.ts)"
+        ],
+        "suggested": 25,
+        "relevant": 29,
+        "correct": 16,
+        "precision": 0.64,
+        "recall": 0.5517241379310345,
+        "missed": [
+          "accessibility-testing",
+          "auth-sessions",
+          "client-error-handling",
+          "color-contrast",
+          "contract-testing",
+          "dependency-updates",
+          "form-ux",
+          "http-caching",
+          "load-testing",
+          "responsive-images",
+          "security-headers",
+          "server-logging",
+          "web-performance"
+        ],
+        "wrong": [
+          "angular-signals: API",
+          "django-rest-framework: API",
+          "dotnet-minimal-api: API",
+          "graphql-federation: API",
+          "ml-model-serving: API",
+          "rails-api: API",
+          "react-native-navigation: react",
+          "terraform-aws-ecs: Docker",
+          "vue-composition: API"
+        ]
+      },
+      "py-api": {
+        "signals": [
+          "GitHub Actions (.github/workflows/)",
+          "Docker (Dockerfile)",
+          "Python (6 Python files)",
+          "API (1 API change published through bridge)"
+        ],
+        "suggested": 16,
+        "relevant": 19,
+        "correct": 7,
+        "precision": 0.4375,
+        "recall": 0.3684210526315789,
+        "missed": [
+          "auth-sessions",
+          "contract-testing",
+          "cors-setup",
+          "dependency-updates",
+          "http-caching",
+          "input-sanitising",
+          "load-testing",
+          "pydantic-models",
+          "pytest-fixtures",
+          "security-headers",
+          "server-logging",
+          "sqlalchemy-migrations"
+        ],
+        "wrong": [
+          "angular-signals: API",
+          "django-rest-framework: API",
+          "dotnet-minimal-api: API",
+          "graphql-federation: API",
+          "ml-model-serving: API",
+          "rails-api: API",
+          "terraform-aws-ecs: Docker",
+          "vite-config: API",
+          "vue-composition: API"
+        ]
+      },
+      "total": {
+        "suggested": 60,
+        "relevant": 71,
+        "correct": 33,
+        "precision": 0.55,
+        "recall": 0.4647887323943662
+      }
+    }
+  },
+  "now": {
+    "dev": {
+      "demo": {
+        "signals": [
+          "JavaScript (4 JavaScript files)",
+          "HTML (1 HTML file)",
+          "CSS (1 CSS file)",
+          "frontend (web pages in the repository)",
+          "Node.js (package.json)",
+          "express (package.json)",
+          "API (6 API routes in backend/app.js)"
+        ],
+        "suggested": 15,
+        "relevant": 15,
+        "correct": 14,
+        "precision": 0.9333333333333333,
+        "recall": 0.9333333333333333,
+        "missed": [
+          "breaking-change-review"
+        ],
+        "wrong": [
+          "html-email: HTML"
+        ]
+      }
+    },
+    "heldout": {
+      "demo": {
+        "signals": [
+          "JavaScript (4 JavaScript files)",
+          "HTML (1 HTML file)",
+          "CSS (1 CSS file)",
+          "frontend (web pages in the repository)",
+          "Node.js (package.json)",
+          "express (package.json)",
+          "API (6 API routes in backend/app.js)"
+        ],
+        "suggested": 17,
+        "relevant": 23,
+        "correct": 15,
+        "precision": 0.8823529411764706,
+        "recall": 0.6521739130434783,
+        "missed": [
+          "client-error-handling",
+          "color-contrast",
+          "contract-testing",
+          "dependency-updates",
+          "form-ux",
+          "security-headers",
+          "server-logging",
+          "web-performance"
+        ],
+        "wrong": [
+          "monorepo-workspaces: Node.js",
+          "vite-config: API"
+        ]
+      },
+      "web-ts": {
+        "signals": [
+          "GitHub Actions (.github/workflows/)",
+          "Docker (Dockerfile)",
+          "TypeScript (5 TypeScript files)",
+          "HTML (1 HTML file)",
+          "CSS (1 CSS file)",
+          "frontend (web pages in the repository)",
+          "Node.js (apps/api/package.json)",
+          "fastify (apps/api/package.json)",
+          "@prisma/client (apps/api/package.json)",
+          "zod (apps/api/package.json)",
+          "tsx (apps/api/package.json)",
+          "react (apps/web/package.json)",
+          "react-dom (apps/web/package.json)",
+          "vite (apps/web/package.json)",
+          "@vitejs/plugin-react (apps/web/package.json)",
+          "@vitejs/plugin-react (apps/web/package.json)",
+          "@testing-library/react (apps/web/package.json)",
+          "vitest (package.json)",
+          "eslint (package.json)",
+          "API (3 API routes in apps/api/src/server.ts)"
+        ],
+        "suggested": 21,
+        "relevant": 29,
+        "correct": 21,
+        "precision": 1,
+        "recall": 0.7241379310344828,
+        "missed": [
+          "client-error-handling",
+          "color-contrast",
+          "contract-testing",
+          "dependency-updates",
+          "form-ux",
+          "security-headers",
+          "server-logging",
+          "web-performance"
+        ],
+        "wrong": []
+      },
+      "py-api": {
+        "signals": [
+          "GitHub Actions (.github/workflows/)",
+          "Docker (Dockerfile)",
+          "Python (6 Python files)",
+          "pytest (requirements-dev.txt)",
+          "pytest-asyncio (requirements-dev.txt)",
+          "ruff (requirements-dev.txt)",
+          "fastapi (requirements.txt)",
+          "uvicorn (requirements.txt)",
+          "pydantic (requirements.txt)",
+          "sqlalchemy (requirements.txt)",
+          "alembic (requirements.txt)",
+          "httpx (requirements.txt)",
+          "API (1 API change published through bridge)"
+        ],
+        "suggested": 14,
+        "relevant": 19,
+        "correct": 13,
+        "precision": 0.9285714285714286,
+        "recall": 0.6842105263157895,
+        "missed": [
+          "contract-testing",
+          "cors-setup",
+          "dependency-updates",
+          "input-sanitising",
+          "security-headers",
+          "server-logging"
+        ],
+        "wrong": [
+          "vite-config: API"
+        ]
+      },
+      "total": {
+        "suggested": 52,
+        "relevant": 71,
+        "correct": 49,
+        "precision": 0.9423076923076923,
+        "recall": 0.6901408450704225
+      }
+    }
+  }
+}

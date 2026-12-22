@@ -288,7 +288,7 @@ Small technical decisions, made without asking, with the reason. Newest at the b
 
 104. **The benchmark generates its data in SQL, in the end state bridge's code would produce, instead of calling `publish_change` 10,000 times.** Each publish runs git (about 0.3 s), so generating through it would take about an hour. The generator follows bridge's rules for superseding and acknowledgements, and checks `get_updates` against its own record of what each agent should receive.
 
-105. **Found while measuring.** You approved (a) and (b); they are #106 and #107. (c) is not made.
+105. **Found while measuring.** You approved all three: (a) and (b) are #106 and #107, (c) is #108–#110.
     - (a) `get_updates`, `get_details` and `ack_update` load every approved change in full (15 ms to select at 10,000, 259 ms to load). Loading only the endpoints in play would keep them near the 1,000-change times.
     - (b) Updates are merged by the exact endpoint text, so `/users/{id}` and `/users/:id` would be two endpoints. `normalizePath` already exists.
     - (c) Skill fit is 60% precision and 60% recall on the labelled set. Plurals, a few synonyms and leaving out other stacks reached 100% and 93% in the experiment, but that needs a held-out check first.
@@ -304,3 +304,12 @@ Small technical decisions, made without asking, with the reason. Newest at the b
     - Merging drafts, superseding, "compared with cN" and merged updates use the key. The path shown is the one in the newest change, because that is what the server code says now.
     - One change listing the same endpoint twice under two spellings is refused, with a message saying to list it once.
     - The cost is 0.1 MB per 1,000 changes.
+
+108. **Skill matching is tuned on one set and judged on another, written first.**
+    - `eval/bench/skills-heldout.json` has 56 skills labelled for three projects: the demo app, a TypeScript React/Fastify monorepo, and a Python FastAPI service. It was committed on its own (5efe756) before the matcher changed. The matcher was then tuned on `skills.json` only, committed (a26148e), and scored once on the held-out set.
+    - Limits: I wrote both sets and the labels, and I wrote the stack list after writing the held-out set, so it covers stacks I had in mind for both. The held-out score is more honest than the tuning score, not independent.
+    - The held-out set is now used up for tuning: any further change to the matcher needs a new held-out set.
+
+109. **A skill about a stack the project does not use is left out, not ranked lower.** Ranking would still show "Scaffold a REST API in Python with FastAPI" to an Express project, just further down. bridge suggests few skills, so each one shown should be usable. The stack list is fixed in `skills.ts` (languages, major frameworks, cloud platforms) and is matched against the project's file types and dependencies. Left-out skills are counted and `--all` lists them with the reason, so nothing disappears silently. A skill naming both a used and an unused stack ("Express or Koa") is left out too; that is the cost of a simple rule.
+
+110. **Python dependencies are read, and package scopes count.** Without them a Python project shows only "Python", so every Python framework skill looked foreign or unrelated. `@prisma/client` now also counts as `prisma`, and `@angular/core` as `angular`. Dependencies with a `workspace:`, `file:` or `link:` version are the project's own packages and are skipped.
