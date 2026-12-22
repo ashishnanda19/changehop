@@ -56,7 +56,20 @@ export function fieldChanges(e: MergedEndpoint): string | null {
  * files to read. Reasons and the change-by-change history stay in
  * get_details. Breaking endpoints are always marked.
  */
-function shortItem(item: UpdateItem): string[] {
+/** Does the reader's checkout have this change's files as published? */
+export type HasFiles = (change: Change) => boolean;
+
+function filesLine(item: UpdateItem, has: HasFiles): string {
+  const c = item.latest;
+  const files = item.files.join(", ");
+  if (!has(c)) {
+    const at = `branch ${c.gitBranch}${c.gitCommit ? `, commit ${c.gitCommit.slice(0, 7)}` : ""}${c.gitDirty ? " + uncommitted edits" : ""}`;
+    return `    Files changed (on ${at}): ${files}. Your checkout's copies differ from what was published, so do not rely on them; the shapes above are complete.`;
+  }
+  return `    Files to read: ${files}`;
+}
+
+function shortItem(item: UpdateItem, has: HasFiles): string[] {
   const c = item.latest;
   const merged = item.members.length > 1 ? ` (${item.members.length} changes merged)` : "";
   const lines = [`${item.id}  ${item.breaking ? "BREAKING  " : ""}from ${item.fromAgent}, ${where(c)}${merged}`];
@@ -75,7 +88,7 @@ function shortItem(item: UpdateItem): string[] {
     if (item.members.length === 1) lines.push(`    What changed: ${c.summary}`);
     else lines.push("    What changed, oldest first:", ...history(item).map((h) => `      - ${h}`));
   }
-  lines.push(`    Files to read: ${item.files.join(", ")}`);
+  lines.push(filesLine(item, has));
   return lines;
 }
 
@@ -84,7 +97,7 @@ function diffIsEmpty(was: string, now: string): boolean {
   return diff ? isEmptyDiff(diff) : was.replace(/\s+/g, "") === now.replace(/\s+/g, "");
 }
 
-export function formatUpdates(view: ReaderView, agentId: string): string {
+export function formatUpdates(view: ReaderView, agentId: string, has: HasFiles = () => true): string {
   const { items } = view;
   if (items.length === 0) {
     return ["No new updates. You have handled everything other agents published.", ...droppedLines(view.dropped)].join("\n");
@@ -103,7 +116,7 @@ export function formatUpdates(view: ReaderView, agentId: string): string {
       lines.push("    Fix or drop it, publish again if needed, then call ack_update with this id.");
       continue;
     }
-    lines.push(...shortItem(item));
+    lines.push(...shortItem(item, has));
   }
   lines.push(...droppedLines(view.dropped));
   return lines.join("\n");

@@ -283,37 +283,54 @@ Run Cursor in `with-frontend`. The `without` arm cannot succeed in this setup un
 
 ## Stand-in results (2026-12-22)
 
-These are **not** the real Cursor runs. They are a first pass where Claude (`claude -p`) stood in for Cursor. They give early numbers and catch bridge bugs; your Cursor runs above are still the real test.
+These are **not** the real Cursor runs. Claude (`claude -p`) stood in for Cursor. They give early numbers and catch bridge bugs; your Cursor runs above are still the real test.
 
-**How it was run** (repeatable with `bash eval/standin/run-task.sh N`; raw data in `eval/standin/results-2026-12-22.json`):
-- Backend: Claude Code (Opus 5.5) got each backend prompt in a fresh demo. Its changes were committed, and everything it published was approved.
-- Frontend: the stand-in (Sonnet 5.5, same model for both arms) got the frontend prompt unchanged. The two arms differed only in what Cursor would have:
-  - `with`: the bridge MCP server as Cursor, plus the Cursor rule text;
-  - `without`: no MCP servers, plus the explore-backend rule.
+**How it was run** (`eval/standin/`; raw data in `eval/standin/results-2026-12-22.json`):
+- Backend: Claude Code (Opus 5.5) got each backend prompt in a fresh demo. Its changes were committed, and everything it published was approved. The same backend change is used for every arm of a task.
+- Frontend: the stand-in (Sonnet 5.5 in every arm) got the frontend prompt unchanged, plus only what Cursor would have:
+  - `with`: the bridge MCP server, connected as Cursor, and the Cursor rule text;
+  - `without`: no MCP servers and the baseline rule.
 
-  CLAUDE.md was hidden in both. Allowed tools: Read, Edit, Write, Grep, Glob (shell commands were refused in both arms).
-- Checks: the frontend checks above, run automatically. The real backend serves the page in jsdom, the checker types, clicks and submits, and it watches the API calls. Each task was run once per arm.
-- Tokens: everything the run read and wrote, as Claude Code reports it. Most of it is cached context re-read on every turn. Cost: Claude Code's own estimate (`total_cost_usd`).
+  CLAUDE.md was hidden. Each task ran once per arm.
+- Two setups:
+  - **Same checkout** (`run-task.sh`): as in the main guide. The backend change is in the frontend agent's folder.
+  - **Separate branch** (`run-branch.sh`): the "separate worktrees" variant. The frontend agent works in its own worktree, on a branch cut before the backend change. To keep the `without` arm fair, its rule says where the backend is: "The backend agent works on branch main… read the backend there, for example `git show main:backend/app.js`". Both arms may run `git show`, `git log` and `git diff`. Without that hint, the `without` arm could only fail.
+- Checks: the frontend checks above, run automatically. The real backend serves the page in jsdom, the checker types, clicks and submits, and it watches the API calls.
+- Tokens: everything the run read and wrote, as Claude Code reports it. Most of it is cached context re-read on every turn. Cost: Claude Code's own estimate.
 
-| Task | Without: tokens | Without: cost | Without: worked | With: tokens | With: cost | With: worked | Publish OK? |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 Renamed field | 174k | $0.22 | **No** (1/6 checks) | 262k | $0.24 | Yes (6/6) | Yes |
-| 2 New field + unrelated change | 177k | $0.13 | Yes (5/5) | 278k | $0.15 | Yes (5/5) | Yes* |
-| 3 New endpoint + request change | 414k | $0.17 | Yes (5/5) | 429k | $0.19 | Yes (5/5) | Yes |
-| 4 Pagination | 314k | $0.15 | Yes (7/7) | 488k | $0.20 | Yes (7/7) | Yes |
-| 5 Error format | 541k | $0.25 | Yes (6/6) | 498k | $0.22 | Yes (6/6) | Yes |
-| **Total** | **1.62M** | **$0.91** | **4 / 5** | **1.95M (+21%)** | **$0.99 (+8%)** | **5 / 5** | **5 / 5** |
+**Same checkout** (the backend change is in the frontend agent's folder):
 
-Claude Code's backend runs cost $2.46 in total. That cost is the same for both arms, except for the `publish_change` calls inside it (1 call per task, 2 in task 2).
+| Task | Without: tokens / cost | With: tokens / cost | Worked (without / with) |
+| --- | --- | --- | --- |
+| 1 Renamed field | 234k / $0.16 | 345k / $0.18 | Yes / Yes |
+| 2 New field + unrelated change | 220k / $0.13 | 224k / $0.13 | Yes / Yes |
+| 3 New endpoint + request change | 268k / $0.15 | 337k / $0.17 | Yes / Yes |
+| 4 Pagination | 345k / $0.19 | 451k / $0.20 | Yes / Yes |
+| 5 Error format | 442k / $0.22 | 631k / $0.26 | Yes / Yes |
+| **Total** | **1.51M / $0.85** | **1.99M / $0.95 (+32% / +11%)** | **5/5 / 5/5** |
 
-**What happened:**
-- **Correctness: bridge won task 1.** Without bridge, the stand-in ignored the "read the backend first" rule, never looked at the backend, and kept using `user.name`. The page showed blank names, search found nobody, and the title said "Orders for". With bridge it used `fullName` everywhere. Every other task worked in both arms.
-- **Tokens: bridge cost more, not less,** in 4 of 5 tasks (+21% tokens, +8% cost overall). Why:
-  1. **The demo backend is tiny.** One read of `backend/app.js` (about 80 lines, with the shapes documented at the top) tells the stand-in everything, so exploring is cheap.
-  2. **The stand-in with bridge still read the backend** in 4 of 5 tasks "to check the update", because the files were right there.
-  3. **bridge adds about 3 turns,** each re-reading the whole context: loading the MCP tools (a Claude Code step that Cursor may not need), `get_updates` and `ack_update`.
-- **Publishing was good:** Claude Code published unprompted in every task, listed every endpoint, and marked breaking changes correctly. In task 2 it split the order change and the email change into two changes. In task 5 it listed all 6 endpoints whose errors changed.
-- \***A bridge bug found:** in task 2, the second of two back-to-back publishes got a false warning ("store.js has no changes since your previous publish"). It is fixed, with a regression test (DECISIONS #60).
-- Noise: one run (task 5, `with`) also restyled headings after a hook from the user's own global Claude Code setup flagged type sizes. It did not affect the checks.
+**Separate branch** (the backend change is *not* in the frontend agent's checkout):
 
-**Reading it against the gate in prompt.md** ("continue only if the evaluation shows a real saving"): on this demo, **bridge improves correctness but does not save tokens.** In the setup that is cheapest for exploring (the same checkout and a tiny backend), it costs about 8% more. This does not yet show a real saving. bridge's case is stronger when the frontend agent *cannot* read the change: a separate worktree or branch (the optional variant above), or a backend too large to read in one go. Those were not measured here.
+| Task | Without: tokens / cost | With: tokens / cost | Worked (without / with) |
+| --- | --- | --- | --- |
+| 1 Renamed field | 325k / $0.16 | 226k / $0.13 | Yes / Yes |
+| 2 New field + unrelated change | 371k / $0.15 | 229k / $0.13 | Yes / Yes |
+| 3 New endpoint + request change | 368k / $0.16 | 330k / $0.15 | Yes / Yes |
+| 4 Pagination | 434k / $0.18 | 331k / $0.16 | Yes / Yes |
+| 5 Error format | 593k / $0.24 | 338k / $0.18 | Yes / Yes |
+| **Total** | **2.09M / $0.89** | **1.45M / $0.75 (−30% / −16%)** | **5/5 / 5/5** |
+
+Claude Code's backend runs cost $2.46 for the 5 tasks; that cost is shared by every arm. Publishing was good in all 5: Claude Code published unprompted, listed every endpoint, and marked breaking changes correctly. In task 2 it split the order and email changes into two changes, and in task 5 it listed all 6 endpoints whose errors changed.
+
+**What it shows:**
+- **Same checkout: bridge costs more.** Reading this demo's tiny backend (one 80-line file with its shapes documented at the top) is cheap. The stand-in with bridge still read the backend in 4 of 5 tasks to double-check the update, because the files were there. bridge adds about 3 turns, each re-reading the whole context: loading the MCP tools (a Claude Code step that Cursor may not need), `get_updates` and `ack_update`.
+- **Separate branch: bridge is cheaper in every task,** −30% tokens and −16% cost. Without bridge, the stand-in had to dig through another branch with `git show`/`git diff` (5–10 git commands per task). With bridge it worked from the update and was told its own copies of the backend files are out of date.
+- **Correctness was equal:** 20 of 20 runs passed every check. On this demo, with a correct rule, the baseline did not fail. Without the hint about branch `main`, the separate-branch baseline could not have known about the change at all; that was not run.
+- **Not measured:** a backend too large to read in one go (where exploring gets expensive), several updates piling up, and real Cursor.
+
+**Bugs found by these runs** (all fixed, with tests):
+- A false "file has no changes" warning when one set of edits is published as two changes (DECISIONS #60).
+- In a separate checkout, updates said "Files to read: backend/app.js" when that file was the old version (#62).
+- In the harness itself: the first run gave neither arm its rule text, so its results are void. They are kept in `results-2026-12-22-run1-invalid-no-rules.json` for the record (#63).
+
+**Against the gate in prompt.md** ("continue only if the evaluation shows a real saving"): **yes, when the agents work on separate branches or worktrees; no, when they share one checkout of a small project.** That matches what bridge is for: passing changes to an agent that cannot simply read them. It also suggests a cheap improvement to measure next: in a shared checkout, tell the frontend agent to trust the update instead of re-reading the backend.

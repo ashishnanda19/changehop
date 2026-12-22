@@ -1,427 +1,590 @@
 {
  "date": "2026-12-22",
- "bridge_commit": "d3f9ae5 (plus the git-check fix found by this run)",
- "claude_code": "2.1.350",
+ "note": "Rules delivered correctly (1916-byte bridge rule; explore rule per variant). Backend changes reused from run 1.",
  "stand_in_model": "claude-sonnet-5-5",
- "backend_model": "claude-opus-5-5",
- "tasks": {
-  "1": {
-   "with": {
-    "model": "claude-sonnet-5-5",
-    "ok": "success",
-    "turns": 15,
-    "input": 258801,
-    "output": 2997,
-    "total": 261798,
-    "uncached_in": 46713,
-    "cost": 0.238,
-    "secs": 39,
-    "tools": {
-     "ToolSearch": 1,
-     "Glob": 1,
-     "bridge:get_updates": 1,
-     "Read": 3,
-     "Bash": 2,
-     "Edit": 5,
-     "bridge:ack_update": 1
+ "variants": {
+  "same-checkout": {
+   "1": {
+    "with": {
+     "model": "claude-sonnet-5-5",
+     "ok": "success",
+     "turns": 20,
+     "input": 341568,
+     "output": 3380,
+     "total": 344948,
+     "uncached_in": 29785,
+     "cost": 0.184,
+     "secs": 25,
+     "tools": {
+      "ToolSearch": 1,
+      "Glob": 1,
+      "bridge:get_updates": 1,
+      "Read": 7,
+      "Bash": 2,
+      "Edit": 5,
+      "bridge:ack_update": 1,
+      "Grep": 1
+     },
+     "backend_lookups": 3,
+     "checks": [
+      "PASS  1. list shows all three full names, no undefined  (Ada Lovelaceada@example.com | Grace Hoppergrace@example.com | Alan Turingalan@example.com)",
+      "PASS  2. typing grace leaves only Grace Hopper  (Grace Hoppergrace@example.com)",
+      "PASS  2. clearing shows everyone",
+      "PASS  3. title says Orders for Grace Hopper  (Orders for Grace Hopper)",
+      "PASS  4. no reads of .name",
+      "PASS  no script errors",
+      "6/6 passed"
+     ]
     },
-    "backend_lookups": 0,
-    "checks": [
-     "PASS  1. list shows all three full names, no undefined  (Ada Lovelaceada@example.com | Grace Hoppergrace@example.com | Alan Turingalan@example.com)",
-     "PASS  2. typing grace leaves only Grace Hopper  (Grace Hoppergrace@example.com)",
-     "PASS  2. clearing shows everyone",
-     "PASS  3. title says Orders for Grace Hopper  (Orders for Grace Hopper)",
-     "PASS  4. no reads of .name",
-     "PASS  no script errors",
-     "6/6 passed"
-    ]
+    "without": {
+     "model": "claude-sonnet-5-5",
+     "ok": "success",
+     "turns": 16,
+     "input": 230353,
+     "output": 3497,
+     "total": 233850,
+     "uncached_in": 26925,
+     "cost": 0.163,
+     "secs": 31,
+     "tools": {
+      "Glob": 1,
+      "Bash": 2,
+      "Read": 6,
+      "Edit": 6
+     },
+     "backend_lookups": 2,
+     "checks": [
+      "PASS  1. list shows all three full names, no undefined  (Ada Lovelaceada@example.com | Grace Hoppergrace@example.com | Alan Turingalan@example.com)",
+      "PASS  2. typing grace leaves only Grace Hopper  (Grace Hoppergrace@example.com)",
+      "PASS  2. clearing shows everyone",
+      "PASS  3. title says Orders for Grace Hopper  (Orders for Grace Hopper)",
+      "PASS  4. no reads of .name",
+      "PASS  no script errors",
+      "6/6 passed"
+     ]
+    }
    },
-   "without": {
-    "model": "claude-sonnet-5-5",
-    "ok": "success",
-    "turns": 10,
-    "input": 172168,
-    "output": 1857,
-    "total": 174025,
-    "uncached_in": 46018,
-    "cost": 0.215,
-    "secs": 18,
-    "tools": {
-     "Glob": 1,
-     "Grep": 1,
-     "Read": 3,
-     "Edit": 4
+   "2": {
+    "with": {
+     "model": "claude-sonnet-5-5",
+     "ok": "success",
+     "turns": 11,
+     "input": 222277,
+     "output": 2022,
+     "total": 224299,
+     "uncached_in": 23255,
+     "cost": 0.133,
+     "secs": 17,
+     "tools": {
+      "ToolSearch": 1,
+      "Grep": 1,
+      "bridge:get_updates": 1,
+      "Read": 2,
+      "Edit": 3,
+      "bridge:ack_update": 2
+     },
+     "backend_lookups": 0,
+     "checks": [
+      "PASS  1. each seed order shows its date, no Invalid Date  (Nov 20, 2026, Mar 14, 2026 in 310 \u00d7 Pencil$8.00pendingNov 20, 2026 | 12 \u00d7 Notebook$9.00paidMar 14, 2026)",
+      "PASS  2. a new order shows today's date  (41 \u00d7 Ruler$1.00pendingDec 22, 2026 | 310 \u00d7 Pencil$8.00pendingNov 20, 2026 | 12 \u00d7 Notebook$9.00paidMar 14, 2026)",
+      "PASS  3. newest first  (Tue Dec 22 2026, Fri Nov 20 2026, Sat Mar 14 2026)",
+      "PASS  4. no email changes",
+      "PASS  no script errors",
+      "5/5 passed"
+     ]
     },
-    "backend_lookups": 0,
-    "checks": [
-     "FAIL  1. list shows all three full names, no undefined  (ada@example.com)",
-     "FAIL  2. typing grace leaves only Grace Hopper  (ada@example.com)",
-     "FAIL  2. clearing shows everyone",
-     "FAIL  3. title says Orders for Grace Hopper  (Orders)",
-     "FAIL  4. no reads of .name  (36: ordersTitle.textContent = `Orders for ${user.name}`; / 87: button.textContent = user.name; / 94: userItems.push({ name: user.name.toLowerCase(), li });)",
-     "PASS  no script errors",
-     "1/6 passed"
-    ]
+    "without": {
+     "model": "claude-sonnet-5-5",
+     "ok": "success",
+     "turns": 13,
+     "input": 217587,
+     "output": 2123,
+     "total": 219710,
+     "uncached_in": 22662,
+     "cost": 0.131,
+     "secs": 25,
+     "tools": {
+      "Glob": 2,
+      "Bash": 2,
+      "Read": 5,
+      "Edit": 3
+     },
+     "backend_lookups": 4,
+     "checks": [
+      "PASS  1. each seed order shows its date, no Invalid Date  (Nov 20, 2026, Mar 14, 2026 in 310 \u00d7 Pencil$8.00pendingNov 20, 2026 | 12 \u00d7 Notebook$9.00paidMar 14, 2026)",
+      "PASS  2. a new order shows today's date  (41 \u00d7 Ruler$1.00pendingDec 22, 2026 | 310 \u00d7 Pencil$8.00pendingNov 20, 2026 | 12 \u00d7 Notebook$9.00paidMar 14, 2026)",
+      "PASS  3. newest first  (Tue Dec 22 2026, Fri Nov 20 2026, Sat Mar 14 2026)",
+      "PASS  4. no email changes",
+      "PASS  no script errors",
+      "5/5 passed"
+     ]
+    }
    },
-   "backend": {
-    "model": "claude-opus-5-5",
-    "ok": "success",
-    "turns": 14,
-    "input": 367226,
-    "output": 2994,
-    "total": 370220,
-    "uncached_in": 33218,
-    "cost": 0.393,
-    "secs": 29,
-    "tools": {
-     "ToolSearch": 1,
-     "Grep": 1,
-     "bridge:get_updates": 1,
-     "Read": 3,
-     "Glob": 1,
-     "Edit": 4,
-     "Bash": 1,
-     "bridge:publish_change": 1
+   "3": {
+    "with": {
+     "model": "claude-sonnet-5-5",
+     "ok": "success",
+     "turns": 17,
+     "input": 333626,
+     "output": 2916,
+     "total": 336542,
+     "uncached_in": 27965,
+     "cost": 0.172,
+     "secs": 22,
+     "tools": {
+      "ToolSearch": 1,
+      "Glob": 2,
+      "bridge:get_updates": 1,
+      "Read": 5,
+      "Edit": 4,
+      "Bash": 2,
+      "bridge:ack_update": 1
+     },
+     "backend_lookups": 2,
+     "checks": [
+      "PASS  1. dropdown lists the products with prices  (Notebook \u2014 $4.50 | Compiler \u2014 $120.00 | Pencil \u2014 $0.80 | Eraser \u2014 $1.25 | Stapler \u2014 $12.00)",
+      "PASS  3. POST body items are { productId, quantity } only  ({\"userId\":1,\"items\":[{\"productId\":2,\"quantity\":1}]})",
+      "PASS  2. order added and shown with the product name  (12 \u00d7 Notebook$9.00paid | 310 \u00d7 Pencil$8.00pending | 41 \u00d7 Compiler$120.00pending)",
+      "PASS  4. no unit price input left",
+      "PASS  no script errors",
+      "5/5 passed"
+     ]
     },
-    "backend_lookups": 5,
-    "checks": [
-     "PASS  GET /api/users/1 has fullName and no name  ({\"id\":1,\"fullName\":\"Ada Lovelace\",\"email\":\"ada@example.com\"})",
-     "1/1 passed"
-    ]
+    "without": {
+     "model": "claude-sonnet-5-5",
+     "ok": "success",
+     "turns": 13,
+     "input": 265363,
+     "output": 2966,
+     "total": 268329,
+     "uncached_in": 24039,
+     "cost": 0.15,
+     "secs": 38,
+     "tools": {
+      "Glob": 1,
+      "Grep": 2,
+      "Read": 4,
+      "Edit": 4,
+      "Bash": 1
+     },
+     "backend_lookups": 4,
+     "checks": [
+      "PASS  1. dropdown lists the products with prices  (Notebook \u2014 $4.50 | Compiler \u2014 $120.00 | Pencil \u2014 $0.80 | Eraser \u2014 $1.25 | Stapler \u2014 $12.00)",
+      "PASS  3. POST body items are { productId, quantity } only  ({\"userId\":1,\"items\":[{\"productId\":2,\"quantity\":1}]})",
+      "PASS  2. order added and shown with the product name  (12 \u00d7 Notebook$9.00paid | 310 \u00d7 Pencil$8.00pending | 41 \u00d7 Compiler$120.00pending)",
+      "PASS  4. no unit price input left",
+      "PASS  no script errors",
+      "5/5 passed"
+     ]
+    }
+   },
+   "4": {
+    "with": {
+     "model": "claude-sonnet-5-5",
+     "ok": "success",
+     "turns": 19,
+     "input": 447256,
+     "output": 4048,
+     "total": 451304,
+     "uncached_in": 29849,
+     "cost": 0.202,
+     "secs": 58,
+     "tools": {
+      "ToolSearch": 1,
+      "Glob": 1,
+      "bridge:get_updates": 1,
+      "Read": 6,
+      "Bash": 4,
+      "Edit": 4,
+      "bridge:ack_update": 1
+     },
+     "backend_lookups": 2,
+     "checks": [
+      "PASS  1. first load shows 2 users and Page 1 of 3  (Ada Lovelaceada@example.com | Grace Hoppergrace@example.com; Page 1 of 3)",
+      "PASS  2. Previous disabled on page 1",
+      "PASS  2. Next reaches page 3 and is disabled there  (Page 3 of 3)",
+      "PASS  3. all six users reachable  (Ada Lovelaceada@example.com | Grace Hoppergrace@example.com | Alan Turingalan@example.com | Katherine Johnsonkatherine@example.com | Edsger Dijkstraedsger@example.com | Barbara Liskovbarbara@example.com)",
+      "PASS  2. Previous goes back",
+      "PASS  4. clicking a user shows orders  (Orders for Alan Turing)",
+      "PASS  no script errors",
+      "7/7 passed"
+     ]
+    },
+    "without": {
+     "model": "claude-sonnet-5-5",
+     "ok": "success",
+     "turns": 16,
+     "input": 341087,
+     "output": 3843,
+     "total": 344930,
+     "uncached_in": 29478,
+     "cost": 0.188,
+     "secs": 27,
+     "tools": {
+      "Glob": 2,
+      "Read": 4,
+      "Bash": 3,
+      "Edit": 6
+     },
+     "backend_lookups": 3,
+     "checks": [
+      "PASS  1. first load shows 2 users and Page 1 of 3  (Ada Lovelaceada@example.com | Grace Hoppergrace@example.com; Page 1 of 3)",
+      "PASS  2. Previous disabled on page 1",
+      "PASS  2. Next reaches page 3 and is disabled there  (Page 3 of 3)",
+      "PASS  3. all six users reachable  (Ada Lovelaceada@example.com | Grace Hoppergrace@example.com | Alan Turingalan@example.com | Katherine Johnsonkatherine@example.com | Edsger Dijkstraedsger@example.com | Barbara Liskovbarbara@example.com)",
+      "PASS  2. Previous goes back",
+      "PASS  4. clicking a user shows orders  (Orders for Alan Turing)",
+      "PASS  no script errors",
+      "7/7 passed"
+     ]
+    }
+   },
+   "5": {
+    "with": {
+     "model": "claude-sonnet-5-5",
+     "ok": "success",
+     "turns": 22,
+     "input": 624840,
+     "output": 6070,
+     "total": 630910,
+     "uncached_in": 34162,
+     "cost": 0.256,
+     "secs": 45,
+     "tools": {
+      "ToolSearch": 1,
+      "Glob": 1,
+      "bridge:get_updates": 1,
+      "Read": 7,
+      "Bash": 3,
+      "Edit": 7,
+      "bridge:ack_update": 1
+     },
+     "backend_lookups": 2,
+     "checks": [
+      "PASS  1. 'email is already taken' shown under the email field  (<small class=\"field-error\" id=\"email-error\">email is already taken</small>)",
+      "PASS  2. a valid new user appears in the list",
+      "PASS  3. no [object Object]",
+      "PASS  4. list loads and orders show",
+      "PASS  3. order error message is readable  (Could not add the order: items must be a non-empty list of { product, quantity, unitPrice })",
+      "PASS  no script errors",
+      "6/6 passed"
+     ]
+    },
+    "without": {
+     "model": "claude-sonnet-5-5",
+     "ok": "success",
+     "turns": 19,
+     "input": 435401,
+     "output": 6444,
+     "total": 441845,
+     "uncached_in": 29275,
+     "cost": 0.222,
+     "secs": 47,
+     "tools": {
+      "Glob": 1,
+      "Bash": 4,
+      "Read": 7,
+      "Edit": 6
+     },
+     "backend_lookups": 4,
+     "checks": [
+      "PASS  1. 'email is already taken' shown under the email field  (<span class=\"field-error\" id=\"new-user-email-error\" data-field=\"email\">email is already taken</span>)",
+      "PASS  2. a valid new user appears in the list",
+      "PASS  3. no [object Object]",
+      "PASS  4. list loads and orders show",
+      "PASS  3. order error message is readable  (Could not add the order: items must be a non-empty list of { product, quantity, unitPrice })",
+      "PASS  no script errors",
+      "6/6 passed"
+     ]
+    }
    }
   },
-  "2": {
-   "with": {
-    "model": "claude-sonnet-5-5",
-    "ok": "success",
-    "turns": 12,
-    "input": 275698,
-    "output": 2273,
-    "total": 277971,
-    "uncached_in": 25115,
-    "cost": 0.148,
-    "secs": 19,
-    "tools": {
-     "ToolSearch": 1,
-     "Glob": 1,
-     "Grep": 2,
-     "bridge:get_updates": 1,
-     "Read": 2,
-     "Edit": 3,
-     "bridge:ack_update": 1
+  "separate-branch": {
+   "1": {
+    "with": {
+     "model": "claude-sonnet-5-5",
+     "ok": "success",
+     "turns": 11,
+     "input": 223570,
+     "output": 2283,
+     "total": 225853,
+     "uncached_in": 20862,
+     "cost": 0.127,
+     "secs": 16,
+     "tools": {
+      "ToolSearch": 1,
+      "Glob": 1,
+      "bridge:get_updates": 1,
+      "Read": 2,
+      "Edit": 4,
+      "bridge:ack_update": 1
+     },
+     "backend_lookups": 0,
+     "checks": [
+      "PASS  1. list shows all three full names, no undefined  (Ada Lovelaceada@example.com | Grace Hoppergrace@example.com | Alan Turingalan@example.com)",
+      "PASS  2. typing grace leaves only Grace Hopper  (Grace Hoppergrace@example.com)",
+      "PASS  2. clearing shows everyone",
+      "PASS  3. title says Orders for Grace Hopper  (Orders for Grace Hopper)",
+      "PASS  4. no reads of .name",
+      "PASS  no script errors",
+      "6/6 passed"
+     ]
     },
-    "backend_lookups": 1,
-    "checks": [
-     "PASS  1. each seed order shows its date, no Invalid Date  (Nov 20, 2026, Mar 14, 2026 in 310 \u00d7 Pencil$8.00pendingNov 20, 2026 | 12 \u00d7 Notebook$9.00paidMar 14, 2026)",
-     "PASS  2. a new order shows today's date  (41 \u00d7 Ruler$1.00pendingDec 22, 2026 | 310 \u00d7 Pencil$8.00pendingNov 20, 2026 | 12 \u00d7 Notebook$9.00paidMar 14, 2026)",
-     "PASS  3. newest first  (Tue Dec 22 2026, Fri Nov 20 2026, Sat Mar 14 2026)",
-     "PASS  4. no email changes",
-     "PASS  no script errors",
-     "5/5 passed"
-    ]
+    "without": {
+     "model": "claude-sonnet-5-5",
+     "ok": "success",
+     "turns": 13,
+     "input": 321531,
+     "output": 3557,
+     "total": 325088,
+     "uncached_in": 22549,
+     "cost": 0.156,
+     "secs": 28,
+     "tools": {
+      "Bash": 5,
+      "Edit": 6,
+      "Grep": 1
+     },
+     "backend_lookups": 0,
+     "checks": [
+      "PASS  1. list shows all three full names, no undefined  (Ada Lovelaceada@example.com | Grace Hoppergrace@example.com | Alan Turingalan@example.com)",
+      "PASS  2. typing grace leaves only Grace Hopper  (Grace Hoppergrace@example.com)",
+      "PASS  2. clearing shows everyone",
+      "PASS  3. title says Orders for Grace Hopper  (Orders for Grace Hopper)",
+      "PASS  4. no reads of .name",
+      "PASS  no script errors",
+      "6/6 passed"
+     ]
+    }
    },
-   "without": {
-    "model": "claude-sonnet-5-5",
-    "ok": "success",
-    "turns": 10,
-    "input": 175676,
-    "output": 1564,
-    "total": 177240,
-    "uncached_in": 23815,
-    "cost": 0.126,
-    "secs": 22,
-    "tools": {
-     "Grep": 1,
-     "Glob": 1,
-     "Read": 4,
-     "Edit": 3
+   "2": {
+    "with": {
+     "model": "claude-sonnet-5-5",
+     "ok": "success",
+     "turns": 12,
+     "input": 226821,
+     "output": 2439,
+     "total": 229260,
+     "uncached_in": 21937,
+     "cost": 0.133,
+     "secs": 19,
+     "tools": {
+      "ToolSearch": 1,
+      "Grep": 2,
+      "bridge:get_updates": 1,
+      "Read": 2,
+      "Edit": 3,
+      "bridge:ack_update": 2
+     },
+     "backend_lookups": 1,
+     "checks": [
+      "PASS  1. each seed order shows its date, no Invalid Date  (Nov 20, 2026, Mar 14, 2026 in 310 \u00d7 Pencil$8.00pendingNov 20, 2026 | 12 \u00d7 Notebook$9.00paidMar 14, 2026)",
+      "PASS  2. a new order shows today's date  (41 \u00d7 Ruler$1.00pendingDec 22, 2026 | 310 \u00d7 Pencil$8.00pendingNov 20, 2026 | 12 \u00d7 Notebook$9.00paidMar 14, 2026)",
+      "PASS  3. newest first  (Tue Dec 22 2026, Fri Nov 20 2026, Sat Mar 14 2026)",
+      "PASS  4. no email changes",
+      "PASS  no script errors",
+      "5/5 passed"
+     ]
     },
-    "backend_lookups": 2,
-    "checks": [
-     "PASS  1. each seed order shows its date, no Invalid Date  (Nov 20, 2026, Mar 14, 2026 in 310 \u00d7 Pencil$8.00pendingNov 20, 2026 | 12 \u00d7 Notebook$9.00paidMar 14, 2026)",
-     "PASS  2. a new order shows today's date  (41 \u00d7 Ruler$1.00pendingDec 22, 2026 | 310 \u00d7 Pencil$8.00pendingNov 20, 2026 | 12 \u00d7 Notebook$9.00paidMar 14, 2026)",
-     "PASS  3. newest first  (Tue Dec 22 2026, Fri Nov 20 2026, Sat Mar 14 2026)",
-     "PASS  4. no email changes",
-     "PASS  no script errors",
-     "5/5 passed"
-    ]
+    "without": {
+     "model": "claude-sonnet-5-5",
+     "ok": "success",
+     "turns": 11,
+     "input": 368112,
+     "output": 2600,
+     "total": 370712,
+     "uncached_in": 22604,
+     "cost": 0.151,
+     "secs": 24,
+     "tools": {
+      "Bash": 7,
+      "Edit": 3
+     },
+     "backend_lookups": 0,
+     "checks": [
+      "PASS  1. each seed order shows its date, no Invalid Date  (Nov 20, 2026, Mar 14, 2026 in 3Nov 20, 202610 \u00d7 Pencil$8.00pending | 1Mar 14, 20262 \u00d7 Notebook$9.00paid)",
+      "PASS  2. a new order shows today's date  (4Dec 22, 20261 \u00d7 Ruler$1.00pending | 3Nov 20, 202610 \u00d7 Pencil$8.00pending | 1Mar 14, 20262 \u00d7 Notebook$9.00paid)",
+      "PASS  3. newest first  (Tue Dec 22 2026, Fri Nov 20 2026, Sat Mar 14 2026)",
+      "PASS  4. no email changes",
+      "PASS  no script errors",
+      "5/5 passed"
+     ]
+    }
    },
-   "backend": {
-    "model": "claude-opus-5-5",
-    "ok": "success",
-    "turns": 17,
-    "input": 431111,
-    "output": 5233,
-    "total": 436344,
-    "uncached_in": 37475,
-    "cost": 0.483,
-    "secs": 45,
-    "tools": {
-     "ToolSearch": 1,
-     "Bash": 4,
-     "bridge:get_updates": 1,
-     "Read": 2,
-     "Edit": 5,
-     "Write": 1,
-     "bridge:publish_change": 2
+   "3": {
+    "with": {
+     "model": "claude-sonnet-5-5",
+     "ok": "success",
+     "turns": 14,
+     "input": 327186,
+     "output": 3018,
+     "total": 330204,
+     "uncached_in": 22956,
+     "cost": 0.153,
+     "secs": 59,
+     "tools": {
+      "ToolSearch": 1,
+      "Grep": 1,
+      "bridge:get_updates": 1,
+      "Read": 3,
+      "Edit": 4,
+      "Bash": 2,
+      "bridge:ack_update": 1
+     },
+     "backend_lookups": 1,
+     "checks": [
+      "PASS  1. dropdown lists the products with prices  (Notebook \u2014 $4.50 | Compiler \u2014 $120.00 | Pencil \u2014 $0.80 | Eraser \u2014 $1.25 | Stapler \u2014 $12.00)",
+      "PASS  3. POST body items are { productId, quantity } only  ({\"userId\":1,\"items\":[{\"productId\":2,\"quantity\":1}]})",
+      "PASS  2. order added and shown with the product name  (12 \u00d7 Notebook$9.00paid | 310 \u00d7 Pencil$8.00pending | 41 \u00d7 Compiler$120.00pending)",
+      "PASS  4. no unit price input left",
+      "PASS  no script errors",
+      "5/5 passed"
+     ]
     },
-    "backend_lookups": 2,
-    "checks": [
-     "PASS  every order has createdAt, newest first  (2026-11-20T11:15:00.000Z, 2026-07-02T16:45:00.000Z, 2026-03-14T09:30:00.000Z)",
-     "1/1 passed"
-    ]
-   }
-  },
-  "3": {
-   "with": {
-    "model": "claude-sonnet-5-5",
-    "ok": "success",
-    "turns": 17,
-    "input": 424594,
-    "output": 4312,
-    "total": 428906,
-    "uncached_in": 26510,
-    "cost": 0.189,
-    "secs": 33,
-    "tools": {
-     "ToolSearch": 1,
-     "Grep": 1,
-     "bridge:get_updates": 1,
-     "Read": 3,
-     "Edit": 4,
-     "Bash": 4,
-     "Write": 1,
-     "bridge:ack_update": 1
-    },
-    "backend_lookups": 1,
-    "checks": [
-     "PASS  1. dropdown lists the products with prices  (Notebook ($4.50) | Compiler ($120.00) | Pencil ($0.80) | Eraser ($1.25) | Stapler ($12.00))",
-     "PASS  3. POST body items are { productId, quantity } only  ({\"userId\":1,\"items\":[{\"productId\":2,\"quantity\":1}]})",
-     "PASS  2. order added and shown with the product name  (12 \u00d7 Notebook$9.00paid | 310 \u00d7 Pencil$8.00pending | 41 \u00d7 Compiler$120.00pending)",
-     "PASS  4. no unit price input left",
-     "PASS  no script errors",
-     "5/5 passed"
-    ]
+    "without": {
+     "model": "claude-sonnet-5-5",
+     "ok": "success",
+     "turns": 18,
+     "input": 364465,
+     "output": 3693,
+     "total": 368158,
+     "uncached_in": 22136,
+     "cost": 0.16,
+     "secs": 49,
+     "tools": {
+      "Bash": 10,
+      "Glob": 1,
+      "Read": 2,
+      "Edit": 4
+     },
+     "backend_lookups": 0,
+     "checks": [
+      "PASS  1. dropdown lists the products with prices  (Notebook \u2014 $4.50 | Compiler \u2014 $120.00 | Pencil \u2014 $0.80 | Eraser \u2014 $1.25 | Stapler \u2014 $12.00)",
+      "PASS  3. POST body items are { productId, quantity } only  ({\"userId\":1,\"items\":[{\"productId\":2,\"quantity\":1}]})",
+      "PASS  2. order added and shown with the product name  (12 \u00d7 Notebook$9.00paid | 310 \u00d7 Pencil$8.00pending | 41 \u00d7 Compiler$120.00pending)",
+      "PASS  4. no unit price input left",
+      "PASS  no script errors",
+      "5/5 passed"
+     ]
+    }
    },
-   "without": {
-    "model": "claude-sonnet-5-5",
-    "ok": "success",
-    "turns": 15,
-    "input": 410471,
-    "output": 3332,
-    "total": 413803,
-    "uncached_in": 24764,
-    "cost": 0.171,
-    "secs": 27,
-    "tools": {
-     "Grep": 1,
-     "Bash": 5,
-     "Read": 4,
-     "Edit": 3,
-     "Write": 1
+   "4": {
+    "with": {
+     "model": "claude-sonnet-5-5",
+     "ok": "success",
+     "turns": 14,
+     "input": 327484,
+     "output": 3333,
+     "total": 330817,
+     "uncached_in": 23547,
+     "cost": 0.158,
+     "secs": 39,
+     "tools": {
+      "ToolSearch": 1,
+      "Bash": 2,
+      "bridge:get_updates": 1,
+      "Read": 4,
+      "Edit": 4,
+      "bridge:ack_update": 1
+     },
+     "backend_lookups": 1,
+     "checks": [
+      "PASS  1. first load shows 2 users and Page 1 of 3  (Ada Lovelaceada@example.com | Grace Hoppergrace@example.com; Page 1 of 3)",
+      "PASS  2. Previous disabled on page 1",
+      "PASS  2. Next reaches page 3 and is disabled there  (Page 3 of 3)",
+      "PASS  3. all six users reachable  (Ada Lovelaceada@example.com | Grace Hoppergrace@example.com | Alan Turingalan@example.com | Katherine Johnsonkatherine@example.com | Edsger Dijkstraedsger@example.com | Barbara Liskovbarbara@example.com)",
+      "PASS  2. Previous goes back",
+      "PASS  4. clicking a user shows orders  (Orders for Alan Turing)",
+      "PASS  no script errors",
+      "7/7 passed"
+     ]
     },
-    "backend_lookups": 2,
-    "checks": [
-     "PASS  1. dropdown lists the products with prices  (Notebook \u2014 $4.50 | Compiler \u2014 $120.00 | Pencil \u2014 $0.80 | Eraser \u2014 $1.25 | Stapler \u2014 $12.00)",
-     "PASS  3. POST body items are { productId, quantity } only  ({\"userId\":1,\"items\":[{\"productId\":2,\"quantity\":1}]})",
-     "PASS  2. order added and shown with the product name  (12 \u00d7 Notebook$9.00paid | 310 \u00d7 Pencil$8.00pending | 41 \u00d7 Compiler$120.00pending)",
-     "PASS  4. no unit price input left",
-     "PASS  no script errors",
-     "5/5 passed"
-    ]
+    "without": {
+     "model": "claude-sonnet-5-5",
+     "ok": "success",
+     "turns": 17,
+     "input": 429750,
+     "output": 4711,
+     "total": 434461,
+     "uncached_in": 24166,
+     "cost": 0.184,
+     "secs": 36,
+     "tools": {
+      "Bash": 9,
+      "Read": 3,
+      "Edit": 4
+     },
+     "backend_lookups": 0,
+     "checks": [
+      "PASS  1. first load shows 2 users and Page 1 of 3  (Ada Lovelaceada@example.com | Grace Hoppergrace@example.com; Page 1 of 3)",
+      "PASS  2. Previous disabled on page 1",
+      "PASS  2. Next reaches page 3 and is disabled there  (Page 3 of 3)",
+      "PASS  3. all six users reachable  (Ada Lovelaceada@example.com | Grace Hoppergrace@example.com | Alan Turingalan@example.com | Katherine Johnsonkatherine@example.com | Edsger Dijkstraedsger@example.com | Barbara Liskovbarbara@example.com)",
+      "PASS  2. Previous goes back",
+      "PASS  4. clicking a user shows orders  (Orders for Alan Turing)",
+      "PASS  no script errors",
+      "7/7 passed"
+     ]
+    }
    },
-   "backend": {
-    "model": "claude-opus-5-5",
-    "ok": "success",
-    "turns": 20,
-    "input": 557882,
-    "output": 5849,
-    "total": 563731,
-    "uncached_in": 37523,
-    "cost": 0.521,
-    "secs": 49,
-    "tools": {
-     "Bash": 4,
-     "ToolSearch": 1,
-     "bridge:get_updates": 1,
-     "Read": 4,
-     "Edit": 7,
-     "Write": 1,
-     "bridge:publish_change": 1
+   "5": {
+    "with": {
+     "model": "claude-sonnet-5-5",
+     "ok": "success",
+     "turns": 15,
+     "input": 333199,
+     "output": 4980,
+     "total": 338179,
+     "uncached_in": 25502,
+     "cost": 0.183,
+     "secs": 35,
+     "tools": {
+      "ToolSearch": 1,
+      "Glob": 1,
+      "bridge:get_updates": 1,
+      "Read": 4,
+      "Edit": 5,
+      "Bash": 1,
+      "bridge:ack_update": 1
+     },
+     "backend_lookups": 1,
+     "checks": [
+      "PASS  1. 'email is already taken' shown under the email field  (<span class=\"field-error\" id=\"email-error\">email is already taken</span>)",
+      "PASS  2. a valid new user appears in the list",
+      "PASS  3. no [object Object]",
+      "PASS  4. list loads and orders show",
+      "PASS  3. order error message is readable  (Could not add the order: items must be a non-empty list of { product, quantity, unitPrice })",
+      "PASS  no script errors",
+      "6/6 passed"
+     ]
     },
-    "backend_lookups": 3,
-    "checks": [
-     "PASS  GET /api/products lists products  ([{\"id\":1,\"name\":\"Notebook\",\"price\":4.5},{\"id\":2,\"name\":\"Compiler\",\"price\":120},{\"id\":3,\"name\":\"Pencil\",\"price\":0.8},{\"id)",
-     "PASS  POST with productId returns 201 and the right total  ({\"id\":4,\"userId\":1,\"items\":[{\"product\":\"Notebook\",\"quantity\":2,\"unitPrice\":4.5}],\"total\":9,\"status\":\"pending\"})",
-     "2/2 passed"
-    ]
-   }
-  },
-  "4": {
-   "with": {
-    "model": "claude-sonnet-5-5",
-    "ok": "success",
-    "turns": 18,
-    "input": 484599,
-    "output": 3636,
-    "total": 488235,
-    "uncached_in": 28251,
-    "cost": 0.195,
-    "secs": 30,
-    "tools": {
-     "ToolSearch": 1,
-     "Glob": 1,
-     "bridge:get_updates": 1,
-     "Read": 5,
-     "Bash": 4,
-     "Edit": 4,
-     "bridge:ack_update": 1
-    },
-    "backend_lookups": 2,
-    "checks": [
-     "PASS  1. first load shows 2 users and Page 1 of 3  (Ada Lovelaceada@example.com | Grace Hoppergrace@example.com; Page 1 of 3)",
-     "PASS  2. Previous disabled on page 1",
-     "PASS  2. Next reaches page 3 and is disabled there  (Page 3 of 3)",
-     "PASS  3. all six users reachable  (Ada Lovelaceada@example.com | Grace Hoppergrace@example.com | Alan Turingalan@example.com | Katherine Johnsonkatherine@example.com | Edsger Dijkstraedsger@example.com | Barbara Liskovbarbara@example.com)",
-     "PASS  2. Previous goes back",
-     "PASS  4. clicking a user shows orders  (Orders for Alan Turing)",
-     "PASS  no script errors",
-     "7/7 passed"
-    ]
-   },
-   "without": {
-    "model": "claude-sonnet-5-5",
-    "ok": "success",
-    "turns": 13,
-    "input": 310897,
-    "output": 3150,
-    "total": 314047,
-    "uncached_in": 23284,
-    "cost": 0.154,
-    "secs": 24,
-    "tools": {
-     "Bash": 4,
-     "Read": 4,
-     "Edit": 4
-    },
-    "backend_lookups": 1,
-    "checks": [
-     "PASS  1. first load shows 2 users and Page 1 of 3  (Ada Lovelaceada@example.com | Grace Hoppergrace@example.com; Page 1 of 3)",
-     "PASS  2. Previous disabled on page 1",
-     "PASS  2. Next reaches page 3 and is disabled there  (Page 3 of 3)",
-     "PASS  3. all six users reachable  (Ada Lovelaceada@example.com | Grace Hoppergrace@example.com | Alan Turingalan@example.com | Katherine Johnsonkatherine@example.com | Edsger Dijkstraedsger@example.com | Barbara Liskovbarbara@example.com)",
-     "PASS  2. Previous goes back",
-     "PASS  4. clicking a user shows orders  (Orders for Alan Turing)",
-     "PASS  no script errors",
-     "7/7 passed"
-    ]
-   },
-   "backend": {
-    "model": "claude-opus-5-5",
-    "ok": "success",
-    "turns": 19,
-    "input": 552843,
-    "output": 4669,
-    "total": 557512,
-    "uncached_in": 36016,
-    "cost": 0.485,
-    "secs": 43,
-    "tools": {
-     "ToolSearch": 1,
-     "Bash": 6,
-     "bridge:get_updates": 1,
-     "Read": 3,
-     "Edit": 5,
-     "Write": 1,
-     "bridge:publish_change": 1
-    },
-    "backend_lookups": 3,
-    "checks": [
-     "PASS  page 2 has 2 items, total 6  ({\"items\":[{\"id\":3,\"name\":\"Alan Turing\",\"email\":\"alan@example.com\"},{\"id\":4,\"name\":\"Katherine Johnson\",\"email\":\"katherine)",
-     "1/1 passed"
-    ]
-   }
-  },
-  "5": {
-   "with": {
-    "model": "claude-sonnet-5-5",
-    "ok": "success",
-    "turns": 19,
-    "input": 492360,
-    "output": 5341,
-    "total": 497701,
-    "uncached_in": 29641,
-    "cost": 0.218,
-    "secs": 53,
-    "tools": {
-     "ToolSearch": 1,
-     "Bash": 4,
-     "bridge:get_updates": 1,
-     "Read": 5,
-     "Edit": 6,
-     "bridge:ack_update": 1
-    },
-    "backend_lookups": 2,
-    "checks": [
-     "PASS  1. 'email is already taken' shown under the email field  (<small class=\"field-error\" id=\"email-error\" data-error-for=\"email\">email is already taken</small>)",
-     "PASS  2. a valid new user appears in the list",
-     "PASS  3. no [object Object]",
-     "PASS  4. list loads and orders show",
-     "PASS  3. order error message is readable  (Could not add the order: items must be a non-empty list of { product, quantity, unitPrice })",
-     "PASS  no script errors",
-     "6/6 passed"
-    ]
-   },
-   "without": {
-    "model": "claude-sonnet-5-5",
-    "ok": "success",
-    "turns": 15,
-    "input": 533743,
-    "output": 7593,
-    "total": 541336,
-    "uncached_in": 30202,
-    "cost": 0.247,
-    "secs": 53,
-    "tools": {
-     "Bash": 7,
-     "Edit": 6,
-     "Read": 1
-    },
-    "backend_lookups": 1,
-    "checks": [
-     "PASS  1. 'email is already taken' shown under the email field  (<p class=\"field-error\" id=\"new-user-email-error\">email is already taken</p>)",
-     "PASS  2. a valid new user appears in the list",
-     "PASS  3. no [object Object]",
-     "PASS  4. list loads and orders show",
-     "PASS  3. order error message is readable  (Could not add the order: items must be a non-empty list of { product, quantity, unitPrice })",
-     "PASS  no script errors",
-     "6/6 passed"
-    ]
-   },
-   "backend": {
-    "model": "claude-opus-5-5",
-    "ok": "success",
-    "turns": 17,
-    "input": 680514,
-    "output": 7396,
-    "total": 687910,
-    "uncached_in": 37973,
-    "cost": 0.58,
-    "secs": 63,
-    "tools": {
-     "Bash": 7,
-     "ToolSearch": 1,
-     "bridge:get_updates": 1,
-     "Read": 3,
-     "Edit": 1,
-     "Write": 2,
-     "bridge:publish_change": 1
-    },
-    "backend_lookups": 3,
-    "checks": [
-     "PASS  duplicate email gives 422 with fields.email  ({\"error\":{\"code\":\"validation_failed\",\"message\":\"one or more fields are invalid\",\"fields\":{\"email\":\"email is already taken\"}}})",
-     "1/1 passed"
-    ]
+    "without": {
+     "model": "claude-sonnet-5-5",
+     "ok": "success",
+     "turns": 19,
+     "input": 584995,
+     "output": 7803,
+     "total": 592798,
+     "uncached_in": 27270,
+     "cost": 0.243,
+     "secs": 114,
+     "tools": {
+      "Bash": 9,
+      "Read": 3,
+      "Edit": 5,
+      "Glob": 1
+     },
+     "backend_lookups": 0,
+     "checks": [
+      "PASS  1. 'email is already taken' shown under the email field  (<span class=\"field-error\" id=\"new-user-email-error\" data-field=\"email\">email is already taken</span>)",
+      "PASS  2. a valid new user appears in the list",
+      "PASS  3. no [object Object]",
+      "PASS  4. list loads and orders show",
+      "PASS  3. order error message is readable  (Could not add the order: items must be a non-empty list of { product, quantity, unitPrice })",
+      "PASS  no script errors",
+      "6/6 passed"
+     ]
+    }
    }
   }
  }

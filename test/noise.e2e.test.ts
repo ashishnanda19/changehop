@@ -178,4 +178,44 @@ describe("done when: only the final shape arrives", () => {
     expect(pending).toContain("Check against git:");
     expect(pending).toContain("? POST /api/users changed in backend/app.js (line 6) but is not in endpoints.");
   });
+
+  it("Cursor on its own branch, without the backend commit, is told the files are not in its checkout", async () => {
+    const { repo, edit } = setup();
+    const frontend = join(repo, "..", `${repo.split("/").pop()}-frontend`);
+    git(repo, "worktree", "add", "-q", "-b", "frontend", frontend, "HEAD");
+    const claude = await agent("claude-code", repo);
+    edit('name: "Ada"', 'fullName: "Ada"');
+    git(repo, "commit", "-qam", "rename");
+    await claude("publish_change", {
+      summary: "Renamed name to fullName.",
+      reason: "Product wants full names.",
+      endpoints: [endpoint("{ id: number; fullName: string; email: string }", true)],
+      files: ["backend/app.js"],
+    });
+    await bridge(repo, ["approve", "c1"]);
+
+    const elsewhere = await (await agent("cursor", frontend))("get_updates");
+    expect(elsewhere.text).toMatch(/Files changed \(on branch main, commit [0-9a-f]{7}\): backend\/app\.js\. Your checkout's copies differ from what was published/);
+    expect(elsewhere.text).toContain("New response: { id: number; fullName: string; email: string }");
+    const here = await (await agent("cursor", repo))("get_updates");
+    expect(here.text).toContain("Files to read: backend/app.js");
+  });
+
+  it("the same holds when Claude Code published before committing", async () => {
+    const { repo, edit } = setup();
+    const frontend = join(repo, "..", `${repo.split("/").pop()}-frontend`);
+    git(repo, "worktree", "add", "-q", "-b", "frontend", frontend, "HEAD");
+    const claude = await agent("claude-code", repo);
+    edit('name: "Ada"', 'fullName: "Ada"');
+    await claude("publish_change", {
+      summary: "Renamed name to fullName.",
+      reason: "Product wants full names.",
+      endpoints: [endpoint("{ id: number; fullName: string; email: string }", true)],
+      files: ["backend/app.js"],
+    });
+    git(repo, "commit", "-qam", "rename");
+    await bridge(repo, ["approve", "c1"]);
+    expect((await (await agent("cursor", frontend))("get_updates")).text).toContain("+ uncommitted edits): backend/app.js. Your checkout's copies differ");
+    expect((await (await agent("cursor", repo))("get_updates")).text).toContain("Files to read: backend/app.js");
+  });
 });

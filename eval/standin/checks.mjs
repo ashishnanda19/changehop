@@ -1,4 +1,5 @@
 // Usage: node checks.mjs backend|frontend <task> <dir> <port>
+// BACKEND_DIR=<repo> runs the API from another checkout (the frontend in <dir> is on its own branch).
 // Runs the EVAL.md checks for one task against the real backend; the frontend is driven in jsdom.
 import { spawn, execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -14,7 +15,7 @@ const check = (name, ok, detail = "") => {
   console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
 };
 
-const server = spawn(process.execPath, ["backend/server.js"], { cwd: dir, env: { ...process.env, PORT: port }, stdio: "ignore" });
+const server = spawn(process.execPath, ["backend/server.js"], { cwd: process.env.BACKEND_DIR ?? dir, env: { ...process.env, PORT: port }, stdio: "ignore" });
 process.on("exit", () => server.kill());
 for (let i = 0; i < 50; i++) {
   try { await fetch(`${base}/api/orders`); break; } catch { await sleep(100); }

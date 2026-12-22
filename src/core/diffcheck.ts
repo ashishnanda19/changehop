@@ -33,7 +33,7 @@ interface Base {
   alreadyPublished: ClaimedEndpoint[];
 }
 
-function isAncestor(worktree: string, maybeAncestor: string, commit: string): boolean {
+export function isAncestor(worktree: string, maybeAncestor: string, commit: string): boolean {
   try {
     execFileSync("git", ["merge-base", "--is-ancestor", maybeAncestor, commit], { cwd: worktree, stdio: "ignore" });
     return true;
@@ -231,3 +231,23 @@ function check({ db, agentId, worktree, files, endpoints }: CheckInput): Warning
   }
   return warnings;
 }
+
+/**
+ * Does the reader's checkout have the files exactly as they were when the
+ * change was published? Compared with the publish snapshot, so it also
+ * works when the publisher had not committed yet. Without a snapshot, the
+ * commit must be in the reader's history and the publish must have been
+ * clean.
+ */
+export function readerHasFiles(worktree: string, change: { gitCommit: string | null; gitSnapshot: string | null; gitDirty: boolean; files: string[] }): boolean {
+  try {
+    if (change.gitSnapshot && exists(worktree, change.gitSnapshot)) {
+      return tryGit(worktree, ["diff", "--quiet", change.gitSnapshot, "--", ...change.files]) !== null;
+    }
+    if (!change.gitCommit) return true; // nothing to compare with; do not cry wolf
+    return isAncestor(worktree, change.gitCommit, "HEAD") && !change.gitDirty;
+  } catch {
+    return true;
+  }
+}
+

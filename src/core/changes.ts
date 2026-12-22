@@ -249,6 +249,8 @@ export interface Change {
   gitBranch: string;
   gitCommit: string | null;
   gitDirty: boolean;
+  /** Working-tree snapshot taken at publish (`git stash create`), or the commit. */
+  gitSnapshot: string | null;
   status: Status;
   decidedAt: string | null;
   /** Set once the change was approved; stays set if it is later superseded. */
@@ -276,6 +278,7 @@ export interface ChangeRow {
   git_branch: string;
   git_commit: string | null;
   git_dirty: number;
+  git_snapshot: string | null;
   status: Status;
   decided_at: string | null;
   approved_at: string | null;
@@ -356,6 +359,7 @@ export function hydrate(db: Db, row: ChangeRow): Change {
     gitBranch: row.git_branch,
     gitCommit: row.git_commit,
     gitDirty: row.git_dirty === 1,
+    gitSnapshot: row.git_snapshot,
     status: row.status,
     decidedAt: row.decided_at,
     approvedAt: row.approved_at,

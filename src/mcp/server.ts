@@ -10,6 +10,7 @@ import { describeError } from "../core/errors.js";
 import { currentBranch } from "../core/git.js";
 import { resolveLocation, type Location } from "../core/location.js";
 import { BRIDGE_VERSION } from "../core/version.js";
+import { readerHasFiles } from "../core/diffcheck.js";
 import { formatAck, formatDetails, formatPublished, formatUpdates } from "./format.js";
 
 /** Everything a tool needs: who is calling and where the shared data is. */
@@ -122,7 +123,8 @@ export const TOOLS: ToolDef[] = [
       inputSchema: { type: "object", properties: {} },
       annotations: { readOnlyHint: false, idempotentHint: true, openWorldHint: false },
     },
-    run: (ctx) => formatUpdates(getUpdates(ctx.db, ctx.agent.id), ctx.agent.id),
+    run: (ctx) =>
+      formatUpdates(getUpdates(ctx.db, ctx.agent.id), ctx.agent.id, (change) => readerHasFiles(ctx.location.worktree, change)),
   },
   {
     tool: {

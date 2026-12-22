@@ -8,7 +8,7 @@
 | 2 | Tools: publish_change, get_updates, get_details, ack_update, agent rules | Done |
 | 3 | Approval CLI: pending, approve, reject, log | Done |
 | 4 | Less noise: diff checks, one pending change per endpoint, short updates, reverts | **Done (second pass to match prompt.md), waiting for your check** |
-| 5 | EVAL.md | Guide written; **stand-in runs done** (Claude as Cursor); real Cursor runs not done yet |
+| 5 | EVAL.md | Guide written; **stand-in runs done** for the same-checkout and separate-branch setups; real Cursor runs not done yet |
 
 ## Step 1: Foundation (2026-12-22)
 
@@ -120,7 +120,7 @@ Tests: 197 passing (was 182). New tests cover the brief's list: a field renamed 
       Files to read: backend/app.js
   ```
 
-Verified for real (fresh demo): Claude Code made the three edits as three separate `claude -p` requests and published each. It read bridge's reply and told the user the edits had been merged. `bridge pending` showed one change; `bridge approve c1` (in a terminal) was refused with "merged into c3"; `bridge approve c3` sent all three. A Claude stand-in given only the Cursor rule called `get_updates` (not `get_details`), used `displayName` and `avatarUrl` in the frontend, and acknowledged `c1+c2+c3`.
+Verified for real (fresh demo): Claude Code made the three edits as three separate `claude -p` requests and published each. It read bridge's reply and told the user the edits had been merged. `bridge pending` showed one change; `bridge approve c1` (in a terminal) was refused with "merged into c3"; `bridge approve c3` sent all three. A Claude stand-in connected as Cursor called `get_updates` (not `get_details`), used `displayName` and `avatarUrl` in the frontend, and acknowledged `c1+c2+c3`. Correction: a harness bug meant this stand-in got no rule text, only bridge's own tool descriptions and server instructions (see Step 5).
 
 ### How to try step 4
 1. `cd ~/Desktop/Bridge && npm run build`, then `npm run demo -- ~/bridge-demo-4`.
@@ -139,8 +139,13 @@ Verified for real (fresh demo): Claude Code made the three edits as three separa
 - prompt.md: Steps 0–4 and the EVAL guide are done. The later features (dashboard, contract check, lane lock, third agent, skills, vector store) wait, as prompt.md says, until the EVAL.md runs show a real saving and other developers use bridge again on their own.
 
 ### Stand-in runs (2026-12-22)
-All 5 EVAL.md tasks were run in both arms, with Claude (`claude -p`, Sonnet 5.5) standing in for Cursor and automatic checks in jsdom (`eval/standin/`, DECISIONS #61). Full table and method are in EVAL.md under "Stand-in results".
-- **Worked:** with bridge 5/5, without 4/5. Without bridge, task 1 (renamed field) ignored the explore rule and shipped blank names.
-- **Tokens:** with bridge **+21% tokens, +8% cost** in total. The demo backend is tiny, the with-bridge stand-in still read the backend to double-check, and bridge adds about 3 turns. On this demo, there is no saving yet.
-- **Publishing:** Claude Code published correctly and unprompted in all 5 tasks.
-- **Bug found and fixed:** a false git-check warning when one set of edits is published as two changes (DECISIONS #60). Tests: 198 passing.
+All 5 EVAL.md tasks were run in two setups, with Claude (`claude -p`, Sonnet 5.5) standing in for Cursor and automatic checks in jsdom (`eval/standin/`, DECISIONS #61). Full tables are in EVAL.md under "Stand-in results".
+- **Same checkout:** with bridge **+32% tokens, +11% cost**. The demo backend is tiny, and the stand-in still re-read it to double-check the update.
+- **Separate branch** (the frontend agent's checkout does not have the backend change): with bridge **−30% tokens, −16% cost, cheaper in all 5 tasks**.
+- **Correctness:** 20/20 runs passed every check. **Publishing:** Claude Code published correctly and unprompted in all 5 tasks.
+- **Fixed along the way:**
+  - a false git-check warning when one set of edits is published as two changes (#60);
+  - "Files to read" pointing at stale files in a separate checkout (#62);
+  - a harness bug that voided the first stand-in run (#63).
+
+  Tests: 200 passing.

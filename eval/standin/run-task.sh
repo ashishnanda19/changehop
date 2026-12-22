@@ -9,10 +9,19 @@ B="$(cd "$E/../.." && pwd)"
 OUT="${EVAL_OUT:-$HOME/bridge-eval-standin}"
 T=$OUT/t$N
 FRONT_MODEL=sonnet
-rm -rf $T && mkdir -p $T
 prompt() { node -e 'console.log(require(process.argv[1])[process.argv[2]][process.argv[3]])' $E/prompts.json $N $1; }
 log() { echo "[$(date +%H:%M:%S)] t$N: $*" >> $T/run.log; }
 
+if [ "${FRONTEND_ONLY:-}" = 1 ]; then
+  # Rerun only the frontend arms on the backend change already made in $T/with.
+  [ -d $T/with/.git ] || { echo "no $T/with to reuse"; exit 1; }
+  cd $T/with && git checkout -q -- frontend && git clean -qfd frontend
+  node --input-type=module -e "
+import { openDatabase } from '$B/dist/core/db.js';
+openDatabase('$T/with/.bridge/bridge.db').prepare(\"DELETE FROM acks WHERE agent_id = 'cursor'\").run();"
+  rm -rf $T/without
+else
+rm -rf $T && mkdir -p $T
 log "create demo"
 node $B/scripts/create-demo.js $T/with > $T/demo.log 2>&1 || { log "demo failed"; exit 1; }
 cd $T/with
@@ -34,6 +43,7 @@ const db = openDatabase('$T/with/.bridge/bridge.db');
 for (const c of listPending(db)) { approveChange(db, c.seq); console.log('approved', c.id); }
 " > $T/approve.txt 2>&1
 for id in $(grep -o 'c[0-9]*' $T/approve.txt); do NO_COLOR=1 node $B/bin/bridge.js show $id >> $T/show.txt 2>&1; done
+fi
 
 log "without copy"
 git clone -q $T/with $T/without
@@ -46,8 +56,10 @@ alwaysApply: true
 ---
 Before any frontend work, read the backend code in backend/ to learn the current API: routes, request bodies and response shapes. The backend may have changed since the frontend was written; make the frontend match it.
 RULE
-sed '1,/^---$/d' $T/with/.cursor/rules/bridge.mdc | sed '1,/^---$/d' > $T/rule-with.md
-sed '1,/^---$/d' $T/without/.cursor/rules/explore-backend.mdc | sed '1,/^---$/d' > $T/rule-without.md
+# The rule text after the front matter (line 1 is "---", so this drops through the closing "---").
+sed '1,/^---$/d' $T/with/.cursor/rules/bridge.mdc > $T/rule-with.md
+sed '1,/^---$/d' $T/without/.cursor/rules/explore-backend.mdc > $T/rule-without.md
+[ -s $T/rule-with.md ] && [ -s $T/rule-without.md ] || { log "EMPTY RULE"; exit 3; }
 echo '{"mcpServers":{}}' > $T/mcp-none.json
 # Cursor would not use Claude Code's CLAUDE.md rule: hide it from the stand-in.
 mv $T/with/CLAUDE.md $T/claude-md-with
