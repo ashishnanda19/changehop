@@ -335,3 +335,12 @@ Small technical decisions, made without asking, with the reason. Newest at the b
     - Dropped after a first try: "microservice" as an API word. Those skills are about distributed systems.
     - The neutral-core test forbids agent names in the core, so the Claude API product is matched as "Anthropic".
     - On the sets it was built from, this is optimistic: real skills 38%/46% → 80%/92%. The matcher was committed before the new set was built, and is judged on that (#113).
+
+113. **A third held-out set, `eval/bench/skills-real2.json`, built after the matcher was frozen.**
+    - The patch (#112) was committed first (9e55284). Then 219 real skills from 27 repositories not used before were drawn and labelled, and committed (fc27a22) before any matcher was run on them. Each matcher was scored once.
+    - **Same method as #111:** MIT and Apache-2.0 only, each skill with repository, commit and license, and a notice file. Part A is random (up to 5 per repository, new seed). Part B is web-development categories chosen by folder name before reading them.
+    - **Left out:**
+      - davila7/claude-code-templates, which copies other people's skills, at least 69 of them word for word from the earlier sources, so its license and newness are unclear;
+      - any skill already in an earlier set, by name or exact description. A test checks that no name appears in two sets.
+    - **Result:** 38% precision and 72% recall (before the patch: 26% and 46%). The patch is kept: it is better on both, and it lost no skill the old matcher found.
+    - **Not done:** further patches. Most wrong suggestions are about products with no word in the list, and a new catalog brings new ones. The next step is a product decision (EVAL.md "What this means").

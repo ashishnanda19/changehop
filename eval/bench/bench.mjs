@@ -209,7 +209,7 @@ async function skillsBench(demo) {
   const db = openDatabase(dbPath, { create: true });
   const signals = projectSignals(db, demo);
   const result = {
-    // Quality: eval/bench/skillfit.mjs (the tuning set and the held-out set).
+    // Quality: eval/bench/skillfit.mjs (the tuning set and the three held-out sets).
     fit: await evaluateSkillFit(),
     timings: {
       "read the project (signals)": time(() => projectSignals(db, demo)),

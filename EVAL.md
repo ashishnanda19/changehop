@@ -596,4 +596,83 @@ Real descriptions are long and mention many things. Mine were one short sentence
 ### What this means
 - In a real mixed catalog, most of what bridge suggests does not fit: 7% precision in part A. Each suggestion shows "Fits because", so a wrong one is quick to dismiss, but the list is noisy.
 - Plain word matching runs out on real text. The gaps above could each be patched: database signals from ORM dependencies, more frontend words, products as stacks, and a rule that keeps a skill naming one of the project's stacks. Each patch would need checking on a set not used to make it. This set has now been looked at too.
+- **Later:** the word matching was patched from these mistakes and checked on a third set it had never seen. It scores 38% precision and 72% recall there (see "Skill fit after patching the word matching" below).
 - **What would change the Feature 6 answer.** Matching by meaning (embeddings) is the obvious alternative for long, varied descriptions, and Feature 6 measured its cost: brute force is fast enough with no vector store. The cost is the model. It is a product decision, because it needs either a local model download of about 100 MB or sending skill descriptions to an API.
+
+## Skill fit after patching the word matching, on a third held-out set (2026-12-22)
+
+**Question.** The real-skill set above showed why matching failed. If the word matching is patched for those failures, how much better is it on real skills it has never seen?
+
+**Answer: much better on recall, a little better on precision, and far below what the set it was built from suggests.** On 219 new real skills the patched matcher scores **38% precision and 72% recall**. The matcher before the patch scores 26% and 46% on the same skills, and Feature 5's 23% and 61%. On the set the patch was built from, it scores 80% and 92%, so most of that apparent gain was fitting the set.
+
+### Method (DECISIONS #112, #113)
+- **Order, visible in git:**
+  - **9e55284:** the patch, made only from the mistakes on `skills-real.json`, with tests. The matcher was frozen there.
+  - **fc27a22:** the new set, built and labelled after the freeze, committed before any matcher was run on it.
+  - Each of the three matchers was then scored on it once.
+- **Pool:** 27 public skill repositories not used before, MIT and Apache-2.0 only:
+  - vendors: MongoDB, Neon, PlanetScale, Prisma, Redis, Stripe, Clerk, Auth0, Firebase, Gemini, Elastic, Datadog, dbt, Pulumi, Sanity, Stitch, LangChain, .NET, Posit;
+  - collections: jeffallan, alirezarezvani, bobmatnyc, softaworks, mattpocock, akin-ozer, n8n-skills, addyosmani/web-quality-skills.
+
+  Left out:
+  - WordPress and HashiCorp (other licenses), Remotion and better-auth (no license file);
+  - davila7/claude-code-templates, which copies other people's skills (at least 69 word for word from the earlier sources);
+  - any skill already in an earlier set by name, or by exact description.
+- **Part A, random (131 skills):** up to 5 per repository, with a new seed.
+- **Part B, web development (88 skills):** categories chosen by folder name before any skill in them was read:
+  - bobmatnyc's JavaScript, TypeScript, Python, UI, database, backend, web and testing toolchains;
+  - alirezarezvani's `engineering-team`;
+  - addyosmani's web-quality skills.
+- **Labels:** yes, no or any, with the same rules and the same three projects as `skills-real.json`. That gives 74 relevant pairs and 69 "any".
+
+### Results
+
+| | Feature 5 matcher | Before the patch | **Patched** |
+| --- | --- | --- | --- |
+| **New set, all (657 pairs, 74 relevant)** | 23% precision / 61% recall (196 suggested) | 26% / 46% (133) | **38% / 72%** (141) |
+| Part A, random catalog (23 relevant) | 10% / 52% | 11% / 43% | 18% / 70% |
+| Part B, web development (51 relevant) | 42% / 65% | 53% / 47% | 73% / 73% |
+| by project: demo app (20 relevant) | 13% / 40% | 16% / 30% | 30% / 50% |
+| by project: TypeScript monorepo (38 relevant) | 30% / 66% | 31% / 53% | 41% / 76% |
+| by project: Python service (16 relevant) | 24% / 75% | 27% / 50% | 38% / 88% |
+| *for comparison:* `skills-real.json`, which the patch was built from | 25% / 51% | 38% / 46% | 80% / 92% |
+| *for comparison:* my own held-out set | 55% / 46% | 94% / 69% | 94% / 85% |
+
+The patched matcher suggested 15 of the 69 "any project" pairs; that doesn't count either way. Raw results for every matcher and set: `eval/bench/skillfit-results-2026-12-22.json`.
+
+**What the patch found that the matcher before it missed: 19 pairs, losing none.**
+- **Skills that name the project's stack next to others are kept:**
+  - "REST or GraphQL" API-design skills now fit all three projects (6 pairs);
+  - "Express/Fastify" Node.js backends fit the TypeScript monorepo;
+  - Pydantic and pytest skills that say "FastAPI, Django, Flask" fit the Python service.
+- **New words match:**
+  - "accessibility" and "design system" for a frontend;
+  - "Playwright" for web testing;
+  - "CI/CD" for a project with CI;
+  - "database" for a project with a SQL database;
+  - "backend" for an API.
+
+### What is still wrong
+
+**Wrong suggestions (88):**
+- **65 are about a product bridge has no word for:** n8n (15), Gemini Live and Genie (9), PlanetScale (6), Neon (5), Sanity (7), Stitch (5), dbt (4), Pulumi (3), Kibana ML (3), and a few more. The patch added 29 products and platforms, and this set brought about 15 new ones. The list cannot keep up: every catalog has products of its own.
+- **17 are the right area but a different library:** tRPC, Kysely, shadcn/ui, Headless UI, XState, Celery, React Email, a browser-game kit, a RAG builder, a design-system starter for the demo, and Cypress or Playwright for the Python service.
+- **6 come from broad words:** a "find the right engineering skill" router, and "LLM API".
+
+**Missed (21):**
+- **12 use no word bridge links to the project:** web performance, Core Web Vitals and SEO skills say "site", "page speed" or "LCP", not "web page" or "frontend". Also a system-architecture skill and a test-first skill that names test runners but no language.
+- **9 were left out because they list other stacks:**
+  - "React, Next.js, TypeScript or Tailwind" and "React or Next.js apps: Jest…" for the React project;
+  - "pick a stack (Next.js, FastAPI, MERN, Django)";
+  - a backend skill that mentions PostgreSQL, for the projects without it;
+  - a TypeScript-only Node.js skill, for the JavaScript demo;
+  - Turborepo, for the npm-workspace monorepo.
+
+### What this means
+- **Word matching has reached its limit on precision in a mixed catalog.** In a random real catalog, 18% of suggestions fit, up from 11%. Most wrong ones are about a product bridge has never heard of, and that list has no end.
+- **Recall is now good enough to be useful.** About three in four relevant skills are found, and every suggestion says why. A wrong one is quick to dismiss.
+- **Each further patch needs a new set.** This set has now been looked at too.
+- **Options that would change this:**
+  1. Treat any unknown product name in a skill as another stack. A capitalised name that is neither an English word nor a project fact, such as "n8n", "Neon" or "Sanity", means the skill is about something else. That is cheap, but it would also leave out good skills that name a tool in passing.
+  2. Match by meaning (embeddings). The cost is as before: a local model download of about 100 MB, or sending skill descriptions to an API.
+- **Speed:** reading and matching 400 skills takes 41 ms, up from 27 ms, because there are 112 stacks to check instead of 40.

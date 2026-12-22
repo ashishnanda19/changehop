@@ -302,12 +302,27 @@ Measured, nothing built. `eval/bench/bench.mjs` times bridge's real code and che
 - `eval/bench/skills-real.json`: 195 skills by other people from 15 public repositories (MIT and Apache-2.0 only, each with repository, commit and license), labelled yes, no or any for the same three projects and committed (fad18de) before scoring. Part A is a random draw per repository; part B is whole web-development categories as the authors grouped them (DECISIONS #111).
 - **Result:** the new matcher scores **38% precision and 46% recall** (Feature 5's matcher: 25% and 51%). My own held-out set had flattered it (94% and 69%). In a random real catalog, 7% of suggestions fit.
 - **Why:** real descriptions are long and mention products bridge has no word for (Cloudflare, Vercel, Hugging Face…), several stacks at once, and words like "CI/CD", "UI" and "database" that bridge does not link to the project. Details: EVAL.md "Skill fit on real skills".
-- Nothing in bridge changed. The next step is your decision (see below).
+- Nothing in bridge changed. You then chose to patch the word matching and check it on a new set (next section).
 - **Tests:** 303 passing. New: `test/eval-data.test.ts` (2): every skill labelled for every project, and real skills quoted only from listed MIT or Apache-2.0 sources.
+
+### Word matching patched, and checked on a third held-out set (2026-12-22)
+- **The patch (9e55284, DECISIONS #112),** made only from the real-skill set's mistakes:
+  - the project's database from ORM and driver dependencies;
+  - "CI/CD", "UI" and "backend" words;
+  - products, databases, test runners and package managers as stacks;
+  - kinds of stack, so a skill that also names the project's own stack is kept;
+  - phrases like "plugin API" no longer count.
+- **The check (fc27a22, DECISIONS #113):** 219 new real skills from 27 repositories not used before, labelled and committed after the patch was frozen and before scoring.
+- **Result on the new set:** **38% precision and 72% recall**, from 26% and 46% before the patch (Feature 5's matcher: 23% and 61%). On the set the patch was built from it scores 80% and 92%, which is optimistic. In a random real catalog, 18% of suggestions fit.
+- **What is left:** 65 of the 88 wrong suggestions are about products bridge has no word for (n8n, Neon, PlanetScale, Sanity…). Every catalog brings new ones, so another word list will not fix it. Details: EVAL.md "Skill fit after patching the word matching".
+- Matching 400 skills takes 41 ms (was 27 ms).
+- **Tests:** 308 passing. New:
+  - `test/skills.test.ts` (4): finding the database, package manager, CI and frontend; database, CI, UI and JavaScript words; phrases that only look like facts; keeping skills that name the project's own stack or a whole kind, and products as stacks.
+  - `test/eval-data.test.ts` (1): no skill appears in two sets.
 
 ### How to check Feature 6
 1. `cd ~/Desktop/Bridge && npm run build && node eval/bench/bench.mjs`. It takes about 45 s and prints the tables. `BENCH_SIZES=500,5000` changes the sizes.
 2. Spelling: in a scratch repo, approve a change to `GET /api/users/:id`, then publish one to `GET /api/users/{id}`. `bridge pending` says "compared with c1", not "new to the other agents".
-3. Skill fit: `node eval/bench/skillfit.mjs` prints all three sets (`dev`, `heldout`, `real`; or one of them), with what was missed and what was wrongly suggested. Labels you disagree with can be edited in the JSON files; the scores move accordingly.
+3. Skill fit: `node eval/bench/skillfit.mjs` prints every set (`dev`, `heldout`, `real`, `real2`; or one of them), with what was missed and what was wrongly suggested. `real2` is the only one no matcher was built from. Labels you disagree with can be edited in the JSON files; the scores move accordingly.
 4. Edit the labels in `eval/bench/skills.json` if you disagree with them, and run it again to see the skill-fit numbers move.
 
