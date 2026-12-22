@@ -146,3 +146,9 @@ Small technical decisions, made without asking, with the reason. Newest at the b
     The summaries are shown only when bridge cannot describe the change field by field. Reasons and history are in `get_details`. The rules, the tool description and the server instructions now say to call `get_details` only for reasons or history. In a real run, the Cursor stand-in applied a three-change update without calling it.
 
 59. **Migration 4** adds `changes.draft_of` (indexed) and `changes.dropped_reason` (CHECK `'no-net-change'`). Existing rows are unchanged.
+
+## Step 5: stand-in evaluation (2026-12-22)
+
+60. **The git check skips "sibling" publishes.** An agent often makes one set of edits and then publishes it as several logical changes, one after another (Claude Code did this in eval task 2). The second publish used to be diffed against the first one's snapshot, which already contained its edits. That produced a false "store.js has no changes" warning. Now an earlier publish whose snapshot has exactly the current file tree, and which shares no endpoint with the new publish, is skipped: the diff starts where it started, and its endpoints count as already published (so they are not reported as unpublished routes). A re-publish of the *same* endpoints from the same tree still gets the "no changes" warning. A regression test covers this, and it fails on the old code.
+
+61. **The stand-in evaluation harness lives in `eval/standin/`, and `jsdom` is a devDependency.** `run-task.sh` repeats one EVAL.md task with `claude -p` standing in for Cursor in both arms. `checks.mjs` runs the EVAL.md frontend checks against the real backend, with jsdom loading the frontend (jsdom does not run module scripts, so the checker evaluates `app.js` itself). `metrics.py` reads tokens, cost and tool use from the run log. jsdom is used only by this harness, never at runtime. Results are labelled as stand-in results in EVAL.md, kept apart from the real Cursor runs.

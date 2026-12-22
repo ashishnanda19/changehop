@@ -66,7 +66,25 @@ function exists(worktree: string, commit: string): boolean {
  * you last published", committed or not. Without one: the last commit when
  * the listed files have uncommitted edits, otherwise the commit before HEAD.
  */
-export function pickBase(db: Db, agentId: string, worktree: string, files: string[]): Base {
+function treeOf(worktree: string, commit: string | null): string | null {
+  return commit ? tryGit(worktree, ["rev-parse", "--verify", "--quiet", `${commit}^{tree}`]) || null : null;
+}
+
+/**
+ * What to diff against. Normally the agent's previous publish on this
+ * branch. But an agent often makes one set of edits and then publishes it
+ * as several logical changes, one after another: an earlier publish made
+ * from exactly the same files, for other endpoints, is a sibling, not a
+ * starting point. Those are skipped (their endpoints count as published),
+ * and the diff starts where they started.
+ */
+export function pickBase(
+  db: Db,
+  agentId: string,
+  worktree: string,
+  files: string[],
+  endpoints: ReadonlyArray<{ method: string; path: string }> = [],
+): Base {
   const head = tryGit(worktree, ["rev-parse", "--verify", "--quiet", "HEAD"]);
   if (!head) return { commit: EMPTY_TREE, label: "the start of the repository", alreadyPublished: [] };
 
@@ -77,26 +95,36 @@ export function pickBase(db: Db, agentId: string, worktree: string, files: strin
        WHERE from_agent = ? AND git_branch = ? AND git_commit IS NOT NULL ORDER BY seq DESC LIMIT 20`,
     )
     .all(agentId, branch) as Array<{ seq: number; git_commit: string; git_snapshot: string | null }>;
+  const endpointsOf = (seq: number) =>
+    db.prepare("SELECT method, path FROM change_endpoints WHERE change_seq = ?").all(seq) as unknown as ClaimedEndpoint[];
+  const nowTree = treeOf(worktree, snapshot(worktree));
+  const siblings: ClaimedEndpoint[] = [];
   for (const prev of earlier) {
     if (prev.git_commit !== head && !isAncestor(worktree, prev.git_commit, head)) continue;
     // Snapshots are unreferenced commits; git may garbage-collect old ones.
     const precise = prev.git_snapshot && exists(worktree, prev.git_snapshot) ? prev.git_snapshot : null;
     const commit = precise ?? prev.git_commit;
+    const theirs = endpointsOf(prev.seq);
+    const overlaps = theirs.some((t) => endpoints.some((e) => e.method === t.method && e.path === t.path));
+    if (precise && nowTree && treeOf(worktree, precise) === nowTree && !overlaps) {
+      siblings.push(...theirs);
+      continue;
+    }
     const alreadyPublished = db
       .prepare(
         `SELECT e.method, e.path FROM change_endpoints e JOIN changes c ON c.seq = e.change_seq
          WHERE c.from_agent = ? AND (c.seq = ? OR c.git_snapshot = ? OR (? IS NULL AND c.git_commit = ?))`,
       )
       .all(agentId, prev.seq, commit, precise, commit) as unknown as ClaimedEndpoint[];
-    return { commit, label: `your previous publish (c${prev.seq})`, alreadyPublished };
+    return { commit, label: `your previous publish (c${prev.seq})`, alreadyPublished: [...alreadyPublished, ...siblings] };
   }
 
   const dirty = tryGit(worktree, ["status", "--porcelain", "--untracked-files=all", "--", ...files]);
-  if (dirty) return { commit: head, label: `commit ${short(head)} (your uncommitted edits)`, alreadyPublished: [] };
+  if (dirty) return { commit: head, label: `commit ${short(head)} (your uncommitted edits)`, alreadyPublished: siblings };
   const parent = tryGit(worktree, ["rev-parse", "--verify", "--quiet", "HEAD~1"]);
   return parent
-    ? { commit: parent, label: `commit ${short(parent)} (the commit before your latest)`, alreadyPublished: [] }
-    : { commit: EMPTY_TREE, label: "the start of the repository", alreadyPublished: [] };
+    ? { commit: parent, label: `commit ${short(parent)} (the commit before your latest)`, alreadyPublished: siblings }
+    : { commit: EMPTY_TREE, label: "the start of the repository", alreadyPublished: siblings };
 }
 
 function lines(text: string | null): string[] {
@@ -166,7 +194,7 @@ export function checkAgainstGit(input: CheckInput): Warning[] {
 }
 
 function check({ db, agentId, worktree, files, endpoints }: CheckInput): Warning[] {
-  const base = pickBase(db, agentId, worktree, files);
+  const base = pickBase(db, agentId, worktree, files, endpoints);
   const ours = (f: string) => !f.startsWith(".bridge/");
   const tracked = lines(tryGit(worktree, ["diff", "--name-only", "--no-renames", base.commit])).filter(ours);
   const untracked = new Set(lines(tryGit(worktree, ["ls-files", "--others", "--exclude-standard"])).filter(ours));

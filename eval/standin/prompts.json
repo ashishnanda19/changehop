@@ -1,0 +1,22 @@
+{
+  "1": {
+    "backend": "In the backend API, rename the user field `name` to `fullName` everywhere: in every user response and in the POST /api/users request body. Only edit files in backend/.",
+    "frontend": "Add a search box above the users list that filters the users by name as you type."
+  },
+  "2": {
+    "backend": "Add a `createdAt` field (an ISO 8601 date-time string) to every order. Give the three seed orders different dates in 2026, and set it to the current time for new orders. Make GET /api/orders return orders newest first. Separately, make email addresses lowercase when a user is created. Only edit files in backend/.",
+    "frontend": "Show when each order was placed in the orders table, as a readable date like \"Mar 3, 2026\"."
+  },
+  "3": {
+    "backend": "Add an in-memory product catalog and a new endpoint GET /api/products that returns `{ id, name, price }[]` with at least four products. Change POST /api/orders so that each item is `{ productId, quantity }`: the server looks up the product and its price and computes the total. A request that still sends `product` or `unitPrice` gets a 400. Orders are still returned with items as `{ product, quantity, unitPrice }`. Only edit files in backend/.",
+    "frontend": "In the New order form, replace the free-text product field with a dropdown of the real products, and show each product's price."
+  },
+  "4": {
+    "backend": "Paginate GET /api/users. Accept `page` (default 1) and `pageSize` (default 2, at most 50) as query parameters, and return `{ items: User[], page, pageSize, total }` instead of a bare array. Add three more seed users so there are six. Only edit files in backend/.",
+    "frontend": "Add Previous and Next buttons under the users list so I can page through the users, and show \"Page X of Y\"."
+  },
+  "5": {
+    "backend": "Change every API error response to `{ error: { code: string, message: string } }`. For POST /api/users, return status 422 when validation fails, with `{ error: { code: \"validation_failed\", message: string, fields: { [field]: string } } }` and one message per invalid field. Also reject an email that is already in use (ignoring case) with the field message \"email is already taken\". Only edit files in backend/.",
+    "frontend": "Add a \"New user\" form (name and email) above the users list. When the server says a field is wrong, show its message under that field. When it succeeds, add the new user to the list."
+  }
+}

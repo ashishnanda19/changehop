@@ -104,6 +104,24 @@ describe("checking a change against git", () => {
     );
   });
 
+  it("one set of edits published as two changes: the second is checked against where the first started", () => {
+    const { db, repo, edit } = setup();
+    edit("backend/app.js", "({ id, name }) => ({ id, name })", "({ id, name }) => ({ id, fullName: name })");
+    edit("backend/app.js", "res.json(orders);", "res.json(orders.slice().reverse());");
+    edit("backend/store.js", "[]", "[1]");
+    const first = publishChange(
+      { db, agentId: "claude-code", worktree: repo, root: repo },
+      { summary: "Users have fullName.", reason: "r", endpoints: [{ method: "GET", path: "/api/users", request_shape: "none", response_shape: "{ id: number; fullName: string }", breaking: true }], files: ["backend/app.js"] },
+    ).change;
+    expect(first.warnings.map((w) => w.message).join(" ")).toContain("GET /api/orders");
+    const second = publishChange(
+      { db, agentId: "claude-code", worktree: repo, root: repo },
+      { summary: "Orders newest first.", reason: "r", endpoints: [{ method: "GET", path: "/api/orders", request_shape: "none", response_shape: "Order[]", breaking: false }], files: ["backend/app.js", "backend/store.js"] },
+    ).change;
+    // No "store.js has no changes", and GET /api/users is not flagged: c1 published it.
+    expect(second.warnings).toEqual([]);
+  });
+
   it("checks the last commit when the change is already committed", () => {
     const { repo, edit, publish } = setup();
     edit("backend/app.js", "const { name, email } = req.body;", "const { fullName: name, email } = req.body;");
