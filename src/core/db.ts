@@ -16,6 +16,53 @@ export const MIGRATIONS: readonly string[] = [
      registered_at TEXT NOT NULL,
      last_seen_at  TEXT
    ) STRICT;`,
+
+  // 2: changes from SPEC.md. A change is shown as "c" + seq (e.g. c12).
+  // Endpoints and files get their own tables so later features (API
+  // contract check, file ownership) can query them directly.
+  `CREATE TABLE changes (
+     seq            INTEGER PRIMARY KEY AUTOINCREMENT,
+     from_agent     TEXT NOT NULL REFERENCES agents (id),
+     created_at     TEXT NOT NULL,
+     summary        TEXT NOT NULL CHECK (length(summary) BETWEEN 1 AND 500),
+     reason         TEXT NOT NULL CHECK (length(reason) BETWEEN 1 AND 1000),
+     git_branch     TEXT NOT NULL,
+     git_commit     TEXT,
+     git_dirty      INTEGER NOT NULL DEFAULT 0 CHECK (git_dirty IN (0, 1)),
+     status         TEXT NOT NULL DEFAULT 'pending'
+                    CHECK (status IN ('pending', 'approved', 'rejected', 'superseded')),
+     decided_at     TEXT,
+     reject_reason  TEXT,
+     superseded_by  INTEGER REFERENCES changes (seq)
+   ) STRICT;
+   CREATE INDEX changes_by_status ON changes (status, seq);
+
+   CREATE TABLE change_endpoints (
+     change_seq      INTEGER NOT NULL REFERENCES changes (seq) ON DELETE CASCADE,
+     position        INTEGER NOT NULL,
+     method          TEXT NOT NULL
+                     CHECK (method IN ('GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS')),
+     path            TEXT NOT NULL CHECK (substr(path, 1, 1) = '/'),
+     request_shape   TEXT CHECK (length(request_shape) <= 2000),
+     response_shape  TEXT CHECK (length(response_shape) <= 2000),
+     breaking        INTEGER NOT NULL CHECK (breaking IN (0, 1)),
+     PRIMARY KEY (change_seq, position)
+   ) STRICT;
+   CREATE INDEX change_endpoints_by_route ON change_endpoints (method, path);
+
+   CREATE TABLE change_files (
+     change_seq  INTEGER NOT NULL REFERENCES changes (seq) ON DELETE CASCADE,
+     path        TEXT NOT NULL,
+     PRIMARY KEY (change_seq, path)
+   ) STRICT;
+
+   -- Read state per agent: a row means this agent has handled this change.
+   CREATE TABLE acks (
+     agent_id    TEXT NOT NULL REFERENCES agents (id),
+     change_seq  INTEGER NOT NULL REFERENCES changes (seq) ON DELETE CASCADE,
+     acked_at    TEXT NOT NULL,
+     PRIMARY KEY (agent_id, change_seq)
+   ) STRICT;`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

@@ -7,6 +7,7 @@ process.env.GIT_CONFIG_NOSYSTEM = "1";
 delete process.env.BRIDGE_AGENT;
 delete process.env.BRIDGE_ROOT;
 delete process.env.BRIDGE_WORKTREE;
+delete process.env.CLAUDE_PROJECT_DIR;
 
 // Same filter as bin/bridge.js: hide node:sqlite's expected experimental warning.
 const emitWarning = process.emitWarning;

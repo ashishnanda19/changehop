@@ -33,3 +33,15 @@ Small technical decisions, made without asking, with the reason. Newest at the b
 14. **Agent identity is a registry in the database, filled by adapters.** `init` registers each adapter's id. A new agent (Antigravity, for example) means one new adapter file and no core changes.
 
 15. **Committed straight to `main`.** The repo is brand new and has no other history to protect.
+
+### Step 1 revision (2026-12-22, after the detailed step 1 brief)
+
+16. **Configs follow the docs I checked today, not memory.** Claude Code: `.mcp.json` at the project root. Cursor: `.cursor/mcp.json`. Both use `{"mcpServers": {"bridge": {"type": "stdio", "command", "args", "env"}}}`. Claude Code reads a missing `type` as stdio, and Cursor's field table marks `type` as required, so bridge always writes it. Note: `cursor.com/docs/mcp` now redirects to `docs.grok.com/build/agents-window/mcp` (branded "Grok Build"). That page documents the same `.cursor/mcp.json` format, the **Customize** sidebar for turning servers on, and Output > **MCP Logs**.
+
+17. **"Without overwriting existing entries":** other servers and settings in the configs are always kept. An existing entry named `bridge` is only replaced if bridge wrote it (it runs `.../bin/bridge.js mcp`). Otherwise `init` stops and tells you to rename or remove it. This lets `init` refresh its own paths without ever clobbering a stranger's config.
+
+18. **Absolute paths are kept instead of `${workspaceFolder}` / `${CLAUDE_PROJECT_DIR:-.}` interpolation.** Both tools document interpolation, but in different syntaxes, and older Cursor builds may not support it. Absolute paths work everywhere and are allowed by both docs. The server also accepts `CLAUDE_PROJECT_DIR`, which Claude Code's docs say it sets for every server, as a fallback when `BRIDGE_WORKTREE` is missing.
+
+19. **The full schema from SPEC.md is in place now (migration 2), but nothing writes to it until step 2.** Tables: `changes`, `change_endpoints`, `change_files` and `acks` (per-agent read state). Endpoints and files have their own tables rather than JSON columns, so later features (contract check, file ownership) can query them. CHECK constraints enforce the four statuses, HTTP methods, paths starting with `/`, 0/1 flags and length limits. Branch, commit and a dirty flag are stored because updates must name the branch and commit. It is a new migration rather than an edit to migration 1, so a demo database you already created upgrades in place.
+
+20. **The demo uses Express 5 with an in-memory store and a plain HTML and JS frontend.** `createApp()` is separate from `server.js` so tests can start it on a random port. Each app gets a fresh store. Express is a devDependency of bridge only so the demo's tests can run; the demo has its own `package.json`. `npm run demo` runs `npm install` in the new folder (`--skip-install` exists for tests). The demo's `.gitignore` also ignores `package-lock.json`, so the working tree stays clean.

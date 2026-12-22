@@ -26,6 +26,7 @@ export interface ServerEnv {
   BRIDGE_AGENT?: string | undefined;
   BRIDGE_ROOT?: string | undefined;
   BRIDGE_WORKTREE?: string | undefined;
+  CLAUDE_PROJECT_DIR?: string | undefined;
 }
 
 export function setUp(cwd: string, env: ServerEnv): Setup {
@@ -65,6 +66,7 @@ export function pingText(ctx: ToolContext): string {
   return [
     `pong: bridge ${BRIDGE_VERSION} is connected.`,
     `You are: ${ctx.agent.id} (${ctx.agent.displayName})`,
+    `Repo root: ${ctx.location.root}`,
     `Your checkout: ${ctx.location.worktree} (branch ${currentBranch(ctx.location.worktree)})`,
     `Shared database: ${ctx.location.dbPath}`,
     "Other agents:",
@@ -80,7 +82,7 @@ export function createServer(setup: Setup): McpServer {
     {
       title: "Ping bridge",
       description:
-        "Check that bridge is connected. Returns which agent you are, your checkout and branch, the shared database, and the other agents.",
+        "Check that bridge is connected. Returns which agent you are, the repo root bridge sees, your checkout and branch, the shared database, and the other agents.",
       annotations: { readOnlyHint: false, idempotentHint: true, openWorldHint: false },
     },
     withContext(setup, pingText),

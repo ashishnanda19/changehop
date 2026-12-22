@@ -6,18 +6,19 @@ export const cursor: AgentAdapter = {
   id: "cursor",
   displayName: "Cursor",
   install({ worktree, launch }) {
-    // Project-scoped MCP servers live in .cursor/mcp.json.
+    // Project scope: .cursor/mcp.json, {"mcpServers": {name: {type: "stdio", command, args, env}}}.
+    // Source: cursor.com/docs/mcp, which now redirects to docs.grok.com/build/agents-window/mcp (checked 2026-12-22).
     return [
       upsertMcpServer(
         join(worktree, ".cursor", "mcp.json"),
         "bridge",
-        { ...launch, env: { BRIDGE_AGENT: "cursor", BRIDGE_WORKTREE: worktree } },
+        { type: "stdio", ...launch, env: { BRIDGE_AGENT: "cursor", BRIDGE_WORKTREE: worktree } },
         worktree,
       ),
     ];
   },
   afterInstall: [
-    "Open this folder in Cursor, go to Cursor Settings > MCP (or Tools & Integrations) and make sure \"bridge\" is enabled.",
-    "In Agent chat, ask: \"call the bridge ping tool\".",
+    "Open this folder in Cursor, open Customize in the sidebar (older versions: Cursor Settings > MCP) and turn \"bridge\" on.",
+    "In Agent chat, ask: \"call the bridge ping tool\" and click Run tool. Logs: Output panel > MCP Logs.",
   ],
 };

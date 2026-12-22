@@ -18,6 +18,8 @@ export interface Location {
 export interface LocationEnv {
   BRIDGE_ROOT?: string | undefined;
   BRIDGE_WORKTREE?: string | undefined;
+  /** Set by Claude Code for the MCP servers it starts (per its docs). */
+  CLAUDE_PROJECT_DIR?: string | undefined;
 }
 
 export const BRIDGE_DIR = ".bridge";
@@ -75,11 +77,16 @@ function requireDir(path: string, name: string): string {
   return real(path);
 }
 
-/** Work out the location from the environment, falling back to `cwd`. */
+/**
+ * Work out the location. The agent's checkout comes from BRIDGE_WORKTREE
+ * (written by `bridge init`), then CLAUDE_PROJECT_DIR, then `cwd`.
+ */
 export function resolveLocation(cwd: string, env: LocationEnv = process.env): Location {
   const worktree = env.BRIDGE_WORKTREE
     ? findWorktree(requireDir(env.BRIDGE_WORKTREE, "BRIDGE_WORKTREE"))
-    : findWorktree(cwd);
+    : env.CLAUDE_PROJECT_DIR && existsSync(env.CLAUDE_PROJECT_DIR)
+      ? findWorktree(env.CLAUDE_PROJECT_DIR)
+      : findWorktree(cwd);
   const root = env.BRIDGE_ROOT ? requireDir(env.BRIDGE_ROOT, "BRIDGE_ROOT") : findMainRoot(worktree);
   const bridgeDir = join(root, BRIDGE_DIR);
   return { worktree, root, bridgeDir, dbPath: join(bridgeDir, DB_FILE) };

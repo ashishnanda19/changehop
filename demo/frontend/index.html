@@ -2,17 +2,33 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>bridge demo: users</title>
-    <style>
-      body { font-family: system-ui, sans-serif; max-width: 40rem; margin: 2rem auto; padding: 0 1rem; }
-      li { cursor: pointer; padding: 0.25rem 0; }
-      #detail { margin-top: 1rem; padding: 1rem; border: 1px solid #ccc; border-radius: 6px; }
-    </style>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>bridge demo: users and orders</title>
+    <link rel="stylesheet" href="style.css" />
   </head>
   <body>
-    <h1>Users</h1>
-    <ul id="users"></ul>
-    <div id="detail">Pick a user.</div>
+    <h1>Users and orders</h1>
+    <main>
+      <section>
+        <h2>Users</h2>
+        <ul id="users"></ul>
+      </section>
+      <section>
+        <h2 id="orders-title">Orders</h2>
+        <p id="message">Pick a user to see their orders.</p>
+        <table id="orders" hidden>
+          <thead><tr><th>#</th><th>Items</th><th>Total</th><th>Status</th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <form id="new-order" hidden>
+          <h3>New order</h3>
+          <label>Product <input name="product" required /></label>
+          <label>Quantity <input name="quantity" type="number" min="1" value="1" required /></label>
+          <label>Unit price <input name="unitPrice" type="number" min="0" step="0.01" value="1.00" required /></label>
+          <button type="submit">Add order</button>
+        </form>
+      </section>
+    </main>
     <script type="module" src="app.js"></script>
   </body>
 </html>

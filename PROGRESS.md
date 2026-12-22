@@ -12,31 +12,26 @@
 
 ## Step 1: Foundation (2026-12-22)
 
-**Done when:** both agents can call ping.
+**Done when:** ping works from both Claude Code and Cursor and each reports its own name.
 
 Built:
-- Package setup: TypeScript, `bin/bridge.js` entry with a Node 22.13+ check, `npm test`, `npm run typecheck`.
-- `.bridge/bridge.db`: `node:sqlite`, WAL mode, busy timeout, versioned migrations, and an `agents` table.
+- Package setup: TypeScript, `bin/bridge.js` entry with a Node 22.13+ check, `npm run build`, `npm test`, `npm run typecheck`.
+- MCP config formats checked against the current official docs for Claude Code and Cursor (see DECISIONS #16).
+- `.bridge/bridge.db`: `node:sqlite`, WAL mode, busy timeout, versioned migrations, and the full schema from SPEC.md (`agents`, `changes`, `change_endpoints`, `change_files`, `acks`).
 - One shared database for all worktrees, located in the main checkout.
 - Agent registry: an unknown or missing `BRIDGE_AGENT` gives an error with the fix and spots case typos.
-- Adapters for Claude Code (`.mcp.json`) and Cursor (`.cursor/mcp.json`). They merge into existing configs.
-- `bridge init`: idempotent, updates `.gitignore`, prints plain-English next steps.
-- MCP server over stdio with a `ping` tool. Setup errors are returned by every tool.
-- Demo app (zero-dependency backend and frontend) and `npm run demo -- <folder>`.
-- README, including the note that approval is not a security boundary.
+- Adapters for Claude Code (`.mcp.json`) and Cursor (`.cursor/mcp.json`). They keep other entries and never replace a `bridge` entry that bridge did not write.
+- `bridge init`: idempotent, creates `.bridge/`, updates `.gitignore`, prints plain-English next steps.
+- MCP server over stdio with `ping`. It returns the agent's name, the repo root, its checkout and branch, the database, and the other agents.
+- Demo app: Express 5 API with in-memory users and orders, a plain frontend, and `npm run demo -- <folder>`.
+- README with exact setup and test steps.
 
-Tests: 39 passing, covering location, database, agents, init, CLI, demo, and end-to-end over stdio (both agents at once, worktrees, error cases).
+Tests: 53 passing, across location, database, schema, agents, init, CLI, demo API, demo script, and end-to-end over stdio.
 
-Verified by hand: `claude mcp list` in a fresh demo shows `bridge` with the correct command, waiting for approval.
-
-**Not yet verified:** Cursor actually calling ping. This needs you (see "How to try it").
-
-### How to try it
-```sh
-cd ~/Desktop/Bridge && npm install && npm run build
-npm run demo -- ~/bridge-demo
-```
-Then follow the printed steps: approve `bridge` in Claude Code, enable it in Cursor, and ask each one to "call the bridge ping tool".
+Verified for real (2026-12-22):
+- **Claude Code:** `claude -p` in a fresh demo called `ping` and got back `You are: claude-code (Claude Code)` and the repo root.
+- **Cursor config:** the exact command in the demo's `.cursor/mcp.json`, started from another folder by an MCP client, returned `You are: cursor (Cursor)` with the same root, and saw claude-code as last seen.
+- **Not yet verified:** Cursor's own app calling ping. There is no Cursor CLI on this machine, so this needs you (README, Test step 4).
 
 ### Open items for later steps
 - Agent rules files (`CLAUDE.md` section, `.cursor/rules/bridge.mdc`): step 2.

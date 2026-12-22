@@ -62,6 +62,7 @@ describe("MCP server over stdio", () => {
     const [a, b] = await Promise.all([ping(claude.client), ping(cursor.client)]);
     expect(a.isError).toBe(false);
     expect(a.text).toContain("You are: claude-code (Claude Code)");
+    expect(a.text).toContain(`Repo root: ${repo}`);
     expect(a.text).toContain(join(repo, ".bridge", "bridge.db"));
     expect(a.text).toContain("branch main");
     expect(b.text).toContain("You are: cursor (Cursor)");
@@ -78,6 +79,7 @@ describe("MCP server over stdio", () => {
     const cursor = await connect({ BRIDGE_AGENT: "cursor", BRIDGE_WORKTREE: wt });
     const { text } = await ping(cursor.client);
     expect(text).toContain(`Your checkout: ${wt} (branch frontend-work)`);
+    expect(text).toContain(`Repo root: ${repo}`);
     expect(text).toContain(join(repo, ".bridge", "bridge.db"));
   });
 

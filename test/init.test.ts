@@ -34,10 +34,10 @@ describe("bridge init", () => {
     init({ cwd: repo, env: {}, launch });
 
     const claude = readJson(join(repo, ".mcp.json")).mcpServers.bridge;
-    expect(claude).toEqual({ ...launch, env: { BRIDGE_AGENT: "claude-code", BRIDGE_WORKTREE: repo } });
+    expect(claude).toEqual({ type: "stdio", ...launch, env: { BRIDGE_AGENT: "claude-code", BRIDGE_WORKTREE: repo } });
 
     const cursor = readJson(join(repo, ".cursor", "mcp.json")).mcpServers.bridge;
-    expect(cursor).toEqual({ ...launch, env: { BRIDGE_AGENT: "cursor", BRIDGE_WORKTREE: repo } });
+    expect(cursor).toEqual({ type: "stdio", ...launch, env: { BRIDGE_AGENT: "cursor", BRIDGE_WORKTREE: repo } });
   });
 
   it("keeps other MCP servers and settings already in the configs", () => {
@@ -50,6 +50,22 @@ describe("bridge init", () => {
     const config = readJson(join(repo, ".mcp.json"));
     expect(config.extra).toBe(true);
     expect(Object.keys(config.mcpServers).sort()).toEqual(["bridge", "other"]);
+  });
+
+  it("never overwrites an existing \"bridge\" server that bridge did not write", () => {
+    const repo = makeRepo();
+    const theirs = { mcpServers: { bridge: { command: "some-other-tool", args: ["serve"] } } };
+    writeFile(join(repo, ".cursor", "mcp.json"), JSON.stringify(theirs));
+    expect(() => init({ cwd: repo, env: {}, launch })).toThrow(/will not overwrite[\s\S]*Rename or remove/);
+    expect(readJson(join(repo, ".cursor", "mcp.json"))).toEqual(theirs);
+  });
+
+  it("refreshes its own entry when bridge or Node moved", () => {
+    const repo = makeRepo();
+    init({ cwd: repo, env: {}, launch: { command: "/old/node", args: ["/old/bridge/bin/bridge.js", "mcp"] } });
+    const again = init({ cwd: repo, env: {}, launch });
+    expect(again.files.every((f) => f.action === "updated")).toBe(true);
+    expect(readJson(join(repo, ".mcp.json")).mcpServers.bridge.command).toBe(launch.command);
   });
 
   it("is safe to run twice and keeps existing data", () => {

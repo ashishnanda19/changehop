@@ -1,12 +1,16 @@
 #!/usr/bin/env node
-// Create a fresh copy of the demo app as its own git repo and run `bridge init` in it.
-// Usage: npm run demo -- <target-folder>
+// Create a fresh copy of the demo app as its own git repo, install its
+// dependencies and run `bridge init` in it.
+// Usage: npm run demo -- <target-folder> [--skip-install]
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const target = process.argv[2];
+const args = process.argv.slice(2);
+const skipInstall = args.includes("--skip-install");
+const target = args.find((a) => !a.startsWith("--"));
+
 if (!target) {
   console.error("Missing target folder.\nWhat to do next: run `npm run demo -- ~/bridge-demo` (any empty or new folder).");
   process.exit(1);
@@ -18,14 +22,26 @@ if (existsSync(dir) && readdirSync(dir).length > 0) {
 }
 
 const template = fileURLToPath(new URL("../demo/", import.meta.url));
-cpSync(template, dir, { recursive: true });
+cpSync(template, dir, { recursive: true, filter: (src) => !src.includes("node_modules") });
 
-const git = (...args) => execFileSync("git", args, { cwd: dir, stdio: ["ignore", "pipe", "pipe"] });
+const git = (...a) => execFileSync("git", a, { cwd: dir, stdio: ["ignore", "pipe", "pipe"] });
 git("init", "-q", "-b", "main");
 git("add", "-A");
 // A fixed identity for the demo's first commit, so it works even when git has no user configured.
 git("-c", "user.name=bridge demo", "-c", "user.email=demo@bridge.invalid", "commit", "-q", "-m", "Demo app");
 
+if (skipInstall) {
+  console.log("Skipped `npm install` (--skip-install).");
+} else {
+  console.log("Installing the demo's dependencies (express)...");
+  try {
+    execFileSync("npm", ["install", "--no-audit", "--no-fund"], { cwd: dir, stdio: "inherit" });
+  } catch {
+    console.error(`npm install failed in ${dir}.\nWhat to do next: check your network, then run \`npm install\` in that folder yourself. bridge itself is not affected.`);
+  }
+}
+
 const bin = fileURLToPath(new URL("../bin/bridge.js", import.meta.url));
+console.log("");
 execFileSync(process.execPath, [bin, "init"], { cwd: dir, stdio: "inherit" });
 console.log(`\nDemo app ready in ${dir}\nRun the app: cd "${dir}" && npm start, then open http://localhost:3000`);

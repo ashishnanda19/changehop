@@ -1,22 +1,30 @@
 # bridge demo app
 
-A tiny app for trying bridge with two agents:
+A small app for trying bridge with two agents:
 
-- **Claude Code** owns `backend/` (a zero-dependency Node API).
-- **Cursor** owns `frontend/` (a static page that calls the API).
+- **Claude Code** owns `backend/` (an Express 5 API with in-memory users and orders).
+- **Cursor** owns `frontend/` (a plain HTML and JavaScript page that calls the API).
 
-Run it with `npm start` and open http://localhost:3000.
+```sh
+npm install
+npm start        # http://localhost:3000
+```
+
+Data lives in memory and resets when the server restarts.
 
 ## API
 
-| Method | Path             | Response                                   |
-| ------ | ---------------- | ------------------------------------------ |
-| GET    | `/api/users`     | `[{ id: number, name: string }]`           |
-| GET    | `/api/users/:id` | `{ id, name, email, role }` or 404         |
+| Method | Path                    | Body                       | Response                                         |
+| ------ | ----------------------- | -------------------------- | ------------------------------------------------ |
+| GET    | `/api/users`            |                            | `User[]`, where `User = { id, name, email }`      |
+| GET    | `/api/users/:id`        |                            | `User` or 404                                    |
+| POST   | `/api/users`            | `{ name, email }`          | 201 `User` or 400                                |
+| GET    | `/api/orders?userId=`   |                            | `Order[]` (`userId` is optional)                 |
+| GET    | `/api/orders/:id`       |                            | `Order` or 404                                   |
+| POST   | `/api/orders`           | `{ userId, items }`        | 201 `Order` or 400                               |
+
+`Order = { id, userId, items: { product, quantity, unitPrice }[], total, status }`. Errors are `{ error: string }`.
 
 ## The scenario bridge is built for
 
-Ask Claude Code to rename `name` to `fullName` in the API. Cursor's frontend
-breaks unless someone tells it. With bridge, Claude Code publishes the change,
-you approve it, and Cursor picks it up on its next task. (Publishing arrives
-in step 2; in step 1 both agents can only call `ping`.)
+Ask Claude Code to rename `name` to `fullName` on users, or `unitPrice` to `price` on order items. Cursor's frontend breaks unless someone tells it. With bridge, Claude Code publishes the change, you approve it, and Cursor picks it up on its next task. (Publishing arrives in step 2. In step 1, both agents can only call `ping`.)
