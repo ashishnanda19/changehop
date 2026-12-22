@@ -1,0 +1,4 @@
+node_modules/
+
+# bridge (local agent updates database)
+.bridge/

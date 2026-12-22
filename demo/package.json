@@ -1,0 +1,10 @@
+{
+  "name": "bridge-demo",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A tiny backend + frontend app for trying bridge with Claude Code (backend) and Cursor (frontend).",
+  "scripts": {
+    "start": "node backend/server.js"
+  }
+}

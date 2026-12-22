@@ -1,0 +1,33 @@
+{
+  "name": "bridge",
+  "version": "0.1.0",
+  "description": "Short, human-approved updates between coding agents working on one repo.",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "bridge": "bin/bridge.js"
+  },
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.check.json",
+    "test": "npm run build && vitest run",
+    "demo": "npm run build && node scripts/create-demo.js"
+  },
+  "files": [
+    "bin",
+    "dist",
+    "demo"
+  ],
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}
