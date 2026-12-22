@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-22T11:20:41.500Z",
+  "date": "2026-12-22T12:36:32.733Z",
   "machine": "Apple M3 Pro, 11 cores, Node v22.16.0",
   "sizes": [
     {
@@ -12,86 +12,86 @@
       },
       "endpointRows": 1742,
       "dbBytes": 1048576,
-      "generateMs": 36.83808300000001,
+      "generateMs": 35.000417,
       "timings": {
         "get_updates, agent up to date (Cursor, 3 new)": {
-          "median": 1.2957499999999982,
-          "max": 1.6687919999999963,
+          "median": 1.2858340000000226,
+          "max": 1.6371669999999767,
           "runs": 9
         },
         "get_updates, agent that joined late (Antigravity, 0 acknowledged)": {
-          "median": 10.984833999999978,
-          "max": 13.783165999999966,
+          "median": 10.828624999999988,
+          "max": 12.680874999999986,
           "runs": 9
         },
         "get_details of one update": {
-          "median": 1.223374999999976,
-          "max": 1.43995799999999,
+          "median": 1.2770419999999945,
+          "max": 1.388749999999959,
           "runs": 9
         },
         "ack_update": {
-          "median": 1.6586659999999824,
-          "max": 2.2614580000000046,
+          "median": 1.6066250000000082,
+          "max": 1.6912919999999758,
           "runs": 5
         },
         "approve one change": {
-          "median": 1.1381660000000124,
-          "max": 1.4315420000000358,
+          "median": 1.0062500000000227,
+          "max": 1.389792,
           "runs": 5
         },
         "publish_change (all of it, including git)": {
-          "median": 366.0317090000003,
-          "max": 388.9521249999998,
+          "median": 321.73350000000005,
+          "max": 324.4903340000001,
           "runs": 5
         },
         "  of which: the git check": {
-          "median": 306.18216600000005,
-          "max": 323.8880830000003,
+          "median": 267.8136249999998,
+          "max": 269.2214170000002,
           "runs": 5
         },
         "bridge pending (20 waiting)": {
-          "median": 54.170874999999796,
-          "max": 56.622041999999965,
+          "median": 50.17687500000011,
+          "max": 50.98591600000054,
           "runs": 9
         },
         "bridge log (every change)": {
-          "median": 24.949791000000005,
-          "max": 25.788125000000036,
+          "median": 22.48070800000005,
+          "max": 23.059041000000434,
           "runs": 9
         },
         "bridge show": {
-          "median": 19.46599999999944,
-          "max": 20.144499999999425,
+          "median": 16.45904100000007,
+          "max": 17.24908300000061,
           "runs": 9
         },
         "bridge check (demo frontend against approved shapes)": {
-          "median": 50.18866700000035,
-          "max": 52.155125000000226,
+          "median": 43.64729100000022,
+          "max": 45.50870799999939,
           "runs": 9
         },
         "dashboard: Waiting page": {
-          "median": 54.89220800000021,
-          "max": 58.481958000000304,
+          "median": 55.52141699999993,
+          "max": 63.39258299999983,
           "runs": 9
         },
         "dashboard: History page (200 rows)": {
-          "median": 16.097791999999572,
-          "max": 18.246957999999722,
+          "median": 14.44116699999995,
+          "max": 15.608250000000226,
           "runs": 9
         },
         "dashboard: Agents page": {
-          "median": 17.935167000000547,
-          "max": 20.284375000000182,
+          "median": 16.3685830000004,
+          "max": 17.22058300000026,
           "runs": 9
         },
         "dashboard: one change": {
-          "median": 16.128083999999944,
-          "max": 16.443457999999737,
+          "median": 14.495125000000371,
+          "max": 15.253958000000239,
           "runs": 9
         },
         "(hypothetical) full-text search of all changes, FTS5": {
-          "median": 0.3763749999998254,
-          "max": 0.38858299999992596,
+          "median": 0.40245799999956944,
+          "max": 0.4074579999996786,
           "runs": 9,
           "note": "5 queries per run"
         }
@@ -143,86 +143,86 @@
       },
       "endpointRows": 17551,
       "dbBytes": 9629696,
-      "generateMs": 347.8262079999995,
+      "generateMs": 331.2631250000004,
       "timings": {
         "get_updates, agent up to date (Cursor, 3 new)": {
-          "median": 7.504334000000199,
-          "max": 8.398125000000618,
+          "median": 7.527374999999665,
+          "max": 8.011709000000337,
           "runs": 9
         },
         "get_updates, agent that joined late (Antigravity, 0 acknowledged)": {
-          "median": 145.1709580000006,
-          "max": 159.96445799999947,
+          "median": 140.45370899999944,
+          "max": 208.57291700000042,
           "runs": 9
         },
         "get_details of one update": {
-          "median": 7.3205829999988055,
-          "max": 7.824416000001293,
+          "median": 7.4597910000011325,
+          "max": 7.87670799999978,
           "runs": 9
         },
         "ack_update": {
-          "median": 8.084124999999403,
-          "max": 8.864458000000013,
+          "median": 7.967209000000366,
+          "max": 8.957916999999725,
           "runs": 5
         },
         "approve one change": {
-          "median": 2.9879170000003796,
-          "max": 3.0397499999999127,
+          "median": 2.851666999998997,
+          "max": 2.891250000000582,
           "runs": 5
         },
         "publish_change (all of it, including git)": {
-          "median": 372.02950000000055,
-          "max": 377.72458299999926,
+          "median": 322.6222909999997,
+          "max": 324.91699999999946,
           "runs": 5
         },
         "  of which: the git check": {
-          "median": 304.0628749999996,
-          "max": 305.4888749999991,
+          "median": 267.5555829999994,
+          "max": 268.23099999999977,
           "runs": 5
         },
         "bridge pending (20 waiting)": {
-          "median": 101.80170799999905,
-          "max": 102.8276249999999,
+          "median": 98.2587080000012,
+          "max": 98.59116600000016,
           "runs": 9
         },
         "bridge log (every change)": {
-          "median": 92.64345799999865,
-          "max": 98.44037500000013,
+          "median": 87.65937499999927,
+          "max": 93.99237500000163,
           "runs": 9
         },
         "bridge show": {
-          "median": 20.553667000000132,
-          "max": 21.385416999999507,
+          "median": 17.68695800000023,
+          "max": 18.046790999998848,
           "runs": 9
         },
         "bridge check (demo frontend against approved shapes)": {
-          "median": 72.00495800000135,
-          "max": 76.05504099999962,
+          "median": 64.63691699999981,
+          "max": 69.57704100000046,
           "runs": 9
         },
         "dashboard: Waiting page": {
-          "median": 226.71987499999886,
-          "max": 232.856749999999,
+          "median": 226.77295800000138,
+          "max": 273.5611250000002,
           "runs": 9
         },
         "dashboard: History page (200 rows)": {
-          "median": 72.4800830000022,
-          "max": 74.36625000000276,
+          "median": 72.30649999999878,
+          "max": 73.466207999998,
           "runs": 9
         },
         "dashboard: Agents page": {
-          "median": 94.24854200000118,
-          "max": 95.007791,
+          "median": 94.67599999999948,
+          "max": 96.1755000000012,
           "runs": 9
         },
         "dashboard: one change": {
-          "median": 91.28254199999719,
-          "max": 91.98954100000265,
+          "median": 90.02216599999883,
+          "max": 91.81033300000126,
           "runs": 9
         },
         "(hypothetical) full-text search of all changes, FTS5": {
-          "median": 3.6010839999980817,
-          "max": 3.740417000000889,
+          "median": 3.7633329999989655,
+          "max": 3.778707999998005,
           "runs": 9,
           "note": "5 queries per run"
         }
@@ -415,18 +415,17 @@
             "npm (package.json, with no pnpm, Yarn or Bun lockfile)",
             "API (6 API routes in backend/app.js)"
           ],
-          "suggested": 3,
+          "suggested": 2,
           "relevant": 2,
           "correct": 1,
           "anySuggested": 2,
           "anyTotal": 13,
-          "precision": 0.3333333333333333,
+          "precision": 0.5,
           "recall": 0.5,
           "missed": [
             "antfu-upgrade-deps"
           ],
           "wrong": [
-            "markdown-mermaid-writing: frontend",
             "theme-factory: HTML"
           ]
         },
@@ -457,12 +456,12 @@
             "npm (package.json, with no pnpm, Yarn or Bun lockfile)",
             "API (3 API routes in apps/api/src/server.ts)"
           ],
-          "suggested": 8,
+          "suggested": 7,
           "relevant": 6,
           "correct": 4,
-          "anySuggested": 2,
+          "anySuggested": 1,
           "anyTotal": 12,
-          "precision": 0.5,
+          "precision": 0.5714285714285714,
           "recall": 0.6666666666666666,
           "missed": [
             "antfu-upgrade-deps",
@@ -470,7 +469,6 @@
           ],
           "wrong": [
             "react-navigation: frontend, react",
-            "markdown-mermaid-writing: frontend",
             "team-composition-patterns: CI",
             "theme-factory: HTML"
           ]
@@ -497,7 +495,7 @@
           "suggested": 5,
           "relevant": 1,
           "correct": 0,
-          "anySuggested": 1,
+          "anySuggested": 0,
           "anyTotal": 12,
           "precision": 0,
           "recall": 0,
@@ -513,12 +511,12 @@
           ]
         },
         "total": {
-          "suggested": 16,
+          "suggested": 14,
           "relevant": 9,
           "correct": 5,
-          "anySuggested": 5,
+          "anySuggested": 3,
           "anyTotal": 37,
-          "precision": 0.3125,
+          "precision": 0.35714285714285715,
           "recall": 0.5555555555555556
         }
       },
@@ -646,12 +644,12 @@
             "npm (package.json, with no pnpm, Yarn or Bun lockfile)",
             "API (6 API routes in backend/app.js)"
           ],
-          "suggested": 20,
+          "suggested": 19,
           "relevant": 16,
           "correct": 15,
           "anySuggested": 2,
           "anyTotal": 24,
-          "precision": 0.75,
+          "precision": 0.7894736842105263,
           "recall": 0.9375,
           "missed": [
             "antfu-upgrade-deps"
@@ -659,7 +657,6 @@
           "wrong": [
             "web-component-design: JavaScript, CSS, frontend",
             "design-system-patterns: frontend",
-            "markdown-mermaid-writing: frontend",
             "openapi-to-application-code: API",
             "theme-factory: HTML"
           ]
@@ -691,12 +688,12 @@
             "npm (package.json, with no pnpm, Yarn or Bun lockfile)",
             "API (3 API routes in apps/api/src/server.ts)"
           ],
-          "suggested": 39,
+          "suggested": 38,
           "relevant": 37,
           "correct": 34,
-          "anySuggested": 4,
+          "anySuggested": 3,
           "anyTotal": 23,
-          "precision": 0.8717948717948718,
+          "precision": 0.8947368421052632,
           "recall": 0.918918918918919,
           "missed": [
             "antfu-upgrade-deps",
@@ -705,7 +702,6 @@
           ],
           "wrong": [
             "react-navigation: frontend, react",
-            "markdown-mermaid-writing: frontend",
             "openapi-to-application-code: API",
             "team-composition-patterns: CI",
             "theme-factory: HTML"
@@ -733,7 +729,7 @@
           "suggested": 29,
           "relevant": 23,
           "correct": 21,
-          "anySuggested": 3,
+          "anySuggested": 2,
           "anyTotal": 23,
           "precision": 0.7241379310344828,
           "recall": 0.9130434782608695,
@@ -753,12 +749,12 @@
           ]
         },
         "total": {
-          "suggested": 88,
+          "suggested": 86,
           "relevant": 76,
           "correct": 70,
-          "anySuggested": 9,
+          "anySuggested": 7,
           "anyTotal": 70,
-          "precision": 0.7954545454545454,
+          "precision": 0.813953488372093,
           "recall": 0.9210526315789473
         }
       },
@@ -774,12 +770,12 @@
             "npm (package.json, with no pnpm, Yarn or Bun lockfile)",
             "API (6 API routes in backend/app.js)"
           ],
-          "suggested": 25,
+          "suggested": 12,
           "relevant": 7,
           "correct": 4,
           "anySuggested": 2,
           "anyTotal": 9,
-          "precision": 0.16,
+          "precision": 0.3333333333333333,
           "recall": 0.5714285714285714,
           "missed": [
             "core-web-vitals",
@@ -787,27 +783,14 @@
             "seo"
           ],
           "wrong": [
-            "neon-functions: JavaScript, frontend, Node.js, API",
-            "n8n-code-tool: JavaScript, Node.js, API",
-            "gemini-live-api-dev: JavaScript, API",
-            "n8n-error-handling: Node.js, API",
             "n8n-node-configuration: Node.js, API",
-            "n8n-workflow-patterns: Node.js, API",
-            "sanity-studio-listeners: frontend, API",
-            "using-n8n-mcp-skills: Node.js, API",
             "content-experimentation-best-practices: frontend",
             "design-md: frontend",
             "design-system-starter: frontend",
-            "game-universe-studio: frontend",
-            "gemini-omni-flash-api: API",
-            "genie-4-live-world: API",
             "kibana-anomaly-detection: API",
             "portable-text-conversion: HTML",
-            "pulumi-context-api: API",
             "shadcn-ui: frontend",
-            "stitch-loop: frontend",
-            "vb-winforms: frontend",
-            "web-to-markdown: JavaScript"
+            "vb-winforms: frontend"
           ]
         },
         "web-ts": {
@@ -837,12 +820,12 @@
             "npm (package.json, with no pnpm, Yarn or Bun lockfile)",
             "API (3 API routes in apps/api/src/server.ts)"
           ],
-          "suggested": 46,
+          "suggested": 23,
           "relevant": 15,
           "correct": 11,
           "anySuggested": 2,
           "anyTotal": 9,
-          "precision": 0.2391304347826087,
+          "precision": 0.4782608695652174,
           "recall": 0.7333333333333333,
           "missed": [
             "core-web-vitals",
@@ -851,41 +834,18 @@
             "seo"
           ],
           "wrong": [
-            "neon-functions: TypeScript, frontend, Node.js, SQL database, API",
-            "neon-postgres: TypeScript, frontend, SQL database, PostgreSQL, API",
-            "n8n-code-tool: TypeScript, Node.js, API",
-            "n8n-workflow-patterns: Node.js, SQL database, API",
-            "neon: SQL database, PostgreSQL, API",
-            "clerk-tanstack-patterns: react, vite",
-            "gemini-live-api-dev: TypeScript, API",
             "headlessui: frontend, react",
-            "n8n-error-handling: Node.js, API",
             "n8n-node-configuration: Node.js, API",
-            "neon-object-storage: SQL database, PostgreSQL",
-            "planetscale-neki-safety-review: SQL database, PostgreSQL",
-            "react-vite-dashboard: react, vite",
-            "sanity-studio-listeners: frontend, API",
-            "using-n8n-mcp-skills: Node.js, API",
             "answering-natural-language-questions-with-dbt: SQL database",
             "content-experimentation-best-practices: frontend",
             "deepagents-typescript-quickstart: TypeScript",
             "design-md: frontend",
-            "game-universe-studio: frontend",
-            "gemini-omni-flash-api: API",
-            "genie-4-live-world: API",
             "kibana-anomaly-detection: API",
-            "langchain-typescript-quickstart: TypeScript",
-            "planetscale-postgres-safety-review: PostgreSQL",
-            "planetscale-query-insights-and-tags: SQL database",
-            "planetscale-readonly-inventory: SQL database",
             "portable-text-conversion: HTML",
-            "pulumi-context-api: API",
             "rag-architect: SQL database",
             "shadcn-ui: frontend",
-            "stitch-loop: frontend",
             "using-dbt-for-analytics-engineering: SQL database",
-            "vb-winforms: frontend",
-            "web-to-markdown: TypeScript"
+            "vb-winforms: frontend"
           ]
         },
         "py-api": {
@@ -907,42 +867,31 @@
             "pip (Python requirements, with no uv or Poetry lockfile)",
             "API (1 API change published through bridge)"
           ],
-          "suggested": 19,
+          "suggested": 8,
           "relevant": 1,
           "correct": 1,
           "anySuggested": 2,
           "anyTotal": 9,
-          "precision": 0.05263157894736842,
+          "precision": 0.125,
           "recall": 1,
           "missed": [],
           "wrong": [
             "deploy-to-connect: Python, API",
-            "gemini-live-api-dev: Python, API",
-            "n8n-code-tool: Python, API",
-            "n8n-workflow-patterns: SQL database, API",
             "playwright-expert: CI, API",
             "answering-natural-language-questions-with-dbt: SQL database",
-            "gemini-omni-flash-api: API",
-            "genie-4-live-world: API",
             "kibana-anomaly-detection: API",
-            "n8n-error-handling: API",
             "n8n-node-configuration: API",
-            "planetscale-query-insights-and-tags: SQL database",
-            "planetscale-readonly-inventory: SQL database",
-            "pulumi-context-api: API",
             "rag-architect: SQL database",
-            "sanity-studio-listeners: API",
-            "using-dbt-for-analytics-engineering: SQL database",
-            "using-n8n-mcp-skills: API"
+            "using-dbt-for-analytics-engineering: SQL database"
           ]
         },
         "total": {
-          "suggested": 90,
+          "suggested": 43,
           "relevant": 23,
           "correct": 16,
           "anySuggested": 6,
           "anyTotal": 27,
-          "precision": 0.17777777777777778,
+          "precision": 0.37209302325581395,
           "recall": 0.6956521739130435
         }
       },
@@ -1006,27 +955,25 @@
             "npm (package.json, with no pnpm, Yarn or Bun lockfile)",
             "API (3 API routes in apps/api/src/server.ts)"
           ],
-          "suggested": 25,
+          "suggested": 21,
           "relevant": 23,
-          "correct": 18,
+          "correct": 17,
           "anySuggested": 3,
           "anyTotal": 14,
-          "precision": 0.72,
-          "recall": 0.782608695652174,
+          "precision": 0.8095238095238095,
+          "recall": 0.7391304347826086,
           "missed": [
             "best-practices",
             "senior-fullstack",
             "senior-qa",
+            "tanstack-query",
             "turborepo",
             "web-performance-optimization"
           ],
           "wrong": [
-            "trpc: TypeScript, react, API",
             "engineering-skills: frontend, API",
             "email-template-builder: react",
-            "flexlayout-react: react",
             "kysely: SQL database",
-            "react-state-machine: react",
             "senior-ml-engineer: API"
           ]
         },
@@ -1069,13 +1016,13 @@
           ]
         },
         "total": {
-          "suggested": 51,
+          "suggested": 47,
           "relevant": 51,
-          "correct": 37,
+          "correct": 36,
           "anySuggested": 9,
           "anyTotal": 42,
-          "precision": 0.7254901960784313,
-          "recall": 0.7254901960784313
+          "precision": 0.7659574468085106,
+          "recall": 0.7058823529411765
         }
       },
       "real2-all": {
@@ -1090,12 +1037,12 @@
             "npm (package.json, with no pnpm, Yarn or Bun lockfile)",
             "API (6 API routes in backend/app.js)"
           ],
-          "suggested": 33,
+          "suggested": 20,
           "relevant": 20,
           "correct": 10,
           "anySuggested": 5,
           "anyTotal": 23,
-          "precision": 0.30303030303030304,
+          "precision": 0.5,
           "recall": 0.5,
           "missed": [
             "best-practices",
@@ -1110,29 +1057,16 @@
             "web-performance-optimization"
           ],
           "wrong": [
-            "neon-functions: JavaScript, frontend, Node.js, API",
-            "n8n-code-tool: JavaScript, Node.js, API",
             "engineering-skills: frontend, API",
-            "gemini-live-api-dev: JavaScript, API",
-            "n8n-error-handling: Node.js, API",
             "n8n-node-configuration: Node.js, API",
-            "n8n-workflow-patterns: Node.js, API",
-            "sanity-studio-listeners: frontend, API",
-            "using-n8n-mcp-skills: Node.js, API",
             "content-experimentation-best-practices: frontend",
             "design-md: frontend",
             "design-system-starter: frontend",
-            "game-universe-studio: frontend",
-            "gemini-omni-flash-api: API",
-            "genie-4-live-world: API",
             "kibana-anomaly-detection: API",
             "portable-text-conversion: HTML",
-            "pulumi-context-api: API",
             "senior-ml-engineer: API",
             "shadcn-ui: frontend",
-            "stitch-loop: frontend",
-            "vb-winforms: frontend",
-            "web-to-markdown: JavaScript"
+            "vb-winforms: frontend"
           ]
         },
         "web-ts": {
@@ -1162,13 +1096,13 @@
             "npm (package.json, with no pnpm, Yarn or Bun lockfile)",
             "API (3 API routes in apps/api/src/server.ts)"
           ],
-          "suggested": 71,
+          "suggested": 44,
           "relevant": 38,
-          "correct": 29,
+          "correct": 28,
           "anySuggested": 5,
           "anyTotal": 23,
-          "precision": 0.4084507042253521,
-          "recall": 0.7631578947368421,
+          "precision": 0.6363636363636364,
+          "recall": 0.7368421052631579,
           "missed": [
             "best-practices",
             "core-web-vitals",
@@ -1177,52 +1111,27 @@
             "senior-fullstack",
             "senior-qa",
             "seo",
+            "tanstack-query",
             "turborepo",
             "web-performance-optimization"
           ],
           "wrong": [
-            "neon-functions: TypeScript, frontend, Node.js, SQL database, API",
-            "neon-postgres: TypeScript, frontend, SQL database, PostgreSQL, API",
-            "n8n-code-tool: TypeScript, Node.js, API",
-            "n8n-workflow-patterns: Node.js, SQL database, API",
-            "neon: SQL database, PostgreSQL, API",
-            "trpc: TypeScript, react, API",
-            "clerk-tanstack-patterns: react, vite",
             "engineering-skills: frontend, API",
-            "gemini-live-api-dev: TypeScript, API",
             "headlessui: frontend, react",
-            "n8n-error-handling: Node.js, API",
             "n8n-node-configuration: Node.js, API",
-            "neon-object-storage: SQL database, PostgreSQL",
-            "planetscale-neki-safety-review: SQL database, PostgreSQL",
-            "react-vite-dashboard: react, vite",
-            "sanity-studio-listeners: frontend, API",
-            "using-n8n-mcp-skills: Node.js, API",
             "answering-natural-language-questions-with-dbt: SQL database",
             "content-experimentation-best-practices: frontend",
             "deepagents-typescript-quickstart: TypeScript",
             "design-md: frontend",
             "email-template-builder: react",
-            "flexlayout-react: react",
-            "game-universe-studio: frontend",
-            "gemini-omni-flash-api: API",
-            "genie-4-live-world: API",
             "kibana-anomaly-detection: API",
             "kysely: SQL database",
-            "langchain-typescript-quickstart: TypeScript",
-            "planetscale-postgres-safety-review: PostgreSQL",
-            "planetscale-query-insights-and-tags: SQL database",
-            "planetscale-readonly-inventory: SQL database",
             "portable-text-conversion: HTML",
-            "pulumi-context-api: API",
             "rag-architect: SQL database",
-            "react-state-machine: react",
             "senior-ml-engineer: API",
             "shadcn-ui: frontend",
-            "stitch-loop: frontend",
             "using-dbt-for-analytics-engineering: SQL database",
-            "vb-winforms: frontend",
-            "web-to-markdown: TypeScript"
+            "vb-winforms: frontend"
           ]
         },
         "py-api": {
@@ -1244,12 +1153,12 @@
             "pip (Python requirements, with no uv or Poetry lockfile)",
             "API (1 API change published through bridge)"
           ],
-          "suggested": 37,
+          "suggested": 26,
           "relevant": 16,
           "correct": 14,
           "anySuggested": 5,
           "anyTotal": 23,
-          "precision": 0.3783783783783784,
+          "precision": 0.5384615384615384,
           "recall": 0.875,
           "missed": [
             "senior-backend",
@@ -1258,72 +1167,462 @@
           "wrong": [
             "celery: Python, fastapi",
             "deploy-to-connect: Python, API",
-            "gemini-live-api-dev: Python, API",
-            "n8n-code-tool: Python, API",
-            "n8n-workflow-patterns: SQL database, API",
             "playwright-expert: CI, API",
             "answering-natural-language-questions-with-dbt: SQL database",
             "cypress: CI",
             "engineering-skills: API",
-            "gemini-omni-flash-api: API",
-            "genie-4-live-world: API",
             "kibana-anomaly-detection: API",
             "kysely: SQL database",
-            "n8n-error-handling: API",
             "n8n-node-configuration: API",
-            "planetscale-query-insights-and-tags: SQL database",
-            "planetscale-readonly-inventory: SQL database",
-            "pulumi-context-api: API",
             "rag-architect: SQL database",
-            "sanity-studio-listeners: API",
             "senior-ml-engineer: API",
-            "using-dbt-for-analytics-engineering: SQL database",
-            "using-n8n-mcp-skills: API"
+            "using-dbt-for-analytics-engineering: SQL database"
           ]
         },
         "total": {
-          "suggested": 141,
+          "suggested": 90,
           "relevant": 74,
-          "correct": 53,
+          "correct": 52,
           "anySuggested": 15,
           "anyTotal": 69,
-          "precision": 0.375886524822695,
-          "recall": 0.7162162162162162
+          "precision": 0.5777777777777777,
+          "recall": 0.7027027027027027
+        }
+      },
+      "real3-A": {
+        "demo": {
+          "signals": [
+            "JavaScript (4 JavaScript files)",
+            "HTML (1 HTML file)",
+            "CSS (1 CSS file)",
+            "frontend (web pages in the repository)",
+            "Node.js (package.json)",
+            "express (package.json)",
+            "npm (package.json, with no pnpm, Yarn or Bun lockfile)",
+            "API (6 API routes in backend/app.js)"
+          ],
+          "suggested": 13,
+          "relevant": 4,
+          "correct": 2,
+          "anySuggested": 2,
+          "anyTotal": 15,
+          "precision": 0.15384615384615385,
+          "recall": 0.5,
+          "missed": [
+            "idempotency-handling",
+            "node"
+          ],
+          "wrong": [
+            "fetch: JavaScript, HTML, frontend",
+            "nodejs-core: JavaScript, Node.js, API",
+            "banner-design: frontend",
+            "email-best-practices: frontend",
+            "google-apps-script: API",
+            "playground: HTML",
+            "prices-and-plans: API",
+            "safe-browser: frontend",
+            "start: API",
+            "the-pirate-bay: API",
+            "upstash-vector-js: JavaScript"
+          ]
+        },
+        "web-ts": {
+          "signals": [
+            "GitHub Actions (.github/workflows/)",
+            "Docker (Dockerfile)",
+            "CI (.github/workflows/)",
+            "TypeScript (5 TypeScript files)",
+            "HTML (1 HTML file)",
+            "CSS (1 CSS file)",
+            "frontend (web pages in the repository)",
+            "Node.js (apps/api/package.json)",
+            "fastify (apps/api/package.json)",
+            "@prisma/client (apps/api/package.json)",
+            "zod (apps/api/package.json)",
+            "tsx (apps/api/package.json)",
+            "react (apps/web/package.json)",
+            "react-dom (apps/web/package.json)",
+            "vite (apps/web/package.json)",
+            "@vitejs/plugin-react (apps/web/package.json)",
+            "@vitejs/plugin-react (apps/web/package.json)",
+            "@testing-library/react (apps/web/package.json)",
+            "vitest (package.json)",
+            "eslint (package.json)",
+            "SQL database (@prisma/client in apps/api/package.json)",
+            "PostgreSQL (apps/api/prisma/schema.prisma)",
+            "npm (package.json, with no pnpm, Yarn or Bun lockfile)",
+            "API (3 API routes in apps/api/src/server.ts)"
+          ],
+          "suggested": 19,
+          "relevant": 6,
+          "correct": 5,
+          "anySuggested": 3,
+          "anyTotal": 15,
+          "precision": 0.2631578947368421,
+          "recall": 0.8333333333333334,
+          "missed": [
+            "idempotency-handling"
+          ],
+          "wrong": [
+            "fetch: TypeScript, HTML, frontend",
+            "create-mcp-servers: TypeScript, API",
+            "nodejs-core: Node.js, API",
+            "react-email: HTML, react",
+            "upstash-vector-js: TypeScript, SQL database",
+            "banner-design: frontend",
+            "email-best-practices: frontend",
+            "google-apps-script: API",
+            "playground: HTML",
+            "prices-and-plans: API",
+            "safe-browser: frontend",
+            "start: API",
+            "the-pirate-bay: API",
+            "validate-data: SQL database"
+          ]
+        },
+        "py-api": {
+          "signals": [
+            "GitHub Actions (.github/workflows/)",
+            "Docker (Dockerfile)",
+            "CI (.github/workflows/)",
+            "Python (6 Python files)",
+            "pytest (requirements-dev.txt)",
+            "pytest-asyncio (requirements-dev.txt)",
+            "ruff (requirements-dev.txt)",
+            "fastapi (requirements.txt)",
+            "uvicorn (requirements.txt)",
+            "pydantic (requirements.txt)",
+            "sqlalchemy (requirements.txt)",
+            "alembic (requirements.txt)",
+            "httpx (requirements.txt)",
+            "SQL database (sqlalchemy in requirements.txt)",
+            "pip (Python requirements, with no uv or Poetry lockfile)",
+            "API (1 API change published through bridge)"
+          ],
+          "suggested": 7,
+          "relevant": 1,
+          "correct": 0,
+          "anySuggested": 3,
+          "anyTotal": 15,
+          "precision": 0,
+          "recall": 0,
+          "missed": [
+            "idempotency-handling"
+          ],
+          "wrong": [
+            "create-mcp-servers: Python, API",
+            "google-apps-script: API",
+            "instrument-data-to-allotrope: Python",
+            "prices-and-plans: API",
+            "start: API",
+            "the-pirate-bay: API",
+            "validate-data: SQL database"
+          ]
+        },
+        "total": {
+          "suggested": 39,
+          "relevant": 11,
+          "correct": 7,
+          "anySuggested": 8,
+          "anyTotal": 45,
+          "precision": 0.1794871794871795,
+          "recall": 0.6363636363636364
+        }
+      },
+      "real3-B": {
+        "demo": {
+          "signals": [
+            "JavaScript (4 JavaScript files)",
+            "HTML (1 HTML file)",
+            "CSS (1 CSS file)",
+            "frontend (web pages in the repository)",
+            "Node.js (package.json)",
+            "express (package.json)",
+            "npm (package.json, with no pnpm, Yarn or Bun lockfile)",
+            "API (6 API routes in backend/app.js)"
+          ],
+          "suggested": 12,
+          "relevant": 10,
+          "correct": 9,
+          "anySuggested": 1,
+          "anyTotal": 9,
+          "precision": 0.75,
+          "recall": 0.9,
+          "missed": [
+            "design-critique"
+          ],
+          "wrong": [
+            "product-showcase: frontend",
+            "ux-compare: frontend",
+            "ux-extract: frontend"
+          ]
+        },
+        "web-ts": {
+          "signals": [
+            "GitHub Actions (.github/workflows/)",
+            "Docker (Dockerfile)",
+            "CI (.github/workflows/)",
+            "TypeScript (5 TypeScript files)",
+            "HTML (1 HTML file)",
+            "CSS (1 CSS file)",
+            "frontend (web pages in the repository)",
+            "Node.js (apps/api/package.json)",
+            "fastify (apps/api/package.json)",
+            "@prisma/client (apps/api/package.json)",
+            "zod (apps/api/package.json)",
+            "tsx (apps/api/package.json)",
+            "react (apps/web/package.json)",
+            "react-dom (apps/web/package.json)",
+            "vite (apps/web/package.json)",
+            "@vitejs/plugin-react (apps/web/package.json)",
+            "@vitejs/plugin-react (apps/web/package.json)",
+            "@testing-library/react (apps/web/package.json)",
+            "vitest (package.json)",
+            "eslint (package.json)",
+            "SQL database (@prisma/client in apps/api/package.json)",
+            "PostgreSQL (apps/api/prisma/schema.prisma)",
+            "npm (package.json, with no pnpm, Yarn or Bun lockfile)",
+            "API (3 API routes in apps/api/src/server.ts)"
+          ],
+          "suggested": 13,
+          "relevant": 11,
+          "correct": 10,
+          "anySuggested": 3,
+          "anyTotal": 9,
+          "precision": 0.7692307692307693,
+          "recall": 0.9090909090909091,
+          "missed": [
+            "design-critique"
+          ],
+          "wrong": [
+            "product-showcase: frontend",
+            "ux-compare: frontend",
+            "ux-extract: frontend"
+          ]
+        },
+        "py-api": {
+          "signals": [
+            "GitHub Actions (.github/workflows/)",
+            "Docker (Dockerfile)",
+            "CI (.github/workflows/)",
+            "Python (6 Python files)",
+            "pytest (requirements-dev.txt)",
+            "pytest-asyncio (requirements-dev.txt)",
+            "ruff (requirements-dev.txt)",
+            "fastapi (requirements.txt)",
+            "uvicorn (requirements.txt)",
+            "pydantic (requirements.txt)",
+            "sqlalchemy (requirements.txt)",
+            "alembic (requirements.txt)",
+            "httpx (requirements.txt)",
+            "SQL database (sqlalchemy in requirements.txt)",
+            "pip (Python requirements, with no uv or Poetry lockfile)",
+            "API (1 API change published through bridge)"
+          ],
+          "suggested": 3,
+          "relevant": 2,
+          "correct": 2,
+          "anySuggested": 3,
+          "anyTotal": 9,
+          "precision": 0.6666666666666666,
+          "recall": 1,
+          "missed": [],
+          "wrong": [
+            "project-health: Python"
+          ]
+        },
+        "total": {
+          "suggested": 28,
+          "relevant": 23,
+          "correct": 21,
+          "anySuggested": 7,
+          "anyTotal": 27,
+          "precision": 0.75,
+          "recall": 0.9130434782608695
+        }
+      },
+      "real3-all": {
+        "demo": {
+          "signals": [
+            "JavaScript (4 JavaScript files)",
+            "HTML (1 HTML file)",
+            "CSS (1 CSS file)",
+            "frontend (web pages in the repository)",
+            "Node.js (package.json)",
+            "express (package.json)",
+            "npm (package.json, with no pnpm, Yarn or Bun lockfile)",
+            "API (6 API routes in backend/app.js)"
+          ],
+          "suggested": 25,
+          "relevant": 14,
+          "correct": 11,
+          "anySuggested": 3,
+          "anyTotal": 24,
+          "precision": 0.44,
+          "recall": 0.7857142857142857,
+          "missed": [
+            "design-critique",
+            "idempotency-handling",
+            "node"
+          ],
+          "wrong": [
+            "fetch: JavaScript, HTML, frontend",
+            "nodejs-core: JavaScript, Node.js, API",
+            "banner-design: frontend",
+            "email-best-practices: frontend",
+            "google-apps-script: API",
+            "playground: HTML",
+            "prices-and-plans: API",
+            "product-showcase: frontend",
+            "safe-browser: frontend",
+            "start: API",
+            "the-pirate-bay: API",
+            "upstash-vector-js: JavaScript",
+            "ux-compare: frontend",
+            "ux-extract: frontend"
+          ]
+        },
+        "web-ts": {
+          "signals": [
+            "GitHub Actions (.github/workflows/)",
+            "Docker (Dockerfile)",
+            "CI (.github/workflows/)",
+            "TypeScript (5 TypeScript files)",
+            "HTML (1 HTML file)",
+            "CSS (1 CSS file)",
+            "frontend (web pages in the repository)",
+            "Node.js (apps/api/package.json)",
+            "fastify (apps/api/package.json)",
+            "@prisma/client (apps/api/package.json)",
+            "zod (apps/api/package.json)",
+            "tsx (apps/api/package.json)",
+            "react (apps/web/package.json)",
+            "react-dom (apps/web/package.json)",
+            "vite (apps/web/package.json)",
+            "@vitejs/plugin-react (apps/web/package.json)",
+            "@vitejs/plugin-react (apps/web/package.json)",
+            "@testing-library/react (apps/web/package.json)",
+            "vitest (package.json)",
+            "eslint (package.json)",
+            "SQL database (@prisma/client in apps/api/package.json)",
+            "PostgreSQL (apps/api/prisma/schema.prisma)",
+            "npm (package.json, with no pnpm, Yarn or Bun lockfile)",
+            "API (3 API routes in apps/api/src/server.ts)"
+          ],
+          "suggested": 32,
+          "relevant": 17,
+          "correct": 15,
+          "anySuggested": 6,
+          "anyTotal": 24,
+          "precision": 0.46875,
+          "recall": 0.8823529411764706,
+          "missed": [
+            "design-critique",
+            "idempotency-handling"
+          ],
+          "wrong": [
+            "fetch: TypeScript, HTML, frontend",
+            "create-mcp-servers: TypeScript, API",
+            "nodejs-core: Node.js, API",
+            "react-email: HTML, react",
+            "upstash-vector-js: TypeScript, SQL database",
+            "banner-design: frontend",
+            "email-best-practices: frontend",
+            "google-apps-script: API",
+            "playground: HTML",
+            "prices-and-plans: API",
+            "product-showcase: frontend",
+            "safe-browser: frontend",
+            "start: API",
+            "the-pirate-bay: API",
+            "ux-compare: frontend",
+            "ux-extract: frontend",
+            "validate-data: SQL database"
+          ]
+        },
+        "py-api": {
+          "signals": [
+            "GitHub Actions (.github/workflows/)",
+            "Docker (Dockerfile)",
+            "CI (.github/workflows/)",
+            "Python (6 Python files)",
+            "pytest (requirements-dev.txt)",
+            "pytest-asyncio (requirements-dev.txt)",
+            "ruff (requirements-dev.txt)",
+            "fastapi (requirements.txt)",
+            "uvicorn (requirements.txt)",
+            "pydantic (requirements.txt)",
+            "sqlalchemy (requirements.txt)",
+            "alembic (requirements.txt)",
+            "httpx (requirements.txt)",
+            "SQL database (sqlalchemy in requirements.txt)",
+            "pip (Python requirements, with no uv or Poetry lockfile)",
+            "API (1 API change published through bridge)"
+          ],
+          "suggested": 10,
+          "relevant": 3,
+          "correct": 2,
+          "anySuggested": 6,
+          "anyTotal": 24,
+          "precision": 0.2,
+          "recall": 0.6666666666666666,
+          "missed": [
+            "idempotency-handling"
+          ],
+          "wrong": [
+            "create-mcp-servers: Python, API",
+            "google-apps-script: API",
+            "instrument-data-to-allotrope: Python",
+            "prices-and-plans: API",
+            "project-health: Python",
+            "start: API",
+            "the-pirate-bay: API",
+            "validate-data: SQL database"
+          ]
+        },
+        "total": {
+          "suggested": 67,
+          "relevant": 34,
+          "correct": 28,
+          "anySuggested": 15,
+          "anyTotal": 72,
+          "precision": 0.417910447761194,
+          "recall": 0.8235294117647058
         }
       }
     },
     "timings": {
       "read the project (signals)": {
-        "median": 9.939416000001074,
-        "max": 10.620624999999563,
+        "median": 8.776291999998648,
+        "max": 10.198499999998603,
         "runs": 9
       },
       "read 40 skills and match them": {
-        "median": 4.38837500000227,
-        "max": 4.801459000002069,
+        "median": 4.511083999997936,
+        "max": 4.720624999998108,
         "runs": 9
       },
       "read 400 skills and match them": {
-        "median": 41.20324999999866,
-        "max": 42.532875000000786,
+        "median": 42.35620899999776,
+        "max": 43.811666999998124,
         "runs": 9
       }
     }
   },
   "vectors": {
     "1000": {
-      "median": 0.34262500000113505,
-      "max": 0.35633299999972223,
+      "median": 0.298625000003085,
+      "max": 0.33370900000227266,
       "runs": 9
     },
     "10000": {
-      "median": 3.097125000000233,
-      "max": 3.209082999997918,
+      "median": 3.145709000000352,
+      "max": 3.170333000001847,
       "runs": 9
     },
     "100000": {
-      "median": 30.763958999999886,
-      "max": 31.586458999998285,
+      "median": 31.399457999999868,
+      "max": 31.48700000000099,
       "runs": 9
     }
   }

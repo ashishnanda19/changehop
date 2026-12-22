@@ -792,7 +792,7 @@ const PRODUCT_SHAPE = (t: string) =>
  * when it is also a part of the skill's name, written alone mid-sentence: "Core
  * Web Vitals" is a phrase, not a product.
  */
-function unknownNames(skill: Skill, isKnown: (w: string) => boolean, isFact: (w: string) => boolean): string[] {
+function unknownNames(skill: Skill, isKnown: (w: string) => boolean, isFact: (w: string) => boolean, startsKnown: (w: string) => boolean): string[] {
   const nameParts = new Set(skill.name.split("-"));
   const sentences = skill.description.split(/(?<=[.!?])\s+|\n+/);
   const tokenRe = /[A-Za-z][A-Za-z0-9]*(?:\.js)?/g;
@@ -807,7 +807,7 @@ function unknownNames(skill: Skill, isKnown: (w: string) => boolean, isFact: (w:
     tokens.forEach((x, i) => {
       const t = x.t.replace(/'s$/, "");
       const lower = t.toLowerCase();
-      if (isKnown(lower) || isKnown(lower.replace(/\.js$/, "")) || isKnown(t.split(/(?<=[a-z])(?=[A-Z])/)[0]!.toLowerCase())) return;
+      if (isKnown(lower) || isKnown(lower.replace(/\.js$/, "")) || startsKnown(t.split(/(?<=[a-z])(?=[A-Z])/)[0]!.toLowerCase())) return;
       const atStart = i === 0 || /[:"'“(]\s*$/.test(sentence.slice(0, x.at));
       // Next to another capitalised word ("Core Web Vitals", "Sanity Studio"): a phrase, not a lone name.
       const capRun = (j: number) => {
@@ -850,12 +850,16 @@ export interface LeftOut extends Suggestion {
  */
 export function suggest(skills: Skill[], signals: Signal[]): { fits: Suggestion[]; leftOut: LeftOut[]; others: Skill[] } {
   const terms = new Set(signals.map((s) => s.term));
-  // Every name bridge has an entry for: stacks, words for the project's facts, the project's own dependencies, and general names.
-  const stackWords = new Set(STACKS.flatMap((st) => [...(st.words ?? []), ...(st.names ?? []), st.label].flatMap((w) => [w.toLowerCase(), ...w.toLowerCase().split(/[\s/]+/)])));
-  const projectWords = new Set(signals.flatMap((s) => [s.term, s.label.toLowerCase(), ...s.term.split(/[-/@.]+/), ...s.label.toLowerCase().split(/[-/@.\s]+/)]).filter((w) => w.length >= 2));
-  const aliasWords = new Set(Object.values(ALIASES).flat().flatMap((w) => [w, ...w.split(/[\s/]+/)]));
-  const isFact = (w: string) => stackWords.has(w) || projectWords.has(w) || aliasWords.has(w);
-  const isKnown = (w: string) => isFact(w) || GENERAL_NAMES.has(w);
+  // Names bridge has an entry for, whole: stacks, the project's facts and dependencies, and the words for them.
+  const stackNames = new Set(STACKS.flatMap((st) => [...(st.words ?? []), ...(st.names ?? [])].map((w) => w.toLowerCase())));
+  const projectNames = new Set(signals.flatMap((s) => [s.term, s.label.toLowerCase()]));
+  const aliasNames = new Set(Object.values(ALIASES).flat());
+  // Parts of those names ("Hugging" in "Hugging Face") are not unknown names either, but they are not facts on their own.
+  const parts = new Set([...stackNames, ...projectNames, ...aliasNames].flatMap((w) => w.split(/[\s/@.-]+/)).filter((w) => w.length >= 3));
+  const isFact = (w: string) => stackNames.has(w) || projectNames.has(w) || aliasNames.has(w);
+  const isKnown = (w: string) => isFact(w) || parts.has(w) || GENERAL_NAMES.has(w);
+  // "PrismaClient" in a Prisma project: a name that starts with a stack or a dependency.
+  const startsKnown = (w: string) => stackNames.has(w) || projectNames.has(w);
   const fits: Suggestion[] = [];
   const leftOut: LeftOut[] = [];
   const others: Skill[] = [];
@@ -865,7 +869,7 @@ export function suggest(skills: Skill[], signals: Signal[]): { fits: Suggestion[
       others.push(skill);
       continue;
     }
-    const foreign = [...foreignStacks(skill, terms), ...unknownNames(skill, isKnown, isFact)];
+    const foreign = [...foreignStacks(skill, terms), ...unknownNames(skill, isKnown, isFact, startsKnown)];
     if (foreign.length) leftOut.push({ skill, reasons, foreign });
     else fits.push({ skill, reasons });
   }

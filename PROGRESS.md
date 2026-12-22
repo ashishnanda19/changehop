@@ -320,9 +320,19 @@ Measured, nothing built. `eval/bench/bench.mjs` times bridge's real code and che
   - `test/skills.test.ts` (4): finding the database, package manager, CI and frontend; database, CI, UI and JavaScript words; phrases that only look like facts; keeping skills that name the project's own stack or a whole kind, and products as stacks.
   - `test/eval-data.test.ts` (1): no skill appears in two sets.
 
+### Skills about unknown product names left out, checked on a fourth held-out set (2026-12-22)
+- **The rule (295f456, DECISIONS #114):** a skill whose subject is a product name bridge does not know is left out, like one about another stack.
+  - A product name is mixed case (PlanetScale), has letters around digits (n8n), or is a ".js" library. A capitalised everyday word counts only when it is also in the skill's name (Neon).
+  - The name must be in the skill's name, in the first sentence, or used twice, and not one item in a list next to something bridge knows.
+- **The check (ae5a23b, DECISIONS #115):** 154 new real skills from 27 repositories not used before, labelled and committed after the rule was frozen.
+- **Result:** precision **25% → 37%**, recall **82%** either way. Suggestions went from 114 to 75, and no relevant skill was lost. In a random real catalog, 15% of suggestions fit (was 8%).
+- **Two bugs the new set showed, now fixed:** common words from multi-word names ("the" in "the Anthropic API") counted as known facts, and "WebMCP" counted as known because of "web page". After the fix the set scores 42%/82%, but it has now been looked at.
+- **What is left:** products written as plain words or in lowercase (Zoom, Google Apps Script), tools for AI agents, and other kinds of work that use web words. Words alone can't rule these out. Details: EVAL.md "Leaving out skills about unknown product names".
+- **Tests:** 309 passing. New: one in `test/skills.test.ts`, covering products left out, names mentioned in passing kept, and both bugs.
+
 ### How to check Feature 6
 1. `cd ~/Desktop/Bridge && npm run build && node eval/bench/bench.mjs`. It takes about 45 s and prints the tables. `BENCH_SIZES=500,5000` changes the sizes.
 2. Spelling: in a scratch repo, approve a change to `GET /api/users/:id`, then publish one to `GET /api/users/{id}`. `bridge pending` says "compared with c1", not "new to the other agents".
-3. Skill fit: `node eval/bench/skillfit.mjs` prints every set (`dev`, `heldout`, `real`, `real2`; or one of them), with what was missed and what was wrongly suggested. `real2` is the only one no matcher was built from. Labels you disagree with can be edited in the JSON files; the scores move accordingly.
+3. Skill fit: `node eval/bench/skillfit.mjs` prints every set (`dev`, `heldout`, `real`, `real2`, `real3`; or one of them), with what was missed and what was wrongly suggested. `real3` is the newest: only the two bug fixes in DECISIONS #115 came after it. Labels you disagree with can be edited in the JSON files; the scores move accordingly.
 4. Edit the labels in `eval/bench/skills.json` if you disagree with them, and run it again to see the skill-fit numbers move.
 

@@ -392,6 +392,9 @@ describe("matching skills to the project", () => {
       "error-review": "Review API error handling. Pairs well with TruffleHog for secrets.",
       "prisma-queries": "Write PrismaClient queries for the SQL database.",
       "release-notes": "Summarise the v1beta API changes for users.",
+      // Words inside multi-word names ("the" in "the Anthropic API", "Web" in "web page") are not facts on their own.
+      "voice-swap": "Change the voice in a recording, keeping timing, and delivery using the ElevenLabs Voice Changer API.",
+      "agent-tools": "Add WebMCP tools to a web app.",
     });
     const { fits, leftOut } = suggest(skills, project);
     expect(fits.map((f) => f.skill.name).sort()).toEqual(["core-web-vitals", "error-review", "http-caching", "prisma-queries", "release-notes", "test-runners"]);
@@ -400,6 +403,8 @@ describe("matching skills to the project", () => {
       "neon-branches": ["Neon"],
       "flow-builder": ["n8n"],
       "three-scenes": ["Three.js"],
+      "voice-swap": ["ElevenLabs"],
+      "agent-tools": ["WebMCP"],
     });
   });
 

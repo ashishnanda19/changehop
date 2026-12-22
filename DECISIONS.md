@@ -361,3 +361,13 @@ Small technical decisions, made without asking, with the reason. Newest at the b
       - `--all` lists each left-out skill with the name, so it can be found.
     - Built from the mistakes on `skills-real.json` and `skills-real2.json`, on which it now scores optimistically: 81%/92% and 57%/70%. Frozen before a fourth set was built (#115).
     - The core still names no agent. A skill named after an agent product is caught like any other product.
+
+115. **A fourth held-out set (`eval/bench/skills-real3.json`), and two bug fixes it showed.**
+    - The rule (#114) was frozen first (295f456). Then 154 real skills were drawn from 27 repositories not used before, labelled and committed (ae5a23b) before any matcher ran on them. Each matcher was scored once.
+    - Same method as #111 and #113. Left out: two collections of copies (ComposioHQ/awesome-claude-skills; microsoft/github-copilot-for-azure, which repeats microsoft/skills), and any skill whose name or description is in an earlier set or pool. awslabs/agent-plugins' Apache NOTICE is reproduced in the notice file.
+    - **Result:** the rule took precision from 25% to 37% with recall unchanged at 82%, and removed no relevant skill.
+    - **Two bugs, fixed after looking:**
+      - The rule split multi-word names into words, so "the" (from "the Anthropic API") counted as a known fact, and "Web" (from "web page") made "WebMCP" known.
+      - Now only whole names are facts, and only stacks and dependencies can start a known name.
+      - Tests cover both. The fourth set then scores 42%/82%, which is no longer a held-out number.
+    - **Limit:** this set has only 34 relevant pairs, so its recall is rough.

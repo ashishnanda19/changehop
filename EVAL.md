@@ -672,7 +672,79 @@ The patched matcher suggested 15 of the 69 "any project" pairs; that doesn't cou
 - **Word matching has reached its limit on precision in a mixed catalog.** In a random real catalog, 18% of suggestions fit, up from 11%. Most wrong ones are about a product bridge has never heard of, and that list has no end.
 - **Recall is now good enough to be useful.** About three in four relevant skills are found, and every suggestion says why. A wrong one is quick to dismiss.
 - **Each further patch needs a new set.** This set has now been looked at too.
+- **Later:** option 1 below was built and checked on a fourth set (see "Leaving out skills about unknown product names").
 - **Options that would change this:**
   1. Treat any unknown product name in a skill as another stack. A capitalised name that is neither an English word nor a project fact, such as "n8n", "Neon" or "Sanity", means the skill is about something else. That is cheap, but it would also leave out good skills that name a tool in passing.
   2. Match by meaning (embeddings). The cost is as before: a local model download of about 100 MB, or sending skill descriptions to an API.
 - **Speed:** reading and matching 400 skills takes 41 ms, up from 27 ms, because there are 112 stacks to check instead of 40.
+
+## Leaving out skills about unknown product names, on a fourth held-out set (2026-12-22)
+
+**Question.** Most wrong suggestions on real skills were about products bridge has no word for. Instead of listing more products, can bridge spot a product name it doesn't know and leave those skills out?
+
+**Answer: yes, it helps precision without costing recall.** On 154 new real skills, the rule cut suggestions from 114 to 75 and lost none of the 28 correct ones: **precision 25% → 37%, recall 82% either way.** In a random real catalog, 15% of suggestions now fit, up from 8%. The fourth set then showed two bugs in the rule. With them fixed, it scores 42% and 82% there, but that number is no longer held out.
+
+### Method (DECISIONS #114, #115)
+- **Order, visible in git:**
+  - **295f456:** the rule, built only from the mistakes on `skills-real.json` and `skills-real2.json`. The matcher was frozen here.
+  - **ae5a23b:** the new set, built and labelled after the freeze, committed before any matcher was run on it.
+  - Each matcher was then scored on it once.
+- **Pool:** 27 repositories not used before, MIT and Apache-2.0 only:
+  - vendors: ElevenLabs, Firecrawl, Browserbase, PostHog, Resend, Upstash, Turso, Tavily, Langfuse, Laravel, Svelte, Vue, AWS, Letta;
+  - Anthropic's knowledge-work and official plugins;
+  - collections: jezweb, secondsky, mcollina, Dimillian, kepano, glittercowboy, obra/superpowers-lab and others.
+
+  Left out:
+  - ComposioHQ/awesome-claude-skills (mostly no license, and copies);
+  - microsoft/github-copilot-for-azure, 51 of whose descriptions are word for word from microsoft/skills in the first real set;
+  - any skill whose name or exact description was in an earlier set or pool. A test checks that no skill is in two sets.
+- **Part A, random (121 skills):** up to 5 per repository, with a new seed.
+- **Part B, web development (33 skills):** categories chosen by folder name: jezweb's frontend and dev-tools, Anthropic's engineering and design plugins, and all of mcollina's Node.js skills. Part A had already drawn many of these, so part B is small.
+- **Labels:** same rules as before. This set has only **34 relevant pairs** (3 for the Python service), so recall here is rough: one skill more or less moves it by 3 points. Precision rests on many more pairs: 67 to 144 suggested, depending on the matcher.
+
+### Results
+
+| Fourth set | Feature 5 | Before the patch | Patched (#112) | **Unknown names, as frozen (#114)** | After the bug fixes (seen) |
+| --- | --- | --- | --- | --- | --- |
+| **All (462 pairs, 34 relevant)** | 15% / 65% (144) | 20% / 65% (112) | 25% / 82% (114) | **37% / 82%** (75) | 42% / 82% (67) |
+| Part A, random catalog | 9% / 100% | 10% / 82% | 8% / 64% | 15% / 64% | 18% / 64% |
+| Part B, web development | 44% / 48% | 50% / 57% | 75% / 91% | 75% / 91% | 75% / 91% |
+| by project: demo app (14 relevant) | | | 27% / 79% | 39% / 79% | 44% / 79% |
+| by project: TypeScript monorepo (17) | | | 29% / 88% | 43% / 88% | 47% / 88% |
+| by project: Python service (3) | | | 9% / 67% | 17% / 67% | 20% / 67% |
+| *third set, which the rule was built from* | 23% / 61% | 26% / 46% | 38% / 72% | 57% / 70% | 58% / 70% |
+
+Raw results for every matcher and set: `eval/bench/skillfit-results-2026-12-22.json`.
+
+**What the rule removed (39 wrong suggestions, no correct ones):** skills about Firecrawl, ElevenLabs music and dubbing, PostHog, Resend, Obsidian, HyperPod, Zoom planning, OpenCode plugins and others. It caught them by a name in the skill's own name, a mixed-case name, or a name in the first sentence.
+
+**The two bugs, found by reading the fourth set's results:**
+- **Splitting multi-word names into single words made common words count as known facts.** The labels "the Anthropic API" and "a vector database" made "the" and "a" known, so "Transform the voice… using the ElevenLabs Voice Changer API" looked like a list of known things.
+- **"WebMCP" counted as known,** because its first part, "Web", comes from "web page".
+- **Fix:** only whole names count as facts, and only stacks and dependencies can start a known name ("PrismaClient"). Both fixes have tests that fail on the frozen matcher. On the sets seen before, the scores did not change: 81%/92% and 58%/70%.
+
+### What is still wrong (after the fixes)
+
+**Wrong suggestions (39):**
+- **15 are about a product named in plain words or in lowercase,** which the rule can't tell from ordinary words: "Google Apps Script", "Zoom", "The Pirate Bay", `@upstash/vector`, React Email, and a price-research tool.
+- **9 are tools for AI agents rather than for the project:** fetching URLs, sandboxed browsers, building MCP servers, playgrounds, agent setup.
+- **15 are other kinds of work** that use web words: banner and marketing-site design, email deliverability, UX research on other apps, data analysis, and contributing to Node.js itself.
+
+**Missed (6):**
+- An idempotency skill that mentions Redis, for all three projects (left out as another stack).
+- A TypeScript-only Node.js skill, for the JavaScript demo.
+- A design-critique skill that says "mockup" and "screen", for both web projects.
+
+### What this means
+- **Over four held-out sets, each change helped on skills it had never seen:**
+
+  | Matcher | Precision | Recall |
+  | --- | --- | --- |
+  | Before the patch | 26% | 46% |
+  | Patched | 38% | 72% |
+  | Unknown names (fourth set) | 37% | 82% |
+
+  The fourth set is a different mix from the third, so the numbers across sets are not directly comparable. On the same skills, the rule raised precision from 25% to 37% and kept recall at 82%.
+- **In a random real catalog, about one suggestion in six fits.** The rest are now mostly about other kinds of work or about agent tooling. No fact about the project can rule those out by words.
+- **Word matching is close to its limit.** What is left needs understanding of what a skill is for, not more words. Matching by meaning (embeddings) is still the next option, with the same cost as before: a model download of about 100 MB, or sending descriptions to an API.
+- **Speed:** reading and matching 400 skills takes 42 ms (41 ms before the rule).
