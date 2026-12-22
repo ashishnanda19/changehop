@@ -344,3 +344,20 @@ Small technical decisions, made without asking, with the reason. Newest at the b
       - any skill already in an earlier set, by name or exact description. A test checks that no name appears in two sets.
     - **Result:** 38% precision and 72% recall (before the patch: 26% and 46%). The patch is kept: it is better on both, and it lost no skill the old matcher found.
     - **Not done:** further patches. Most wrong suggestions are about products with no word in the list, and a new catalog brings new ones. The next step is a product decision (EVAL.md "What this means").
+
+114. **A skill about a product bridge has no entry for is left out, like one about another stack.**
+    - The real-skill sets showed that most wrong suggestions are about products missing from the stack list (n8n, PlanetScale, Neon, Sanity…). Every catalog brings new ones, so instead of a longer list, bridge spots names it does not know.
+    - **What counts as a name:**
+      - mixed case (PlanetScale, tRPC, XState);
+      - letters around digits (n8n);
+      - a ".js" library (Three.js);
+      - a capitalised everyday word written alone mid-sentence that is also a part of the skill's name ("Neon" in `neon-postgres`, "Clerk" in `clerk-billing`).
+      - Not: versions (v1beta), Title Case text, phrases of capitalised words ("Core Web Vitals"), and a short list of general names (GitHub, OAuth, WebSocket, i18n, e2e…).
+    - **Known names never count:** stack names, the words for project facts, and the project's own dependencies ("PrismaClient" in a Prisma project).
+    - **Only a likely subject counts:** a name in the skill's own name, in its first sentence, or used twice. A name that is one item in a list whose other items name something bridge knows is an option or a detail ("Jest, Pytest, JUnit or Vitest", "Cache-Control, ETag and Last-Modified headers on HTTP responses"), so it does not count.
+    - **Cost:**
+      - A skill whose subject is a tool the project could adopt is left out too, for example TanStack Query for a React app.
+      - So is a skill whose description starts with a name bridge does not know, even when the rest fits.
+      - `--all` lists each left-out skill with the name, so it can be found.
+    - Built from the mistakes on `skills-real.json` and `skills-real2.json`, on which it now scores optimistically: 81%/92% and 57%/70%. Frozen before a fourth set was built (#115).
+    - The core still names no agent. A skill named after an agent product is caught like any other product.

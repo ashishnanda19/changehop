@@ -757,6 +757,81 @@ function foreignStacks(skill: Skill, terms: Set<string>): string[] {
     .map((st) => st.label);
 }
 
+/**
+ * Common names with the shape of a product name that are not about one product:
+ * standards, protocols, platforms every project touches, and short forms.
+ */
+const GENERAL_NAMES = new Set(
+  [
+    "GitHub", "JavaScript", "TypeScript", "OAuth", "OpenID", "WebSocket", "WebRTC", "WebAssembly", "WebGL", "WebGPU", "DevOps", "DevSecOps", "MLOps", "GitOps",
+    "FinOps", "SecOps", "PowerShell", "VoiceOver", "TalkBack", "OpenTelemetry", "YouTube", "LinkedIn", "PyPI", "NuGet", "macOS", "iOS", "iPadOS", "iPhone", "iPad",
+    "PostgreSQL", "MySQL", "NoSQL", "SQLite", "GraphQL", "OpenAPI", "AsyncAPI", "JSDoc", "TSDoc", "SaaS", "PaaS", "IaaS", "IoT", "eBPF", "ReDoS", "JSON",
+    "i18n", "l10n", "a11y", "e2e", "b2b", "b2c", "p2p", "k8s", "base64", "utf8", "sha256", "x86", "arm64", "es2022", "es6", "http2", "http3", "oauth2",
+  ].map((n) => n.toLowerCase()),
+);
+
+/** A name a project could not have unless bridge knows it: mixed case (PlanetScale, tRPC), letters around digits (n8n), or a ".js" library (Three.js). */
+const PRODUCT_SHAPE = (t: string) =>
+  !/^v\d+[a-z]*\d*$/i.test(t) && // a version, such as v1beta
+  ((/^[A-Z]/.test(t) && (/[a-z][A-Z]/.test(t) || /^[A-Z]{2,}[a-z]{2,}/.test(t))) ||
+    /^[a-z]+[A-Z]{2,}[a-z]*$/.test(t) ||
+    /^[A-Za-z]+\d+[A-Za-z]+$/.test(t) ||
+    /^[A-Za-z]+\.js$/i.test(t));
+
+/**
+ * Names in a skill's description that bridge has no entry for and that look
+ * like what the skill is about ("Query PlanetScale Insights…", a "neon-postgres"
+ * skill that says "Postgres on Neon"). A skill about one of these is no use to
+ * a project unless the project uses it, and bridge would have seen that.
+ *
+ * Only names that are probably the subject count: one in the skill's own name,
+ * in the first sentence, or used twice. A name listed next to a stack or a
+ * word bridge knows ("Jest, Pytest, JUnit or Vitest", "Cache-Control, ETag and
+ * Last-Modified headers on HTTP responses") is one of several options or a
+ * detail, so it does not count. A capitalised everyday word ("Neon", "Sanity", "Clerk") counts only
+ * when it is also a part of the skill's name, written alone mid-sentence: "Core
+ * Web Vitals" is a phrase, not a product.
+ */
+function unknownNames(skill: Skill, isKnown: (w: string) => boolean, isFact: (w: string) => boolean): string[] {
+  const nameParts = new Set(skill.name.split("-"));
+  const sentences = skill.description.split(/(?<=[.!?])\s+|\n+/);
+  const tokenRe = /[A-Za-z][A-Za-z0-9]*(?:\.js)?/g;
+  const found = new Map<string, number>();
+  const subjects = new Set<string>();
+  sentences.forEach((sentence, si) => {
+    const tokens = [...sentence.matchAll(tokenRe)].map((m) => ({ t: m[0], at: m.index }));
+    const words = tokens.filter((x) => /^[A-Za-z]/.test(x.t));
+    // Title Case text capitalises everything: say nothing about it.
+    const mid = words.slice(1);
+    const titleCase = mid.length >= 4 && mid.filter((x) => /^[A-Z][a-z]/.test(x.t)).length / mid.length > 0.4;
+    tokens.forEach((x, i) => {
+      const t = x.t.replace(/'s$/, "");
+      const lower = t.toLowerCase();
+      if (isKnown(lower) || isKnown(lower.replace(/\.js$/, "")) || isKnown(t.split(/(?<=[a-z])(?=[A-Z])/)[0]!.toLowerCase())) return;
+      const atStart = i === 0 || /[:"'“(]\s*$/.test(sentence.slice(0, x.at));
+      // Next to another capitalised word ("Core Web Vitals", "Sanity Studio"): a phrase, not a lone name.
+      const capRun = (j: number) => {
+        const y = tokens[j];
+        if (!y || !/^[A-Z][a-z]/.test(y.t)) return false;
+        const [first, second] = j < i ? [y, x] : [x, y];
+        return sentence.slice(first.at + first.t.length, second.at) === " ";
+      };
+      const shaped = PRODUCT_SHAPE(t);
+      const everyday = !shaped && !titleCase && /^[A-Z][a-z]{2,}$/.test(t) && i > 0 && !atStart && nameParts.has(lower) && !capRun(i - 1) && !capRun(i + 1);
+      if (!shaped && !everyday) return;
+      // One item in a list whose other items include a stack or word bridge knows.
+      const segment = sentence.replace(/\(\)/g, "").split(/[;:()[\]—–]|\s-\s/).find((seg) => seg.includes(x.t)) ?? sentence;
+      const items = segment.split(/,|\bor\b|\band\b|\//);
+      const own = items.find((it) => it.includes(x.t));
+      const peers = items.some((it) => it !== own && [...it.matchAll(tokenRe)].some((m) => isFact(m[0].toLowerCase())));
+      if (peers && !nameParts.has(lower)) return;
+      found.set(t, (found.get(t) ?? 0) + 1);
+      if (everyday || nameParts.has(lower) || si === 0 || found.get(t)! >= 2) subjects.add(t);
+    });
+  });
+  return [...subjects].slice(0, 2);
+}
+
 export interface Suggestion {
   skill: Skill;
   /** The project facts the skill mentions, most telling first. */
@@ -775,6 +850,12 @@ export interface LeftOut extends Suggestion {
  */
 export function suggest(skills: Skill[], signals: Signal[]): { fits: Suggestion[]; leftOut: LeftOut[]; others: Skill[] } {
   const terms = new Set(signals.map((s) => s.term));
+  // Every name bridge has an entry for: stacks, words for the project's facts, the project's own dependencies, and general names.
+  const stackWords = new Set(STACKS.flatMap((st) => [...(st.words ?? []), ...(st.names ?? []), st.label].flatMap((w) => [w.toLowerCase(), ...w.toLowerCase().split(/[\s/]+/)])));
+  const projectWords = new Set(signals.flatMap((s) => [s.term, s.label.toLowerCase(), ...s.term.split(/[-/@.]+/), ...s.label.toLowerCase().split(/[-/@.\s]+/)]).filter((w) => w.length >= 2));
+  const aliasWords = new Set(Object.values(ALIASES).flat().flatMap((w) => [w, ...w.split(/[\s/]+/)]));
+  const isFact = (w: string) => stackWords.has(w) || projectWords.has(w) || aliasWords.has(w);
+  const isKnown = (w: string) => isFact(w) || GENERAL_NAMES.has(w);
   const fits: Suggestion[] = [];
   const leftOut: LeftOut[] = [];
   const others: Skill[] = [];
@@ -784,7 +865,7 @@ export function suggest(skills: Skill[], signals: Signal[]): { fits: Suggestion[
       others.push(skill);
       continue;
     }
-    const foreign = foreignStacks(skill, terms);
+    const foreign = [...foreignStacks(skill, terms), ...unknownNames(skill, isKnown, isFact)];
     if (foreign.length) leftOut.push({ skill, reasons, foreign });
     else fits.push({ skill, reasons });
   }

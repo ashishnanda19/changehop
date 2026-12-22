@@ -379,6 +379,30 @@ describe("matching skills to the project", () => {
     expect(leftOut).toEqual([]);
   });
 
+  it("leaves out skills about a product bridge has no entry for, but not ones that mention one in passing", () => {
+    const project = [...express, signal("sql", "SQL database"), signal("postgresql", "PostgreSQL"), signal("vitest"), signal("prisma")];
+    const skills = catalog({
+      "planetscale-insights": "Query PlanetScale Insights to find slow queries in your SQL database.",
+      "neon-branches": "Branch a PostgreSQL database on Neon for each pull request.",
+      "flow-builder": "Build n8n workflows that call your HTTP API.",
+      "three-scenes": "Draw 3D scenes in the browser with Three.js and its loaders.",
+      "core-web-vitals": "Improve Core Web Vitals on web pages.",
+      "test-runners": "Write tests with Jest, Pytest, JUnit or Vitest for your API.",
+      "http-caching": "Set Cache-Control, ETag and Last-Modified headers on HTTP responses.",
+      "error-review": "Review API error handling. Pairs well with TruffleHog for secrets.",
+      "prisma-queries": "Write PrismaClient queries for the SQL database.",
+      "release-notes": "Summarise the v1beta API changes for users.",
+    });
+    const { fits, leftOut } = suggest(skills, project);
+    expect(fits.map((f) => f.skill.name).sort()).toEqual(["core-web-vitals", "error-review", "http-caching", "prisma-queries", "release-notes", "test-runners"]);
+    expect(Object.fromEntries(leftOut.map((k) => [k.skill.name, k.foreign]))).toEqual({
+      "planetscale-insights": ["PlanetScale"],
+      "neon-branches": ["Neon"],
+      "flow-builder": ["n8n"],
+      "three-scenes": ["Three.js"],
+    });
+  });
+
   it("keeps a skill that also names the project's own stack, or a whole kind of stack; products are stacks too", () => {
     const fastify = [signal("typescript", "TypeScript"), signal("node", "Node.js"), signal("fastify"), signal("api", "API"), signal("npm")];
     const skills = catalog({
