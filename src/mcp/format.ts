@@ -195,11 +195,21 @@ export function formatPublished(result: PublishResult): string {
   }
   if (c.reverts.length) lines.push(`It undoes ${c.reverts.map((s) => `c${s}`).join(", ")}. Agents that never applied those will get neither.`);
   if (result.superseded.length) lines.push(`This replaces your earlier ${result.superseded.join(", ")}, which other agents will no longer see.`);
-  if (c.warnings.length) {
+  const lane = c.warnings.filter((w) => w.kind === "lane-listed" || w.kind === "lane-git");
+  if (lane.length) {
+    lines.push(
+      "",
+      "Outside your lane (bridge.config.json assigns these folders to another agent; the user will see this warning):",
+      ...lane.map((w) => `- ${w.message}`),
+      "If you meant to change another agent's files, tell the user why. Otherwise leave those files to their owner and publish a corrected change.",
+    );
+  }
+  const gitWarnings = c.warnings.filter((w) => !lane.includes(w));
+  if (gitWarnings.length) {
     lines.push(
       "",
       "Check against git (the user will see these too):",
-      ...c.warnings.map((w) => `- ${w.message}`),
+      ...gitWarnings.map((w) => `- ${w.message}`),
       "If a route above really changed its request or response, publish another change for it. If a listed file is wrong, that is fine to mention to the user.",
     );
   }

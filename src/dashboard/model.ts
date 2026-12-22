@@ -29,6 +29,10 @@ export function names(db: Db): Names {
   return (id) => map.get(id) ?? id;
 }
 
+export function agentIds(db: Db): string[] {
+  return listAgents(db).map((a) => a.id);
+}
+
 /** One change as the developer reviews it. */
 export interface Declaration {
   change: Change;

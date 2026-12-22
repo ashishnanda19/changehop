@@ -2,7 +2,8 @@ import { execFileSync } from "node:child_process";
 import { isAbsolute, posix, relative } from "node:path";
 import { z } from "zod";
 import { now, transaction, type Db } from "./db.js";
-import { checkAgainstGit, snapshot, type Warning } from "./diffcheck.js";
+import { checkGit, snapshot, type Warning } from "./diffcheck.js";
+import { laneWarnings, loadLanes } from "./lanes.js";
 import { sameShape } from "./shapes.js";
 import { BridgeError } from "./errors.js";
 import { currentBranch, currentCommit } from "./git.js";
@@ -434,6 +435,19 @@ function hasUncommitted(worktree: string, files: string[]): boolean {
   }
 }
 
+/** Lane warnings for a publish; nothing when no lanes are configured (or the config is broken). */
+function checkLanes(ctx: PublishContext, branch: string, listed: string[], git: ReturnType<typeof checkGit>): Warning[] {
+  try {
+    const agents = ctx.db.prepare("SELECT id, display_name FROM agents").all() as Array<{ id: string; display_name: string }>;
+    const { config } = loadLanes(ctx.root, agents.map((a) => a.id));
+    if (!config) return [];
+    const names = (id: string) => agents.find((a) => a.id === id)?.display_name ?? id;
+    return laneWarnings({ db: ctx.db, config, publisher: ctx.agentId, names, branch, listed, gitChanged: git.changed, baseLabel: git.baseLabel, baseSeq: git.baseSeq });
+  } catch {
+    return []; // advisory: never let it break publishing
+  }
+}
+
 export function publishChange(ctx: PublishContext, raw: unknown): PublishResult {
   const input = validatePublishInput(raw, ctx.worktree);
 
@@ -449,7 +463,8 @@ export function publishChange(ctx: PublishContext, raw: unknown): PublishResult 
   const branch = currentBranch(ctx.worktree);
   const commit = currentCommit(ctx.worktree);
   const dirty = hasUncommitted(ctx.worktree, input.files);
-  const warnings = checkAgainstGit({ db: ctx.db, agentId: ctx.agentId, worktree: ctx.worktree, files: input.files, endpoints: input.endpoints });
+  const git = checkGit({ db: ctx.db, agentId: ctx.agentId, worktree: ctx.worktree, files: input.files, endpoints: input.endpoints });
+  const warnings = [...git.warnings, ...checkLanes(ctx, branch, input.files, git)];
   const gitSnapshot = snapshot(ctx.worktree);
 
   return transaction(ctx.db, () => {

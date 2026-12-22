@@ -136,6 +136,7 @@ Reviewing changes (for you, not your agents):
 | `bridge reject <id> [note...]`  | Rejects it. Other agents never see it; the publishing agent sees the rejection and your note          |
 | `bridge log`                    | Every change, newest first (`merged` = a draft of a newer change, `dropped` = no net change). Filters: `--status pending\|approved\|rejected\|superseded`, `--agent cursor`, `--limit 20` |
 | `bridge check`                  | Do the frontend's API calls match the backend? Wrong paths, methods and field names, with file and line. See [Contract check](#contract-check) |
+| `bridge lanes`                  | Which folders belong to which agent, and the uncommitted edits in each agent's folders. See [Lanes](#lanes) |
 | `bridge dashboard [--port N]`   | The same review in your browser, on this computer only, with history, what each agent did and your requirements. See [Dashboard](#dashboard) |
 
 Setup:
@@ -182,6 +183,25 @@ bridge check
 It lists separately what it could **not** check, for example an endpoint no approved change describes, or a URL built at run time. It exits with 1 when it finds problems, so you can use it in a script. To tell it where the code is: `--frontend web --backend server`.
 
 The dashboard has the same report on its **Check** page. On each waiting change it also warns which frontend lines approving the change would break.
+
+## Lanes
+
+Give each agent its own folders in `bridge.config.json` at the top of the repository:
+
+```json
+{
+  "lanes": {
+    "claude-code": ["backend"],
+    "cursor": ["frontend"]
+  }
+}
+```
+
+When a change touches another agent's folder, bridge warns you. In `bridge pending` it appears under **Outside its lane**, and on the dashboard in box 5. It finds this in two ways:
+- **The change lists the file.** Then the author is known: the agent that published it.
+- **git shows the file edited, but the change does not list it.** Then bridge says it **cannot tell who edited it**: the other agent, you, or the publisher.
+
+Lanes only warn. Nothing is blocked, and approving is still up to you. The most specific folder wins (`backend/client` can belong to Cursor inside Claude Code's `backend`), and files in no lane are shared. If the file has a mistake, lanes are turned off and `bridge pending` says what to fix. `bridge lanes` shows the lanes and each worktree's uncommitted edits, grouped by lane.
 
 ## When something is wrong
 

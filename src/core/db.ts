@@ -114,6 +114,18 @@ export const MIGRATIONS: readonly string[] = [
      linked_at        TEXT NOT NULL,
      PRIMARY KEY (change_seq, requirement_seq)
    ) STRICT;`,
+  // 6: lane warnings (a change touching another agent's folders). SQLite
+  // cannot change a CHECK constraint, so the table is rebuilt; rows are kept.
+  `CREATE TABLE change_warnings_v6 (
+     change_seq  INTEGER NOT NULL REFERENCES changes (seq) ON DELETE CASCADE,
+     position    INTEGER NOT NULL,
+     kind        TEXT NOT NULL CHECK (kind IN ('file-unchanged', 'unpublished-route', 'no-diff', 'lane-listed', 'lane-git')),
+     message     TEXT NOT NULL,
+     PRIMARY KEY (change_seq, position)
+   ) STRICT;
+   INSERT INTO change_warnings_v6 SELECT change_seq, position, kind, message FROM change_warnings;
+   DROP TABLE change_warnings;
+   ALTER TABLE change_warnings_v6 RENAME TO change_warnings;`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

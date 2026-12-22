@@ -11,7 +11,7 @@ import type { Db } from "./db.js";
 import { currentBranch, tryGit } from "./git.js";
 import { CODE_FILE, extractRoutes, looksLikeServerCode, sameRoute, type RouteDef } from "./routes.js";
 
-export type WarningKind = "file-unchanged" | "unpublished-route" | "no-diff";
+export type WarningKind = "file-unchanged" | "unpublished-route" | "no-diff" | "lane-listed" | "lane-git";
 
 export interface Warning {
   kind: WarningKind;
@@ -29,6 +29,8 @@ const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 interface Base {
   commit: string;
   label: string;
+  /** The agent's previous publish this diff starts from, if any. */
+  seq?: number;
   /** Endpoints this agent already published at this base; not "unpublished". */
   alreadyPublished: ClaimedEndpoint[];
 }
@@ -116,7 +118,7 @@ export function pickBase(
          WHERE c.from_agent = ? AND (c.seq = ? OR c.git_snapshot = ? OR (? IS NULL AND c.git_commit = ?))`,
       )
       .all(agentId, prev.seq, commit, precise, commit) as unknown as ClaimedEndpoint[];
-    return { commit, label: `your previous publish (c${prev.seq})`, alreadyPublished: [...alreadyPublished, ...siblings] };
+    return { commit, label: `your previous publish (c${prev.seq})`, seq: prev.seq, alreadyPublished: [...alreadyPublished, ...siblings] };
   }
 
   const dirty = tryGit(worktree, ["status", "--porcelain", "--untracked-files=all", "--", ...files]);
@@ -185,28 +187,45 @@ export interface CheckInput {
   endpoints: ClaimedEndpoint[];
 }
 
+export interface GitCheck {
+  warnings: Warning[];
+  /** Every file git shows changed since the base, committed or not. */
+  changed: string[];
+  baseLabel: string;
+  baseSeq: number | null;
+}
+
 export function checkAgainstGit(input: CheckInput): Warning[] {
+  return checkGit(input).warnings;
+}
+
+/** The git check, plus what it found changed (for the lane check). Never throws. */
+export function checkGit(input: CheckInput): GitCheck {
   try {
     return check(input);
   } catch {
-    return []; // The check is advisory; never let it break publishing.
+    return { warnings: [], changed: [], baseLabel: "", baseSeq: null }; // advisory; never let it break publishing
   }
 }
 
-function check({ db, agentId, worktree, files, endpoints }: CheckInput): Warning[] {
+function check({ db, agentId, worktree, files, endpoints }: CheckInput): GitCheck {
   const base = pickBase(db, agentId, worktree, files, endpoints);
   const ours = (f: string) => !f.startsWith(".bridge/");
   const tracked = lines(tryGit(worktree, ["diff", "--name-only", "--no-renames", base.commit])).filter(ours);
   const untracked = new Set(lines(tryGit(worktree, ["ls-files", "--others", "--exclude-standard"])).filter(ours));
   const changed = new Set([...tracked, ...untracked]);
+  const found = { changed: [...changed].sort(), baseLabel: base.label, baseSeq: base.seq ?? null };
 
   if (changed.size === 0) {
-    return [
-      {
-        kind: "no-diff",
-        message: `git shows no changes since ${base.label}. If the change is on another branch or not saved yet, readers may not find it in the code.`,
-      },
-    ];
+    return {
+      ...found,
+      warnings: [
+        {
+          kind: "no-diff",
+          message: `git shows no changes since ${base.label}. If the change is on another branch or not saved yet, readers may not find it in the code.`,
+        },
+      ],
+    };
   }
 
   const warnings: Warning[] = [];
@@ -229,7 +248,7 @@ function check({ db, agentId, worktree, files, endpoints }: CheckInput): Warning
       });
     }
   }
-  return warnings;
+  return { ...found, warnings };
 }
 
 /**

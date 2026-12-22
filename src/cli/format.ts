@@ -4,6 +4,7 @@ import type { AgentRecord } from "../core/agents.js";
 import { isBreaking, type Change, type NetEndpoint } from "../core/changes.js";
 import type { ContractReport } from "../core/contract/check.js";
 import { LIMITS_NOTE } from "../core/contract/check.js";
+import { LANES_EXAMPLE, LANES_FILE, type LoadedLanes, type WorktreeEdits } from "../core/lanes.js";
 import { describeDiff, describeDiffPlain, diffShapes, isEmptyDiff, type ShapeDiff } from "../core/shapes.js";
 
 export interface Style {
@@ -20,6 +21,10 @@ export function makeStyle(color: boolean): Style {
 }
 
 export type Names = (agentId: string) => string;
+
+export function isLaneWarning(w: { kind: string }): boolean {
+  return w.kind === "lane-listed" || w.kind === "lane-git";
+}
 
 export function namesFrom(agents: AgentRecord[]): Names {
   const map = new Map(agents.map((a) => [a.id, a.displayName]));
@@ -74,6 +79,8 @@ export interface PendingContext {
   net: Map<number, NetEndpoint[]>;
   names: Names;
   now?: number;
+  /** bridge.config.json is broken: lanes are not being checked. */
+  lanesError?: string | null;
 }
 
 /**
@@ -117,7 +124,14 @@ export function formatPendingOne(c: Change, ctx: PendingContext, s: Style): stri
   if (c.reverts.length) {
     lines.push(`  ${s.bold("Undoes:")} ${c.reverts.map((x) => `c${x}`).join(", ")}. Agents that never applied ${c.reverts.length === 1 ? "it" : "them"} will get neither.`);
   }
-  const warnings = [...drafts, c].flatMap((m) => m.warnings.map((w) => (drafts.length ? `${w.message} (${m.id})` : w.message)));
+  const tagged = (lane: boolean) =>
+    [...drafts, c].flatMap((m) => m.warnings.filter((w) => isLaneWarning(w) === lane).map((w) => (drafts.length ? `${w.message} (${m.id})` : w.message)));
+  const lanes = tagged(true);
+  if (lanes.length) {
+    lines.push(`  ${s.red(s.bold("Outside its lane:"))}`);
+    lines.push(...[...new Set(lanes)].map((w) => `    ${s.red("!")} ${w}`));
+  }
+  const warnings = tagged(false);
   if (warnings.length) {
     lines.push(`  ${s.yellow(s.bold("Check against git:"))}`);
     lines.push(...[...new Set(warnings)].map((w) => `    ${s.yellow("?")} ${w}`));
@@ -137,13 +151,14 @@ export function formatPendingOne(c: Change, ctx: PendingContext, s: Style): stri
 }
 
 export function formatPending(changes: Change[], ctx: PendingContext, s: Style): string {
-  if (changes.length === 0) return "Nothing is waiting for approval.\n";
+  const lanesNote = ctx.lanesError ? `${s.yellow(s.bold("Lanes are not checked:"))} ${ctx.lanesError}\n\n` : "";
+  if (changes.length === 0) return `${lanesNote}Nothing is waiting for approval.\n`;
   const breaking = changes.filter((c) => (ctx.net.get(c.seq) ?? c.endpoints).some((e) => e.breaking)).length;
   const head =
     `${plural(changes.length, "change")} waiting for your approval` +
     (breaking ? `, ${s.red(s.bold(`${breaking} breaking`))}` : "") +
     ". Other agents see a change only after you approve it.";
-  return [head, "", changes.map((c) => formatPendingOne(c, ctx, s)).join("\n\n"), ""].join("\n");
+  return lanesNote + [head, "", changes.map((c) => formatPendingOne(c, ctx, s)).join("\n\n"), ""].join("\n");
 }
 
 export interface ShowContext {
@@ -187,8 +202,11 @@ export function formatShow(c: Change, ctx: ShowContext, s: Style): string {
   }
   lines.push("", `${s.bold("Files:")} ${c.files.join(", ")}`);
   if (c.reverts.length) lines.push(`${s.bold("Undoes:")} ${c.reverts.map((x) => `c${x}`).join(", ")}`);
-  if (c.warnings.length) {
-    lines.push("", s.yellow(s.bold("Check against git (when it was published):")), ...c.warnings.map((w) => `  ${s.yellow("?")} ${w.message}`));
+  const lanes = c.warnings.filter(isLaneWarning);
+  const others = c.warnings.filter((w) => !isLaneWarning(w));
+  if (lanes.length) lines.push("", s.red(s.bold("Outside its lane (when it was published):")), ...lanes.map((w) => `  ${s.red("!")} ${w.message}`));
+  if (others.length) {
+    lines.push("", s.yellow(s.bold("Check against git (when it was published):")), ...others.map((w) => `  ${s.yellow("?")} ${w.message}`));
   }
   if (c.approvedAt || ctx.acks.length) {
     const how = (a: ShowContext["acks"][number]) =>
@@ -222,7 +240,7 @@ export function formatLog(changes: Change[], names: Names, s: Style): string {
           localTime(c.createdAt),
           names(c.fromAgent).padEnd(nameWidth),
           isBreaking(c) ? s.red("BREAKING") : "        ",
-          c.summary,
+          (c.warnings.some(isLaneWarning) ? `${s.red("[outside its lane]")} ` : "") + c.summary,
         ].join("  "),
       )
       .join("\n") + "\n"
@@ -248,5 +266,51 @@ export function formatCheck(r: ContractReport, s: Style): string {
     for (const n of r.notChecked) lines.push(`  ${s.yellow("?")} ${n.reason}`);
   }
   lines.push("", s.dim(LIMITS_NOTE));
+  return lines.join("\n") + "\n";
+}
+
+export interface LanesView {
+  loaded: LoadedLanes;
+  edits: WorktreeEdits[];
+  names: Names;
+  agentIds: string[];
+}
+
+export function formatLanes(v: LanesView, s: Style): string {
+  const lines: string[] = [];
+  if (!v.loaded.config) {
+    if (v.loaded.error) {
+      lines.push(s.red(s.bold("Lanes are not checked:")) + " " + v.loaded.error);
+    } else {
+      lines.push(
+        `No lanes are set. To give each agent its own folders, create ${LANES_FILE} at the top of the repository, for example:`,
+        "",
+        ...LANES_EXAMPLE.split("\n").map((l) => `  ${l}`),
+        "",
+        `Agent ids: ${v.agentIds.join(", ") || "none yet (run \`bridge init\`)"}. Folders are relative to the repository; the most specific folder wins, and files in no lane are shared.`,
+        "bridge then warns you when a change touches another agent's folder. It never blocks anything.",
+      );
+    }
+    return lines.join("\n") + "\n";
+  }
+  lines.push(s.bold(`Lanes (${LANES_FILE}):`));
+  const byAgent = new Map<string, string[]>();
+  for (const l of v.loaded.config.lanes) byAgent.set(l.agent, [...(byAgent.get(l.agent) ?? []), `${l.folder}/`]);
+  for (const [agent, folders] of [...byAgent].sort((a, b) => v.names(a[0]).localeCompare(v.names(b[0])))) lines.push(`  ${v.names(agent)}: ${folders.sort().join(", ")}`);
+  lines.push(s.dim("  Everything else is shared."));
+  for (const w of v.edits) {
+    lines.push("", s.bold(`Uncommitted edits in ${w.path} (branch ${w.branch}):`));
+    if (!w.byLane.length) {
+      lines.push(`  ${w.authorNote}`);
+      continue;
+    }
+    for (const g of w.byLane) {
+      const where = g.lane ? `${g.lane.folder}/ (${v.names(g.lane.agent)}'s lane)` : "shared";
+      lines.push(`  ${where}: ${g.files.slice(0, 6).join(", ")}${g.files.length > 6 ? `, and ${g.files.length - 6} more` : ""}`);
+    }
+    for (const warning of w.warnings) lines.push(`  ${s.red("!")} ${warning}`);
+    lines.push(`  ${s.dim(w.authorNote)}`);
+  }
+  lines.push("", s.dim("Lanes only warn; nothing is blocked. Changes that touch another agent's folders are marked in `bridge pending`."));
   return lines.join("\n") + "\n";
 }

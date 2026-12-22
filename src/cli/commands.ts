@@ -19,7 +19,8 @@ import { openDatabase, type Db } from "../core/db.js";
 import { BridgeError } from "../core/errors.js";
 import { resolveLocation } from "../core/location.js";
 import { runCheck } from "../core/contract/check.js";
-import { formatCheck, formatLog, formatPending, formatPendingOne, formatShow, makeStyle, namesFrom, type Style } from "./format.js";
+import { loadLanes, uncommittedByWorktree } from "../core/lanes.js";
+import { formatCheck, formatLanes, formatLog, formatPending, formatPendingOne, formatShow, makeStyle, namesFrom, type Style } from "./format.js";
 
 export interface CommandIo {
   out: (text: string) => void;
@@ -88,9 +89,22 @@ function pendingContext(db: Db) {
 }
 
 export function pending(io: CommandIo): void {
+  const { root } = resolveLocation(io.cwd, io.env);
   withDb(io, (db) => {
     const { pending: changes, ctx } = pendingContext(db);
-    io.out(formatPending(changes, ctx, makeStyle(io.color)));
+    const lanesError = loadLanes(root, listAgents(db).map((a) => a.id)).error;
+    io.out(formatPending(changes, { ...ctx, lanesError }, makeStyle(io.color)));
+  });
+}
+
+export function lanes(io: CommandIo): void {
+  const { root } = resolveLocation(io.cwd, io.env);
+  withDb(io, (db) => {
+    const agents = listAgents(db);
+    const names = namesFrom(agents);
+    const loaded = loadLanes(root, agents.map((a) => a.id));
+    const edits = loaded.config ? uncommittedByWorktree(db, root, loaded.config, names) : [];
+    io.out(formatLanes({ loaded, edits, names, agentIds: agents.map((a) => a.id) }, makeStyle(io.color)));
   });
 }
 

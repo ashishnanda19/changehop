@@ -22,6 +22,8 @@ Review changes (you, not your agents):
                            methods and field names, with file and line
   dashboard [--port N]     The same review in your browser, on this computer only,
                            with history, each agent's activity and your requirements
+  lanes                    Which folders belong to which agent (bridge.config.json),
+                           and uncommitted edits in each agent's folders
 
 Set up:
   init                     Set bridge up in this git repository (safe to run again)
@@ -177,6 +179,10 @@ export async function main(argv: string[], partial: Io = defaultIo): Promise<num
         noArgs("check", positionals);
         return commands.check(cmdIo, values);
       }
+      case "lanes":
+        noArgs("lanes", rest);
+        commands.lanes(cmdIo);
+        return 0;
       case "dashboard": {
         const { positionals, values } = parse(rest, { port: { type: "string" } });
         noArgs("dashboard", positionals);

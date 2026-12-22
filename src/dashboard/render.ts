@@ -7,6 +7,7 @@
 import type { Change } from "../core/changes.js";
 import { ago, netLine } from "../cli/format.js";
 import type { Requirement } from "../core/requirements.js";
+import type { LoadedLanes, WorktreeEdits } from "../core/lanes.js";
 import { LIMITS_NOTE, type ContractReport, type Finding } from "../core/contract/check.js";
 import { esc, html, raw, toString, type Html } from "./html.js";
 import { statusLabel, type ActivityEvent, type AgentActivity, type Declaration, type HistoryFilter, type HistoryRow, type Names } from "./model.js";
@@ -188,12 +189,45 @@ function boxBreak(d: Declaration, ctx: PageContext): Html {
     ${safe.length ? html`<li><strong>Safe:</strong> ${safe.map((e) => `${e.method} ${e.path}`).join(", ")}. Existing callers should keep working.</li>` : ""}
   </ul>
   ${frontendBreaks(ctx.breaks?.get(d.change.seq) ?? [])}
+  ${laneLines(d).length ? html`<p class="check risk"><strong>Outside its lane:</strong></p><ul class="plain check-list">${laneLines(d).map((w) => html`<li>${w}</li>`)}</ul>` : ""}
   ${
-    d.warnings.length
+    d.warnings.some((w) => !isLaneWarning(w))
       ? html`<p class="check"><strong>Check against git:</strong></p><ul class="plain check-list">${gitNotes(d).map((w) => html`<li>${w}</li>`)}</ul>`
       : ""
   }
 </section>`;
+}
+
+export function isLaneWarning(w: { kind: string }): boolean {
+  return w.kind === "lane-listed" || w.kind === "lane-git";
+}
+
+/**
+ * Lane warnings in plain words, one line per folder: how many files the
+ * change lists there, and how many git shows edited by someone bridge
+ * cannot name. The file names are under Show code.
+ */
+export function laneLines(d: Declaration): string[] {
+  const groups = new Map<string, { owner: string; folder: string; listed: number; git: number }>();
+  const odd: string[] = [];
+  for (const w of d.warnings.filter(isLaneWarning)) {
+    const m = w.message.match(/ in (.+)'s lane \(([^)]+)\)/);
+    if (!m) {
+      odd.push(w.message);
+      continue;
+    }
+    const key = `${m[1]}|${m[2]}`;
+    const g = groups.get(key) ?? { owner: m[1]!, folder: m[2]!, listed: 0, git: 0 };
+    if (w.kind === "lane-listed") g.listed++;
+    else g.git++;
+    groups.set(key, g);
+  }
+  const lines: string[] = [];
+  for (const g of groups.values()) {
+    if (g.listed) lines.push(`It changes ${plural(g.listed, "file")} in ${g.folder}, which belongs to ${g.owner}.`);
+    if (g.git) lines.push(`git shows ${plural(g.git, "other file")} in ${g.folder} (${g.owner}'s folder) edited, not listed in this change. bridge cannot tell who edited ${g.git === 1 ? "it" : "them"}.`);
+  }
+  return lines.length || odd.length ? [...lines, ...odd, "Lanes only warn; approving is still up to you. The file names are under Show code."] : [];
 }
 
 /** What `bridge check` says approving this change would break in the frontend as it is now. */
@@ -205,7 +239,7 @@ function frontendBreaks(found: Finding[]): Html {
 
 /** The git check's findings in plain words, one line per kind; the exact notes are under Show code. */
 function gitNotes(d: Declaration): string[] {
-  const kinds = new Set(d.warnings.map((w) => w.kind));
+  const kinds = new Set(d.warnings.filter((w) => !isLaneWarning(w)).map((w) => w.kind));
   const routes = d.warnings.filter((w) => w.kind === "unpublished-route").length;
   const notes: string[] = [];
   if (kinds.has("no-diff")) notes.push("git shows no code changes for it. The code may be on another branch or not saved yet.");
@@ -290,7 +324,7 @@ function codeDetails(d: Declaration): Html {
     )}
     ${d.net ? html`<h4>Changed since the last version the other agents got</h4><ul class="plain">${d.net.map((e) => html`<li><pre>${netLine(e, false)}</pre></li>`)}</ul>` : ""}
     ${d.drafts.length ? html`<h4>Merged drafts</h4><ul class="plain">${d.drafts.map((x) => html`<li>${code(x.id)}: ${x.summary} Why: ${x.reason}</li>`)}</ul>` : ""}
-    ${d.warnings.length ? html`<h4>What the git check found</h4><ul class="plain">${d.warnings.map((w) => html`<li>${w.message}${d.drafts.length ? ` (${w.changeId})` : ""}</li>`)}</ul>` : ""}
+    ${d.warnings.length ? html`<h4>What the git and lane checks found</h4><ul class="plain">${d.warnings.map((w) => html`<li>${w.message}${d.drafts.length ? ` (${w.changeId})` : ""}</li>`)}</ul>` : ""}
     <h4>Files</h4><ul class="plain files">${d.files.map((f) => html`<li><pre>${f}</pre></li>`)}</ul>
     <h4>Where</h4><p>Branch ${c.gitBranch}${c.gitCommit ? html`, commit <span class="mono">${c.gitCommit.slice(0, 12)}</span>${c.gitDirty ? " with uncommitted edits" : ""}` : ", no commit yet"}.</p>
   </div>
@@ -392,7 +426,7 @@ ${
     (r) => html`<tr>
     <th scope="row">${code(r.change.id)}</th>
     <td>${statusText(r.change)}</td>
-    <td>${r.breaking ? html`<strong class="risk-word">Breaking.</strong> ` : ""}${r.change.summary}</td>
+    <td>${r.breaking ? html`<strong class="risk-word">Breaking.</strong> ` : ""}${r.change.warnings.some(isLaneWarning) ? html`<strong class="risk-word">Outside its lane.</strong> ` : ""}${r.change.summary}</td>
     <td>${r.requirements.length ? r.requirements.map((q, i) => html`${i ? "; " : ""}<span class="rid">${q.id}</span> ${q.title}`) : html`<span class="none">none</span>`}</td>
     <td>${ctx.names(r.change.fromAgent)}</td>
     <td>${when(r.change.createdAt, ctx.now)}</td>
@@ -403,8 +437,43 @@ ${
 }`;
 }
 
-export function agentsBody(activity: AgentActivity[], reqOf: (id: string) => Requirement[], ctx: PageContext): Html {
+/** The Agents page's lanes section: who owns which folders, and uncommitted edits there. */
+export interface LanesInfo {
+  loaded: LoadedLanes;
+  edits: WorktreeEdits[];
+}
+
+function lanesSection(info: LanesInfo, ctx: PageContext): Html {
+  const { loaded } = info;
+  if (!loaded.config) {
+    return html`<section class="lanes" aria-labelledby="h-lanes">
+  <h2 id="h-lanes">Lanes</h2>
+  ${
+    loaded.error
+      ? html`<p class="risk"><strong>Lanes are not checked.</strong> ${loaded.error.split("\n")[0]} Run <strong>bridge lanes</strong> for an example.</p>`
+      : html`<p class="meta">No lanes are set, so bridge does not warn when an agent edits another agent's folders. Run <strong>bridge lanes</strong> to see how to set them.</p>`
+  }
+</section>`;
+  }
+  const owners = new Map<string, string[]>();
+  for (const l of loaded.config.lanes) owners.set(l.agent, [...(owners.get(l.agent) ?? []), `${l.folder}/`]);
+  return html`<section class="lanes" aria-labelledby="h-lanes">
+  <h2 id="h-lanes">Lanes</h2>
+  <ul class="plain">${[...owners].sort((a, b) => ctx.names(a[0]).localeCompare(ctx.names(b[0]))).map(([agent, folders]) => html`<li><strong>${ctx.names(agent)}:</strong> ${folders.sort().join(", ")}</li>`)}<li class="meta">Everything else is shared. Lanes only warn; nothing is blocked.</li></ul>
+  ${info.edits
+    .filter((w) => w.byLane.some((g) => g.lane))
+    .map(
+      (w) => html`<p class="check"><strong>Uncommitted edits on ${w.branch}:</strong> ${w.byLane
+        .filter((g) => g.lane)
+        .map((g, i) => html`${i ? "; " : ""}${plural(g.files.length, "file")} in ${g.lane!.folder}/ (${ctx.names(g.lane!.agent)})`)}.</p>
+  <ul class="plain check-list">${w.warnings.map((x) => html`<li class="risk"><strong>Another agent's folder:</strong> ${x}</li>`)}<li>${w.authorNote}</li></ul>`,
+    )}
+</section>`;
+}
+
+export function agentsBody(activity: AgentActivity[], reqOf: (id: string) => Requirement[], ctx: PageContext, lanes?: LanesInfo): Html {
   return html`<h1>What each agent did</h1>
+${lanes ? lanesSection(lanes, ctx) : ""}
 ${
   activity.length
     ? activity.map(

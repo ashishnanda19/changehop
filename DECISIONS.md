@@ -217,8 +217,26 @@ Small technical decisions, made without asking, with the reason. Newest at the b
     - Frontend: everything else git knows about, except tests, config, `.d.ts`, minified and ignored files, and files over 512 KB.
     - `--frontend` and `--backend` override the guess.
 
-    Feature 3 (lane lock) will add per-agent folders, and the check can then use them.
+    Feature 3 (lane lock) added per-agent folders, but the check does not use them yet (#87).
 
 79. **`bridge check` exits with 1 when it finds problems.** That lets it run in a script or a hook. Errors also exit with 1 and say what to do next. Agents may run it, because it only reads.
 
 80. **On a pending change, the dashboard shows what approving it would break.** It runs the same check twice: once with the approved shapes, and once with this change's shapes in front of them. It lists only the problems that are new. This puts "would this break the frontend as it is now?" next to the decision. That answer is the check's most useful one, and it costs one extra in-memory pass, because file scans are cached by modification time.
+
+81. **Lanes live in `bridge.config.json` at the top of the main checkout.** It is JSON, so no new dependency, and the developer can commit it with the repository. bridge reads the main checkout's copy, so every worktree gets the same lanes even if a branch has an older copy. A lane is a folder prefix. The most specific folder wins, so a subfolder can belong to a different agent. Files in no lane are shared, and no one is warned about them.
+
+82. **A broken config turns lanes off. It never blocks publishing.** The problems are invalid JSON, an unknown agent id, a folder outside the repository (`/`, `..`, `.`), or the same folder given to two agents. Lanes are advisory, so a typo must not stop the agents. Instead, `bridge pending`, `bridge lanes` and the dashboard say "Lanes are not checked", with the fix and an example.
+
+83. **Two sources, and only one of them knows the author.**
+    - "lane-listed": the change lists the file, so the publisher is the author.
+    - "lane-git": git shows the file changed since the publisher's previous publish (the same diff the git check uses), and the change does not list it. In a shared checkout that edit could be anyone's, so the warning says bridge cannot tell who edited it.
+
+    A git-found file is skipped when the lane's owner has already published a change that lists it, on the same branch, since that diff's base. Otherwise every Cursor publish in a shared checkout would blame Cursor's lane neighbour's own declared work.
+
+84. **Lane warnings are stored at publish time, in `change_warnings`.** This is the same table as the git check's, with two new kinds. Migration 6 rebuilds the table to widen its CHECK constraint and keeps every row. Storing them means a change keeps the warnings it was published with, even if the config is edited later. The dashboard's box 5 groups them into one plain line per folder, and the exact messages are under Show code.
+
+85. **`bridge lanes` looks at uncommitted edits in every worktree (`git worktree list`).** For each edit it names the lane, never an author. It warns only when a lane's owner has never published from that branch. It adds a line saying who could have made the edits: no agent, one agent "but a person or another tool could have", or "bridge cannot tell which". Committed edits on a branch are already covered by the publish-time check.
+
+86. **The agent is told too, but not told to undo.** Its publish reply says the change is outside its lane and that the user will see the warning. It asks the agent to tell the user why, or to leave the files to their owner. The developer decides; bridge does not.
+
+87. **The contract check does not use lanes yet.** `bridge check` still guesses frontend and backend from server frameworks (#78). Lanes say who owns a folder, not whether it is frontend. Mapping one to the other would need another setting, and nothing has asked for it yet.

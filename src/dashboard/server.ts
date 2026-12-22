@@ -21,6 +21,7 @@ import { formatId, loadChange, parseId, approveChange, rejectChange, listChanges
 import type { Db } from "../core/db.js";
 import { BridgeError } from "../core/errors.js";
 import { tryGit } from "../core/git.js";
+import { loadLanes, uncommittedByWorktree } from "../core/lanes.js";
 import { addRequirement, linkChange, parseRequirementId, setRequirementDone, unlinkChange, listRequirements, requirementsFor } from "../core/requirements.js";
 import * as model from "./model.js";
 import { approvedShapes, checkContract, scanWorktree, segmentsOf, type Finding, type Scanned, type ShapeVersion } from "../core/contract/check.js";
@@ -175,6 +176,11 @@ export function startDashboard(opts: DashboardOptions): Promise<Dashboard> {
     };
   }
 
+  function lanesInfo(ctx: PageContext) {
+    const loaded = loadLanes(opts.root, model.agentIds(db));
+    return { loaded, edits: loaded.config ? uncommittedByWorktree(db, opts.root, loaded.config, ctx.names) : [] };
+  }
+
   function sideRail(ctx: PageContext) {
     const stamped = listChanges(db, { limit: 50 })
       .filter((c) => (c.status === "approved" || c.status === "rejected") && c.decidedAt)
@@ -251,7 +257,7 @@ export function startDashboard(opts: DashboardOptions): Promise<Dashboard> {
     }
     if (path === "/agents") {
       const reqOf = (id: string) => requirementsFor(db, [parseId(id, "dashboard")]);
-      return send(res, 200, page(ctx, { title: "Agents", section: "agents", body: agentsBody(model.activity(db, 50), reqOf, ctx) }));
+      return send(res, 200, page(ctx, { title: "Agents", section: "agents", body: agentsBody(model.activity(db, 50), reqOf, ctx, lanesInfo(ctx)) }));
     }
     if (path === "/check") {
       const { scan, error } = scanned();

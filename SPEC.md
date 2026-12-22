@@ -136,3 +136,28 @@ A URL built at run time; a method it cannot read; endpoints with no approved sha
 - **CLI:** a summary line, problems as `file:line  message`, then "Not checked", then what the check cannot see. It exits with 1 when problems are found and 0 otherwise.
 - **Dashboard:** a **Check** page with the same report; each problem's line of code is under a closed "Show code". On each pending change, box 5 lists the frontend lines that approving it would break: problems that appear when the change's shapes replace the approved ones.
 - Agents may run `bridge check` too: it only reads.
+
+## FEATURE 3: LANE LOCK (2026-12-22)
+
+The developer assigns folders to each agent in a config file. bridge warns, in the CLI and the dashboard, when a change touches another agent's folder. It finds this from what the agent publishes and from git. When it cannot know who made an edit, it says so. It only warns and never blocks. Done when: an edit that Cursor publishes in a backend folder raises a warning.
+
+### The config
+- `bridge.config.json` at the top of the repository (the main checkout; every worktree uses that copy):
+  `{ "lanes": { "claude-code": ["backend"], "cursor": ["frontend"] } }`
+- Keys are agent ids. Values are folders relative to the repository. A file belongs to the agent with the most specific matching folder (`backend/client` beats `backend`). Files in no lane are shared, and no one is warned about them.
+- The file is optional. Without it there are no lane warnings.
+- A broken file (invalid JSON, an unknown agent id, a folder outside the repository, the same folder given to two agents) turns lanes off. It never blocks publishing. `bridge pending`, `bridge lanes` and the dashboard say what is wrong and show an example.
+
+### What is detected, at publish time
+- **Listed:** a file the change lists is in another agent's lane. The author is known: the agent that published it.
+- **Found in git:** git shows a file changed since the publisher's previous publish. The change does not list it, and it is in another agent's lane. bridge cannot know who edited it (the other agent, the developer, or the publisher without saying so), and the warning says so. It is left out when the lane's owner has already published a change listing that file on the same branch since then.
+- Warnings are stored with the change, like the git check's. A later edit to the config does not change old warnings.
+
+### Where it shows
+- **The agent:** its publish reply says the change is outside its lane and that the developer will see the warning.
+- **CLI:** `bridge pending` and `bridge show` have an "Outside its lane" section. `bridge log` marks the change `[outside its lane]`.
+- **Dashboard:** on a waiting change, box 5 has an "Outside its lane" note, one plain line per folder, with exact file names under Show code. History marks the change. The Agents page lists the lanes and the uncommitted edits in each worktree.
+- **`bridge lanes`:** the lanes, config problems, and each worktree's uncommitted edits grouped by lane. It warns when a lane's owner has never published from that branch. It always says that it cannot tell who made the edits.
+
+### Not in this feature
+Blocking, or git hooks that refuse commits. Watching files between publishes. The contract check still guesses which code is frontend and backend (DECISIONS #78); it does not use lanes yet.

@@ -11,6 +11,7 @@
 | 5 | EVAL.md | Guide written; **stand-in runs done** for the same-checkout and separate-branch setups; real Cursor runs not done yet |
 | F1 | `bridge dashboard`: local review page with requirements | Done |
 | F2 | `bridge check`: frontend API calls against the backend | **Done, waiting for your check** |
+| F3 | Lane lock: folders per agent, warnings in the CLI and dashboard | **Done, waiting for your check** |
 
 ## Step 1: Foundation (2026-12-22)
 
@@ -202,3 +203,24 @@ All 5 EVAL.md tasks were run in two setups, with Claude (`claude -p`, Sonnet 5.5
 4. `node ~/Desktop/Bridge/bin/bridge.js dashboard` (your own terminal). On the waiting change, box 5 should list the frontend lines that still use `name`. Approve it.
 5. `node ~/Desktop/Bridge/bin/bridge.js check`. It reports `frontend/app.js:33` and `:84` ("reads "name" ... but the backend does not send it. It sends: id, fullName, email") and exits with 1 (`echo $?`). The dashboard's **Check** page shows the same.
 6. Ask Cursor to apply the update, then run `bridge check` again. It should find no problems.
+
+## Feature 3: Lane lock (2026-12-22)
+
+`bridge.config.json` assigns folders to agents. When a change touches another agent's folder, bridge warns in `bridge pending`, `bridge show`, `bridge log`, in the dashboard (box 5, History, and the Agents page) and in the agent's own publish reply. It never blocks (SPEC.md "Feature 3"; DECISIONS #81–#87).
+- **Two sources:**
+  - files the change lists: the author is known;
+  - files git shows edited but not listed: the warning says "bridge cannot tell who edited it".
+- **`bridge lanes`:** shows the lanes, config problems, and each worktree's uncommitted edits by lane.
+- **Done when:** Cursor publishes a change that lists `backend/app.js`. It is stored as pending with the warning "backend/app.js is in Claude Code's lane (backend/), and this change lists it". The warning shows in `bridge pending` and on the dashboard ("It changes 1 file in backend/, which belongs to Claude Code.").
+- **Database:** migration 6 widens the warning kinds and keeps existing rows.
+- **Tests:** 263 passing. New: `test/lanes.test.ts` (21 tests): the "done when", git-found edits and unknown authors, the owner's own published edits, config validation, broken config not blocking, `bridge lanes`, the Agents page, and the migration from version 5.
+- **Fixed on the way:** none.
+
+### How to try Feature 3
+1. `cd ~/Desktop/Bridge && npm run build`, then `npm run demo -- ~/bridge-demo-f3` and `cd ~/bridge-demo-f3`.
+2. Run `node ~/Desktop/Bridge/bin/bridge.js lanes`. With no config yet, it prints an example. Save it as `bridge.config.json` (`claude-code` gets `backend`, `cursor` gets `frontend`), then run `bridge lanes` again.
+3. Ask Cursor: *Add a `total` count to the GET /api/users response in backend/app.js, and show it on the users page. Publish the change.*
+4. `node ~/Desktop/Bridge/bin/bridge.js pending`. The change is waiting, with **Outside its lane: backend/app.js is in Claude Code's lane**. `bridge log` marks it `[outside its lane]`.
+5. `node ~/Desktop/Bridge/bin/bridge.js dashboard`. Box 5 says "It changes 1 file in backend/, which belongs to Claude Code". The **Agents** page lists the lanes and the uncommitted edits.
+6. Optional, to check unknown authors: edit a file in `backend/` yourself, then ask Cursor to change only `frontend/` and publish. The warning says git shows the backend file changed and that **bridge cannot tell who edited it**.
+7. Optional: break the config (for example `"codex": ["x"]`). Publishing still works, and `bridge pending` starts with "Lanes are not checked" and the fix.
