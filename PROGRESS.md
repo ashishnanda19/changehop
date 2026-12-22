@@ -8,7 +8,7 @@
 | 2 | Tools: publish_change, get_updates, get_details, ack_update, agent rules | Done |
 | 3 | Approval CLI: pending, approve, reject, log | **Done, waiting for your check** |
 | 4 | Less noise: diff checks, merging, reverts | Not started |
-| 5 | EVAL.md | Not started |
+| 5 | EVAL.md | Guide written (2026-12-22); runs not done yet |
 
 ## Step 1: Foundation (2026-12-22)
 
@@ -80,6 +80,10 @@ Verified for real (2026-12-22, fresh demo, real terminal through a pty): `bridge
 4. Cursor, new Agent chat: *Add a "Loading users…" message to the users list.* It calls `get_updates` and finds nothing, so the frontend keeps using `name`.
 5. Optional: ask Claude Code *Check bridge for updates.* It sees the rejection and your note.
 6. Optional control: have Claude Code publish another change, run `bridge approve c2`, and check that Cursor picks that one up.
+
+## Step 5: Evaluation guide (2026-12-22)
+
+[EVAL.md](EVAL.md) describes 5 frontend tasks on the demo app: a renamed field, a new field plus an unrelated change, a new endpoint with a changed request, pagination, and a new error format. Each task is run once with Cursor reading the backend itself (through a matching "explore the backend" rule) and once with bridge, recording Cursor tokens, whether it worked, hand corrections, and publish quality. Step 4 (less noise) has not been built yet, so these runs measure bridge as of step 3.
 
 ### Open items
 - DECISIONS #3 (the server starts on setup errors) and #23 (stricter superseding) are still flagged for your review.
