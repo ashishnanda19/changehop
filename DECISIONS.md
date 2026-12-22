@@ -284,3 +284,12 @@ Small technical decisions, made without asking, with the reason. Newest at the b
 
 102. **Skill names follow the open standard:** lowercase letters, digits and single hyphens, at most 64, matching the folder. Antigravity allows a missing `name` (it then uses the folder name), so bridge does the same. A skill with no description is not offered, because bridge could not say what it does.
 
+103. **No vector store (Feature 6), on measurements.** At 1,000 and 10,000 generated changes, every lookup bridge makes is by exact key and returns exactly the right set. Vector search answers "what is similar", which is not a question bridge asks. The one fuzzy match, skill fit, is small (hundreds to thousands of skills), and brute-force similarity over 100,000 vectors takes 35 ms. Numbers and method: EVAL.md "Feature 6". The C++ engine is therefore not proposed.
+
+104. **The benchmark generates its data in SQL, in the end state bridge's code would produce, instead of calling `publish_change` 10,000 times.** Each publish runs git (about 0.3 s), so generating through it would take about an hour. The generator follows bridge's rules for superseding and acknowledgements, and checks `get_updates` against its own record of what each agent should receive.
+
+105. **Found while measuring, not changed (each needs your go-ahead):**
+    - (a) `get_updates`, `get_details` and `ack_update` load every approved change in full (15 ms to select at 10,000, 259 ms to load). Loading only the endpoints in play would keep them near the 1,000-change times.
+    - (b) Updates are merged by the exact endpoint text, so `/users/{id}` and `/users/:id` would be two endpoints. `normalizePath` already exists.
+    - (c) Skill fit is 60% precision and 60% recall on the labelled set. Plurals, a few synonyms and leaving out other stacks reached 100% and 93% in the experiment, but that needs a held-out check first.
+

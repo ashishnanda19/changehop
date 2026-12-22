@@ -375,3 +375,89 @@ All 10 new runs passed every check, and none called `get_details`.
 - In the harness itself: the first run gave neither arm its rule text, so its results are void. They are kept in `results-2026-12-22-run1-invalid-no-rules.json` for the record (#63).
 
 **Against the gate in prompt.md** ("continue only if the evaluation shows a real saving"): **yes, when the agents work on separate branches or worktrees; no, when they share one checkout of a small project.** That matches what bridge is for: passing changes to an agent that cannot simply read them. With the "trust the update" rule the separate-branch saving measured −39% tokens / −23% cost (−30% / −16% before). That difference is within single-run noise (see the analysis above); the saving against no bridge, in every task, is not. In a shared checkout the rule did not close the gap.
+
+## Feature 6: storage and search benchmark (2026-12-22)
+
+**Question.** Does bridge need a vector store? The brief asks to measure search speed and result quality with the current SQLite setup, on a realistic set of changes and on one ten times larger.
+
+**Answer: no.**
+- bridge's searches are exact lookups, and they return exactly the right changes at both sizes.
+- Their speed grows with history, but because of how rows are loaded, not because of searching.
+- The one weak spot, matching skills to a project, comes from vocabulary, not from the lack of embeddings.
+
+The details follow.
+
+### Method
+
+`eval/bench/bench.mjs` (run with `npm run build && node eval/bench/bench.mjs`) uses bridge's real code from `dist/`. It measures only, and changes nothing in bridge.
+
+- **Data:** `eval/bench/generate.mjs` builds a database in the state bridge's own code leaves it in.
+  - Most changes come from Claude Code and the rest from Cursor, over 30 API resources (150 endpoints), with a popular few changed most.
+  - About 6% are rejected. Approved changes are superseded once a later approved change covers all their endpoints. The last 20 are pending.
+  - Cursor has handled everything but the last three changes. Antigravity was added late and has handled nothing, the worst case for `get_updates`.
+  - It is seeded, so it is repeatable.
+- **Sizes:**
+  - **1,000 changes (realistic).** The stand-in runs published about one change per task. At about 10 API-changing tasks a working day, 1,000 changes is several months of heavy use by one developer.
+  - **10,000 changes (ten times).** Years of use, or a team.
+- **Timing:** each operation runs once to warm up, then 9 times (5 for writes, each on a fresh copy of the database). The table gives the median and the slowest run. CLI and dashboard times are end to end, including rendering and HTTP.
+- **Quality:**
+  - `get_updates`: every change the agent should receive must be in an update or in "skipped, nothing for you to do", and nothing else. The expected set comes from the generator's own record, not from bridge's queries.
+  - Endpoint lookups: the same endpoint written another way.
+  - Skill fit: 40 skills written for this test and labelled relevant or not for the demo app (`eval/bench/skills.json`; the labels are my judgment, so edit them and re-run).
+- **Machine:** Apple M3 Pro, 11 cores, Node 22.16.
+
+### Speed
+
+| Operation | 1,000 changes (median / slowest, ms) | 10,000 changes (median / slowest, ms) |
+| --- | --- | --- |
+| get_updates, agent up to date (Cursor, 3 new) | 23 / 26 | 246 / 254 |
+| get_updates, agent that joined late (Antigravity, nothing handled) | 56 / 65 | 1,017 / 1,178 |
+| get_details of one update | 20 / 27 | 274 / 329 |
+| ack_update | 18 / 21 | 217 / 223 |
+| approve one change | 1.8 / 2.1 | 5.2 / 8.3 |
+| publish_change (all of it, including git) | 370 / 381 | 369 / 374 |
+| &nbsp;&nbsp;of which: the git check | 305 / 307 | 320 / 379 |
+| bridge pending (20 waiting) | 101 / 105 | 180 / 188 |
+| bridge log (every change) | 48 / 50 | 302 / 316 |
+| bridge show | 19 / 20 | 21 / 25 |
+| bridge check (demo frontend against approved shapes) | 49 / 51 | 66 / 69 |
+| dashboard: Waiting page | 113 / 117 | 299 / 313 |
+| dashboard: History page (200 rows) | 20 / 23 | 76 / 78 |
+| dashboard: Agents page | 28 / 33 | 106 / 109 |
+| dashboard: one change | 27 / 32 | 104 / 107 |
+| (not in bridge) full-text search of every change with SQLite FTS5, 5 queries | 0.40 / 0.45 | 3.8 / 4.1 |
+
+The database is 0.9 MB at 1,000 changes and 8.3 MB at 10,000.
+
+**Where the time goes.** At 10,000 changes, `get_updates`, `get_details` and `ack_update` all build the reader's view.
+- The view loads every change that was ever approved, 8,264 of them, to see which older changes a newer one replaced.
+- Selecting those rows takes **15 ms**. Loading each one in full (endpoints, files, reverts, warnings, skills: five more queries per change) takes **259 ms** of the 243 ms total (measured separately).
+- That is a query-shape problem, and SQL fixes it: load only the changes on the endpoints still in play, or load the parts of all changes in one query each. It is not a search problem.
+- Everything else either stays flat (`show`, `check`, publish, which git dominates at about 0.3 s whatever the size) or is a page that lists more rows.
+
+For scale, each agent model call in the stand-in runs carried about 46,000 tokens of context and took seconds. 0.25 s per bridge call at 10,000 changes does not show; 1 s, once, for an agent that joins late, barely does.
+
+### Result quality
+
+| | 1,000 | 10,000 |
+| --- | --- | --- |
+| get_updates, Cursor: precision / recall | 100% / 100% (3 changes, 3 updates) | 100% / 100% (3, 3) |
+| get_updates, Antigravity: precision / recall | 100% / 100% (921 changes in 69 updates) | 100% / 100% (9,350 changes in 62 updates) |
+| Unapproved changes that reached an agent | 0 | 0 |
+| `GET /api/users/:id` written as `:id` / `{id}` / `:userId` / `:id/`: found by bridge's key | 100% / 0% / 0% / 0% | 100% / 0% / 0% / 0% |
+| the same, found by bridge's existing `normalizePath` | 100% / 100% / 100% / 100% | 100% / 100% / 100% / 100% |
+
+**Lookups by key are exact, which is what bridge needs.** "Which approved changes has Cursor not handled?" has one right answer, and SQLite returns it. A vector store returns nearest neighbours, which is the wrong tool for that question.
+
+**One real gap: the spelling of an endpoint.** Updates are merged and superseded by the exact text "METHOD path". If one agent writes `/api/users/{id}` and another `/api/users/:id`, bridge treats them as two endpoints. The git and contract checks already use `normalizePath`, but this key does not. Agents copy paths from the server code, so how often this happens is unknown (the generated data never does it). It is a one-line normalisation, not a store.
+
+**Skill fit (Feature 5) is the weak spot.** On the 40 labelled skills, bridge's word match scores **60% precision and 60% recall**.
+- **It misses** http-route-naming, request-validation, fetch-retries, web-accessibility, website-typography and breaking-change-review. They say "routes", "request bodies", "browser", "web pages" (plural), "website" and "public interface", not the words bridge looks for.
+- **It wrongly suggests** fastapi-service, go-openapi-client and java-spring-api (they say "API" but are for another stack), aws-lambda-node, css-in-js (React) and html-email.
+- **An experiment in the benchmark** (not in bridge) added plurals, a few more synonyms, and a rule that drops skills naming a stack the project does not use. It reached **100% precision and 93% recall**. Only breaking-change-review, which needs real understanding, was left.
+  - I wrote those synonyms after seeing the misses on this same set, so 100%/93% is an upper bound. It needs a held-out set before anyone trusts it.
+- **What embeddings would add here is meaning, not speed or storage.** Brute-force similarity over 384-number vectors (the size of a small embedding model's output) takes **0.3 ms for 1,000 skills, 3 ms for 10,000 and 35 ms for 100,000** in plain JavaScript. No index is needed at bridge's scale. The cost of embeddings is the model: a local download of about 100 MB, or an API that receives the skill descriptions.
+
+### What would change the answer
+
+A vector store (or the C++ engine) becomes worth proposing if bridge gets a semantic search, for example "ask the history in plain words" or matching skills by meaning, over a corpus about 100 times the 10,000-change set (around a million items). At that size brute force costs about 0.35 s or more per query. Neither exists today. Below that, SQLite keeps the exact data, FTS5 can search its words (3.8 ms at 10,000), and similarity can be brute-forced in memory.

@@ -1,0 +1,339 @@
+{
+  "date": "2026-12-22T07:55:46.702Z",
+  "machine": "Apple M3 Pro, 11 cores, Node v22.16.0",
+  "sizes": [
+    {
+      "changes": 1000,
+      "counts": {
+        "approved": 161,
+        "pending": 20,
+        "rejected": 59,
+        "superseded": 760
+      },
+      "endpointRows": 1742,
+      "dbBytes": 954368,
+      "generateMs": 32.236458999999996,
+      "timings": {
+        "get_updates, agent up to date (Cursor, 3 new)": {
+          "median": 22.65224999999998,
+          "max": 25.788250000000005,
+          "runs": 9
+        },
+        "get_updates, agent that joined late (Antigravity, 0 acknowledged)": {
+          "median": 56.22095899999999,
+          "max": 64.91075000000001,
+          "runs": 9
+        },
+        "get_details of one update": {
+          "median": 20.470000000000027,
+          "max": 26.744666999999936,
+          "runs": 9
+        },
+        "ack_update": {
+          "median": 18.128417000000127,
+          "max": 21.49908400000004,
+          "runs": 5
+        },
+        "approve one change": {
+          "median": 1.8297080000002097,
+          "max": 2.0671250000000327,
+          "runs": 5
+        },
+        "publish_change (all of it, including git)": {
+          "median": 370.38041599999997,
+          "max": 380.98237500000005,
+          "runs": 5
+        },
+        "  of which: the git check": {
+          "median": 304.63816700000007,
+          "max": 306.6112909999997,
+          "runs": 5
+        },
+        "bridge pending (20 waiting)": {
+          "median": 100.77133400000002,
+          "max": 104.76529199999914,
+          "runs": 9
+        },
+        "bridge log (every change)": {
+          "median": 48.10137500000019,
+          "max": 49.75200000000041,
+          "runs": 9
+        },
+        "bridge show": {
+          "median": 19.40216700000019,
+          "max": 19.81012499999997,
+          "runs": 9
+        },
+        "bridge check (demo frontend against approved shapes)": {
+          "median": 49.24020799999926,
+          "max": 50.68212499999936,
+          "runs": 9
+        },
+        "dashboard: Waiting page": {
+          "median": 112.86495900000045,
+          "max": 116.95795799999905,
+          "runs": 9
+        },
+        "dashboard: History page (200 rows)": {
+          "median": 19.98254199999974,
+          "max": 23.397541000000274,
+          "runs": 9
+        },
+        "dashboard: Agents page": {
+          "median": 28.28166600000077,
+          "max": 33.23212500000045,
+          "runs": 9
+        },
+        "dashboard: one change": {
+          "median": 27.239792000000307,
+          "max": 31.570957999998427,
+          "runs": 9
+        },
+        "(hypothetical) full-text search of all changes, FTS5": {
+          "median": 0.40050000000155705,
+          "max": 0.45279200000004494,
+          "runs": 9,
+          "note": "5 queries per run"
+        }
+      },
+      "quality": {
+        "get_updates, Cursor": {
+          "expected": 3,
+          "returned": 3,
+          "precision": 1,
+          "recall": 1,
+          "updates": 3,
+          "leakedUnapproved": 0
+        },
+        "get_updates, Antigravity": {
+          "expected": 921,
+          "returned": 921,
+          "precision": 1,
+          "recall": 1,
+          "updates": 69,
+          "leakedUnapproved": 0
+        },
+        "same endpoint, other spellings": {
+          "/api/users/:id": {
+            "exactKey": 1,
+            "normalized": 1
+          },
+          "/api/users/{id}": {
+            "exactKey": 0,
+            "normalized": 1
+          },
+          "/api/users/:userId": {
+            "exactKey": 0,
+            "normalized": 1
+          },
+          "/api/users/:id/": {
+            "exactKey": 0,
+            "normalized": 1
+          }
+        }
+      }
+    },
+    {
+      "changes": 10000,
+      "counts": {
+        "approved": 217,
+        "pending": 20,
+        "rejected": 630,
+        "superseded": 9133
+      },
+      "endpointRows": 17551,
+      "dbBytes": 8687616,
+      "generateMs": 310.49583300000086,
+      "timings": {
+        "get_updates, agent up to date (Cursor, 3 new)": {
+          "median": 246.18262499999946,
+          "max": 253.82849999999962,
+          "runs": 9
+        },
+        "get_updates, agent that joined late (Antigravity, 0 acknowledged)": {
+          "median": 1016.8855409999996,
+          "max": 1177.5865830000002,
+          "runs": 9
+        },
+        "get_details of one update": {
+          "median": 273.6961670000019,
+          "max": 328.6816660000004,
+          "runs": 9
+        },
+        "ack_update": {
+          "median": 216.5042919999978,
+          "max": 223.00612499999988,
+          "runs": 5
+        },
+        "approve one change": {
+          "median": 5.1529589999991,
+          "max": 8.25616600000285,
+          "runs": 5
+        },
+        "publish_change (all of it, including git)": {
+          "median": 368.93458400000236,
+          "max": 374.42320800000016,
+          "runs": 5
+        },
+        "  of which: the git check": {
+          "median": 320.03191700000025,
+          "max": 379.4689169999983,
+          "runs": 5
+        },
+        "bridge pending (20 waiting)": {
+          "median": 179.895916999998,
+          "max": 187.53662500000064,
+          "runs": 9
+        },
+        "bridge log (every change)": {
+          "median": 301.6603749999995,
+          "max": 315.6271659999984,
+          "runs": 9
+        },
+        "bridge show": {
+          "median": 20.96600000000035,
+          "max": 25.076292000005196,
+          "runs": 9
+        },
+        "bridge check (demo frontend against approved shapes)": {
+          "median": 66.03737499999988,
+          "max": 69.07816699999967,
+          "runs": 9
+        },
+        "dashboard: Waiting page": {
+          "median": 299.28304200000275,
+          "max": 313.4248340000049,
+          "runs": 9
+        },
+        "dashboard: History page (200 rows)": {
+          "median": 76.14191600000049,
+          "max": 78.27062499999738,
+          "runs": 9
+        },
+        "dashboard: Agents page": {
+          "median": 105.61079099999915,
+          "max": 108.76091699999961,
+          "runs": 9
+        },
+        "dashboard: one change": {
+          "median": 104.00212499999907,
+          "max": 106.61570800000482,
+          "runs": 9
+        },
+        "(hypothetical) full-text search of all changes, FTS5": {
+          "median": 3.8369579999998678,
+          "max": 4.113499999999476,
+          "runs": 9,
+          "note": "5 queries per run"
+        }
+      },
+      "quality": {
+        "get_updates, Cursor": {
+          "expected": 3,
+          "returned": 3,
+          "precision": 1,
+          "recall": 1,
+          "updates": 3,
+          "leakedUnapproved": 0
+        },
+        "get_updates, Antigravity": {
+          "expected": 9350,
+          "returned": 9350,
+          "precision": 1,
+          "recall": 1,
+          "updates": 62,
+          "leakedUnapproved": 0
+        },
+        "same endpoint, other spellings": {
+          "/api/users/:id": {
+            "exactKey": 1,
+            "normalized": 1
+          },
+          "/api/users/{id}": {
+            "exactKey": 0,
+            "normalized": 1
+          },
+          "/api/users/:userId": {
+            "exactKey": 0,
+            "normalized": 1
+          },
+          "/api/users/:id/": {
+            "exactKey": 0,
+            "normalized": 1
+          }
+        }
+      }
+    }
+  ],
+  "skills": {
+    "signals": [
+      "JavaScript (4 JavaScript files)",
+      "HTML (1 HTML file)",
+      "CSS (1 CSS file)",
+      "frontend (web pages in the repository)",
+      "Node.js (package.json)",
+      "express (package.json)",
+      "API (6 API routes in backend/app.js)"
+    ],
+    "precision": 0.6,
+    "recall": 0.6,
+    "missed": [
+      "http-route-naming",
+      "request-validation",
+      "fetch-retries",
+      "web-accessibility",
+      "website-typography",
+      "breaking-change-review"
+    ],
+    "wrong": [
+      "aws-lambda-node: JavaScript, Node.js, API",
+      "css-in-js: JavaScript, CSS",
+      "fastapi-service: API",
+      "go-openapi-client: API",
+      "html-email: HTML",
+      "java-spring-api: API"
+    ],
+    "betterWords": {
+      "precision": 1,
+      "recall": 0.9333333333333333,
+      "missed": [
+        "breaking-change-review"
+      ],
+      "wrong": []
+    },
+    "timings": {
+      "read the project (signals)": {
+        "median": 9.728957999999693,
+        "max": 10.308333000000857,
+        "runs": 9
+      },
+      "read 40 skills and match them": {
+        "median": 2.3192499999931897,
+        "max": 3.363500000006752,
+        "runs": 9
+      },
+      "read 400 skills and match them": {
+        "median": 22.163124999999127,
+        "max": 23.237709000000905,
+        "runs": 9
+      }
+    }
+  },
+  "vectors": {
+    "1000": {
+      "median": 0.3208749999976135,
+      "max": 0.3355410000003758,
+      "runs": 9
+    },
+    "10000": {
+      "median": 3.138834000004863,
+      "max": 3.2086249999993015,
+      "runs": 9
+    },
+    "100000": {
+      "median": 34.55629200000112,
+      "max": 39.02641700000095,
+      "runs": 9
+    }
+  }
+}

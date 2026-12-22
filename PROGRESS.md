@@ -14,6 +14,7 @@
 | F3 | Lane lock: folders per agent, warnings in the CLI and dashboard | **Done, waiting for your check** |
 | F4 | Antigravity as a third agent; one adapter per agent, neutral core | **Done, waiting for your check** |
 | F5 | Skill suggestions from approved sources; install only after your yes | **Done, waiting for your check** |
+| F6 | Vector store, only if needed: measured; **not needed** | **Done (measurement only), waiting for your decision on the three fixes below** |
 
 ## Step 1: Foundation (2026-12-22)
 
@@ -270,3 +271,21 @@ Antigravity is the third agent. Its adapter writes `.agents/mcp_config.json` and
 4. `... skills`. You should see api-design: what it does, from where, "Fits because: express (package.json); API (… routes in backend/app.js)", and the files under `.claude/skills/api-design/` and `.agents/skills/api-design/`, with `scripts/check.sh (script)`.
 5. `... skills install api-design` and answer `n`. Nothing is written (`ls .claude .agents/skills`). Run it again and answer `y`. The files appear, and `/tmp/skill-ran` does not exist.
 6. `... skills agents` lists the skill for each agent. Ask Claude Code to use the skill while making an API change and to say so in `skills_used`. Then `bridge pending` shows "Skills used: api-design".
+
+## Feature 6: Vector store, only if needed (2026-12-22)
+
+Measured, nothing built. `eval/bench/bench.mjs` times bridge's real code and checks its results on 1,000 changes (several months of heavy use) and 10,000 (ten times). Full tables are in EVAL.md "Feature 6"; raw numbers are in `eval/bench/results-2026-12-22.json`.
+- **Answer: no vector store.** Every lookup is exact and correct at both sizes: `get_updates` returns 100% of the right changes and nothing else, and no unapproved change leaks.
+- **Speed at 10,000 changes:** `get_updates` takes 0.25 s for an up-to-date agent and 1.0 s, once, for one that joined late. Publishing takes 0.37 s, almost all of it git, at any size. `bridge pending` takes 0.18 s, and the slowest dashboard page 0.3 s.
+- **Why `get_updates` slows down:** it loads every approved change in full (15 ms to select, 259 ms to load). SQL fixes that; a vector store would not.
+- **Weak spot:** skill fit scores 60% precision and 60% recall on 40 labelled skills, because of vocabulary. Better word matching reached 100% and 93% in an experiment, as an upper bound. Even embeddings would need no index here: brute-force over 100,000 vectors takes 35 ms.
+- **The C++ engine is not proposed.** It becomes worth it only for a semantic search over about a million items.
+- **Fixes found, not made (DECISIONS #105):**
+  - (a) load less in `get_updates`;
+  - (b) normalise endpoint spelling;
+  - (c) better skill word matching, checked on a held-out set.
+
+### How to check Feature 6
+1. `cd ~/Desktop/Bridge && npm run build && node eval/bench/bench.mjs`. It takes about 45 s and prints the tables. `BENCH_SIZES=500,5000` changes the sizes.
+2. Edit the labels in `eval/bench/skills.json` if you disagree with them, and run it again to see the skill-fit numbers move.
+

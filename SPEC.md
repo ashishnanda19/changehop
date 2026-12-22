@@ -211,3 +211,11 @@ bridge suggests Agent Skills (folders with a `SKILL.md`, per the open standard) 
 ### Records
 - `bridge skills agents` lists, per agent, the skills it loads from this checkout. Each one says whether bridge installed it (from which source and commit), and which of the agent's changes used it.
 - `publish_change` takes an optional `skills_used` list. It shows in `bridge pending`, `bridge show`, the dashboard and the Agents page.
+
+## FEATURE 6: VECTOR STORE, ONLY IF NEEDED (2026-12-22)
+
+Measured, not built. See EVAL.md "Feature 6: storage and search benchmark" and `eval/bench/`. Result: **no vector store.**
+- bridge's searches are exact lookups by agent, endpoint, status and id. At 1,000 and 10,000 changes they return exactly the right changes (100% precision and recall, nothing unapproved leaked).
+- The slow paths (up to 0.25 s for an up-to-date agent at 10,000 changes, 1 s for one that joins late) come from loading every approved change in full, which SQL fixes. Searching is not the cost.
+- The C++ engine is not proposed, because nothing needs it. It would become worth proposing for a semantic search over about a million items.
+
