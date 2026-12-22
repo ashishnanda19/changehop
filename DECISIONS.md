@@ -371,3 +371,5 @@ Small technical decisions, made without asking, with the reason. Newest at the b
       - Now only whole names are facts, and only stacks and dependencies can start a known name.
       - Tests cover both. The fourth set then scores 42%/82%, which is no longer a held-out number.
     - **Limit:** this set has only 34 relevant pairs, so its recall is rough.
+
+116. **Skill matching stops at word matching (user's decision, 2026-12-22).** On the fourth held-out set it scores 37% precision and 82% recall, and each suggestion says why it fits. Matching by meaning (embeddings) is not built: it would need a local model download of about 100 MB, or sending skill descriptions to an API. The evaluation sets and `eval/bench/skillfit.mjs` stay, so a later change can be scored the same way.

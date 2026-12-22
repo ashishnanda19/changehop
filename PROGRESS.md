@@ -329,6 +329,7 @@ Measured, nothing built. `eval/bench/bench.mjs` times bridge's real code and che
 - **Two bugs the new set showed, now fixed:** common words from multi-word names ("the" in "the Anthropic API") counted as known facts, and "WebMCP" counted as known because of "web page". After the fix the set scores 42%/82%, but it has now been looked at.
 - **What is left:** products written as plain words or in lowercase (Zoom, Google Apps Script), tools for AI agents, and other kinds of work that use web words. Words alone can't rule these out. Details: EVAL.md "Leaving out skills about unknown product names".
 - **Tests:** 309 passing. New: one in `test/skills.test.ts`, covering products left out, names mentioned in passing kept, and both bugs.
+- **Decision:** skill matching stops here (DECISIONS #116). Embeddings are not built.
 
 ### How to check Feature 6
 1. `cd ~/Desktop/Bridge && npm run build && node eval/bench/bench.mjs`. It takes about 45 s and prints the tables. `BENCH_SIZES=500,5000` changes the sizes.

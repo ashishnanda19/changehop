@@ -747,4 +747,5 @@ Raw results for every matcher and set: `eval/bench/skillfit-results-2026-12-22.j
   The fourth set is a different mix from the third, so the numbers across sets are not directly comparable. On the same skills, the rule raised precision from 25% to 37% and kept recall at 82%.
 - **In a random real catalog, about one suggestion in six fits.** The rest are now mostly about other kinds of work or about agent tooling. No fact about the project can rule those out by words.
 - **Word matching is close to its limit.** What is left needs understanding of what a skill is for, not more words. Matching by meaning (embeddings) is still the next option, with the same cost as before: a model download of about 100 MB, or sending descriptions to an API.
+- **Decided (2026-12-22):** stop here. Word matching is good enough, and embeddings are not built (DECISIONS #116).
 - **Speed:** reading and matching 400 skills takes 42 ms (41 ms before the rule).
