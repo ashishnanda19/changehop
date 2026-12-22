@@ -4,7 +4,9 @@ bridge lets one developer run several coding agents on one git repo. When one ag
 
 It supports **Claude Code**, **Cursor** and **Antigravity**. Any of them can publish an API change, and every other one receives it once you approve it. bridge tracks each agent separately. Everything runs locally: no accounts, no telemetry.
 
-> **Status:** version 1 plus Features 1–4 (dashboard, contract check, lanes, Antigravity). Agents publish API changes, you review them with `bridge pending` or `bridge dashboard`, and only the ones you approve reach the other agents, merged so that only the final shape arrives. See [PROGRESS.md](PROGRESS.md).
+> **Status:** version 1 plus Features 1–6: dashboard, contract check, lanes, Antigravity and skill suggestions. Feature 6, a vector store, was measured and is not needed. Agents publish API changes, and you review them with `bridge pending` or `bridge dashboard`. Only the ones you approve reach the other agents, merged so that only the final shape arrives. See [PROGRESS.md](PROGRESS.md).
+>
+> **Trying bridge for a week?** Start with [TRYING.md](TRYING.md).
 
 ## Requirements
 

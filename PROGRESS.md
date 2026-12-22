@@ -342,6 +342,14 @@ Measured, nothing built. `eval/bench/bench.mjs` times bridge's real code and che
   - `bridge approve` and `bridge dashboard` both refused to run from the agent's shell and said to run them yourself.
 - **Fixed:** the README setup used this machine's path (`~/Desktop/Bridge`); it now says `path/to/bridge`.
 - **Needs you:** approving in your own terminal, real Cursor and Antigravity runs (EVAL.md), and giving bridge to other developers.
+- **For the developers you give it to:** [TRYING.md](TRYING.md) covers:
+  - who bridge is for;
+  - setup on their own project;
+  - what to do during a week;
+  - 7 questions to answer afterwards, including whether they turned it on again without being reminded;
+  - how to remove it.
+
+  The README's status line now says Features 1–6 and links to TRYING.md.
 
 ### How to check Feature 6
 1. `cd ~/Desktop/Bridge && npm run build && node eval/bench/bench.mjs`. It takes about 45 s and prints the tables. `BENCH_SIZES=500,5000` changes the sizes.
