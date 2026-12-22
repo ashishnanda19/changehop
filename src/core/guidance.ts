@@ -1,0 +1,27 @@
+/**
+ * What every agent should know about bridge, in a neutral form. Each
+ * adapter renders this into its own rule format (CLAUDE.md section,
+ * Cursor .mdc rule, ...), so all agents get the same instructions.
+ */
+export const GUIDANCE_TITLE = "bridge: keep the other agents in sync";
+
+export const GUIDANCE_DESCRIPTION =
+  "Before frontend work, get and apply API updates from other agents via bridge; after changing an API, publish it.";
+
+export const GUIDANCE_BODY = `This project uses bridge (the "bridge" MCP server) to pass short, approved updates between the coding agents working on it.
+
+**Before starting a task, and always before any frontend work:**
+1. Call the bridge \`get_updates\` tool.
+2. For each update, call \`get_details\` with its id. Then change the code that uses those endpoints so it matches the new request and response shapes exactly.
+3. When your code matches, call \`ack_update\` with that id. Do not acknowledge an update you have not applied.
+
+**After you change any API route, request shape or response shape:**
+- Call \`publish_change\` before you finish. List every changed endpoint with its complete request and response shape after the change, not just the difference: the other agent may not have your files.
+- Set \`breaking: true\` if code using the old version stops working (renamed or removed fields, changed types, removed routes).
+- Publish once per logical change.
+
+**Never:**
+- Never run \`bridge approve\` or \`bridge reject\`, and never edit the \`.bridge/\` folder. Approving changes is the human's job.
+- Never put secrets, tokens or \`.env\` values in a published change.
+
+If a bridge tool returns an error, follow its "What to do next" line, or tell the user.`;

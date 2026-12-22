@@ -138,3 +138,20 @@ export function migrate(db: Db, dbPath = "the database"): void {
 export function now(): string {
   return new Date().toISOString();
 }
+
+/**
+ * Run `fn` in one write transaction. IMMEDIATE takes the write lock at the
+ * start, so with busy_timeout a second process waits its turn instead of
+ * failing halfway through.
+ */
+export function transaction<T>(db: Db, fn: () => T): T {
+  db.exec("BEGIN IMMEDIATE;");
+  try {
+    const result = fn();
+    db.exec("COMMIT;");
+    return result;
+  } catch (err) {
+    db.exec("ROLLBACK;");
+    throw err;
+  }
+}

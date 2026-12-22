@@ -4,8 +4,8 @@
 
 | Step | What | Status |
 | ---- | ---- | ------ |
-| 1 | Foundation: setup, database, ping, `bridge init`, demo app, README | **Done, waiting for your check** |
-| 2 | Tools: publish_change, get_updates, get_details, ack_update, agent rules | Not started |
+| 1 | Foundation: setup, database, ping, `bridge init`, demo app, README | Done |
+| 2 | Tools: publish_change, get_updates, get_details, ack_update, agent rules | **Done, waiting for your check** |
 | 3 | Approval CLI: pending, approve, reject, log | Not started |
 | 4 | Less noise: diff checks, merging, reverts | Not started |
 | 5 | EVAL.md | Not started |
@@ -33,6 +33,24 @@ Verified for real (2026-12-22):
 - **Cursor config:** the exact command in the demo's `.cursor/mcp.json`, started from another folder by an MCP client, returned `You are: cursor (Cursor)` with the same root, and saw claude-code as last seen.
 - **Not yet verified:** Cursor's own app calling ping. There is no Cursor CLI on this machine, so this needs you (README, Test step 4).
 
-### Open items for later steps
-- Agent rules files (`CLAUDE.md` section, `.cursor/rules/bridge.mdc`): step 2.
-- DECISIONS #3 (the server starts on setup errors instead of refusing) is flagged for your review.
+## Step 2: The four tools (2026-12-22)
+
+**Done when:** you rename a response field in the demo through Claude Code, and Cursor updates the frontend without you explaining the change.
+
+Built:
+- `publish_change`: validates input and names each missing or bad field, refuses secrets and `.env` values, records branch, commit and uncommitted state, and supersedes older versions of the same endpoints. **For step 2 only, changes are approved straight away** (`AUTO_APPROVE` in `src/core/changes.ts`).
+- `get_updates`: approved changes from other agents that this agent has not acknowledged, breaking first. Never shows its own changes, except its own rejected ones.
+- `get_details`: one change in full. Refuses pending or rejected changes from other agents.
+- `ack_update`: per-agent read state. Idempotent.
+- Rules written by `bridge init`: a `CLAUDE.md` section (publish after API changes) and `.cursor/rules/bridge.mdc` (get, apply, ack before frontend work). Formats checked against the current docs.
+
+Tests: 120 passing. New tests cover input validation (every field), secrets, publish, filtering of own and acknowledged changes, superseding, visibility, acks, rules files, and end-to-end over stdio, including two processes publishing and reading at once (50 parallel writes).
+
+Verified for real (2026-12-22, fresh demo):
+- **Claude Code**, asked only to "rename name to fullName in the backend", called `publish_change` on its own because of the CLAUDE.md rule. It sent three endpoints, all marked breaking, with complete shapes.
+- **A Claude stand-in for Cursor**, connected as `cursor` and given only the Cursor rule text and an unrelated frontend task ("add a loading message"), called `get_updates`, applied `fullName` in the two places that used `name`, and called `ack_update`.
+- **Not yet verified:** the Cursor app itself (no Cursor CLI here). This is the test in "How to try step 2".
+
+### Open items
+- DECISIONS #3 (the server starts on setup errors) and #23 (stricter superseding) are flagged for your review.
+- Step 3 must set `AUTO_APPROVE = false`.

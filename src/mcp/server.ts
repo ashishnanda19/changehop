@@ -1,12 +1,15 @@
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult, type Tool } from "@modelcontextprotocol/sdk/types.js";
+import { z } from "zod";
 import { listAgents, markSeen, resolveAgent, type AgentRecord } from "../core/agents.js";
+import { ackUpdate, getDetails, isAcked, listUpdates, publishChange, publishInputSchema } from "../core/changes.js";
 import { openDatabase, type Db } from "../core/db.js";
 import { describeError } from "../core/errors.js";
 import { currentBranch } from "../core/git.js";
 import { resolveLocation, type Location } from "../core/location.js";
 import { BRIDGE_VERSION } from "../core/version.js";
+import { formatAck, formatDetails, formatPublished, formatUpdates } from "./format.js";
 
 /** Everything a tool needs: who is calling and where the shared data is. */
 export interface ToolContext {
@@ -42,22 +45,6 @@ export function setUp(cwd: string, env: ServerEnv): Setup {
   }
 }
 
-function text(body: string, isError = false): CallToolResult {
-  return { content: [{ type: "text", text: body }], ...(isError ? { isError: true } : {}) };
-}
-
-function withContext(setup: Setup, run: (ctx: ToolContext) => string): () => CallToolResult {
-  return () => {
-    if (!setup.ok) return text(setup.error, true);
-    try {
-      markSeen(setup.ctx.db, setup.ctx.agent.id);
-      return text(run(setup.ctx));
-    } catch (err) {
-      return text(describeError(err), true);
-    }
-  };
-}
-
 export function pingText(ctx: ToolContext): string {
   const others = listAgents(ctx.db).filter((a) => a.id !== ctx.agent.id);
   const otherLines = others.length
@@ -74,20 +61,131 @@ export function pingText(ctx: ToolContext): string {
   ].join("\n");
 }
 
-export function createServer(setup: Setup): McpServer {
-  const server = new McpServer({ name: "bridge", version: BRIDGE_VERSION });
+// ---------------------------------------------------------------------------
+// Tools
+// ---------------------------------------------------------------------------
 
-  server.registerTool(
-    "ping",
-    {
+interface ToolDef {
+  tool: Tool;
+  run: (ctx: ToolContext, args: Record<string, unknown>) => string;
+}
+
+function jsonSchema(schema: z.ZodType): Tool["inputSchema"] {
+  const { $schema: _ignored, ...rest } = z.toJSONSchema(schema, { io: "input" }) as Record<string, unknown>;
+  return rest as Tool["inputSchema"];
+}
+
+const idSchema = z
+  .object({
+    id: z.union([z.string(), z.number()]).describe('The change id from get_updates, e.g. "c12".'),
+  })
+  .strict();
+
+export const TOOLS: ToolDef[] = [
+  {
+    tool: {
+      name: "ping",
       title: "Ping bridge",
       description:
         "Check that bridge is connected. Returns which agent you are, the repo root bridge sees, your checkout and branch, the shared database, and the other agents.",
+      inputSchema: { type: "object", properties: {} },
       annotations: { readOnlyHint: false, idempotentHint: true, openWorldHint: false },
     },
-    withContext(setup, pingText),
-  );
+    run: (ctx) => pingText(ctx),
+  },
+  {
+    tool: {
+      name: "publish_change",
+      title: "Publish an API change",
+      description:
+        "Tell the other agents about an API change you made: changed routes, request shapes or response shapes. " +
+        "Call it after changing any API route, request or response. Give the complete shapes after the change, because the reader may not have your files. " +
+        "A human approves the change before other agents see it.",
+      inputSchema: jsonSchema(publishInputSchema),
+      annotations: { readOnlyHint: false, idempotentHint: false, destructiveHint: false, openWorldHint: false },
+    },
+    run: (ctx, args) =>
+      formatPublished(
+        publishChange({ db: ctx.db, agentId: ctx.agent.id, worktree: ctx.location.worktree, root: ctx.location.root }, args),
+      ),
+  },
+  {
+    tool: {
+      name: "get_updates",
+      title: "Get updates from other agents",
+      description:
+        "List approved changes from other agents that you have not acknowledged yet, in short form, breaking changes first. " +
+        "Call it before starting a task, and always before frontend work. For each update: call get_details, update your code, then ack_update.",
+      inputSchema: { type: "object", properties: {} },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    run: (ctx) => formatUpdates(listUpdates(ctx.db, ctx.agent.id), ctx.agent.id),
+  },
+  {
+    tool: {
+      name: "get_details",
+      title: "Get one change in full",
+      description:
+        "Return one change in full: summary, reason, every endpoint with its complete request and response shape, files, branch and commit.",
+      inputSchema: jsonSchema(idSchema),
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    run: (ctx, args) => {
+      const change = getDetails(ctx.db, ctx.agent.id, args.id);
+      return formatDetails(change, ctx.agent.id, isAcked(ctx.db, ctx.agent.id, change.seq));
+    },
+  },
+  {
+    tool: {
+      name: "ack_update",
+      title: "Mark an update as handled",
+      description:
+        "Mark an update as handled after your code matches it. It then no longer appears in get_updates. Do not acknowledge an update you have not applied.",
+      inputSchema: jsonSchema(idSchema),
+      annotations: { readOnlyHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    run: (ctx, args) => formatAck(ackUpdate(ctx.db, ctx.agent.id, args.id)),
+  },
+];
 
+const INSTRUCTIONS =
+  "bridge passes short, human-approved updates between the coding agents on this repo. " +
+  "Before a task (always before frontend work), call get_updates; for each update call get_details, apply it, then ack_update. " +
+  "After changing any API route, request or response, call publish_change with the complete new shapes. " +
+  "Never run `bridge approve` or `bridge reject`; approval is the human's job.";
+
+function text(body: string, isError = false): CallToolResult {
+  return { content: [{ type: "text", text: body }], ...(isError ? { isError: true } : {}) };
+}
+
+/** Run one tool call. Every failure becomes a tool error that says what to do next. */
+export function callTool(setup: Setup, name: string, args: unknown): CallToolResult {
+  const def = TOOLS.find((t) => t.tool.name === name);
+  if (!def) {
+    return text(
+      `There is no bridge tool called "${name}".\nWhat to do next: use one of ${TOOLS.map((t) => t.tool.name).join(", ")}.`,
+      true,
+    );
+  }
+  if (!setup.ok) return text(setup.error, true);
+  try {
+    markSeen(setup.ctx.db, setup.ctx.agent.id);
+    const safeArgs = args && typeof args === "object" && !Array.isArray(args) ? (args as Record<string, unknown>) : {};
+    return text(def.run(setup.ctx, safeArgs));
+  } catch (err) {
+    return text(describeError(err), true);
+  }
+}
+
+export function createServer(setup: Setup): Server {
+  // The low-level Server is used on purpose: McpServer validates input
+  // itself and returns raw zod errors, but bridge must name the missing
+  // field and say what to do next.
+  const server = new Server({ name: "bridge", version: BRIDGE_VERSION }, { capabilities: { tools: {} }, instructions: INSTRUCTIONS });
+  server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: TOOLS.map((t) => t.tool) }));
+  server.setRequestHandler(CallToolRequestSchema, async (request) =>
+    callTool(setup, request.params.name, request.params.arguments ?? {}),
+  );
   return server;
 }
 
@@ -99,10 +197,8 @@ export async function runStdioServer(cwd = process.cwd(), env: ServerEnv = proce
     process.stderr.write(`[bridge] setup problem, every tool will report it:\n${setup.error}\n`);
   }
   const server = createServer(setup);
-  const transport = new StdioServerTransport();
-  await server.connect(transport);
-
-  server.server.onclose = () => {
+  await server.connect(new StdioServerTransport());
+  server.onclose = () => {
     if (setup.ok) setup.ctx.db.close();
   };
 }

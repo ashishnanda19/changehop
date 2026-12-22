@@ -1,0 +1,158 @@
+// End-to-end over stdio: the four tools, used by two real server processes,
+// the way Claude Code and Cursor use them.
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { fileURLToPath } from "node:url";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { afterEach, describe, expect, it } from "vitest";
+import { init } from "../src/core/init.js";
+import { makeRepo } from "./helpers.js";
+
+const BIN = fileURLToPath(new URL("../bin/bridge.js", import.meta.url));
+const clients: Client[] = [];
+afterEach(async () => {
+  await Promise.all(clients.splice(0).map((c) => c.close()));
+});
+
+async function agent(name: string, repo: string) {
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: [BIN, "mcp"],
+    env: { ...(process.env as Record<string, string>), BRIDGE_AGENT: name, BRIDGE_WORKTREE: repo },
+    stderr: "pipe",
+  });
+  const client = new Client({ name: `test-${name}`, version: "0" });
+  await client.connect(transport);
+  clients.push(client);
+  return async (tool: string, args: Record<string, unknown> = {}) => {
+    const r = await client.callTool({ name: tool, arguments: args });
+    return { text: (r.content as Array<{ text: string }>)[0]!.text, isError: r.isError === true };
+  };
+}
+
+function setup() {
+  const repo = makeRepo();
+  init({ cwd: repo, env: {}, launch: { command: process.execPath, args: [BIN, "mcp"] } });
+  return repo;
+}
+
+const renameChange = {
+  summary: "GET /api/users/:id and GET /api/users now return fullName instead of name.",
+  reason: "Product wants full names everywhere.",
+  endpoints: [
+    { method: "GET", path: "/api/users", request_shape: "none", response_shape: "Array<{ id: number; fullName: string; email: string }>", breaking: true },
+    { method: "GET", path: "/api/users/:id", request_shape: "none", response_shape: "{ id: number; fullName: string; email: string }", breaking: true },
+  ],
+  files: ["backend/app.js", "backend/store.js"],
+};
+
+describe("the four tools over stdio", () => {
+  it("advertises all tools, with publish_change's required fields in its schema", async () => {
+    const repo = setup();
+    const transport = new StdioClientTransport({
+      command: process.execPath,
+      args: [BIN, "mcp"],
+      env: { ...(process.env as Record<string, string>), BRIDGE_AGENT: "cursor", BRIDGE_WORKTREE: repo },
+    });
+    const client = new Client({ name: "t", version: "0" });
+    await client.connect(transport);
+    clients.push(client);
+    const { tools } = await client.listTools();
+    expect(tools.map((t) => t.name)).toEqual(["ping", "publish_change", "get_updates", "get_details", "ack_update"]);
+    const publish = tools.find((t) => t.name === "publish_change")!;
+    expect(publish.inputSchema.required).toEqual(["summary", "reason", "endpoints", "files"]);
+    expect(JSON.stringify(publish.inputSchema)).toContain('"required":["method","path","request_shape","response_shape","breaking"]');
+    expect(client.getInstructions()).toContain("Never run `bridge approve`");
+  });
+
+  it("claude-code publishes, cursor reads, applies and acknowledges", async () => {
+    const repo = setup();
+    const claude = await agent("claude-code", repo);
+    const cursor = await agent("cursor", repo);
+
+    const published = await claude("publish_change", renameChange);
+    expect(published.isError).toBe(false);
+    expect(published.text).toContain("Published c1. It was approved automatically");
+
+    expect((await claude("get_updates")).text).toContain("No new updates");
+
+    const updates = await cursor("get_updates");
+    expect(updates.text).toContain("1 update to handle");
+    expect(updates.text).toMatch(/c1 {2}BREAKING {2}from claude-code, branch main, commit [0-9a-f]{7}/);
+    expect(updates.text).toContain("GET /api/users (breaking), GET /api/users/:id (breaking)");
+    expect(updates.text).toContain(renameChange.summary);
+
+    const details = await cursor("get_details", { id: "c1" });
+    expect(details.text).toContain("Response: { id: number; fullName: string; email: string }");
+    expect(details.text).toContain("Reason: Product wants full names everywhere.");
+    expect(details.text).toContain("Files changed by claude-code (may not be in your checkout): backend/app.js, backend/store.js");
+    expect(details.text).toContain("Next: update your code to match, then call ack_update with id c1.");
+
+    const ack = await cursor("ack_update", { id: "c1" });
+    expect(ack.text).toContain("Acknowledged c1.");
+    expect(ack.text).toContain("No updates left.");
+    expect((await cursor("get_updates")).text).toContain("No new updates");
+    expect((await cursor("get_details", { id: "c1" })).text).toContain("You acknowledged this at");
+  });
+
+  it("refuses incomplete input with a message naming the missing field", async () => {
+    const repo = setup();
+    const claude = await agent("claude-code", repo);
+    const { endpoints, ...noEndpoints } = renameChange;
+    const result = await claude("publish_change", noEndpoints);
+    expect(result.isError).toBe(true);
+    expect(result.text).toContain("publish_change was not saved: Missing field: endpoints");
+    expect(result.text).toContain("What to do next:");
+    expect(endpoints).toHaveLength(2);
+  });
+
+  it("explains a bad id", async () => {
+    const repo = setup();
+    const cursor = await agent("cursor", repo);
+    const result = await cursor("ack_update", {});
+    expect(result.isError).toBe(true);
+    expect(result.text).toContain('ack_update needs a change id like "c12", but got nothing');
+  });
+
+  it("two processes publishing and reading at the same time lose nothing", async () => {
+    const repo = setup();
+    const claude = await agent("claude-code", repo);
+    const cursor = await agent("cursor", repo);
+    const N = 25;
+    const change = (who: string, i: number) => ({
+      ...renameChange,
+      summary: `${who} change ${i}.`,
+      endpoints: [{ ...renameChange.endpoints[0]!, path: `/api/${who}/${i}`, breaking: false }],
+    });
+
+    const results = await Promise.all([
+      ...Array.from({ length: N }, (_, i) => claude("publish_change", change("claude", i))),
+      ...Array.from({ length: N }, (_, i) => cursor("publish_change", change("cursor", i))),
+      ...Array.from({ length: N }, () => cursor("get_updates")),
+    ]);
+    expect(results.filter((r) => r.isError).map((r) => r.text)).toEqual([]);
+
+    const db = new DatabaseSync(join(repo, ".bridge", "bridge.db"));
+    const rows = db.prepare("SELECT from_agent, count(*) AS n, count(DISTINCT seq) AS d FROM changes GROUP BY from_agent ORDER BY from_agent").all();
+    expect(rows).toEqual([
+      { from_agent: "claude-code", n: N, d: N },
+      { from_agent: "cursor", n: N, d: N },
+    ]);
+    expect(db.prepare("SELECT count(*) AS n FROM change_endpoints").get()).toEqual({ n: 2 * N });
+    db.close();
+
+    // Each side sees exactly the other's changes, then acknowledges them all at once.
+    const forCursor = (await cursor("get_updates")).text;
+    expect(forCursor).toContain(`${N} updates to handle`);
+    expect(forCursor).not.toContain("cursor change");
+    const updateIds = [...forCursor.matchAll(/^(c\d+) /gm)].map((m) => m[1]!);
+    const acks = await Promise.all([
+      ...updateIds.map((id) => cursor("ack_update", { id })),
+      ...Array.from({ length: N }, () => claude("get_updates")),
+    ]);
+    expect(acks.filter((r) => r.isError)).toEqual([]);
+    expect((await cursor("get_updates")).text).toContain("No new updates");
+    expect((await claude("get_updates")).text).toContain(`${N} updates to handle`);
+  });
+});

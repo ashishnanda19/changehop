@@ -64,7 +64,8 @@ describe("bridge init", () => {
     const repo = makeRepo();
     init({ cwd: repo, env: {}, launch: { command: "/old/node", args: ["/old/bridge/bin/bridge.js", "mcp"] } });
     const again = init({ cwd: repo, env: {}, launch });
-    expect(again.files.every((f) => f.action === "updated")).toBe(true);
+    const configs = again.files.filter((f) => f.path.endsWith("mcp.json"));
+    expect(configs.map((f) => f.action)).toEqual(["updated", "updated"]);
     expect(readJson(join(repo, ".mcp.json")).mcpServers.bridge.command).toBe(launch.command);
   });
 

@@ -4,7 +4,7 @@ bridge lets one developer run several coding agents on one git repo. When one ag
 
 Version 1 covers API changes made by **Claude Code** (backend) and used by **Cursor** (frontend). Everything runs locally: no accounts, no telemetry.
 
-> **Status: step 1 of 5 (foundation).** Both agents can connect and call `ping`, and the database schema for changes is in place. Publishing and reading updates arrive in step 2, and approval in step 3. See [PROGRESS.md](PROGRESS.md).
+> **Status: step 2 of 5 (tools).** Agents can publish, read, inspect and acknowledge API changes. **In this step, published changes are approved automatically.** Human approval (`bridge approve`) arrives in step 3. See [PROGRESS.md](PROGRESS.md). Publishing and reading updates arrive in step 2, and approval in step 3. See [PROGRESS.md](PROGRESS.md).
 
 ## Requirements
 
@@ -87,12 +87,25 @@ bridge init
 - creates `.bridge/bridge.db` in the repo's main checkout and adds `.bridge/` to `.gitignore`
 - registers the two agents, `claude-code` and `cursor`
 - adds a `bridge` server (`"type": "stdio"`) to `.mcp.json` (Claude Code) and `.cursor/mcp.json` (Cursor). It leaves every other server alone, and it refuses to replace a `bridge` entry that some other tool wrote.
+- adds the agent rules: a marked section in `CLAUDE.md` (your own text in that file is kept), and `.cursor/rules/bridge.mdc` (always applied). Both say: call `get_updates` before a task and always before frontend work, then apply and `ack_update` each update. After changing an API, call `publish_change`. Never approve changes.
 
 The configs contain absolute paths to this copy of bridge and to the Node that ran `init`. If you move either one, run `bridge init` again.
 
 ### Worktrees
 
 If your agents work in separate git worktrees, run `bridge init` once in each worktree. Each agent's config records its own worktree, so updates can name the right branch. All worktrees share one database, which lives in the main checkout.
+
+## MCP tools
+
+| Tool             | What it does                                                                                                   |
+| ---------------- | -------------------------------------------------------------------------------------------------------------- |
+| `ping`           | Shows which agent you are, the repo root, your branch and the other agents                                     |
+| `publish_change` | Stores an API change: `summary`, `reason`, `endpoints` (`method`, `path`, `request_shape`, `response_shape`, `breaking`) and `files`. Branch and commit are recorded automatically |
+| `get_updates`    | Lists approved changes from other agents that you have not acknowledged, breaking first. Never shows your own changes, except your rejected ones |
+| `get_details`    | Shows one change in full, including the complete shapes                                                        |
+| `ack_update`     | Marks a change as handled, so it leaves `get_updates`                                                          |
+
+Incomplete input is refused with a message that names each missing field, for example `Missing field: endpoints[0].response_shape`. A change that contains a secret (an API key, a token, a password, or a value from your `.env`) is refused and nothing is stored.
 
 ## Commands
 
@@ -112,7 +125,9 @@ Every bridge error ends with **What to do next**. If an agent's MCP config is wr
 
 Nothing reaches another agent until you approve it with `bridge approve`. That command asks for confirmation in an interactive terminal, and the rules bridge installs tell agents never to run it. **However, the agents have shell access to the same machine.** A determined or confused agent could still bypass this, for example by editing the database directly. Treat approval as a safety net against mistakes, not as protection against a hostile agent.
 
-bridge never stores secrets on purpose: published changes are checked for keys, tokens and `.env` values and refused if any are found. *(The check arrives with publishing in step 2.)*
+bridge never stores secrets on purpose: published changes are checked for keys, tokens and `.env` values, and refused if any are found. The check is pattern-based, so it is a safety net and not a guarantee.
+
+**Step 2 only:** changes are approved as soon as they are published, so they reach the other agent without you seeing them first. Step 3 turns this off.
 
 ## Development
 

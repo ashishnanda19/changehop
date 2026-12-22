@@ -45,3 +45,29 @@ Small technical decisions, made without asking, with the reason. Newest at the b
 19. **The full schema from SPEC.md is in place now (migration 2), but nothing writes to it until step 2.** Tables: `changes`, `change_endpoints`, `change_files` and `acks` (per-agent read state). Endpoints and files have their own tables rather than JSON columns, so later features (contract check, file ownership) can query them. CHECK constraints enforce the four statuses, HTTP methods, paths starting with `/`, 0/1 flags and length limits. Branch, commit and a dirty flag are stored because updates must name the branch and commit. It is a new migration rather than an edit to migration 1, so a demo database you already created upgrades in place.
 
 20. **The demo uses Express 5 with an in-memory store and a plain HTML and JS frontend.** `createApp()` is separate from `server.js` so tests can start it on a random port. Each app gets a fresh store. Express is a devDependency of bridge only so the demo's tests can run; the demo has its own `package.json`. `npm run demo` runs `npm install` in the new folder (`--skip-install` exists for tests). The demo's `.gitignore` also ignores `package-lock.json`, so the working tree stays clean.
+
+## Step 2: The four tools (2026-12-22)
+
+21. **The MCP server uses the SDK's low-level `Server` instead of `McpServer`.** `McpServer` validates tool input itself and returns raw zod errors. bridge must name each missing field and say what to do next, so it validates itself. The SDK marks `Server` as deprecated except "for advanced use cases", and this is one. Tool schemas are still published as JSON Schema generated from the same zod schemas, so agents see the required fields.
+
+22. **Every `publish_change` field is required.** `request_shape` is required even for GET requests; the agent writes `"none"`. At least one endpoint and one file are required. Limits: summary 400 characters, reason 1000, each shape 2000, at most 20 endpoints and 100 files. Methods must be in capitals. Unknown fields are refused with a "did you mean" hint (for example `response` becomes `response_shape`). All problems are listed at once.
+
+23. **Superseding is stricter than SPEC.md.** *Flagged for review.* An older change is superseded only if (a) the same agent published it, (b) the newer change covers **every** one of its endpoints, and (c) no breaking endpoint would be replaced by a non-breaking one. Without (b), a change to two endpoints would disappear when only one was updated. Without (c), a reader who skipped the old change would never learn that something broke. VISION step 4 says "never cut a breaking change". Without (a), one agent could silently hide another agent's change.
+
+24. **The secret scanner is heuristic and errs toward refusing.** It checks known token formats (AWS, GitHub, Slack, Stripe, Anthropic, `sk-` keys, Google, private keys, JWTs), passwords inside URLs, and assignments such as `password = ...`. Type words (`string`) and placeholders (`<your key>`, `process.env.X`) are allowed. Long random strings are refused if they are at least 32 characters, mix upper case, lower case and 4 or more digits, and have high entropy. Paths and lower-case hex (git hashes) are allowed. Values from `.env*` files in the worktree and the root are refused if they are at least 8 characters and contain a digit or symbol, or are 16 or more characters, so `development` and `3000` do not block. `.env.example`, `.sample`, `.template` and `.dist` files are ignored. The error names the field and the kind of secret, and never repeats the secret.
+
+25. **"Uncommitted" means the listed files have uncommitted edits.** It does not mean anything in the checkout is dirty. Otherwise the untracked `.mcp.json` and rules files in every demo would flag every change.
+
+26. **File paths are normalized to repo-relative POSIX paths.** Paths outside the repo are refused. Existence is not checked, because a change may delete a file. Comparing claims against the git diff is step 4.
+
+27. **Rules come from one neutral text (`src/core/guidance.ts`) that each adapter renders.** Claude Code gets a section in `CLAUDE.md` between `<!-- bridge:start -->` and `<!-- bridge:end -->`. Claude Code strips HTML comments, so the markers cost nothing, and text outside them is never touched. Cursor gets `.cursor/rules/bridge.mdc` with `alwaysApply: true`; its docs say a plain `.md` file in `.cursor/rules` is ignored. A `bridge.mdc` that bridge did not write is never overwritten. Both rules include the get/apply/ack flow and the publish rule, because either agent can be on either side.
+
+28. **The server's MCP `instructions` repeat the rules in four sentences.** This is a backup for clients that read instructions but not rules.
+
+29. **Step 2 auto-approval is a single constant, `AUTO_APPROVE` in `src/core/changes.ts`.** Publishing stores the change as `pending` and then approves it in the same transaction, using the same approval code that `bridge approve` will use in step 3. The publish reply says plainly that it was approved automatically.
+
+30. **`get_updates` shows only the short form from the spec, not the shapes.** The rule tells the agent to call `get_details` for each update. This keeps the list short when there are many updates.
+
+31. **`ack_update` rules.** Acknowledging twice is harmless and says so. You cannot acknowledge your own approved change, because only readers acknowledge. You can acknowledge your own rejected change, to dismiss it. Superseded changes can be acknowledged. Pending changes from others are refused and described as "waiting for human approval".
+
+32. **Concurrency.** Every write is one `BEGIN IMMEDIATE` transaction with a 5-second busy timeout. The end-to-end test runs 50 publishes and 25 reads in parallel across two server processes, then 25 acknowledgements in parallel with reads, and checks that nothing is lost or duplicated.
