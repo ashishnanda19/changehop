@@ -62,7 +62,11 @@ Where these conflict with the sections above, these win.
 - **Rejections** are shown to the publishing agent in `get_updates` until it acknowledges them. They are never shown to other agents.
 
 ### Superseding
-- When a change is approved, any older pending or approved change for the same method and path becomes `superseded`. Paths are compared with parameter names and a trailing slash ignored (`/users/:id` is `/users/{id}`).
+- When a change is approved, an older pending or approved change becomes `superseded` only if all three hold (DECISIONS #23):
+  - the same agent published it;
+  - the newer change covers every one of its endpoints (same method and path);
+  - no endpoint it marked breaking is replaced by a non-breaking one.
+- Otherwise the older change stays, and the reader still gets one merged update per endpoint. Paths are compared with parameter names and a trailing slash ignored (`/users/:id` is `/users/{id}`).
 - An approved change stays visible until the newer change is also approved. A pending change never hides an approved one.
 
 ### Approval

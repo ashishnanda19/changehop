@@ -141,7 +141,7 @@ Verified for real (fresh demo): Claude Code made the three edits as three separa
 [EVAL.md](EVAL.md) describes 5 frontend tasks on the demo app: a renamed field, a new field plus an unrelated change, a new endpoint with a changed request, pagination, and a new error format. Each task is run once with Cursor reading the backend itself (through a matching "explore the backend" rule) and once with bridge, recording Cursor tokens, whether it worked, hand corrections, and publish quality. Run it now that step 4 is built; record the bridge commit in the guide.
 
 ### Open items
-- DECISIONS #3 (the server starts on setup errors) and #23 (stricter superseding) are still flagged for your review.
+- DECISIONS #3 (the server starts on setup errors) and #23 (stricter superseding): decided, both kept as built (DECISIONS #117). SPEC.md "Superseding" updated to match.
 - prompt.md: Steps 0–4 and the EVAL guide are done. You started Feature 1 (the dashboard) and Feature 2 (contract check) on 2026-12-22. The other features (lane lock, third agent, skills, vector store) still wait, as prompt.md says, until the EVAL.md runs show a real saving and other developers use bridge again on their own.
 
 ### Stand-in runs (2026-12-22)
