@@ -323,7 +323,7 @@ These are **not** the real Cursor runs. Claude (`claude -p`) stood in for Cursor
 Claude Code's backend runs cost $2.46 for the 5 tasks; that cost is shared by every arm. Publishing was good in all 5: Claude Code published unprompted, listed every endpoint, and marked breaking changes correctly. In task 2 it split the order and email changes into two changes, and in task 5 it listed all 6 endpoints whose errors changed.
 
 **What it shows:**
-- **Same checkout: bridge costs more.** Reading this demo's tiny backend (one 80-line file with its shapes documented at the top) is cheap. The stand-in with bridge still read the backend in 4 of 5 tasks to double-check the update, because the files were there. bridge adds about 3 turns, each re-reading the whole context: loading the MCP tools (a Claude Code step that Cursor may not need), `get_updates` and `ack_update`.
+- **Same checkout: bridge costs more.** Reading this demo's tiny backend (one 80-line file with its shapes documented at the top) is cheap. The stand-in with bridge still read the backend in 4 of 5 tasks to double-check the update, because the files were there. bridge's own steps (loading its tools, `get_updates`, `ack_update`) add model calls, and each call re-reads the whole context: 40 calls with bridge against 32 without, over the 5 tasks. (Corrected 2026-12-22: this used to say "about 3 turns"; the call-by-call analysis below shows it is closer to one or two calls per task, and that loading the tools never took a call of its own.)
 - **Separate branch: bridge is cheaper in every task,** −30% tokens and −16% cost. Without bridge, the stand-in had to dig through another branch with `git show`/`git diff` (5–10 git commands per task). With bridge it worked from the update and was told its own copies of the backend files are out of date.
 - **Correctness was equal:** 20 of 20 runs passed every check. On this demo, with a correct rule, the baseline did not fail. Without the hint about branch `main`, the separate-branch baseline could not have known about the change at all; that was not run.
 - **Not measured:** a backend too large to read in one go (where exploring gets expensive), several updates piling up, and real Cursor.
@@ -335,11 +335,43 @@ Claude Code's backend runs cost $2.46 for the 5 tasks; that cost is shared by ev
 | Same checkout | 1.51M / $0.85 | 1.99M / $0.95 (+32% / +11%) | 1.83M / $0.95 (+21% / +11%) |
 | Separate branch | 2.09M / $0.89 | 1.45M / $0.75 (−30% / −16%) | **1.27M / $0.69 (−39% / −23%)** |
 
-All 10 new runs passed every check. The agent opened backend files 5 times across the same-checkout tasks (11 before) and never in the separate-branch tasks (4 before). Per task, results swing in both directions: same-checkout task 1 cost more, while tasks 3 and 4 dropped below the `without` arm. With one run each, differences of about 10% are within noise. Overall: a clear further saving on separate branches; in a shared checkout bridge still costs more, by about the same amount.
+All 10 new runs passed every check, and none called `get_details`.
+
+**Analysis of the "trust the update" runs** (re-checked from the run logs on 2026-12-22; the numbers in the table above are confirmed):
+
+| | Same checkout: without / with / trust | Separate branch: without / with / trust |
+| --- | --- | --- |
+| Model calls (5 tasks) | 32 / 40 / 39 | 44 / 31 / 28 |
+| Wall time | 168 s / 167 s / 129 s | 251 s / 168 s / 127 s |
+| Backend files opened (Read, Grep, Glob) | 17 / 9 / 5 | not counted (see below) / 4 / 0 |
+| Checks passed | 5/5 / 5/5 / 5/5 | 5/5 / 5/5 / 5/5 |
+
+- **The rule does what it says.** With it, the agent no longer opened `backend/app.js`, where the API is defined, in any task. 4 of the 5 remaining same-checkout lookups are a single look at `backend/server.js` at the start of a run, to get its bearings. On the separate branch it opened no backend files at all. (Corrected: this section used to say 11 lookups before the rule; the recount from the logs is 9.)
+- **Some checking moved from reading code to running it.** In same-checkout tasks 1, 4 and 5 the agent started the backend and called it with `curl` to see the real responses. The old-rule arm did this too; the new rule did not stop it, and it is why task 1 cost more with the rule ($0.26 against $0.18). The rule does not forbid it, and it is reasonable testing, so it is left alone.
+- **Cost follows the number of model calls, not the size of the update.** Every call re-reads about 46k tokens of context in every arm; bridge's tools, rule and update add under 1k to that. So bridge saves when it saves calls (no `git show` digging on a separate branch: 6–7 shell calls per task without bridge), and costs more when its own steps add calls that reading an 80-line backend would not have needed.
+- **The rule's own effect is within noise.** Compared with the old rule, task by task:
+
+  | Tokens, trust rule vs old rule | Task 1 | Task 2 | Task 3 | Task 4 | Task 5 | Total |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | Same checkout | +17% | +24% | −22% | −26% | −13% | −8% (cost the same) |
+  | Separate branch | −1% | −3% | −33% | −46% | +25% | −13% (cost −9%) |
+
+  Single tasks swing by ±25% either way, and each cell is one run, so a total difference of 8–13% cannot be told apart from chance. The separate-branch direction is fairly consistent (4 of 5 tasks lower), but it is not proven. The rule was kept because it does what it is meant to (no re-reading of backend code), it never hurt correctness, and it made runs faster, not because of a measured saving.
+- **What is solid:** on the separate branch, bridge with the trust rule used fewer tokens than no bridge in **all 5 tasks** (−28% to −59%). That result does not depend on one lucky task.
+- **Caveats:**
+  - one run per task in each arm;
+  - the stand-in is Claude Sonnet 5.5, not Cursor;
+  - the demo backend is tiny, which favours reading it over asking bridge.
+
+  `metrics.py` counts only Read, Grep and Glob calls as backend lookups, so it misses the separate-branch `without` arm's `git show` calls made through the shell. That arm's lookups appear as shell calls instead.
+- **To get a firmer answer:**
+  - run each of the 10 trust-rule cells twice more (about $8) and compare the spread;
+  - add one task on a backend too large to read in one go;
+  - make `metrics.py` count `git show`/`git diff` of backend paths as backend lookups.
 
 **Bugs found by these runs** (all fixed, with tests):
 - A false "file has no changes" warning when one set of edits is published as two changes (DECISIONS #60).
 - In a separate checkout, updates said "Files to read: backend/app.js" when that file was the old version (#62).
 - In the harness itself: the first run gave neither arm its rule text, so its results are void. They are kept in `results-2026-12-22-run1-invalid-no-rules.json` for the record (#63).
 
-**Against the gate in prompt.md** ("continue only if the evaluation shows a real saving"): **yes, when the agents work on separate branches or worktrees; no, when they share one checkout of a small project.** That matches what bridge is for: passing changes to an agent that cannot simply read them. The "trust the update" rule (measured above) widens the separate-branch saving to −39% tokens / −23% cost, but does not close the gap in a shared checkout.
+**Against the gate in prompt.md** ("continue only if the evaluation shows a real saving"): **yes, when the agents work on separate branches or worktrees; no, when they share one checkout of a small project.** That matches what bridge is for: passing changes to an agent that cannot simply read them. With the "trust the update" rule the separate-branch saving measured −39% tokens / −23% cost (−30% / −16% before). That difference is within single-run noise (see the analysis above); the saving against no bridge, in every task, is not. In a shared checkout the rule did not close the gap.
