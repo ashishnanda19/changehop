@@ -117,7 +117,7 @@ export const TOOLS: ToolDef[] = [
       title: "Get updates from other agents",
       description:
         "List approved changes from other agents that you have not acknowledged yet, breaking changes first. " +
-        "Each update gives the endpoints, what changed since the version you had, the complete new shapes and the files to read. " +
+        "Each update gives the endpoints, what changed since the version you had and the complete new shapes; trust them instead of re-reading the other agent's code. " +
         "Repeated changes to the same endpoints are merged into one update with an id like c1+c3; changes that were undone are skipped. " +
         "Call it before starting a task, and always before frontend work. For each update: update your code, then ack_update with the same id. Call get_details only for the reasons or full history.",
       inputSchema: { type: "object", properties: {} },

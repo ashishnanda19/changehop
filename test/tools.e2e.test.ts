@@ -154,7 +154,7 @@ describe("the four tools over stdio", () => {
     expect(updates.text).toContain("GET /api/users/:id  BREAKING");
     expect(updates.text).toContain("New response: { id: number; fullName: string; email: string }");
     expect(updates.text).toContain(`What changed: ${renameChange.summary}`);
-    expect(updates.text).toContain("Files to read: backend/app.js, backend/store.js");
+    expect(updates.text).toContain("Files, only if you need more than the shapes above: backend/app.js, backend/store.js");
     expect(updates.text).not.toContain(renameChange.reason);
 
     const details = await cursor("get_details", { id: "c1" });

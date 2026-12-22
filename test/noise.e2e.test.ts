@@ -116,7 +116,7 @@ describe("done when: only the final shape arrives", () => {
     expect(updates.text).toContain("c1+c2+c3  BREAKING  from claude-code");
     expect(updates.text).toContain("New response: { id: number; fullName: string; email: string; avatarUrl: string; createdAt: string }");
     expect(updates.text).toContain("- c1 (breaking): GET /api/users/:id returns fullName instead of name.");
-    expect(updates.text).toContain("Files to read: backend/app.js");
+    expect(updates.text).toContain("Files, only if you need more than the shapes above: backend/app.js");
     expect(updates.text.match(/New response:/g)).toHaveLength(1);
 
     const details = await cursor("get_details", { id: "c1+c2+c3" });
@@ -198,7 +198,7 @@ describe("done when: only the final shape arrives", () => {
     expect(elsewhere.text).toMatch(/Files changed \(on branch main, commit [0-9a-f]{7}\): backend\/app\.js\. Your checkout's copies differ from what was published/);
     expect(elsewhere.text).toContain("New response: { id: number; fullName: string; email: string }");
     const here = await (await agent("cursor", repo))("get_updates");
-    expect(here.text).toContain("Files to read: backend/app.js");
+    expect(here.text).toContain("Files, only if you need more than the shapes above: backend/app.js");
   });
 
   it("the same holds when Claude Code published before committing", async () => {
@@ -216,6 +216,6 @@ describe("done when: only the final shape arrives", () => {
     git(repo, "commit", "-qam", "rename");
     await bridge(repo, ["approve", "c1"]);
     expect((await (await agent("cursor", frontend))("get_updates")).text).toContain("+ uncommitted edits): backend/app.js. Your checkout's copies differ");
-    expect((await (await agent("cursor", repo))("get_updates")).text).toContain("Files to read: backend/app.js");
+    expect((await (await agent("cursor", repo))("get_updates")).text).toContain("Files, only if you need more than the shapes above: backend/app.js");
   });
 });

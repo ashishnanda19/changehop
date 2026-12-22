@@ -66,7 +66,7 @@ function filesLine(item: UpdateItem, has: HasFiles): string {
     const at = `branch ${c.gitBranch}${c.gitCommit ? `, commit ${c.gitCommit.slice(0, 7)}` : ""}${c.gitDirty ? " + uncommitted edits" : ""}`;
     return `    Files changed (on ${at}): ${files}. Your checkout's copies differ from what was published, so do not rely on them; the shapes above are complete.`;
   }
-  return `    Files to read: ${files}`;
+  return `    Files, only if you need more than the shapes above: ${files}`;
 }
 
 function shortItem(item: UpdateItem, has: HasFiles): string[] {
@@ -104,7 +104,7 @@ export function formatUpdates(view: ReaderView, agentId: string, has: HasFiles =
   }
   const lines = [
     `${items.length} update${items.length === 1 ? "" : "s"} to handle (breaking first).`,
-    "Each one lists the endpoints, what changed, the complete new shapes and the files to read. Change your code to match, then call ack_update with its id. Call get_details only if you need the reasons or the change-by-change history.",
+    "Each one lists the endpoints, what changed and the complete new shapes, approved by a human: trust them rather than re-reading the other agent's code. Change your code to match, then call ack_update with its id. Call get_details only if you need the reasons or the change-by-change history.",
     "",
   ];
   for (const item of items) {

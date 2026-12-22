@@ -328,9 +328,18 @@ Claude Code's backend runs cost $2.46 for the 5 tasks; that cost is shared by ev
 - **Correctness was equal:** 20 of 20 runs passed every check. On this demo, with a correct rule, the baseline did not fail. Without the hint about branch `main`, the separate-branch baseline could not have known about the change at all; that was not run.
 - **Not measured:** a backend too large to read in one go (where exploring gets expensive), several updates piling up, and real Cursor.
 
+**Rule change measured: "trust the update".** The rule and the update text now tell the frontend agent that the update is complete and human-approved, and not to re-read the other agent's code to double-check it (DECISIONS #64). Only the `with` arm was rerun; the `without` arms are unchanged.
+
+| Setup | Without bridge | With bridge, old rule | With bridge, "trust the update" |
+| --- | --- | --- | --- |
+| Same checkout | 1.51M / $0.85 | 1.99M / $0.95 (+32% / +11%) | 1.83M / $0.95 (+21% / +11%) |
+| Separate branch | 2.09M / $0.89 | 1.45M / $0.75 (−30% / −16%) | **1.27M / $0.69 (−39% / −23%)** |
+
+All 10 new runs passed every check. The agent opened backend files 5 times across the same-checkout tasks (11 before) and never in the separate-branch tasks (4 before). Per task, results swing in both directions: same-checkout task 1 cost more, while tasks 3 and 4 dropped below the `without` arm. With one run each, differences of about 10% are within noise. Overall: a clear further saving on separate branches; in a shared checkout bridge still costs more, by about the same amount.
+
 **Bugs found by these runs** (all fixed, with tests):
 - A false "file has no changes" warning when one set of edits is published as two changes (DECISIONS #60).
 - In a separate checkout, updates said "Files to read: backend/app.js" when that file was the old version (#62).
 - In the harness itself: the first run gave neither arm its rule text, so its results are void. They are kept in `results-2026-12-22-run1-invalid-no-rules.json` for the record (#63).
 
-**Against the gate in prompt.md** ("continue only if the evaluation shows a real saving"): **yes, when the agents work on separate branches or worktrees; no, when they share one checkout of a small project.** That matches what bridge is for: passing changes to an agent that cannot simply read them. It also suggests a cheap improvement to measure next: in a shared checkout, tell the frontend agent to trust the update instead of re-reading the backend.
+**Against the gate in prompt.md** ("continue only if the evaluation shows a real saving"): **yes, when the agents work on separate branches or worktrees; no, when they share one checkout of a small project.** That matches what bridge is for: passing changes to an agent that cannot simply read them. The "trust the update" rule (measured above) widens the separate-branch saving to −39% tokens / −23% cost, but does not close the gap in a shared checkout.

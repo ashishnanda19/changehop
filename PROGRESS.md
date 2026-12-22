@@ -142,7 +142,8 @@ Verified for real (fresh demo): Claude Code made the three edits as three separa
 All 5 EVAL.md tasks were run in two setups, with Claude (`claude -p`, Sonnet 5.5) standing in for Cursor and automatic checks in jsdom (`eval/standin/`, DECISIONS #61). Full tables are in EVAL.md under "Stand-in results".
 - **Same checkout:** with bridge **+32% tokens, +11% cost**. The demo backend is tiny, and the stand-in still re-read it to double-check the update.
 - **Separate branch** (the frontend agent's checkout does not have the backend change): with bridge **−30% tokens, −16% cost, cheaper in all 5 tasks**.
-- **Correctness:** 20/20 runs passed every check. **Publishing:** Claude Code published correctly and unprompted in all 5 tasks.
+- **"Trust the update" rule** (DECISIONS #64): separate branch improves to **−39% tokens, −23% cost**; shared checkout +21% tokens, +11% cost. Adopted.
+- **Correctness:** 30/30 runs passed every check. **Publishing:** Claude Code published correctly and unprompted in all 5 tasks.
 - **Fixed along the way:**
   - a false git-check warning when one set of edits is published as two changes (#60);
   - "Files to read" pointing at stale files in a separate checkout (#62);

@@ -78,7 +78,7 @@ describe("done when: only the final shape arrives", () => {
     expect(list).toContain("GET /api/users/:id  BREAKING");
     expect(list).toContain("Changed since c1: response: removed name; added fullName: string, avatarUrl: string, createdAt: string");
     expect(list).toContain(`New response: ${S3}`);
-    expect(list).toContain("Files to read: backend/app.js");
+    expect(list).toContain("Files, only if you need more than the shapes above: backend/app.js");
     // Short: no intermediate shapes, no reasons, no history.
     for (const old of [S0, S1, S2]) expect(list).not.toContain(old);
     expect(list).not.toContain("Reason");
