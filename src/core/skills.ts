@@ -369,16 +369,39 @@ const EXT: Record<string, [string, string]> = {
  * matches its plural ("endpoint" matches "endpoints").
  */
 const ALIASES: Record<string, string[]> = {
-  typescript: ["typescript", "ts"],
+  // TypeScript is JavaScript with types: a JavaScript skill fits a TypeScript project.
+  typescript: ["typescript", "ts", "javascript", "js"],
   javascript: ["javascript", "js", "node.js", "nodejs"],
   node: ["node", "node.js", "nodejs", "npm"],
-  api: ["api", "rest", "endpoint", "openapi", "http api", "route", "http", "request body", "request bodies"],
+  api: ["api", "rest", "endpoint", "openapi", "http api", "route", "http", "request body", "request bodies", "backend", "back-end", "web service"],
   docker: ["docker", "dockerfile", "container"],
   "github-actions": ["github actions", "github-actions", "github workflow"],
+  ci: ["ci", "ci/cd", "continuous integration", "ci pipeline"],
   csharp: ["c#", "csharp", ".net"],
-  frontend: ["frontend", "front-end", "web ui", "web app", "web page", "website", "browser"],
+  frontend: [
+    "frontend", "front-end", "web ui", "web app", "web application", "web page", "website", "web interface", "browser",
+    "ui", "user interface", "ux", "accessibility", "screen reader", "wcag", "design system", "design token", "typography", "playwright", "cypress",
+  ],
   go: ["golang", "go module", "go code"],
   terraform: ["terraform"],
+  sql: ["sql", "database", "orm", "schema migration", "database schema"],
+  postgresql: ["postgresql", "postgres"],
+  mysql: ["mysql", "mariadb"],
+  sqlite: ["sqlite"],
+  mongodb: ["mongodb", "mongo"],
+  // Known only to tell other package managers apart: never a reason on their own.
+  npm: [],
+  pip: [],
+};
+
+/**
+ * Phrases that contain a signal's word but are not about it: a "plugin API"
+ * or a "Jest-compatible API" is not an HTTP API, and "container queries" are
+ * CSS. They are removed from the skill's text before that signal is matched.
+ */
+const NOT_ABOUT: Record<string, RegExp> = {
+  api: /\b(?:plugin|extension|component|composition|options|fetch|dom|canvas|audio|storage|clipboard|python|javascript|typescript|java|rust|ruby|[a-z]+-compatible|compatibility) apis?\b|\b(?:the )?rest of\b/g,
+  docker: /\bcontainer quer(?:y|ies)\b/g,
 };
 
 /**
@@ -386,60 +409,180 @@ const ALIASES: Record<string, string[]> = {
  * use is left out, even if it mentions something the project has: "Scaffold a
  * REST API in Python with FastAPI" says API, but it is no use to an Express
  * app. `uses` are the signal terms that mean the project has this stack.
+ *
+ * Stacks of one `kind` are alternatives to each other. A skill that also
+ * names the project's own stack of that kind ("Express/Fastify" for a Fastify
+ * project) is kept, and so is one that names three or more of a kind ("all SQL
+ * databases (MySQL, PostgreSQL, SQL Server, Oracle)"): it is about the kind,
+ * not one of them. A stack in the skill's own name is what it is about, so
+ * neither exception applies to it.
  */
 interface Stack {
   label: string;
+  kind: Kind;
   /** Names that are not everyday words, matched in any case. */
   words?: string[];
   /** Names that are also everyday words ("React", "Go", "Express"): matched capitalised in the description, or as a part of the skill's name. */
   names?: string[];
   uses: string[];
 }
+type Kind = "language" | "runtime" | "frontend" | "meta-framework" | "mobile" | "backend" | "api-style" | "database" | "orm" | "test" | "css" | "bundler" | "package-manager" | "ci" | "cloud" | "product" | "data";
+/** Kinds a project can do without, or that bridge may not see: a Jest skill is only "another stack" to a project that has a test runner, and a GraphQL skill only to one with an API bridge has seen. */
+const OPEN_KINDS = new Set<Kind>(["test", "ci", "bundler", "api-style"]);
 const STACKS: Stack[] = [
   // Languages and runtimes.
-  { label: "Python", words: ["python"], uses: ["python"] },
-  { label: "TypeScript", words: ["typescript"], uses: ["typescript"] },
-  { label: "JavaScript", words: ["javascript"], uses: ["javascript", "typescript"] },
-  { label: "Node.js", words: ["node.js", "nodejs"], uses: ["node", "javascript", "typescript"] },
-  { label: "Go", words: ["golang"], names: ["Go"], uses: ["go"] },
-  { label: "Java", words: ["java", "spring boot", "jpa"], names: ["Spring"], uses: ["java", "kotlin"] },
-  { label: "Kotlin", words: ["kotlin"], uses: ["kotlin"] },
-  { label: "Android", words: ["android", "jetpack compose"], uses: ["kotlin", "java"] },
-  { label: "Swift", words: ["swiftui", "ios"], names: ["Swift"], uses: ["swift"] },
-  { label: "Rust", names: ["Rust"], uses: ["rust"] },
-  { label: "Ruby", words: ["ruby", "rails"], uses: ["ruby"] },
-  { label: "PHP", words: ["php", "laravel", "symfony", "wordpress"], uses: ["php"] },
-  { label: "C#", words: ["c#", ".net", "asp.net"], names: ["Unity"], uses: ["csharp"] },
-  { label: "Dart", words: ["flutter"], names: ["Dart"], uses: ["dart"] },
-  { label: "Elixir", words: ["elixir"], names: ["Phoenix"], uses: ["elixir"] },
+  { label: "Python", kind: "language", words: ["python"], uses: ["python"] },
+  { label: "TypeScript", kind: "language", words: ["typescript"], uses: ["typescript"] },
+  { label: "JavaScript", kind: "language", words: ["javascript"], uses: ["javascript", "typescript"] },
+  { label: "Go", kind: "language", words: ["golang"], names: ["Go"], uses: ["go"] },
+  { label: "Java", kind: "language", words: ["java", "spring boot", "jpa"], names: ["Spring"], uses: ["java", "kotlin"] },
+  { label: "Kotlin", kind: "language", words: ["kotlin"], uses: ["kotlin"] },
+  { label: "Swift", kind: "language", words: ["swiftui", "ios"], names: ["Swift"], uses: ["swift"] },
+  { label: "Rust", kind: "language", names: ["Rust"], uses: ["rust"] },
+  { label: "Ruby", kind: "language", words: ["ruby", "rails"], uses: ["ruby"] },
+  { label: "PHP", kind: "language", words: ["php", "laravel", "symfony", "wordpress"], uses: ["php"] },
+  { label: "C#", kind: "language", words: ["c#", ".net", "asp.net"], names: ["Unity"], uses: ["csharp"] },
+  { label: "Dart", kind: "language", words: ["flutter"], names: ["Dart"], uses: ["dart"] },
+  { label: "Elixir", kind: "language", words: ["elixir"], names: ["Phoenix"], uses: ["elixir"] },
+  { label: "Node.js", kind: "runtime", words: ["node.js", "nodejs"], uses: ["node", "javascript", "typescript"] },
+  { label: "Bun", kind: "runtime", names: ["Bun"], uses: ["bun"] },
+  { label: "Deno", kind: "runtime", words: ["deno"], uses: ["deno"] },
   // Frameworks and libraries, used when the project lists them as dependencies.
-  { label: "React", words: ["reactjs", "react.js"], names: ["React"], uses: ["react"] },
-  { label: "React Native", words: ["react native"], uses: ["react-native"] },
-  { label: "Next.js", words: ["next.js", "nextjs"], uses: ["next"] },
-  { label: "Vue", words: ["vue", "vue.js", "nuxt", "pinia"], uses: ["vue", "nuxt"] },
-  { label: "Angular", words: ["angular"], uses: ["angular"] },
-  { label: "Svelte", words: ["svelte", "sveltekit"], uses: ["svelte", "kit"] },
-  { label: "Express", words: ["express.js", "expressjs"], names: ["Express"], uses: ["express"] },
-  { label: "Fastify", words: ["fastify"], uses: ["fastify"] },
-  { label: "Koa", words: ["koa"], uses: ["koa"] },
-  { label: "NestJS", words: ["nestjs"], uses: ["nestjs"] },
-  { label: "Electron", words: ["electron"], uses: ["electron"] },
-  { label: "Django", words: ["django"], uses: ["django", "djangorestframework"] },
-  { label: "Flask", names: ["Flask"], uses: ["flask"] },
-  { label: "FastAPI", words: ["fastapi"], uses: ["fastapi"] },
-  { label: "pandas", words: ["pandas", "jupyter"], uses: ["pandas", "jupyter", "notebook"] },
-  { label: "PyTorch", words: ["pytorch"], uses: ["torch"] },
-  { label: "TensorFlow", words: ["tensorflow"], uses: ["tensorflow"] },
-  { label: "GraphQL", words: ["graphql"], names: ["Apollo"], uses: ["graphql", "apollo"] },
-  { label: "gRPC", words: ["grpc", "protocol buffers", "protobuf"], uses: ["grpc", "grpc-js", "grpcio", "protobufjs"] },
-  { label: "Kafka", words: ["kafka"], uses: ["kafkajs", "kafka-python", "confluent-kafka"] },
-  // Platforms.
-  { label: "AWS", words: ["aws", "aws lambda"], uses: ["aws-sdk", "aws-cdk-lib", "boto3", "aws"] },
-  { label: "Google Cloud", words: ["gcp", "google cloud"], uses: ["google-cloud"] },
-  { label: "Azure", words: ["azure"], uses: ["azure"] },
-  { label: "Kubernetes", words: ["kubernetes", "k8s"], names: ["Helm"], uses: ["kubernetes"] },
-  { label: "Terraform", words: ["terraform"], uses: ["terraform"] },
+  { label: "React", kind: "frontend", words: ["reactjs", "react.js"], names: ["React"], uses: ["react"] },
+  { label: "Vue", kind: "frontend", words: ["vue", "vue.js", "pinia"], uses: ["vue", "nuxt"] },
+  { label: "Angular", kind: "frontend", words: ["angular"], uses: ["angular"] },
+  { label: "Svelte", kind: "frontend", words: ["svelte"], uses: ["svelte", "kit"] },
+  { label: "Solid", kind: "frontend", words: ["solidjs", "solid.js"], uses: ["solid-js"] },
+  { label: "Next.js", kind: "meta-framework", words: ["next.js", "nextjs"], uses: ["next"] },
+  { label: "Nuxt", kind: "meta-framework", words: ["nuxt"], uses: ["nuxt"] },
+  { label: "SvelteKit", kind: "meta-framework", words: ["sveltekit"], uses: ["kit"] },
+  { label: "Remix", kind: "meta-framework", words: ["react router v7"], names: ["Remix"], uses: ["remix", "react-router"] },
+  { label: "Astro", kind: "meta-framework", words: ["astro"], uses: ["astro"] },
+  { label: "React Native", kind: "mobile", words: ["react native"], uses: ["react-native"] },
+  { label: "Expo", kind: "mobile", words: ["expo", "eas"], uses: ["expo"] },
+  { label: "Android", kind: "mobile", words: ["android", "jetpack compose"], uses: ["kotlin", "java"] },
+  { label: "Electron", kind: "mobile", words: ["electron"], uses: ["electron"] },
+  { label: "Express", kind: "backend", words: ["express.js", "expressjs"], names: ["Express"], uses: ["express"] },
+  { label: "Fastify", kind: "backend", words: ["fastify"], uses: ["fastify"] },
+  { label: "Koa", kind: "backend", words: ["koa"], uses: ["koa"] },
+  { label: "NestJS", kind: "backend", words: ["nestjs"], uses: ["nestjs"] },
+  { label: "Hono", kind: "backend", words: ["hono"], uses: ["hono"] },
+  { label: "Django", kind: "backend", words: ["django"], uses: ["django", "djangorestframework"] },
+  { label: "Flask", kind: "backend", names: ["Flask"], uses: ["flask"] },
+  { label: "FastAPI", kind: "backend", words: ["fastapi"], uses: ["fastapi"] },
+  { label: "REST", kind: "api-style", words: ["rest", "restful"], uses: ["api"] },
+  { label: "GraphQL", kind: "api-style", words: ["graphql"], names: ["Apollo"], uses: ["graphql", "apollo"] },
+  { label: "gRPC", kind: "api-style", words: ["grpc", "protocol buffers", "protobuf"], uses: ["grpc", "grpc-js", "grpcio", "protobufjs"] },
+  // Databases and ORMs.
+  { label: "PostgreSQL", kind: "database", words: ["postgresql", "postgres"], uses: ["postgresql"] },
+  { label: "MySQL", kind: "database", words: ["mysql", "mariadb"], uses: ["mysql"] },
+  { label: "SQLite", kind: "database", words: ["sqlite"], uses: ["sqlite"] },
+  { label: "SQL Server", kind: "database", words: ["sql server", "mssql", "t-sql"], uses: ["mssql"] },
+  { label: "Oracle", kind: "database", names: ["Oracle"], uses: ["oracle"] },
+  { label: "MongoDB", kind: "database", words: ["mongodb"], uses: ["mongodb"] },
+  { label: "Redis", kind: "database", words: ["redis"], uses: ["redis"] },
+  { label: "DynamoDB", kind: "database", words: ["dynamodb"], uses: ["dynamodb"] },
+  { label: "Elasticsearch", kind: "database", words: ["elasticsearch", "opensearch"], uses: ["elasticsearch"] },
+  { label: "a vector database", kind: "database", words: ["pinecone", "weaviate", "qdrant", "milvus", "pgvector", "chromadb"], uses: ["pinecone", "weaviate", "qdrant", "milvus", "pgvector", "chromadb"] },
+  { label: "a data warehouse", kind: "database", words: ["snowflake", "bigquery", "clickhouse", "duckdb"], uses: ["snowflake", "bigquery", "clickhouse", "duckdb"] },
+  { label: "Prisma", kind: "orm", words: ["prisma"], uses: ["prisma"] },
+  { label: "Drizzle", kind: "orm", words: ["drizzle"], uses: ["drizzle-orm"] },
+  { label: "TypeORM", kind: "orm", words: ["typeorm"], uses: ["typeorm"] },
+  { label: "Sequelize", kind: "orm", words: ["sequelize"], uses: ["sequelize"] },
+  { label: "Mongoose", kind: "orm", words: ["mongoose"], uses: ["mongoose"] },
+  { label: "SQLAlchemy", kind: "orm", words: ["sqlalchemy"], uses: ["sqlalchemy", "sqlmodel"] },
+  // Tools: test runners, styling, bundlers, package managers, CI.
+  { label: "Jest", kind: "test", words: ["jest"], uses: ["jest"] },
+  { label: "Vitest", kind: "test", words: ["vitest"], uses: ["vitest"] },
+  { label: "Mocha", kind: "test", words: ["mocha"], uses: ["mocha"] },
+  { label: "pytest", kind: "test", words: ["pytest"], uses: ["pytest"] },
+  { label: "Tailwind", kind: "css", words: ["tailwind", "tailwindcss"], uses: ["tailwindcss"] },
+  { label: "UnoCSS", kind: "css", words: ["unocss"], uses: ["unocss"] },
+  { label: "Bootstrap", kind: "css", names: ["Bootstrap"], uses: ["bootstrap"] },
+  { label: "Vite", kind: "bundler", words: ["vite"], uses: ["vite"] },
+  { label: "webpack", kind: "bundler", words: ["webpack"], uses: ["webpack"] },
+  { label: "npm", kind: "package-manager", words: ["npm"], uses: ["npm", "pnpm", "yarn", "bun"] },
+  { label: "pnpm", kind: "package-manager", words: ["pnpm"], uses: ["pnpm"] },
+  { label: "Yarn", kind: "package-manager", words: ["yarn"], uses: ["yarn"] },
+  { label: "uv", kind: "package-manager", words: ["uv"], uses: ["uv"] },
+  { label: "Poetry", kind: "package-manager", names: ["Poetry"], uses: ["poetry"] },
+  { label: "Turborepo", kind: "package-manager", words: ["turborepo"], uses: ["turbo"] },
+  { label: "Nx", kind: "package-manager", names: ["Nx"], uses: ["nx"] },
+  { label: "GitHub Actions", kind: "ci", words: ["github actions", "github-actions"], uses: ["github-actions"] },
+  { label: "GitLab CI", kind: "ci", words: ["gitlab"], uses: ["gitlab-ci"] },
+  { label: "Jenkins", kind: "ci", words: ["jenkins", "jenkinsfile"], uses: ["jenkins"] },
+  { label: "CircleCI", kind: "ci", words: ["circleci"], uses: ["circleci"] },
+  { label: "Azure Pipelines", kind: "ci", words: ["azure pipelines", "azure devops"], uses: ["azure-pipelines"] },
+  // Clouds and hosting.
+  { label: "AWS", kind: "cloud", words: ["aws", "aws lambda"], uses: ["aws-sdk", "aws-cdk-lib", "boto3", "aws"] },
+  { label: "Google Cloud", kind: "cloud", words: ["gcp", "google cloud", "firebase", "firestore"], uses: ["google-cloud", "firebase", "firebase-admin"] },
+  { label: "Azure", kind: "cloud", words: ["azure"], uses: ["azure"] },
+  { label: "Cloudflare", kind: "cloud", words: ["cloudflare", "wrangler"], uses: ["cloudflare", "wrangler"] },
+  { label: "Vercel", kind: "cloud", words: ["vercel"], uses: ["vercel"] },
+  { label: "Netlify", kind: "cloud", words: ["netlify"], uses: ["netlify"] },
+  { label: "Supabase", kind: "cloud", words: ["supabase"], uses: ["supabase", "supabase-js"] },
+  { label: "Kubernetes", kind: "cloud", words: ["kubernetes", "k8s"], names: ["Helm"], uses: ["kubernetes"] },
+  { label: "Terraform", kind: "cloud", words: ["terraform"], uses: ["terraform"] },
+  { label: "Kafka", kind: "cloud", words: ["kafka"], uses: ["kafkajs", "kafka-python", "confluent-kafka"] },
+  // Products and services: a skill about one is no use to a project that does not use it.
+  { label: "Hugging Face", kind: "product", words: ["hugging face", "huggingface", "transformers.js", "gradio"], uses: ["huggingface", "huggingface-hub", "transformers", "gradio"] },
+  { label: "OpenAI", kind: "product", words: ["openai", "chatgpt"], uses: ["openai"] },
+  { label: "the Anthropic API", kind: "product", words: ["anthropic"], uses: ["anthropic", "anthropic-ai"] },
+  { label: "Gemini", kind: "product", words: ["gemini api", "google genai"], uses: ["google-genai", "genai", "generative-ai"] },
+  { label: "Microsoft 365", kind: "product", words: ["m365", "microsoft 365", "sharepoint", "microsoft teams", "office add-in", "copilot studio", "microsoft graph"], uses: ["microsoft-graph", "m365"] },
+  { label: "Adobe", kind: "product", words: ["adobe", "after effects", "photoshop", "indesign"], uses: [] },
+  { label: "Stripe", kind: "product", words: ["stripe"], uses: ["stripe"] },
+  { label: "PayPal", kind: "product", words: ["paypal"], uses: ["paypal"] },
+  { label: "Shopify", kind: "product", words: ["shopify"], uses: ["shopify"] },
+  { label: "Salesforce", kind: "product", words: ["salesforce"], uses: ["salesforce"] },
+  { label: "Sentry", kind: "product", words: ["sentry"], uses: ["sentry", "sentry-sdk"] },
+  { label: "Datadog", kind: "product", words: ["datadog"], uses: ["datadog", "dd-trace"] },
+  { label: "Temporal", kind: "product", words: ["temporal.io", "temporalio"], names: ["Temporal"], uses: ["temporalio", "temporal"] },
+  { label: "Streamlit", kind: "product", words: ["streamlit"], uses: ["streamlit"] },
+  { label: "Figma", kind: "product", words: ["figma"], uses: ["figma"] },
+  { label: "Notion", kind: "product", names: ["Notion"], uses: ["notionhq", "notion-client"] },
+  { label: "Slack", kind: "product", words: ["slack app", "slack bot", "slack api"], uses: ["slack", "bolt"] },
+  { label: "Jira", kind: "product", words: ["jira", "confluence", "atlassian"], uses: ["atlassian"] },
+  { label: "a browser extension", kind: "product", words: ["chrome extension", "browser extension"], uses: [] },
+  // Data and science.
+  { label: "pandas", kind: "data", words: ["pandas", "jupyter"], uses: ["pandas", "jupyter", "notebook"] },
+  { label: "PyTorch", kind: "data", words: ["pytorch"], uses: ["torch"] },
+  { label: "TensorFlow", kind: "data", words: ["tensorflow"], uses: ["tensorflow"] },
+  { label: "Nextflow", kind: "data", words: ["nextflow", "nf-core"], uses: ["nextflow"] },
 ];
+
+/** Files that show a tool the project uses: [path, term, label]. */
+const FILE_SIGNALS: Array<[RegExp, string, string]> = [
+  [/(^|\/)pnpm-(lock|workspace)\.yaml$/, "pnpm", "pnpm"],
+  [/(^|\/)yarn\.lock$/, "yarn", "Yarn"],
+  [/(^|\/)bun\.lockb?$/, "bun", "Bun"],
+  [/(^|\/)uv\.lock$/, "uv", "uv"],
+  [/(^|\/)poetry\.lock$/, "poetry", "Poetry"],
+  [/^\.gitlab-ci\.yml$/, "gitlab-ci", "GitLab CI"],
+  [/(^|\/)Jenkinsfile$/, "jenkins", "Jenkins"],
+  [/^\.circleci\//, "circleci", "CircleCI"],
+  [/^azure-pipelines\.ya?ml$/, "azure-pipelines", "Azure Pipelines"],
+  [/(^|\/)vercel\.json$/, "vercel", "Vercel"],
+  [/(^|\/)netlify\.toml$/, "netlify", "Netlify"],
+  [/(^|\/)wrangler\.(toml|jsonc?)$/, "cloudflare", "Cloudflare"],
+  [/\.(nf|nextflow)$|(^|\/)nextflow\.config$/, "nextflow", "Nextflow"],
+];
+/** CI systems: any of them also means the project has CI. */
+const CI_TERMS = ["github-actions", "gitlab-ci", "jenkins", "circleci", "azure-pipelines"];
+/** Database drivers (npm and Python), by the database they reach. */
+const DATABASE_DEPS: Record<string, string> = {
+  pg: "postgresql", postgres: "postgresql", "@neondatabase/serverless": "postgresql", "@vercel/postgres": "postgresql", psycopg: "postgresql", psycopg2: "postgresql", "psycopg2-binary": "postgresql", "psycopg-binary": "postgresql", asyncpg: "postgresql",
+  mysql: "mysql", mysql2: "mysql", pymysql: "mysql", mysqlclient: "mysql", aiomysql: "mysql",
+  sqlite3: "sqlite", "better-sqlite3": "sqlite", "@libsql/client": "sqlite", aiosqlite: "sqlite",
+  mssql: "mssql", tedious: "mssql", pyodbc: "mssql", "mssql-python": "mssql",
+  mongodb: "mongodb", mongoose: "mongodb", pymongo: "mongodb", motor: "mongodb",
+  redis: "redis", ioredis: "redis",
+};
+const LABEL: Record<string, string> = { postgresql: "PostgreSQL", mysql: "MySQL", sqlite: "SQLite", mssql: "SQL Server", mongodb: "MongoDB", redis: "Redis" };
+/** ORMs and query builders for SQL databases. */
+const SQL_DEPS = new Set(["prisma", "@prisma/client", "drizzle-orm", "typeorm", "sequelize", "knex", "kysely", "@mikro-orm/core", "sqlalchemy", "sqlmodel", "alembic", "django", "peewee", "tortoise-orm"]);
+/** Frontend frameworks: a project that depends on one has a frontend. */
+const FRONTEND_DEPS = new Set(["react", "react-dom", "vue", "svelte", "@angular/core", "solid-js", "preact", "next", "nuxt", "astro", "@sveltejs/kit", "lit"]);
 
 const DEP_STOP = new Set(["core", "parser", "client", "server", "types", "utils", "util", "cli", "sdk", "node", "test", "tests", "app", "api", "dom", "lib", "plugin", "standard", "web", "ui", "shared", "common", "config"]);
 
@@ -459,12 +602,16 @@ export function projectSignals(db: Db, worktree: string): Signal[] {
     const base = f.split("/").at(-1)!;
     if (/^Dockerfile|^docker-compose/i.test(base)) add("docker", "Docker", base);
     if (f.startsWith(".github/workflows/")) add("github-actions", "GitHub Actions", ".github/workflows/");
+    const file = FILE_SIGNALS.find(([re]) => re.test(f));
+    if (file) add(file[1], file[2], f);
   }
+  for (const term of CI_TERMS) if (signals.has(term)) add("ci", "CI", signals.get(term)!.evidence);
   for (const [term, n] of [...counts].sort((a, b) => b[1] - a[1])) {
     const label = Object.values(EXT).find(([t]) => t === term)![1];
     add(term, label, `${n} ${label} file${n === 1 ? "" : "s"}`);
   }
   if (counts.has("html") || counts.has("vue") || counts.has("svelte")) add("frontend", "frontend", "web pages in the repository");
+  const deps: Array<{ name: string; file: string }> = [];
   for (const f of files.filter((x) => x.split("/").at(-1) === "package.json")) {
     let pkg: { dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
     try {
@@ -475,6 +622,7 @@ export function projectSignals(db: Db, worktree: string): Signal[] {
     add("node", "Node.js", f);
     for (const [dep, version] of Object.entries({ ...pkg.dependencies, ...pkg.devDependencies })) {
       if (dep.startsWith("@types/") || /^(workspace|file|link):/.test(String(version))) continue; // the project's own packages
+      deps.push({ name: dep.toLowerCase(), file: f });
       const scope = dep.match(/^@([^/]+)\//)?.[1]?.toLowerCase();
       const bare = dep.replace(/^@[^/]+\//, "").toLowerCase();
       for (const term of [bare, scope]) if (term && term.length >= 3 && !DEP_STOP.has(term)) add(term, dep, f);
@@ -487,8 +635,37 @@ export function projectSignals(db: Db, worktree: string): Signal[] {
     } catch {
       continue;
     }
-    for (const dep of pythonDependencies(text, f.endsWith(".toml"))) if (!DEP_STOP.has(dep)) add(dep, dep, f);
+    for (const dep of pythonDependencies(text, f.endsWith(".toml"))) {
+      deps.push({ name: dep, file: f });
+      if (!DEP_STOP.has(dep)) add(dep, dep, f);
+    }
+    if (f.endsWith(".toml") && /^\[tool\.poetry\]/m.test(text)) add("poetry", "Poetry", f);
   }
+  // What the dependencies say about the project: its database, and a frontend.
+  for (const { name, file } of deps) {
+    const db = DATABASE_DEPS[name];
+    if (db) add(db, LABEL[db]!, `${name} in ${file}`);
+    if (SQL_DEPS.has(name) || (db && db !== "mongodb" && db !== "redis")) add("sql", "SQL database", `${name} in ${file}`);
+    if (FRONTEND_DEPS.has(name)) add("frontend", "frontend", `${name} in ${file}`);
+  }
+  for (const f of files) {
+    const base = f.split("/").at(-1)!;
+    if (base !== "schema.prisma" && !/^(docker-)?compose[^/]*\.ya?ml$/.test(base)) continue;
+    let text: string;
+    try {
+      text = readFileSync(join(worktree, f), "utf8");
+    } catch {
+      continue;
+    }
+    const engine = base === "schema.prisma" ? text.match(/provider\s*=\s*"(postgresql|mysql|sqlite|sqlserver|mongodb|cockroachdb)"/)?.[1] : text.match(/^\s*image:\s*["']?(?:[\w.-]+\/)?(postgres|mysql|mariadb|mongo|redis)\b/m)?.[1];
+    const db = engine && { postgresql: "postgresql", cockroachdb: "postgresql", postgres: "postgresql", mysql: "mysql", mariadb: "mysql", sqlite: "sqlite", sqlserver: "mssql", mongodb: "mongodb", mongo: "mongodb", redis: "redis" }[engine];
+    if (!db) continue;
+    add(db, LABEL[db]!, f);
+    if (db !== "mongodb" && db !== "redis") add("sql", "SQL database", f);
+  }
+  // The package manager: other ones are other stacks. No lockfile of another one means npm or pip.
+  if (signals.has("node") && !["pnpm", "yarn", "bun"].some((t) => signals.has(t))) add("npm", "npm", "package.json, with no pnpm, Yarn or Bun lockfile");
+  if (deps.some((d) => !d.file.endsWith("package.json")) && !["uv", "poetry"].some((t) => signals.has(t))) add("pip", "pip", "Python requirements, with no uv or Poetry lockfile");
   const api = (db.prepare("SELECT count(DISTINCT change_seq) AS n FROM change_endpoints").get() as { n: number }).n;
   if (api) add("api", "API", `${api} API change${api === 1 ? "" : "s"} published through bridge`);
   else {
@@ -538,15 +715,45 @@ function mentions(text: string, word: string): boolean {
   return new RegExp(`(^|[^a-z0-9#.])${esc}(s|es)?($|[^a-z0-9#])`).test(text);
 }
 
-/** The stacks a skill names that this project does not use. */
+const escape = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Whether a skill mentions one of the project's facts. */
+function mentionsSignal(skill: Skill, term: string): boolean {
+  const text = NOT_ABOUT[term] ? skill.text.replace(NOT_ABOUT[term], " ") : skill.text;
+  const aliases = ALIASES[term];
+  if (aliases) return aliases.some((w) => mentions(text, w));
+  // A dependency named with an everyday word counts only written as the name: "Express", not "express checkout".
+  const stack = STACKS.find((st) => st.names?.some((n) => n.toLowerCase() === term));
+  if (stack) {
+    return (
+      (stack.words ?? []).some((w) => mentions(text, w)) ||
+      stack.names!.some((n) => new RegExp(`(?<![A-Za-z0-9])${escape(n)}(?![A-Za-z0-9])`).test(skill.description) || skill.name.split("-").includes(n.toLowerCase()))
+    );
+  }
+  return mentions(text, term);
+}
+
+/** The stacks a skill is about that this project does not use (see STACKS). */
 function foreignStacks(skill: Skill, terms: Set<string>): string[] {
+  const text = Object.values(NOT_ABOUT).reduce((t, re) => t.replace(re, " "), skill.text);
   const nameParts = skill.name.split("-");
+  const nameText = nameParts.join(" ");
   // Capitalised mid-sentence: "in Go", "a React app". At a sentence start "Go" and "Express" are verbs.
-  const named = (n: string) =>
+  const capitalised = (n: string) =>
     nameParts.includes(n.toLowerCase()) ||
-    [...skill.description.matchAll(new RegExp(`(?<![A-Za-z0-9])${n}(?![A-Za-z0-9])`, "g"))].some((m) => !/(^|[.!?:]\s*)$/.test(skill.description.slice(0, m.index).trimEnd()) && m.index > 0);
-  return STACKS.filter((st) => !st.uses.some((u) => terms.has(u)))
-    .filter((st) => (st.words ?? []).some((w) => mentions(skill.text, w)) || (st.names ?? []).some(named))
+    [...skill.description.matchAll(new RegExp(`(?<![A-Za-z0-9])${escape(n)}(?![A-Za-z0-9])`, "g"))].some((m) => !/(^|[.!?:]\s*)$/.test(skill.description.slice(0, m.index).trimEnd()) && m.index > 0);
+  const named = (st: Stack) => (st.words ?? []).some((w) => mentions(text, w)) || (st.names ?? []).some(capitalised);
+  const inName = (st: Stack) => [...(st.words ?? []), ...(st.names ?? [])].some((w) => mentions(nameText, w.toLowerCase()));
+  const used = (st: Stack) => st.uses.some((u) => terms.has(u));
+  const kindsUsed = new Set(STACKS.filter(used).map((st) => st.kind));
+  const hits = STACKS.filter(named);
+  return hits
+    .filter((st) => !used(st) && (!OPEN_KINDS.has(st.kind) || kindsUsed.has(st.kind)))
+    .filter((st) => {
+      if (inName(st)) return true;
+      const sameKind = hits.filter((h) => h.kind === st.kind);
+      return sameKind.length < 3 && !sameKind.some(used);
+    })
     .map((st) => st.label);
 }
 
@@ -572,7 +779,7 @@ export function suggest(skills: Skill[], signals: Signal[]): { fits: Suggestion[
   const leftOut: LeftOut[] = [];
   const others: Skill[] = [];
   for (const skill of skills) {
-    const reasons = signals.filter((s) => (ALIASES[s.term] ?? [s.term]).some((w) => mentions(skill.text, w)));
+    const reasons = signals.filter((s) => mentionsSignal(skill, s.term));
     if (!reasons.length) {
       others.push(skill);
       continue;

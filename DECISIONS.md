@@ -323,3 +323,15 @@ Small technical decisions, made without asking, with the reason. Newest at the b
     - Labelled from the descriptions and committed (fad18de) before either matcher was run on them. Each matcher was scored once.
     - The labels are still one person's judgment. The skill text is not.
 
+
+112. **Word matching patched from the real set's mistakes, then frozen before a third set was built.**
+    - Every patch answers a group of mistakes on `skills-real.json` (EVAL.md "Skill fit on real skills"):
+      - **Databases:** ORM and driver dependencies, the Prisma `provider` and docker-compose images say the project has a SQL database, and which one. bridge never reads `.env` or connection strings for this.
+      - **More words:** "CI/CD" and "continuous integration" for any CI config; "UI", "web application", "accessibility", "design system" and "typography" for a frontend; "backend" for an API. A JavaScript skill fits a TypeScript project.
+      - **More stacks:** products and services (Cloudflare, Vercel, Hugging Face, OpenAI, Stripe, Microsoft 365…), databases and ORMs, test runners, CSS frameworks, package managers and CI systems. No pnpm, Yarn or Bun lockfile means npm; no uv or Poetry file means pip.
+      - **Stacks have kinds, and skills that name several stacks are kept when they also name the project's own of that kind** ("Express/Fastify" for a Fastify project, "REST and GraphQL" for a REST API). A skill naming three or more of one kind is about the kind ("all SQL databases"). A stack in the skill's own name is what it is about, so neither exception saves it. This replaces the simple rule in #109.
+      - **Open kinds:** test runners, CI, bundlers and API styles count as another stack only for a project that has one of that kind. bridge's route reader misses many APIs, so a GraphQL skill is only "another stack" when bridge has seen a REST API.
+      - **Phrases that only look like facts:** "plugin API", "Jest-compatible API", "component APIs", "the rest of" and "container queries" do not count. A dependency named with an everyday word ("express") counts only written as the name ("Express").
+    - Dropped after a first try: "microservice" as an API word. Those skills are about distributed systems.
+    - The neutral-core test forbids agent names in the core, so the Claude API product is matched as "Anthropic".
+    - On the sets it was built from, this is optimistic: real skills 38%/46% → 80%/92%. The matcher was committed before the new set was built, and is judged on that (#113).

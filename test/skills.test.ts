@@ -318,6 +318,96 @@ describe("matching skills to the project", () => {
     expect(terms).not.toContain("shared");
   });
 
+  it("finds the project's database, package manager, CI and frontend from its files", () => {
+    const signalsOf = (files: Record<string, string>) => {
+      const repo = makeRepo();
+      for (const [path, text] of Object.entries(files)) writeFile(join(repo, path), text);
+      const db = openDatabase(join(tempDir(), "s.db"), { create: true });
+      const signals = projectSignals(db, repo);
+      db.close();
+      return new Map(signals.map((s) => [s.term, s.evidence]));
+    };
+    const ts = signalsOf({
+      "apps/api/package.json": JSON.stringify({ dependencies: { "@prisma/client": "^5", fastify: "^5" } }),
+      "apps/api/prisma/schema.prisma": 'datasource db {\n  provider = "postgresql"\n  url = env("DATABASE_URL")\n}\n',
+      "apps/web/package.json": JSON.stringify({ dependencies: { react: "^18" } }),
+      "docker-compose.yml": "services:\n  cache:\n    image: redis:7\n",
+      "pnpm-lock.yaml": "lockfileVersion: '9.0'\n",
+      ".gitlab-ci.yml": "test:\n  script: pnpm test\n",
+    });
+    expect(ts.get("sql")).toBe("@prisma/client in apps/api/package.json");
+    expect(ts.get("postgresql")).toBe("apps/api/prisma/schema.prisma");
+    expect(ts.get("redis")).toBe("docker-compose.yml");
+    expect(ts.get("frontend")).toBe("react in apps/web/package.json");
+    expect(ts.get("pnpm")).toBe("pnpm-lock.yaml");
+    expect(ts.get("gitlab-ci")).toBe(".gitlab-ci.yml");
+    expect(ts.get("ci")).toBe(".gitlab-ci.yml");
+    expect(ts.has("npm")).toBe(false);
+
+    const plain = signalsOf({ "package.json": JSON.stringify({ dependencies: { pg: "^8" } }), "requirements.txt": "asyncpg\n" });
+    expect([...plain.keys()]).toEqual(expect.arrayContaining(["npm", "pip", "sql", "postgresql"]));
+    expect(plain.has("frontend")).toBe(false);
+  });
+
+  it("matches database, CI and UI words, and JavaScript skills for a TypeScript project", () => {
+    const skills = catalog({
+      "sql-review": "Review SQL queries for injection and missing indexes.",
+      "zero-downtime-migrations": "Change database schemas without downtime.",
+      "pipeline-gates": "Add approval gates to CI/CD pipelines.",
+      "loading-states": "Design loading states for UI interactions.",
+      "es-modules": "Modern JavaScript patterns: async/await and modules.",
+      "pg-jsonb": "Use PostgreSQL JSONB columns well.",
+      "mysql-tuning": "Tune MySQL indexes for a database.",
+    });
+    const ts = [signal("typescript", "TypeScript"), signal("sql", "SQL database"), signal("postgresql", "PostgreSQL"), signal("ci", "CI"), signal("frontend")];
+    const { fits, leftOut } = suggest(skills, ts);
+    expect(fits.map((f) => f.skill.name).sort()).toEqual(["es-modules", "loading-states", "pg-jsonb", "pipeline-gates", "sql-review", "zero-downtime-migrations"]);
+    expect(leftOut.map((k) => [k.skill.name, k.foreign])).toEqual([["mysql-tuning", ["MySQL"]]]);
+  });
+
+  it("does not count phrases that only look like a project fact", () => {
+    const skills = catalog({
+      "vite-plugins": "Write Vite plugins with the plugin API.",
+      "test-runner": "A Jest-compatible API for unit tests.",
+      "fluid-layout": "Responsive layouts with container queries.",
+      checkout: "Accept payments with express checkout.",
+      "tidy-up": "Tidy the rest of the codebase.",
+      "express-errors": "Error middleware for Express apps.",
+    });
+    const { fits, leftOut } = suggest(skills, [...express, signal("docker", "Docker")]);
+    expect(fits.map((f) => f.skill.name)).toEqual(["express-errors"]);
+    expect(leftOut).toEqual([]);
+  });
+
+  it("keeps a skill that also names the project's own stack, or a whole kind of stack; products are stacks too", () => {
+    const fastify = [signal("typescript", "TypeScript"), signal("node", "Node.js"), signal("fastify"), signal("api", "API"), signal("npm")];
+    const skills = catalog({
+      "node-backends": "Node.js backends with Express/Fastify, REST and GraphQL APIs.",
+      "express-migration": "Move an Express API to Hono and Fastify.",
+      "workers-api": "Build an API on Cloudflare Workers with TypeScript.",
+      "pnpm-workspaces": "Configure pnpm workspaces for a Node.js monorepo.",
+      "anthropic-api": "Call the Anthropic API from TypeScript.",
+    });
+    const { fits, leftOut } = suggest(skills, fastify);
+    expect(fits.map((f) => f.skill.name)).toEqual(["node-backends"]);
+    expect(Object.fromEntries(leftOut.map((k) => [k.skill.name, k.foreign]))).toEqual({
+      // Express is in its name, so naming Fastify does not keep it; Hono is kept by Fastify.
+      "express-migration": ["Express"],
+      "workers-api": ["Cloudflare"],
+      "pnpm-workspaces": ["pnpm"],
+      "anthropic-api": ["the Anthropic API"],
+    });
+
+    // "All SQL databases" is about SQL, not one database; a PostgreSQL-only skill is not, for a project whose database bridge cannot tell.
+    const python = [signal("python", "Python"), signal("sql", "SQL database"), signal("api", "API"), signal("pip")];
+    const sql = catalog({
+      "sql-everywhere": "Review SQL for MySQL, PostgreSQL, SQL Server and Oracle.",
+      "pg-tables": "Design PostgreSQL tables and indexes in SQL.",
+    });
+    expect(fitNames(sql, python)).toEqual(["sql-everywhere"]);
+    expect(suggest(sql, python).leftOut.map((k) => [k.skill.name, k.foreign])).toEqual([["pg-tables", ["PostgreSQL"]]]);
+  });
+
   it("tells you in `bridge skills` what it left out and why", async () => {
     const { bridge, approveSource, source } = setup();
     writeFile(join(source, "fastapi-service/SKILL.md"), "---\nname: fastapi-service\ndescription: Serve web pages from Python with FastAPI.\n---\n");
