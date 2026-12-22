@@ -1,0 +1,2534 @@
+{
+ "about": "Held-out set of real skills written by other people, for skill matching. Built and labelled before bridge's matcher was run on any of these skills; the labels were committed before scoring. Do not edit the labels to improve a score, and do not tune the matcher on this set without saying it is no longer held out.",
+ "projects": "The three projects in skills-heldout.json (demo, web-ts, py-api).",
+ "labels": {
+  "yes": "The skill is about something the project has or does: its language, frameworks, libraries and tools, or its kind of work (an HTTP API, a web frontend, testing or shipping those).",
+  "no": "The skill is about a stack, vendor, product or field the project does not use.",
+  "any": "Useful in any software project, with nothing specific to this one (TDD, debugging, code review, git and pull requests, threat modelling, dependency upgrades in general). Not counted in precision or recall: no fact about the project could pick it out."
+ },
+ "method": {
+  "pool": "Every SKILL.md in the repositories below at the listed commits, read with bridge's own skill reader, keeping only skills whose nearest license file is MIT or Apache-2.0. Left out: trailofbits/skills (CC BY-SA 4.0), Figma skills in openai/skills (Figma developer terms), and skills with no license.",
+  "partA": "Random: up to 8 skills per repository, ordered by sha256('bridge-heldout-2|repo|path'), skipping a name already taken. This shows what a real mixed catalog looks like: mostly skills for other stacks.",
+  "partB": "Web development by the authors' own grouping, chosen by category name before reading any skill in it: wshobson/agents plugins accessibility-compliance, api-scaffolding, backend-development, cicd-automation, database-design, framework-migration, frontend-mobile-development, javascript-typescript, observability-monitoring, python-development, security-scanning, ui-design; github/awesome-copilot plugins frontend-web-dev, testing-automation, security-best-practices, database-data-management, openapi-to-application-nodejs-nestjs, openapi-to-application-python-fastapi, react19-upgrade; all of antfu/skills. Skills already in part A are not repeated.",
+  "labelling": "One person's judgment, from each description, before running the matcher on these skills."
+ },
+ "sources": {
+  "K-Dense-AI/claude-scientific-skills": {
+   "commit": "e4e38c16181e688f379e7fbe287a9fae882b447d",
+   "license": [
+    "MIT"
+   ]
+  },
+  "antfu/skills": {
+   "commit": "33347c73b1227a4e15ee653fc4d617ac2e820b86",
+   "license": [
+    "MIT"
+   ]
+  },
+  "anthropics/skills": {
+   "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+   "license": [
+    "Apache-2.0"
+   ]
+  },
+  "callstackincubator/agent-skills": {
+   "commit": "59e9d17446a248b21d86f078fcd0bd2d36db1ca4",
+   "license": [
+    "MIT"
+   ]
+  },
+  "cloudflare/skills": {
+   "commit": "632f781b4a1f889050af7dbf70e83375135ba1ad",
+   "license": [
+    "Apache-2.0"
+   ]
+  },
+  "expo/skills": {
+   "commit": "759923e0f388dbdab41d014a47fbf87a74bf6621",
+   "license": [
+    "MIT"
+   ]
+  },
+  "getsentry/skills": {
+   "commit": "c6bfe453920f579a497019f3b03e8adbf182c32d",
+   "license": [
+    "Apache-2.0"
+   ]
+  },
+  "github/awesome-copilot": {
+   "commit": "162f673bfd07588d9b5ae48517b5327cbe93dc54",
+   "license": [
+    "MIT"
+   ]
+  },
+  "huggingface/skills": {
+   "commit": "a36995947892afcd42e27f168c9d9962f54ff273",
+   "license": [
+    "Apache-2.0"
+   ]
+  },
+  "microsoft/skills": {
+   "commit": "a50fc3f32c922763fef923d8ce4623fd5badbf73",
+   "license": [
+    "MIT"
+   ]
+  },
+  "obra/superpowers": {
+   "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
+   "license": [
+    "MIT"
+   ]
+  },
+  "openai/skills": {
+   "commit": "49f948faa9258a0c61caceaf225e179651397431",
+   "license": [
+    "Apache-2.0",
+    "MIT"
+   ]
+  },
+  "supabase/agent-skills": {
+   "commit": "c9be0e931b7930f7d02126d04774d904c381e7d7",
+   "license": [
+    "MIT"
+   ]
+  },
+  "vercel-labs/agent-skills": {
+   "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
+   "license": [
+    "MIT"
+   ]
+  },
+  "wshobson/agents": {
+   "commit": "9b7e23a38c2224c4e5d04bcda73b690a529f9e97",
+   "license": [
+    "MIT"
+   ]
+  }
+ },
+ "skills": [
+  {
+   "name": "exa-search",
+   "description": "Searches scientific and technical web content with Exa and extracts page or PDF text from URLs in batches. Supports scholarly discovery with the publication category and academic domain filters. Applies to requests to search the web, look up current research, fetch a page, or extract an article using Exa.",
+   "part": "A",
+   "source": "K-Dense-AI/claude-scientific-skills@e4e38c16181e/skills/exa-search",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "markdown-mermaid-writing",
+   "description": "Writes scientific Markdown documentation and Mermaid diagrams for workflows, relationships, timelines, and schemas. Provides syntax references, document templates, accessibility guidance, and version-aware rendering checks. Use when a user requests Markdown, Mermaid, or a text-based structural diagram; quantitative scientific figures require suitable plotting tools.",
+   "part": "A",
+   "source": "K-Dense-AI/claude-scientific-skills@e4e38c16181e/skills/markdown-mermaid-writing",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "scvelo",
+   "description": "Performs RNA velocity analysis with scVelo from spliced and unspliced single-cell RNA counts. Fits deterministic or dynamical models, examines gene phase portraits, builds velocity graphs, estimates relative latent time, and ranks velocity-associated genes. Use for directional trajectory hypotheses and kinetic-model diagnostics alongside Scanpy; velocity alone does not establish cell fate or causal drivers.",
+   "part": "A",
+   "source": "K-Dense-AI/claude-scientific-skills@e4e38c16181e/skills/scvelo",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "rowan",
+   "description": "Rowan is a cloud-native molecular modeling and medicinal-chemistry workflow platform with a Python API. Use for pKa and macropKa prediction, conformer and tautomer ensembles, docking and analogue docking, protein-ligand cofolding, MSA generation, molecular dynamics, permeability, descriptor workflows, and related small-molecule or protein modeling tasks. Ideal for programmatic batch screening, multi-step chemistry pipelines, and workflows that would otherwise require maintaining local HPC/GPU infrastructure.",
+   "part": "A",
+   "source": "K-Dense-AI/claude-scientific-skills@e4e38c16181e/skills/rowan",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "molfeat",
+   "description": "Featurizes small molecules with Molfeat for QSAR/QSPR, chemical similarity, virtual screening, and molecular ML. Covers ECFP/MACCS fingerprints, RDKit descriptors, pharmacophores, pretrained embeddings, configuration persistence, and molecule-to-label alignment.",
+   "part": "A",
+   "source": "K-Dense-AI/claude-scientific-skills@e4e38c16181e/skills/molfeat",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "statistical-power",
+   "description": "Calculates sample sizes and statistical power for study planning. Applies when someone asks \"how many subjects/samples/replicates do I need\", wants an a priori power analysis, a minimum detectable effect (MDE), a power curve, or needs to justify a sample size for a grant, IRB protocol, or pre-registration. Covers closed-form power for t-tests, ANOVA, proportions, correlations, chi-square, and regression, plus simulation-based (Monte Carlo) power for complex designs — logistic/Poisson regression, mixed models, cluster-randomized trials, survival, and interactions. Also handles requests that only mention an effect size, alpha, or \"80% power\" without saying \"power analysis\" explicitly. For laying out the study (randomization, blocking, factorial/DOE, crossover, sequential designs) use experimental-design; for analyzing data already collected and reporting it use statistical-analysis.",
+   "part": "A",
+   "source": "K-Dense-AI/claude-scientific-skills@e4e38c16181e/skills/statistical-power",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "genomic-coordinates",
+   "description": "Converts genomic intervals between coordinate conventions, normalises and compares variant representations, and detects assembly or contig-naming mismatches before they corrupt an analysis. Used whenever coordinates cross a format, tool, or assembly boundary - converting between BED, GFF/GTF, VCF, SAM/BAM, WIG, PSL, genePred, Picard interval_list, or region strings; reconciling 0-based half-open with 1-based inclusive; left-aligning or trimming indels; checking whether two variant records describe the same change; mapping genomic to transcript, CDS, or protein positions; auditing a BED/GTF/VCF for convention violations; or diagnosing GRCh37 vs hg19 vs GRCh38 vs T2T, chr-prefix, and liftover problems. Triggers include \"off by one\", \"0-based\", \"1-based\", \"half-open\", \"coordinate system\", \"left-align\", \"normalize variant\", \"bcftools norm\", \"chr prefix\", \"wrong genome build\", \"liftover\", \"REF mismatch\", and \"HGVS\".",
+   "part": "A",
+   "source": "K-Dense-AI/claude-scientific-skills@e4e38c16181e/skills/genomic-coordinates",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "nextflow",
+   "description": "Builds, runs, and debugs Nextflow DSL2 pipelines and nf-core workflows. Use for Nextflow, nf-core, .nf files, nextflow.config, processes/channels/operators, samplesheets, nf-test, modules/subworkflows, container and executor configuration, HPC/SLURM or cloud deployment, and failed or resumed pipeline runs.",
+   "part": "A",
+   "source": "K-Dense-AI/claude-scientific-skills@e4e38c16181e/skills/nextflow",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "pinia",
+   "description": "Pinia official Vue state management library, type-safe and extensible. Use when defining stores, working with state/getters/actions, or implementing store patterns in Vue apps.",
+   "part": "A",
+   "source": "antfu/skills@33347c73b122/skills/pinia",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "nuxt",
+   "description": "Nuxt full-stack Vue framework with SSR, auto-imports, and file-based routing. Use when working with Nuxt apps, server routes, useFetch, middleware, or hybrid rendering.",
+   "part": "A",
+   "source": "antfu/skills@33347c73b122/skills/nuxt",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "vue",
+   "description": "Vue 3 Composition API, script setup macros, reactivity system, and built-in components. Use when writing Vue SFCs, defineProps/defineEmits/defineModel, watchers, or using Transition/Teleport/Suspense/KeepAlive.",
+   "part": "A",
+   "source": "antfu/skills@33347c73b122/skills/vue",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "antfu-create-pr",
+   "description": "Create a reviewable GitHub pull request from the current branch with a Conventional Commits title, a concise evidence-based body, and before/after screenshots for UI changes. Use when asked to open, create, publish, or prepare a PR.",
+   "part": "A",
+   "source": "antfu/skills@33347c73b122/skills/antfu-create-pr",
+   "license": "MIT",
+   "relevant": {
+    "demo": "any",
+    "web-ts": "any",
+    "py-api": "any"
+   }
+  },
+  {
+   "name": "vite",
+   "description": "Vite build tool configuration, plugin API, SSR, and Vite 8 Rolldown migration. Use when working with Vite projects, vite.config.ts, Vite plugins, or building libraries/SSR apps with Vite.",
+   "part": "A",
+   "source": "antfu/skills@33347c73b122/skills/vite",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "yes",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "antfu-upgrade-deps",
+   "description": "Upgrade the dependencies of the current project with taze, migrate code for major versions by reading their changelogs, dedupe the lockfile, verify tests, lint, and typecheck, then open a PR. Use when asked to upgrade, update, or bump dependencies.",
+   "part": "A",
+   "source": "antfu/skills@33347c73b122/skills/antfu-upgrade-deps",
+   "license": "MIT",
+   "relevant": {
+    "demo": "yes",
+    "web-ts": "yes",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "pnpm",
+   "description": "Node.js package manager with strict dependency resolution. Use when running pnpm specific commands, configuring workspaces via pnpm-workspace.yaml, or managing dependencies with catalogs, patches, overrides, config dependencies, or the global virtual store.",
+   "part": "A",
+   "source": "antfu/skills@33347c73b122/skills/pnpm",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "antfu-repo-security",
+   "description": "Audit, harden, and triage GitHub repository and organization security - Actions workflows, secrets and environments, repo and org rulesets, member/collaborator permissions, 2FA/PAT/OAuth policies, npm Trusted Publishing (OIDC) branch binding, supply-chain defaults, and stolen-token workflow exfiltration incidents. Use when asked to audit or harden a repo or GitHub org, review GitHub Actions security, configure trusted publishing safely, or investigate suspicious CI runs.",
+   "part": "A",
+   "source": "antfu/skills@33347c73b122/skills/antfu-repo-security",
+   "license": "MIT",
+   "relevant": {
+    "demo": "any",
+    "web-ts": "yes",
+    "py-api": "yes"
+   }
+  },
+  {
+   "name": "docx",
+   "description": "Use this skill whenever the user wants to create, read, edit, or manipulate Word documents (.docx files) or Word templates (.dotx files). Triggers include: any mention of 'Word doc', 'word document', '.docx', '.dotx', or requests to produce professional documents with formatting like tables of contents, headings, page numbers, or letterheads. Also use when extracting or reorganizing content from .docx or .dotx files, inserting or replacing images in documents, performing find-and-replace in Word files, working with tracked changes or comments, or converting content into a polished Word document. If the user asks for a 'report', 'memo', 'letter', 'template', or similar deliverable as a Word or .docx file, use this skill. Do NOT use for PDFs, spreadsheets, Google Docs, or general coding tasks unrelated to document generation.",
+   "part": "A",
+   "source": "anthropics/skills@c82f95bc9d46/skills/docx",
+   "license": "Apache-2.0",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "skill-creator",
+   "description": "Create new skills, modify and improve existing skills, and measure skill performance. Use when users want to create a skill from scratch, edit, or optimize an existing skill, run evals to test a skill, benchmark skill performance with variance analysis, or optimize a skill's description for better triggering accuracy.",
+   "part": "A",
+   "source": "anthropics/skills@c82f95bc9d46/skills/skill-creator",
+   "license": "Apache-2.0",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "brand-guidelines",
+   "description": "Applies Anthropic's official brand colors and typography to any sort of artifact that may benefit from having Anthropic's look-and-feel. Use it when brand colors or style guidelines, visual formatting, or company design standards apply.",
+   "part": "A",
+   "source": "anthropics/skills@c82f95bc9d46/skills/brand-guidelines",
+   "license": "Apache-2.0",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "algorithmic-art",
+   "description": "Creating algorithmic art using p5.js with seeded randomness and interactive parameter exploration. Use this when users request creating art using code, generative art, algorithmic art, flow fields, or particle systems. Create original algorithmic art rather than copying existing artists' work to avoid copyright violations.",
+   "part": "A",
+   "source": "anthropics/skills@c82f95bc9d46/skills/algorithmic-art",
+   "license": "Apache-2.0",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "xlsx",
+   "description": "Use this skill any time a spreadsheet file is the primary input or output. This means any task where the user wants to: open, read, edit, or fix an existing .xlsx, .xlsm, .xltx, .csv, or .tsv file (e.g., adding columns, computing formulas, formatting, charting, cleaning messy data); create a new spreadsheet from scratch or from other data sources; or convert between tabular file formats. Trigger especially when the user references a spreadsheet file by name or path — even casually (like \"the xlsx in my downloads\") — and wants something done to it or produced from it. Also trigger for cleaning or restructuring messy tabular data files (malformed rows, misplaced headers, junk data) into proper spreadsheets. The deliverable must be a spreadsheet file. Do NOT trigger when the primary deliverable is a Word document, HTML report, standalone Python script, database pipeline, or Google Sheets API integration, even if tabular data is involved.",
+   "part": "A",
+   "source": "anthropics/skills@c82f95bc9d46/skills/xlsx",
+   "license": "Apache-2.0",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "theme-factory",
+   "description": "Toolkit for styling artifacts with a theme. These artifacts can be slides, docs, reportings, HTML landing pages, etc. There are 10 pre-set themes with colors/fonts that you can apply to any artifact that has been creating, or can generate a new theme on-the-fly.",
+   "part": "A",
+   "source": "anthropics/skills@c82f95bc9d46/skills/theme-factory",
+   "license": "Apache-2.0",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "claude-api",
+   "description": "Reference for the Claude API / Anthropic SDK — model ids, pricing, params, streaming, tool use, MCP, agents, caching, token counting, model migration.\nTRIGGER — read BEFORE opening the target file; don't skip because it \"looks like a one-liner\" — whenever: the prompt names Claude/Anthropic in any form (Claude, Anthropic, Fable, Opus, Sonnet, Haiku, `anthropic`, `@anthropic-ai`, `claude-*`, `us.anthropic.*`, `[1m]`); the user asks about an LLM (pricing/model choice/limits/caching) — never answer from memory; OR the task is LLM-shaped with provider unstated (agent/MCP/tool-definition/multi-agent/RAG/LLM-judge/computer-use; generate/summarize/extract/classify/rewrite/converse over NL; debugging refusals/cutoffs/streaming/tool-calls/tokens).\nSKIP only when another provider is being worked on (overrides all triggers): OpenAI/GPT/Gemini/Llama/Mistral/Cohere/Ollama named in the query; OR `grep -rE 'openai|langchain_openai|google.generativeai|genai|mistralai|cohere|ollama'` over the project hits (run this grep FIRST if no provider named — don't Read the file).",
+   "part": "A",
+   "source": "anthropics/skills@c82f95bc9d46/skills/claude-api",
+   "license": "Apache-2.0",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "discernment-nudge",
+   "description": "After you give a substantive answer or draft that the user may act on — advice or recommendations, drafted artifacts such as goals, plans, pitches, proposals, or emails, estimates or projections, analysis or interpretation of data, factual claims they may rely on, or a multi-step argument — invoke this skill BEFORE finalizing your reply and then, if it applies, append 2-3 short follow-up questions, each tied to something specific in what you just produced, that help the user check key facts, probe the reasoning or assumptions, and notice missing context. Do this at most once per conversation. Skip it when the user asked a trivial how-to or simple lookup, wants a purely educational explanation, asked you only to format, convert, or assemble a file from content they provided, is writing code they will run, is doing creative writing or casual chat, or already asked you to double-check, cite, or review — the skill file explains these boundaries and the exact output format.",
+   "part": "A",
+   "source": "anthropics/skills@c82f95bc9d46/skills/discernment-nudge",
+   "license": "Apache-2.0",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "react-native-brownfield-migration",
+   "description": "Implements an accepted incremental brownfield migration from native iOS or Android to React Native or Expo using @callstack/react-native-brownfield. Use after the brownfield path has been selected, when setting up the integration, packaging XCFramework or AAR artifacts, or adding React Native surfaces to native hosts.",
+   "part": "A",
+   "source": "callstackincubator/agent-skills@59e9d17446a2/skills/react-native-brownfield-migration",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "create-react-native-library",
+   "description": "Scaffolds React Native libraries with create-react-native-library for standalone libraries or local native modules and views. Use when creating or working on React Native libraries or adding native functionality in an existing app.",
+   "part": "A",
+   "source": "callstackincubator/agent-skills@59e9d17446a2/skills/create-react-native-library",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "github-actions",
+   "description": "GitHub Actions workflow patterns for React Native iOS simulator and Android emulator cloud builds with downloadable artifacts. Use when setting up CI build pipelines or downloading GitHub Actions artifacts via gh CLI and GitHub API.",
+   "part": "A",
+   "source": "callstackincubator/agent-skills@59e9d17446a2/skills/github-actions",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "agent-device",
+   "description": "Automates interactions for Apple-platform apps (iOS, tvOS, macOS) and Android devices. Use when navigating apps, taking snapshots/screenshots, tapping, typing, scrolling, or extracting UI info across mobile, TV, and desktop targets.",
+   "part": "A",
+   "source": "callstackincubator/agent-skills@59e9d17446a2/plugins/vendored/.agents/skills/agent-device",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "dogfood",
+   "description": "Systematically explore and test a mobile app on iOS/Android with agent-device to find bugs, UX issues, and other problems. Use when asked to \"dogfood\", \"QA\", \"exploratory test\", \"find issues\", \"bug hunt\", or \"test this app\" on mobile. Produces a structured report with reproducible evidence: screenshots, optional repro videos, and detailed steps for every issue.",
+   "part": "A",
+   "source": "callstackincubator/agent-skills@59e9d17446a2/plugins/vendored/.agents/skills/dogfood",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "validate-skills",
+   "description": "Validates skills in this repo against agentskills.io spec and Claude Code best practices. Use via /validate-skills command.",
+   "part": "A",
+   "source": "callstackincubator/agent-skills@59e9d17446a2/.claude/skills/validate-skills",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "react-native-tv-best-practices",
+   "description": "Reviews React Native TV apps for focus/D-pad navigation, 10-foot UI layout, TV playback/DRM integration, low-memory TV performance, and TV accessibility. Use when building, debugging, or reviewing react-native-tvos, Expo TV, Amazon Vega/Kepler, or React Native web TV targets where the issue depends on remote input, TV focus, TV packaging, TV hardware, or TV playback constraints.",
+   "part": "A",
+   "source": "callstackincubator/agent-skills@59e9d17446a2/skills/react-native-tv-best-practices",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "react-navigation",
+   "description": "Provides React Navigation UI patterns for stacks, tabs, drawers etc. Use when building navigation UIs with React Navigation, configuring headers, bottom sheets or handling safe areas and insets.",
+   "part": "A",
+   "source": "callstackincubator/agent-skills@59e9d17446a2/skills/react-navigation",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "sandbox-stable",
+   "description": "Build or maintain Cloudflare Sandbox apps on the stable @cloudflare/sandbox package. Use sandbox-next for preview apps and sandbox-migrate-to-next for stable-to-preview migrations.",
+   "part": "A",
+   "source": "cloudflare/skills@632f781b4a1f/skills/sandbox-stable",
+   "license": "Apache-2.0",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "workers-best-practices",
+   "description": "Cloudflare Workers best practices for production applications. Use when writing, reviewing, or configuring Workers.",
+   "part": "A",
+   "source": "cloudflare/skills@632f781b4a1f/skills/workers-best-practices",
+   "license": "Apache-2.0",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "cloudflare",
+   "description": "Discover and choose Cloudflare products for apps, APIs, AI agents, storage, networking, and security. Use for architecture and product selection, including when the user describes a need without naming a Cloudflare product; then find the relevant skill or documentation. Also use when a Cloudflare-proxied site shows a Cloudflare error page, a `52x` status, a 1xxx error code, or a Cloudflare `403`, to decide whether to fix Cloudflare configuration or the origin.",
+   "part": "A",
+   "source": "cloudflare/skills@632f781b4a1f/skills/cloudflare",
+   "license": "Apache-2.0",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "turnstile-spin",
+   "description": "Set up, repair, or migrate to Cloudflare Turnstile bot verification in an existing frontend and backend, including server-side Siteverify.",
+   "part": "A",
+   "source": "cloudflare/skills@632f781b4a1f/skills/turnstile-spin",
+   "license": "Apache-2.0",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "agents-sdk",
+   "description": "Build, debug, or review Cloudflare Agents SDK applications using the agents package.",
+   "part": "A",
+   "source": "cloudflare/skills@632f781b4a1f/skills/agents-sdk",
+   "license": "Apache-2.0",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "cloudflare-one",
+   "description": "Design, configure, troubleshoot, or review Cloudflare One Zero Trust and SASE deployments. Use cloudflare-one-migrations for migration planning from other vendors. Also use when an agent, script, crawler, or other non-browser client needs to reach a webpage or API protected by Cloudflare Access.",
+   "part": "A",
+   "source": "cloudflare/skills@632f781b4a1f/skills/cloudflare-one",
+   "license": "Apache-2.0",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "workers-profiling",
+   "description": "Profile or debug CPU usage and memory allocation in deployed Cloudflare Workers and Durable Objects. Then use this information to optimize your code.",
+   "part": "A",
+   "source": "cloudflare/skills@632f781b4a1f/skills/workers-profiling",
+   "license": "Apache-2.0",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "cloudflare-email-service",
+   "description": "Implement or troubleshoot Cloudflare Email Sending and Email Routing integrations and their delivery configuration.",
+   "part": "A",
+   "source": "cloudflare/skills@632f781b4a1f/skills/cloudflare-email-service",
+   "license": "Apache-2.0",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "expo-native-ui",
+   "description": "Build beautiful, native-feeling Expo screens. Covers Apple HIG styling, semantic colors, native controls, SF Symbols, media, visual effects, gradients, storage, and responsive layout. For routing and navigation, use the expo-router skill; for motion and animation, use the expo-animation skill.",
+   "part": "A",
+   "source": "expo/skills@759923e0f388/plugins/expo/skills/expo-native-ui",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "eas-update-insights",
+   "description": "Check the health of published EAS Update: crash rates, install/launch counts, unique users, payload size, and the split between embedded and OTA users per channel. Use when the user asks how an update is performing, whether a rollout is healthy, how many users are on the embedded build vs OTA, or wants to gate CI on update health.",
+   "part": "A",
+   "source": "expo/skills@759923e0f388/plugins/expo/skills/eas-update-insights",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "expo-brownfield",
+   "description": "Integrate Expo and React Native into an existing native iOS or Android app. Use for brownfield, embedding a React Native screen in SwiftUI/UIKit or Kotlin, or AAR/XCFramework packaging. Covers isolated and integrated approaches. For building or distributing a purely native app with EAS, use eas-app-stores.",
+   "part": "A",
+   "source": "expo/skills@759923e0f388/plugins/expo/skills/expo-brownfield",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "expo-data-fetching",
+   "description": "Implement or debug data fetching in Expo apps. Use for fetch API calls, React Query, SWR, authenticated requests, caching, retries, offline support, loading and error states, or Expo Router data loaders (useLoaderData).",
+   "part": "A",
+   "source": "expo/skills@759923e0f388/plugins/expo/skills/expo-data-fetching",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "expo-ui",
+   "description": "Build native UI with the @expo/ui package: real SwiftUI on iOS and Jetpack Compose on Android. Default to @expo/ui for sheets (BottomSheet), pickers, sliders, toggles, menus, and grouped-form sections — do NOT reach for Reanimated, @gorhom/bottom-sheet, or RN built-in Picker/Switch; use @expo/ui instead. Fall back to RN built-ins only when @expo/ui is missing the component. NOTE: @expo/ui List renders native grouped rows like an iOS Settings screen — it is NOT a virtualized list; use FlatList/FlashList for large datasets. Covers universal components (Host, Column, Row, Button, Text, List, BottomSheet, FieldGroup, Switch, Slider, Picker, Menu), drop-in replacements for RN community libraries, and platform-specific SwiftUI/Jetpack Compose trees. Not for Expo Router navigation, Reanimated, or data fetching.",
+   "part": "A",
+   "source": "expo/skills@759923e0f388/plugins/expo/skills/expo-ui",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "eas-app-stores",
+   "description": "Build and submit iOS and Android apps with EAS to TestFlight, the App Store, or Google Play. Supports Expo and other React Native projects, plus existing native apps. Use for eas.json setup, release pipelines, signing, app versions and build numbers, store submissions, and listing metadata. For Expo websites and API routes, use eas-hosting; for adding React Native screens to a native app, use expo-brownfield.",
+   "part": "A",
+   "source": "expo/skills@759923e0f388/plugins/expo/skills/eas-app-stores",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "expo-project-structure",
+   "description": "Folder structure for a new Expo app. Use when scaffolding or laying out a new Expo project with Expo Router, or deciding where a file should live in one. For new projects only — never restructure an existing app to match.",
+   "part": "A",
+   "source": "expo/skills@759923e0f388/plugins/expo/skills/expo-project-structure",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "eas-simulator",
+   "description": "Run, control, and inspect apps on remote iOS simulators or Android emulators with Expo Simulators (EAS Simulator). Read before using eas simulator commands. Use to run a build, drive an app, take screenshots, share a preview, or inspect an existing session for app logs, crash reports, HTTP requests, or HAR files. Use for cloud or headless environments that lack the requested simulator. On macOS, use for remote or shareable sessions, an iOS version that is unavailable locally, or a requested remote agent workflow. Local simulators, physical devices, web previews, and EAS Build or Update use other workflows.",
+   "part": "A",
+   "source": "expo/skills@759923e0f388/plugins/expo/skills/eas-simulator",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "doc-coauthoring",
+   "description": "Guide users through a structured workflow for co-authoring documentation. Use when user wants to write documentation, proposals, technical specs, decision docs, or similar structured content. This workflow helps users efficiently transfer context, refine content through iteration, and verify the doc works for readers. Trigger when user mentions writing docs, creating proposals, drafting specs, or similar documentation tasks.",
+   "part": "A",
+   "source": "getsentry/skills@c6bfe453920f/skills/doc-coauthoring",
+   "license": "Apache-2.0",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "typing-exclusion-worker",
+   "description": "Python typing exclusion worker: remove assigned mypy exclusion modules in small scoped batches, fix typing issues, run validation, and produce a structured completion summary. Use when running parallel typing-debt workers or when asked to remove modules from pyproject mypy exclusion overrides.",
+   "part": "A",
+   "source": "getsentry/skills@c6bfe453920f/skills/typing-exclusion-worker",
+   "license": "Apache-2.0",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "skill-scanner",
+   "description": "Scan agent skills for security issues. Use when asked to \"scan a skill\", \"audit a skill\", \"review skill security\", \"check skill for injection\", \"validate SKILL.md\", or assess whether an agent skill is safe to install. Checks for prompt injection, malicious scripts, excessive permissions, secret exposure, and supply chain risks.",
+   "part": "A",
+   "source": "getsentry/skills@c6bfe453920f/skills/skill-scanner",
+   "license": "Apache-2.0",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "blog-writing-guide",
+   "description": "Write, review, and improve blog posts for the Sentry engineering blog following Sentry's specific writing standards, voice, and quality bar. Use this skill whenever someone asks to write a blog post, draft a technical article, review blog content, improve a draft, write a product announcement, create an engineering deep-dive, or produce any written content destined for the Sentry blog or developer audience. Also trigger when the user mentions \"blog post,\" \"blog draft,\" \"write-up,\" \"announcement post,\" \"engineering post,\" \"deep dive,\" \"postmortem,\" or asks for help with technical writing for Sentry. Even if the user just says \"help me write about [feature/topic]\" — if it sounds like it could become a Sentry blog post, use this skill.",
+   "part": "A",
+   "source": "getsentry/skills@c6bfe453920f/skills/blog-writing-guide",
+   "license": "Apache-2.0",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "django-access-review",
+   "description": "Django access control and IDOR security review. Use when reviewing Django views, DRF viewsets, ORM queries, or any Python/Django code handling user authorization. Trigger keywords: \"IDOR\", \"access control\", \"authorization\", \"Django permissions\", \"object permissions\", \"tenant isolation\", \"broken access\".",
+   "part": "A",
+   "source": "getsentry/skills@c6bfe453920f/skills/django-access-review",
+   "license": "Apache-2.0",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "prompt-optimizer",
+   "description": "Creates, optimizes, and iteratively refines agent prompts, system prompts, developer prompts, and reusable prompt templates. Use when asked to improve a prompt, optimize a system prompt, rewrite an agent prompt, tune prompt wording, make a prompt more reliable, port prompts between OpenAI, Claude, or Gemini, or build prompt evals.",
+   "part": "A",
+   "source": "getsentry/skills@c6bfe453920f/skills/prompt-optimizer",
+   "license": "Apache-2.0",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "commit",
+   "description": "Use for every request to commit changes or draft a commit message. Creates Sentry-style conventional commits with issue references.",
+   "part": "A",
+   "source": "getsentry/skills@c6bfe453920f/skills/commit",
+   "license": "Apache-2.0",
+   "relevant": {
+    "demo": "any",
+    "web-ts": "any",
+    "py-api": "any"
+   }
+  },
+  {
+   "name": "gh-review-requests",
+   "description": "Fetch unread GitHub notifications for open PRs where review is requested from a specified team or opened by a team member. Use when asked to \"find PRs I need to review\", \"show my review requests\", \"what needs my review\", \"fetch GitHub review requests\", or \"check team review queue\".",
+   "part": "A",
+   "source": "getsentry/skills@c6bfe453920f/skills/gh-review-requests",
+   "license": "Apache-2.0",
+   "relevant": {
+    "demo": "any",
+    "web-ts": "any",
+    "py-api": "any"
+   }
+  },
+  {
+   "name": "github-copilot-starter",
+   "description": "Set up complete GitHub Copilot configuration for a new project based on technology stack",
+   "part": "A",
+   "source": "github/awesome-copilot@162f673bfd07/skills/github-copilot-starter",
+   "license": "MIT",
+   "relevant": {
+    "demo": "any",
+    "web-ts": "any",
+    "py-api": "any"
+   }
+  },
+  {
+   "name": "qdrant-version-upgrade",
+   "description": "Guidance on how to upgrade your Qdrant version without interrupting the availability of your application and ensuring data integrity.",
+   "part": "A",
+   "source": "github/awesome-copilot@162f673bfd07/skills/qdrant-version-upgrade",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "arize-prompt-optimization",
+   "description": "Optimizes, improves, and debugs LLM prompts using production trace data, evaluations, and annotations. Extracts prompts from spans, gathers performance signal, and runs a data-driven optimization loop using the ax CLI. Use when the user mentions optimize prompt, improve prompt, make AI respond better, improve output quality, prompt engineering, prompt tuning, or system prompt improvement.",
+   "part": "A",
+   "source": "github/awesome-copilot@162f673bfd07/skills/arize-prompt-optimization",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "adobe-after-effects-integrations",
+   "description": "Build, package, install and debug components that run beside or inside Adobe After Effects, and choose between them. Covers CEP extension panels (CSXS/manifest.xml, CSInterface.evalScript, Node.js in a panel, .debug files, PlayerDebugMode, ZXP signing and UPIA installs, and CEP's retirement schedule), UXP plugins (After Effects beta from 27.0), C++ effect, AEGP and AEIO plugins on the After Effects SDK (PiPL, entry points, Multi-Frame Rendering, SmartFX, GPU, AEGP_ExecuteScript, idle hooks), and MCP servers or other bridges that let an AI agent, a pipeline or another application drive After Effects (command-line scripts, file mailboxes polled with app.scheduleTask, loopback servers in a CEP panel, AEGP sockets). Use when deciding how an outside program reaches After Effects, or when building, installing or fixing one of these components. For the ExtendScript or expressions such a component runs inside After Effects, use adobe-after-effects-scripting.",
+   "part": "A",
+   "source": "github/awesome-copilot@162f673bfd07/skills/adobe-after-effects-integrations",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "postgresql-code-review",
+   "description": "PostgreSQL-specific code review assistant focusing on PostgreSQL best practices, anti-patterns, and unique quality standards. Covers JSONB operations, array usage, custom types, schema design, function optimization, and PostgreSQL-exclusive security features like Row Level Security (RLS).",
+   "part": "A",
+   "source": "github/awesome-copilot@162f673bfd07/skills/postgresql-code-review",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "yes",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "make-repo-contribution",
+   "description": "All changes to code must follow the guidance documented in the repository. Before any issue is filed, branch is made, commits generated, or pull request (or PR) created, a search must be done to ensure the right steps are followed. Whenever asked to create an issue, commit messages, to push code, or create a PR, use this skill so everything is done correctly.",
+   "part": "A",
+   "source": "github/awesome-copilot@162f673bfd07/skills/make-repo-contribution",
+   "license": "MIT",
+   "relevant": {
+    "demo": "any",
+    "web-ts": "any",
+    "py-api": "any"
+   }
+  },
+  {
+   "name": "sql-server-table-reconciliation",
+   "description": "Use when: comparing SQL Server tables across instances, data migration validation, ETL verification, row mismatch detection, schema drift, reconciliation report, production vs staging comparison. Uses mssql-python driver with Apache Arrow for fast columnar data transfer and comparison.",
+   "part": "A",
+   "source": "github/awesome-copilot@162f673bfd07/skills/sql-server-table-reconciliation",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "fabric-lakehouse",
+   "description": "Use this skill to get context about Fabric Lakehouse and its features for software systems and AI-powered functions. It offers descriptions of Lakehouse data components, organization with schemas and shortcuts, access control, and code examples. This skill supports users in designing, building, and optimizing Lakehouse solutions using best practices.",
+   "part": "A",
+   "source": "github/awesome-copilot@162f673bfd07/skills/fabric-lakehouse",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "hf-space-static",
+   "description": "Publish or update a static HTML/CSS/JS website, report, or browser artifact on Hugging Face Spaces. Use only when the user asks to host, deploy, or update a static page or client-side web artifact on a Hugging Face Space.",
+   "part": "A",
+   "source": "huggingface/skills@a36995947892/mcp-skills/ptc/hf-space-static",
+   "license": "Apache-2.0",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "huggingface-vision-trainer",
+   "description": "Trains and fine-tunes vision models for object detection (D-FINE, RT-DETR v2, DETR, YOLOS), image classification (timm models — MobileNetV3, MobileViT, ResNet, ViT/DINOv3 — plus any Transformers classifier), and SAM/SAM2 segmentation using Hugging Face Transformers on Hugging Face Jobs cloud GPUs. Covers COCO-format dataset preparation, Albumentations augmentation, mAP/mAR evaluation, accuracy metrics, SAM segmentation with bbox/point prompts, DiceCE loss, hardware selection, cost estimation, Trackio monitoring, and Hub persistence. Use when users mention training object detection, image classification, SAM, SAM2, segmentation, image matting, DETR, D-FINE, RT-DETR, ViT, timm, MobileNet, ResNet, bounding box models, or fine-tuning vision models on Hugging Face Jobs.",
+   "part": "A",
+   "source": "huggingface/skills@a36995947892/skills/huggingface-vision-trainer",
+   "license": "Apache-2.0",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "hf-space-artifact",
+   "description": "Create and publish a Hugging Face Space as a live, shareable artifact: dashboards, charts, interactive reports, games, browser-ML demos (static HTML/JS, Transformers.js) or Python/GPU apps (Gradio, optionally ZeroGPU). Use when the user wants to build, deploy, host or share an app, demo, visualization or web page on Hugging Face, using create_repo and hf_fs_write.",
+   "part": "A",
+   "source": "huggingface/skills@a36995947892/mcp-skills/review/legacy/hf-space-artifact",
+   "license": "Apache-2.0",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "train-sentence-transformers",
+   "description": "Train or fine-tune sentence-transformers models across `SentenceTransformer` (bi-encoder, dense or static embedding model for retrieval, similarity, clustering, classification, paraphrase mining, dedup, multimodal), `CrossEncoder` (reranker, pair scoring for two-stage retrieval / pair classification), `SparseEncoder` (SPLADE, sparse embedding model for learned-sparse retrieval), and `MultiVectorEncoder` (ColBERT / late-interaction, per-token embeddings scored with MaxSim). Covers loss selection, hard-negative mining, evaluators, distillation, LoRA, Matryoshka, and Hugging Face Hub publishing. Use for any sentence-transformers training task.",
+   "part": "A",
+   "source": "huggingface/skills@a36995947892/skills/train-sentence-transformers",
+   "license": "Apache-2.0",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "hf-share-trace",
+   "description": "Share or publish agent session traces to Hugging Face Hub (natively renders Claude Code, Codex, Pi, OpenClaw, Factory Droid, Hermes, Harbor ATIF, OpenRouter Broadcast, and STS-Format JSONL). Use only when the user asks to share, upload, or export a session or agent trace to Hugging Face.",
+   "part": "A",
+   "source": "huggingface/skills@a36995947892/mcp-skills/legacy/hf-share-trace",
+   "license": "Apache-2.0",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "hf-sandbox",
+   "description": "Provision and drive stateful, interactive Linux cloud sandboxes (CPU or GPU) on Hugging Face infrastructure with hf_sandbox, hf_sandbox_exec and hf_sandbox_fs: iterative development, running and debugging scripts, exploring mounted Hub datasets and buckets, and multi-step experiments. Use when the user needs a remote shell, a scratch machine, a GPU to try code on, or step-by-step execution with state kept between commands.",
+   "part": "A",
+   "source": "huggingface/skills@a36995947892/mcp-skills/review/legacy/hf-sandbox",
+   "license": "Apache-2.0",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "trl-training",
+   "description": "Post-train LLMs with TRL (Transformers Reinforcement Learning) — SFT, DPO, GRPO, KTO, and reward-model training. Use when writing or debugging training code with the TRL Python API or the trl CLI.",
+   "part": "A",
+   "source": "huggingface/skills@a36995947892/skills/trl-training",
+   "license": "Apache-2.0",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "hf-cloud-aws-context-discovery",
+   "description": "Discover the user's local AWS context (active profile, region, account ID, caller identity) at the start of any AWS task. Use this skill before any other AWS work — deploying to SageMaker, creating resources, calling AWS APIs, or anything that touches an AWS account. Use it especially when the user has not specified a region or profile explicitly, when they say things like \"use my AWS account\", \"deploy to AWS\", \"use my profile\", or when about to make any AWS CLI or SDK call. Never guess the region or account ID — always use this skill to read it from the local configuration first.",
+   "part": "A",
+   "source": "huggingface/skills@a36995947892/skills/hf-cloud-aws-context-discovery",
+   "license": "Apache-2.0",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "aks-network-capture",
+   "description": "Collects bounded packet captures from AKS nodes and Azure network configuration for wire-level evidence. WHEN: \"capture packets on an AKS node\", \"take a pcap\", \"run tcpdump on AKS\", \"prove where packets drop\". Use for explicit packet-capture intent after read-only diagnostics, not general AKS connectivity or ingress troubleshooting.",
+   "part": "A",
+   "source": "microsoft/skills@a50fc3f32c92/.github/plugins/aks-skills/skills/aks-network-capture",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "azure-storage-blob-py",
+   "description": "Azure Blob Storage SDK for Python. Use for uploading, downloading, listing blobs, managing containers, and blob lifecycle.\nTriggers: \"blob storage\", \"BlobServiceClient\", \"ContainerClient\", \"BlobClient\", \"upload blob\", \"download blob\".",
+   "part": "A",
+   "source": "microsoft/skills@a50fc3f32c92/.github/plugins/azure-sdk-python/skills/azure-storage-blob-py",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "azure-local-multi-rack",
+   "description": "Plan, deploy, operate, and troubleshoot multi-rack (rack scale) deployments of Azure Local — preintegrated racks scaling to hundreds of machines, built on Network Fabric Controller, Cluster Manager, SAN storage, and managed network fabric. Use for the Microsoft.NetworkCloud and Microsoft.ManagedNetworkFabric control plane. NOT for standard 1-16 node Azure Local, and NOT for rack-aware clusters (two racks as availability zones, up to 8 nodes, synchronous replication) — those are standard scale. WHEN: multi-rack, rack scale Azure Local, aggregation rack, compute rack, Network Fabric Controller, NFC, Cluster Manager, network fabric, isolation domain, az networkcloud, az networkfabric, multi-rack logical network, multi-rack Arc VM.",
+   "part": "A",
+   "source": "microsoft/skills@a50fc3f32c92/.github/plugins/azure-local-skills/skills/azure-local-multi-rack",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "declarative-agent-developer",
+   "description": "Create, build, deploy, and localize declarative agents for M365 Copilot and Teams. USE THIS SKILL for ANY task involving a declarative agent — including localization, scaffolding, editing manifests, adding capabilities, and deploying. Localization requires tokenized manifests and language files that only this skill knows how to produce. Triggers: \"create agent\", \"create a declarative agent\", \"new declarative agent\", \"scaffold an agent\", \"new agent project\", \"add a capability\", \"add a plugin\", \"configure my agent\", \"deploy my agent\", \"fix my agent manifest\", \"edit my agent\", \"localize my agent\", \"add localization\", \"translate my agent\", \"multi-language agent\", \"add an API plugin\", \"add an MCP plugin\", \"add OAuth to my plugin\", \"review instructions\", \"improve instructions\", \"fix my instructions\"",
+   "part": "A",
+   "source": "microsoft/skills@a50fc3f32c92/.github/plugins/microsoft-365-agents-toolkit/skills/declarative-agent-developer",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "azure-cosmos-rust",
+   "description": "Azure Cosmos DB library for Rust (NoSQL API). Document CRUD, containers, and globally distributed data.\nTriggers: \"cosmos db rust\", \"CosmosClient rust\", \"document crud rust\", \"NoSQL rust\", \"partition key rust\".",
+   "part": "A",
+   "source": "microsoft/skills@a50fc3f32c92/.github/plugins/azure-sdk-rust/skills/azure-cosmos-rust",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "aks-gpu-inference",
+   "description": "Diagnose Day-2 AKS GPU and KAITO incidents using profile-aware, read-only evidence. WHEN: 'Insufficient nvidia.com/gpu', GPU pod Pending, model-load OOM, DCGM/VRAM, KAITO Workspace not ready, or GPU autoscaling. DO NOT USE FOR: setup (airunway-aks-setup), non-GPU incidents (aks-troubleshooting), standalone VM quota (azure-quotas), or generic cost (cost-analysis or cost-optimization from the optional azure-cost plugin).",
+   "part": "A",
+   "source": "microsoft/skills@a50fc3f32c92/.github/plugins/aks-skills/skills/aks-gpu-inference",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "azure-monitor-query-py",
+   "description": "Azure Monitor Query SDK for Python. Use for querying Log Analytics workspaces and Azure Monitor metrics.\nTriggers: \"azure-monitor-query\", \"LogsQueryClient\", \"MetricsQueryClient\", \"Log Analytics\", \"Kusto queries\", \"Azure metrics\".",
+   "part": "A",
+   "source": "microsoft/skills@a50fc3f32c92/.github/plugins/azure-sdk-python/skills/azure-monitor-query-py",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "azure-storage-file-share-ts",
+   "description": "Azure File Share JavaScript/TypeScript SDK (@azure/storage-file-share) for SMB file share operations. Use for creating shares, managing directories, uploading/downloading files, and handling file metadata. Supports Azure Files SMB protocol scenarios. Triggers: \"file share\", \"@azure/storage-file-share\", \"ShareServiceClient\", \"ShareClient\", \"SMB\", \"Azure Files\".",
+   "part": "A",
+   "source": "microsoft/skills@a50fc3f32c92/.github/plugins/azure-sdk-typescript/skills/azure-storage-file-share-ts",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "writing-skills",
+   "description": "Use when creating new skills, editing existing skills, or verifying skills work before deployment",
+   "part": "A",
+   "source": "obra/superpowers@522986dabe61/skills/writing-skills",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "writing-plans",
+   "description": "Use when you have a spec or requirements for a multi-step task, before touching code",
+   "part": "A",
+   "source": "obra/superpowers@522986dabe61/skills/writing-plans",
+   "license": "MIT",
+   "relevant": {
+    "demo": "any",
+    "web-ts": "any",
+    "py-api": "any"
+   }
+  },
+  {
+   "name": "requesting-code-review",
+   "description": "Use when completing tasks, implementing major features, or before merging to verify work meets requirements",
+   "part": "A",
+   "source": "obra/superpowers@522986dabe61/skills/requesting-code-review",
+   "license": "MIT",
+   "relevant": {
+    "demo": "any",
+    "web-ts": "any",
+    "py-api": "any"
+   }
+  },
+  {
+   "name": "finishing-a-development-branch",
+   "description": "Use when implementation is complete, all tests pass, and you need to decide how to integrate the work",
+   "part": "A",
+   "source": "obra/superpowers@522986dabe61/skills/finishing-a-development-branch",
+   "license": "MIT",
+   "relevant": {
+    "demo": "any",
+    "web-ts": "any",
+    "py-api": "any"
+   }
+  },
+  {
+   "name": "diagnosing-superpowers",
+   "description": "Use when a superpowers session went wrong and your human partner wants to know why — repeated work, ignored plans, stumbles, poor results, a skill that didn't fire, \"it took too long\", \"why is it so expensive\", \"what is it doing\" — or wants to build a bug report for the superpowers maintainers, for the current session or a past one identified by id or path, on any harness.",
+   "part": "A",
+   "source": "obra/superpowers@522986dabe61/skills/diagnosing-superpowers",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "test-driven-development",
+   "description": "Use when implementing any feature or bugfix, before writing implementation code",
+   "part": "A",
+   "source": "obra/superpowers@522986dabe61/skills/test-driven-development",
+   "license": "MIT",
+   "relevant": {
+    "demo": "any",
+    "web-ts": "any",
+    "py-api": "any"
+   }
+  },
+  {
+   "name": "verification-before-completion",
+   "description": "Use when about to claim work is complete, fixed, or passing, before committing or creating PRs - requires running verification commands and confirming output before making any success claims; evidence before assertions always",
+   "part": "A",
+   "source": "obra/superpowers@522986dabe61/skills/verification-before-completion",
+   "license": "MIT",
+   "relevant": {
+    "demo": "any",
+    "web-ts": "any",
+    "py-api": "any"
+   }
+  },
+  {
+   "name": "receiving-code-review",
+   "description": "Use when receiving code review feedback, before implementing suggestions, especially if feedback seems unclear or technically questionable - requires technical rigor and verification, not performative agreement or blind implementation",
+   "part": "A",
+   "source": "obra/superpowers@522986dabe61/skills/receiving-code-review",
+   "license": "MIT",
+   "relevant": {
+    "demo": "any",
+    "web-ts": "any",
+    "py-api": "any"
+   }
+  },
+  {
+   "name": "cloudflare-deploy",
+   "description": "Deploy applications and infrastructure to Cloudflare using Workers, Pages, and related platform services. Use when the user asks to deploy, host, publish, or set up a project on Cloudflare.",
+   "part": "A",
+   "source": "openai/skills@49f948faa925/skills/.curated/cloudflare-deploy",
+   "license": "Apache-2.0",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "transcribe",
+   "description": "Transcribe audio files to text with optional diarization and known-speaker hints. Use when a user asks to transcribe speech from audio/video, extract text from recordings, or label speakers in interviews or meetings.",
+   "part": "A",
+   "source": "openai/skills@49f948faa925/skills/.curated/transcribe",
+   "license": "Apache-2.0",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "chatgpt-apps",
+   "description": "Build, scaffold, refactor, and troubleshoot ChatGPT Apps SDK applications that combine an MCP server and widget UI. Use when Codex needs to design tools, register UI resources, wire the MCP Apps bridge or ChatGPT compatibility APIs, apply Apps SDK metadata or CSP or domain settings, or produce a docs-aligned project scaffold. Prefer a docs-first workflow by invoking the openai-docs skill or OpenAI developer docs MCP tools before generating code.",
+   "part": "A",
+   "source": "openai/skills@49f948faa925/skills/.curated/chatgpt-apps",
+   "license": "Apache-2.0",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "hatch-pet",
+   "description": "Create, repair, validate, visually QA, and package Codex-compatible animated pets and pet spritesheets from character art, generated images, company or prospect brand cues, or visual references. Use when a user wants a lightweight-worker Codex pet workflow, a non-pixel custom pet style, a prospect or company mascot pet, or a full 8x9 animated pet atlas with transparent unused cells, QA contact sheets, and pet.json packaging. This skill composes the installed $imagegen system skill for visual generation and uses bundled scripts for deterministic spritesheet assembly.",
+   "part": "A",
+   "source": "openai/skills@49f948faa925/skills/.curated/hatch-pet",
+   "license": "Apache-2.0",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "jupyter-notebook",
+   "description": "Use when the user asks to create, scaffold, or edit Jupyter notebooks (`.ipynb`) for experiments, explorations, or tutorials; prefer the bundled templates and run the helper script `new_notebook.py` to generate a clean starting notebook.",
+   "part": "A",
+   "source": "openai/skills@49f948faa925/skills/.curated/jupyter-notebook",
+   "license": "Apache-2.0",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "skill-installer",
+   "description": "Install Codex skills into $CODEX_HOME/skills from a curated list or a GitHub repo path. Use when a user asks to list installable skills, install a curated skill, or install a skill from another repo (including private repos).",
+   "part": "A",
+   "source": "openai/skills@49f948faa925/skills/.system/skill-installer",
+   "license": "Apache-2.0",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "vercel-deploy",
+   "description": "Deploy applications and websites to Vercel. Use when the user requests deployment actions like \"deploy my app\", \"deploy and give me the link\", \"push this live\", or \"create a preview deployment\".",
+   "part": "A",
+   "source": "openai/skills@49f948faa925/skills/.curated/vercel-deploy",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "netlify-deploy",
+   "description": "Deploy web projects to Netlify using the Netlify CLI (`npx netlify`). Use when the user asks to deploy, host, publish, or link a site/repo on Netlify, including preview and production deploys.",
+   "part": "A",
+   "source": "openai/skills@49f948faa925/skills/.curated/netlify-deploy",
+   "license": "Apache-2.0",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "supabase",
+   "description": "Use when doing ANY task involving Supabase. Triggers: Supabase products (Database, Auth, Edge Functions, Realtime, Storage, Vectors, Cron, Queues); client libraries and SSR integrations (supabase-js, @supabase/ssr) in Next.js, React, SvelteKit, Astro, Remix; auth issues (login, logout, sessions, JWT, cookies, getSession, getUser, getClaims, RLS); Supabase CLI or MCP server; schema changes, migrations, declarative schemas, security audits, Postgres extensions (pg_graphql, pg_cron, pg_vector); debugging and troubleshooting errors or unexpected behavior on Supabase projects (HTTP errors, Postgres errors, RLS surprises, permission denied, schema cache issues, timeouts, Edge Function crashes, Realtime drops, Storage failures) and reading or querying logs (Logs Explorer, ClickHouse).",
+   "part": "A",
+   "source": "supabase/agent-skills@c9be0e931b79/skills/supabase",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "supabase-postgres-best-practices",
+   "description": "Postgres best practices maintained by Supabase, for Postgres running anywhere. Load this skill BEFORE writing or changing anything that lives in a Postgres database: creating or altering tables and columns (including choosing column types), schema design, migrations and declarative schema files, RLS policies and the tests that verify them, indexes, triggers, database functions, queues and scheduled jobs (pg_cron, pgmq), vector/semantic search (pgvector), and restoring dumps (pg_restore) or importing data. Also load it when diagnosing slow queries, high CPU, timeouts, EXPLAIN plans, connection exhaustion, locking, bloat, or rows visible to the wrong user or tenant. This is not just a performance guide — schema, migration, security, and SQL authoring tasks need these rules too, even for a one-column change or a single query.",
+   "part": "A",
+   "source": "supabase/agent-skills@c9be0e931b79/skills/supabase-postgres-best-practices",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "yes",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "deploy-to-vercel",
+   "description": "Deploy applications and websites to Vercel. Use when the user requests deployment actions like \"deploy my app\", \"deploy and give me the link\", \"push this live\", or \"create a preview deployment\".",
+   "part": "A",
+   "source": "vercel-labs/agent-skills@18e8440f8e9e/skills/deploy-to-vercel",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "writing-guidelines",
+   "description": "Review docs/prose for Writing Guidelines compliance. Use when asked to \"review my docs\", \"check writing style\", \"audit prose\", \"review docs voice and tone\", or \"check this page against the writing handbook\".",
+   "part": "A",
+   "source": "vercel-labs/agent-skills@18e8440f8e9e/skills/writing-guidelines",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "vercel-optimize",
+   "description": "Use for Vercel cost and performance optimization on deployed projects, especially Next.js, SvelteKit, Nuxt, and limited Astro apps. Collect Vercel metrics, usage, project config, and code scan results first; investigate only metric-backed candidates; produce ranked recommendations grounded in verified files and version-aware Vercel/framework docs. Trigger for Vercel bill reduction, slow or expensive routes, caching opportunities, Function Invocations, Build Minutes, Fast Data Transfer, Core Web Vitals, Bot Management, Fluid compute, or cost breakdown requests.",
+   "part": "A",
+   "source": "vercel-labs/agent-skills@18e8440f8e9e/skills/vercel-optimize",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "vercel-cli-with-tokens",
+   "description": "Deploy and manage projects on Vercel using token-based authentication. Use when working with Vercel CLI using access tokens rather than interactive login — e.g. \"deploy to vercel\", \"set up vercel\", \"add environment variables to vercel\".",
+   "part": "A",
+   "source": "vercel-labs/agent-skills@18e8440f8e9e/skills/vercel-cli-with-tokens",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "web-design-guidelines",
+   "description": "Review UI code for Web Interface Guidelines compliance. Use when asked to \"review my UI\", \"check accessibility\", \"audit design\", \"review UX\", or \"check my site against best practices\".",
+   "part": "A",
+   "source": "vercel-labs/agent-skills@18e8440f8e9e/skills/web-design-guidelines",
+   "license": "MIT",
+   "relevant": {
+    "demo": "yes",
+    "web-ts": "yes",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "backtesting-frameworks",
+   "description": "Build robust backtesting systems for trading strategies with proper handling of look-ahead bias, survivorship bias, and transaction costs. Use when developing trading algorithms, validating strategies, or building backtesting infrastructure.",
+   "part": "A",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/quantitative-trading/skills/backtesting-frameworks",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "react-native-design",
+   "description": "Master React Native styling, navigation, and Reanimated animations for cross-platform mobile development. Use when building React Native apps, implementing navigation patterns, or creating performant animations.",
+   "part": "A",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/ui-design/skills/react-native-design",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "bash-defensive-patterns",
+   "description": "Master defensive Bash programming techniques for production-grade scripts. Use when writing robust shell scripts, CI/CD pipelines, or system utilities requiring fault tolerance and safety.",
+   "part": "A",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/shell-scripting/skills/bash-defensive-patterns",
+   "license": "MIT",
+   "relevant": {
+    "demo": "any",
+    "web-ts": "any",
+    "py-api": "any"
+   }
+  },
+  {
+   "name": "track-management",
+   "description": "Use this skill when creating, managing, or working with Conductor tracks - the logical work units for features, bugs, and refactors. Applies to spec.md, plan.md, and track lifecycle operations.",
+   "part": "A",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/conductor/skills/track-management",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "team-composition-analysis",
+   "description": "Design optimal team structures, hiring plans, compensation strategies, and equity allocation for early-stage startups from pre-seed through Series A. Use this skill when planning headcount, determining which roles to hire next, setting compensation or equity ranges, designing org structure, or building a hiring budget aligned to funding milestones.",
+   "part": "A",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/startup-business-analyst/skills/team-composition-analysis",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "paypal-integration",
+   "description": "Integrate PayPal payment processing with support for express checkout, subscriptions, and refund management. Use when implementing PayPal payments, processing online transactions, or building e-commerce checkout flows.",
+   "part": "A",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/payment-processing/skills/paypal-integration",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "team-composition-patterns",
+   "description": "Design optimal agent team compositions with sizing heuristics, preset configurations, and agent type selection. Use this skill when deciding how many agents to spawn for a task, when choosing between a review team versus a feature team versus a debug team, when selecting the correct subagent_type for each role to ensure agents have the tools they need, when configuring display modes (tmux, iTerm2, in-process) for a CI or local environment, or when building a custom team composition for a non-standard workflow such as a migration or security audit.",
+   "part": "A",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/agent-teams/skills/team-composition-patterns",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "terraform-module-library",
+   "description": "Build reusable Terraform modules for AWS, Azure, GCP, and OCI infrastructure following infrastructure-as-code best practices. Use when creating infrastructure modules, standardizing cloud provisioning, or implementing reusable IaC components.",
+   "part": "A",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/cloud-infrastructure/skills/terraform-module-library",
+   "license": "MIT",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "antfu",
+   "description": "Anthony Fu's opinionated tooling and conventions for JavaScript/TypeScript projects. Use when setting up new projects, configuring ESLint/Prettier alternatives, monorepos, library publishing, or when the user mentions Anthony Fu's preferences.",
+   "part": "B",
+   "source": "antfu/skills@33347c73b122/skills/antfu",
+   "license": "MIT",
+   "group": "antfu",
+   "relevant": {
+    "demo": "yes",
+    "web-ts": "yes",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "antfu-dispatcher",
+   "description": "Turn this session into a master dispatcher that delegates tasks to isolated worker subagents, tracks branches and PRs on a persistent board, and auto-heals CI failures, conflicts, and bot/maintainer review comments.",
+   "part": "B",
+   "source": "antfu/skills@33347c73b122/skills/antfu-dispatcher",
+   "license": "MIT",
+   "group": "antfu",
+   "relevant": {
+    "demo": "any",
+    "web-ts": "any",
+    "py-api": "any"
+   }
+  },
+  {
+   "name": "antfu-issue-triage",
+   "description": "Triage open issues and PRs of the current GitHub repo - find already-fixed, duplicate, and spam items, suggest labels, gauge demand from reactions and comments, then present a table of proposed actions and comments for confirmation before touching anything. Use when asked to triage, organize, clean up, or groom issues and PRs.",
+   "part": "B",
+   "source": "antfu/skills@33347c73b122/skills/antfu-issue-triage",
+   "license": "MIT",
+   "group": "antfu",
+   "relevant": {
+    "demo": "any",
+    "web-ts": "any",
+    "py-api": "any"
+   }
+  },
+  {
+   "name": "antfu-query",
+   "description": "Interview the user relentlessly about a plan, decision, or idea until reaching a shared understanding, using the agent's interactive question tool (not plain text). Use when the user wants to stress-test their thinking, clarify requirements, or says \"grill me\" or \"query me\".",
+   "part": "B",
+   "source": "antfu/skills@33347c73b122/skills/antfu-query",
+   "license": "MIT",
+   "group": "antfu",
+   "relevant": {
+    "demo": "any",
+    "web-ts": "any",
+    "py-api": "any"
+   }
+  },
+  {
+   "name": "antfu-review",
+   "description": "Review single or batched GitHub PRs in isolated worktrees - close spam or malicious PRs, approve first-time contributor CI, resolve merge conflicts, review high-level maintenance surface strictly, push clear fixes and simplifications, normalize the PR title, raise open questions to the user instead of commenting, and add a bot:reviewed label when ready. Use when asked to review PRs or process the PR queue.",
+   "part": "B",
+   "source": "antfu/skills@33347c73b122/skills/antfu-review",
+   "license": "MIT",
+   "group": "antfu",
+   "relevant": {
+    "demo": "any",
+    "web-ts": "any",
+    "py-api": "any"
+   }
+  },
+  {
+   "name": "antfu-simplify",
+   "description": "Simplify the changes of the current PR or working tree with an ablation study - remove each piece of the diff and keep only what is proven needed - so the result has just-right abstraction, minimal clean code, and stays robust and universal. Use when asked to simplify, slim down, clean up, or reduce the current changes or PR.",
+   "part": "B",
+   "source": "antfu/skills@33347c73b122/skills/antfu-simplify",
+   "license": "MIT",
+   "group": "antfu",
+   "relevant": {
+    "demo": "any",
+    "web-ts": "any",
+    "py-api": "any"
+   }
+  },
+  {
+   "name": "nitro",
+   "description": "Nitro is the framework-agnostic server toolkit (powering Nuxt) for building and deploying web servers anywhere. Use when working with nitro.config, server routes/event handlers, route rules, caching, storage, tasks, websockets, or deploying to Node/Bun/Deno/Cloudflare/Vercel.",
+   "part": "B",
+   "source": "antfu/skills@33347c73b122/skills/nitro",
+   "license": "MIT",
+   "group": "antfu",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "unocss",
+   "description": "UnoCSS instant atomic CSS engine, superset of Tailwind CSS. Use when configuring UnoCSS, writing utility rules, shortcuts, or working with presets like Wind, Icons, Attributify.",
+   "part": "B",
+   "source": "antfu/skills@33347c73b122/skills/unocss",
+   "license": "MIT",
+   "group": "antfu",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "vitepress",
+   "description": "VitePress static site generator powered by Vite and Vue. Use when building documentation sites, configuring themes, or writing Markdown with Vue components.",
+   "part": "B",
+   "source": "antfu/skills@33347c73b122/skills/vitepress",
+   "license": "MIT",
+   "group": "antfu",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "vitest",
+   "description": "Vitest fast unit testing framework powered by Vite with Jest-compatible API. Use when writing tests, mocking, configuring coverage, or working with test filtering and fixtures.",
+   "part": "B",
+   "source": "antfu/skills@33347c73b122/skills/vitest",
+   "license": "MIT",
+   "group": "antfu",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "yes",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "postgresql-optimization",
+   "description": "PostgreSQL-specific development assistant focusing on unique PostgreSQL features, advanced data types, and PostgreSQL-exclusive capabilities. Covers JSONB operations, array types, custom types, range/geometric types, full-text search, window functions, and PostgreSQL extensions ecosystem.",
+   "part": "B",
+   "source": "github/awesome-copilot@162f673bfd07/skills/postgresql-optimization",
+   "license": "MIT",
+   "group": "database-data-management",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "yes",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "sql-code-review",
+   "description": "Universal SQL code review assistant that performs comprehensive security, maintainability, and code quality analysis across all SQL databases (MySQL, PostgreSQL, SQL Server, Oracle). Focuses on SQL injection prevention, access control, code standards, and anti-pattern detection. Complements SQL optimization prompt for complete development coverage.",
+   "part": "B",
+   "source": "github/awesome-copilot@162f673bfd07/skills/sql-code-review",
+   "license": "MIT",
+   "group": "database-data-management",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "yes",
+    "py-api": "yes"
+   }
+  },
+  {
+   "name": "sql-optimization",
+   "description": "Universal SQL performance optimization assistant for comprehensive query tuning, indexing strategies, and database performance analysis across all SQL databases (MySQL, PostgreSQL, SQL Server, Oracle). Provides execution plan analysis, pagination optimization, batch operations, and performance monitoring guidance.",
+   "part": "B",
+   "source": "github/awesome-copilot@162f673bfd07/skills/sql-optimization",
+   "license": "MIT",
+   "group": "database-data-management",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "yes",
+    "py-api": "yes"
+   }
+  },
+  {
+   "name": "openapi-to-application-code",
+   "description": "Generate a complete, production-ready application from an OpenAPI specification",
+   "part": "B",
+   "source": "github/awesome-copilot@162f673bfd07/skills/openapi-to-application-code",
+   "license": "MIT",
+   "group": "openapi-to-application-python-fastapi",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "react19-concurrent-patterns",
+   "description": "Preserve React 18 concurrent patterns and adopt React 19 APIs (useTransition, useDeferredValue, Suspense, use(), useOptimistic, Actions) during migration.",
+   "part": "B",
+   "source": "github/awesome-copilot@162f673bfd07/skills/react19-concurrent-patterns",
+   "license": "MIT",
+   "group": "react19-upgrade",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "yes",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "react19-source-patterns",
+   "description": "Reference for React 19 source-file migration patterns, including API changes, ref handling, and context updates.",
+   "part": "B",
+   "source": "github/awesome-copilot@162f673bfd07/skills/react19-source-patterns",
+   "license": "MIT",
+   "group": "react19-upgrade",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "yes",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "react19-test-patterns",
+   "description": "Provides before/after patterns for migrating test files to React 19 compatibility, including act() imports, Simulate removal, and StrictMode call count changes.",
+   "part": "B",
+   "source": "github/awesome-copilot@162f673bfd07/skills/react19-test-patterns",
+   "license": "MIT",
+   "group": "react19-upgrade",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "yes",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "ai-prompt-engineering-safety-review",
+   "description": "Comprehensive AI prompt engineering safety review and improvement prompt. Analyzes prompts for safety, bias, security vulnerabilities, and effectiveness while providing detailed improvement recommendations with extensive frameworks, testing methodologies, and educational content.",
+   "part": "B",
+   "source": "github/awesome-copilot@162f673bfd07/skills/ai-prompt-engineering-safety-review",
+   "license": "MIT",
+   "group": "security-best-practices",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "csharp-nunit",
+   "description": "Get best practices for NUnit unit testing, including data-driven tests",
+   "part": "B",
+   "source": "github/awesome-copilot@162f673bfd07/skills/csharp-nunit",
+   "license": "MIT",
+   "group": "testing-automation",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "java-junit",
+   "description": "Write, review and fix Java unit tests with JUnit 5 and JUnit 6 (Jupiter), AssertJ and Mockito: assertions, parameterized and nested tests, mocking rules, deterministic time and randomness, Surefire vs Failsafe, JaCoCo coverage, optional PIT mutation testing, and guardrails for agents (never skip or delete failing tests). Use when adding, refactoring or debugging tests in Maven or Gradle projects. Framework-neutral.",
+   "part": "B",
+   "source": "github/awesome-copilot@162f673bfd07/skills/java-junit",
+   "license": "MIT",
+   "group": "testing-automation",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "playwright-explore-website",
+   "description": "Website exploration for testing using Playwright MCP",
+   "part": "B",
+   "source": "github/awesome-copilot@162f673bfd07/skills/playwright-explore-website",
+   "license": "MIT",
+   "group": "testing-automation",
+   "relevant": {
+    "demo": "yes",
+    "web-ts": "yes",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "playwright-generate-test",
+   "description": "Generate a Playwright test based on a scenario using Playwright MCP",
+   "part": "B",
+   "source": "github/awesome-copilot@162f673bfd07/skills/playwright-generate-test",
+   "license": "MIT",
+   "group": "testing-automation",
+   "relevant": {
+    "demo": "yes",
+    "web-ts": "yes",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "screen-reader-testing",
+   "description": "Test web applications with screen readers including VoiceOver, NVDA, and JAWS. Use when validating screen reader compatibility, debugging accessibility issues, or ensuring assistive technology support.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/accessibility-compliance/skills/screen-reader-testing",
+   "license": "MIT",
+   "group": "accessibility-compliance",
+   "relevant": {
+    "demo": "yes",
+    "web-ts": "yes",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "wcag-audit-patterns",
+   "description": "Conduct WCAG 2.2 accessibility audits with automated testing, manual verification, and remediation guidance. Use when auditing websites for accessibility, fixing WCAG violations, or implementing accessible design patterns.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/accessibility-compliance/skills/wcag-audit-patterns",
+   "license": "MIT",
+   "group": "accessibility-compliance",
+   "relevant": {
+    "demo": "yes",
+    "web-ts": "yes",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "fastapi-templates",
+   "description": "Create production-ready FastAPI projects with async patterns, dependency injection, and comprehensive error handling. Use when building new FastAPI applications or setting up backend API projects.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/api-scaffolding/skills/fastapi-templates",
+   "license": "MIT",
+   "group": "api-scaffolding",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "yes"
+   }
+  },
+  {
+   "name": "api-design-principles",
+   "description": "Master REST and GraphQL API design principles to build intuitive, scalable, and maintainable APIs that delight developers. Use when designing new APIs, reviewing API specifications, or establishing API design standards.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/backend-development/skills/api-design-principles",
+   "license": "MIT",
+   "group": "backend-development",
+   "relevant": {
+    "demo": "yes",
+    "web-ts": "yes",
+    "py-api": "yes"
+   }
+  },
+  {
+   "name": "architecture-patterns",
+   "description": "Implement proven backend architecture patterns including Clean Architecture, Hexagonal Architecture, and Domain-Driven Design. Use this skill when designing clean architecture for a new microservice, when refactoring a monolith to use bounded contexts, when implementing hexagonal or onion architecture patterns, or when debugging dependency cycles between application layers.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/backend-development/skills/architecture-patterns",
+   "license": "MIT",
+   "group": "backend-development",
+   "relevant": {
+    "demo": "yes",
+    "web-ts": "yes",
+    "py-api": "yes"
+   }
+  },
+  {
+   "name": "cqrs-implementation",
+   "description": "Implement Command Query Responsibility Segregation for scalable architectures. Use when separating read and write models, optimizing query performance, or building event-sourced systems.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/backend-development/skills/cqrs-implementation",
+   "license": "MIT",
+   "group": "backend-development",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "event-store-design",
+   "description": "Design and implement event stores for event-sourced systems. Use when building event sourcing infrastructure, choosing event store technologies, or implementing event persistence patterns.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/backend-development/skills/event-store-design",
+   "license": "MIT",
+   "group": "backend-development",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "microservices-patterns",
+   "description": "Design microservices architectures with service boundaries, event-driven communication, and resilience patterns. Use when building distributed systems, decomposing monoliths, or implementing microservices.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/backend-development/skills/microservices-patterns",
+   "license": "MIT",
+   "group": "backend-development",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "projection-patterns",
+   "description": "Build read models and projections from event streams. Use when implementing CQRS read sides, building materialized views, or optimizing query performance in event-sourced systems.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/backend-development/skills/projection-patterns",
+   "license": "MIT",
+   "group": "backend-development",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "saga-orchestration",
+   "description": "Implement saga patterns for distributed transactions and cross-aggregate workflows. Use this skill when implementing distributed transactions across microservices where 2PC is unavailable, designing compensating actions for failed order workflows that span inventory, payment, and shipping services, building event-driven saga coordinators for travel booking systems that must roll back hotel, flight, and car rental reservations atomically, or debugging stuck saga states in production where compensation steps never complete.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/backend-development/skills/saga-orchestration",
+   "license": "MIT",
+   "group": "backend-development",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "temporal-python-testing",
+   "description": "Test Temporal workflows with pytest, time-skipping, and mocking strategies. Covers unit testing, integration testing, replay testing, and local development setup. Use when implementing Temporal workflow tests or debugging test failures.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/backend-development/skills/temporal-python-testing",
+   "license": "MIT",
+   "group": "backend-development",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "workflow-orchestration-patterns",
+   "description": "Design durable workflows with Temporal for distributed systems. Covers workflow vs activity separation, saga patterns, state management, and determinism constraints. Use when building long-running processes, distributed transactions, or microservice orchestration.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/backend-development/skills/workflow-orchestration-patterns",
+   "license": "MIT",
+   "group": "backend-development",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "deployment-pipeline-design",
+   "description": "Design multi-stage CI/CD pipelines with approval gates, security checks, and deployment orchestration. Use this skill when designing zero-downtime deployment pipelines, implementing canary rollout strategies, setting up multi-environment promotion workflows, or debugging failed deployment gates in CI/CD.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/cicd-automation/skills/deployment-pipeline-design",
+   "license": "MIT",
+   "group": "cicd-automation",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "yes",
+    "py-api": "yes"
+   }
+  },
+  {
+   "name": "github-actions-templates",
+   "description": "Create production-ready GitHub Actions workflows for automated testing, building, and deploying applications. Use when setting up CI/CD with GitHub Actions, automating development workflows, or creating reusable workflow templates.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/cicd-automation/skills/github-actions-templates",
+   "license": "MIT",
+   "group": "cicd-automation",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "yes",
+    "py-api": "yes"
+   }
+  },
+  {
+   "name": "gitlab-ci-patterns",
+   "description": "Build GitLab CI/CD pipelines with multi-stage workflows, caching, and distributed runners for scalable automation. Use when implementing GitLab CI/CD, optimizing pipeline performance, or setting up automated testing and deployment.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/cicd-automation/skills/gitlab-ci-patterns",
+   "license": "MIT",
+   "group": "cicd-automation",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "secrets-management",
+   "description": "Implement secure secrets management for CI/CD pipelines using Vault, AWS Secrets Manager, or native platform solutions. Use when handling sensitive credentials, rotating secrets, or securing CI/CD environments.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/cicd-automation/skills/secrets-management",
+   "license": "MIT",
+   "group": "cicd-automation",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "yes",
+    "py-api": "yes"
+   }
+  },
+  {
+   "name": "postgresql-table-design",
+   "description": "Use this skill when designing or reviewing a PostgreSQL-specific schema. Covers best-practices, data types, indexing, constraints, performance patterns, and advanced features",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/database-design/skills/postgresql-table-design",
+   "license": "MIT",
+   "group": "database-design",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "yes",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "angular-migration",
+   "description": "Migrate from AngularJS to Angular using hybrid mode, incremental component rewriting, and dependency injection updates. Use when upgrading AngularJS applications, planning framework migrations, or modernizing legacy Angular code.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/framework-migration/skills/angular-migration",
+   "license": "MIT",
+   "group": "framework-migration",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "database-migration",
+   "description": "Execute database migrations across ORMs and platforms with zero-downtime strategies, data transformation, and rollback procedures. Use when migrating databases, changing schemas, performing data transformations, or implementing zero-downtime deployment strategies.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/framework-migration/skills/database-migration",
+   "license": "MIT",
+   "group": "framework-migration",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "yes",
+    "py-api": "yes"
+   }
+  },
+  {
+   "name": "dependency-upgrade",
+   "description": "Manage major dependency version upgrades with compatibility analysis, staged rollout, and comprehensive testing. Use when upgrading framework versions, updating major dependencies, or managing breaking changes in libraries.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/framework-migration/skills/dependency-upgrade",
+   "license": "MIT",
+   "group": "framework-migration",
+   "relevant": {
+    "demo": "any",
+    "web-ts": "any",
+    "py-api": "any"
+   }
+  },
+  {
+   "name": "react-modernization",
+   "description": "Upgrade React applications to latest versions, migrate from class components to hooks, and adopt concurrent features. Use when modernizing React codebases, migrating to React Hooks, or upgrading to latest React versions.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/framework-migration/skills/react-modernization",
+   "license": "MIT",
+   "group": "framework-migration",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "yes",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "nextjs-app-router-patterns",
+   "description": "Master Next.js 14+ App Router with Server Components, streaming, parallel routes, and advanced data fetching. Use when building Next.js applications, implementing SSR/SSG, or optimizing React Server Components.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/frontend-mobile-development/skills/nextjs-app-router-patterns",
+   "license": "MIT",
+   "group": "frontend-mobile-development",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "react-native-architecture",
+   "description": "Build production React Native apps with Expo, navigation, native modules, offline sync, and cross-platform patterns. Use when developing mobile apps, implementing native integrations, or architecting React Native projects.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/frontend-mobile-development/skills/react-native-architecture",
+   "license": "MIT",
+   "group": "frontend-mobile-development",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "react-state-management",
+   "description": "Master modern React state management with Redux Toolkit, Zustand, Jotai, and React Query. Use when setting up global state, managing server state, or choosing between state management solutions.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/frontend-mobile-development/skills/react-state-management",
+   "license": "MIT",
+   "group": "frontend-mobile-development",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "yes",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "tailwind-design-system",
+   "description": "Build scalable design systems with Tailwind CSS v4, design tokens, component libraries, and responsive patterns. Use when creating component libraries, implementing design systems, or standardizing UI patterns.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/frontend-mobile-development/skills/tailwind-design-system",
+   "license": "MIT",
+   "group": "frontend-mobile-development",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "javascript-testing-patterns",
+   "description": "Implement comprehensive testing strategies using Jest, Vitest, and Testing Library for unit tests, integration tests, and end-to-end testing with mocking, fixtures, and test-driven development. Use when writing JavaScript/TypeScript tests, setting up test infrastructure, or implementing TDD/BDD workflows.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/javascript-typescript/skills/javascript-testing-patterns",
+   "license": "MIT",
+   "group": "javascript-typescript",
+   "relevant": {
+    "demo": "yes",
+    "web-ts": "yes",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "modern-javascript-patterns",
+   "description": "Master ES6+ features including async/await, destructuring, spread operators, arrow functions, promises, modules, iterators, generators, and functional programming patterns for writing clean, efficient JavaScript code. Use when refactoring legacy code, implementing modern patterns, or optimizing JavaScript applications.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/javascript-typescript/skills/modern-javascript-patterns",
+   "license": "MIT",
+   "group": "javascript-typescript",
+   "relevant": {
+    "demo": "yes",
+    "web-ts": "yes",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "nodejs-backend-patterns",
+   "description": "Build production-ready Node.js backend services with Express/Fastify, implementing middleware patterns, error handling, authentication, database integration, and API design best practices. Use when creating Node.js servers, REST APIs, GraphQL backends, or microservices architectures.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/javascript-typescript/skills/nodejs-backend-patterns",
+   "license": "MIT",
+   "group": "javascript-typescript",
+   "relevant": {
+    "demo": "yes",
+    "web-ts": "yes",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "typescript-advanced-types",
+   "description": "Master TypeScript's advanced type system including generics, conditional types, mapped types, template literals, and utility types for building type-safe applications. Use when implementing complex type logic, creating reusable type utilities, or ensuring compile-time type safety in TypeScript projects.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/javascript-typescript/skills/typescript-advanced-types",
+   "license": "MIT",
+   "group": "javascript-typescript",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "yes",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "distributed-tracing",
+   "description": "Implement distributed tracing with Jaeger and Tempo to track requests across microservices and identify performance bottlenecks. Use when debugging microservices, analyzing request flows, or implementing observability for distributed systems.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/observability-monitoring/skills/distributed-tracing",
+   "license": "MIT",
+   "group": "observability-monitoring",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "grafana-dashboards",
+   "description": "Create and manage production Grafana dashboards for real-time visualization of system and application metrics. Use when building monitoring dashboards, visualizing metrics, or creating operational observability interfaces.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/observability-monitoring/skills/grafana-dashboards",
+   "license": "MIT",
+   "group": "observability-monitoring",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "prometheus-configuration",
+   "description": "Set up Prometheus for comprehensive metric collection, storage, and monitoring of infrastructure and applications. Use when implementing metrics collection, setting up monitoring infrastructure, or configuring alerting systems.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/observability-monitoring/skills/prometheus-configuration",
+   "license": "MIT",
+   "group": "observability-monitoring",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "slo-implementation",
+   "description": "Define and implement Service Level Indicators (SLIs) and Service Level Objectives (SLOs) with error budgets and alerting. Use when establishing reliability targets, implementing SRE practices, or measuring service performance.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/observability-monitoring/skills/slo-implementation",
+   "license": "MIT",
+   "group": "observability-monitoring",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "async-python-patterns",
+   "description": "Master Python asyncio, concurrent programming, and async/await patterns for high-performance applications. Use when building async APIs, concurrent systems, or I/O-bound applications requiring non-blocking operations.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/python-development/skills/async-python-patterns",
+   "license": "MIT",
+   "group": "python-development",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "yes"
+   }
+  },
+  {
+   "name": "python-anti-patterns",
+   "description": "Use this skill when reviewing Python code for common anti-patterns to avoid. Use as a checklist when reviewing code, before finalizing implementations, or when debugging issues that might stem from known bad practices.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/python-development/skills/python-anti-patterns",
+   "license": "MIT",
+   "group": "python-development",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "yes"
+   }
+  },
+  {
+   "name": "python-background-jobs",
+   "description": "Python background job patterns including task queues, workers, and event-driven architecture. Use when implementing async task processing, job queues, long-running operations, or decoupling work from request/response cycles.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/python-development/skills/python-background-jobs",
+   "license": "MIT",
+   "group": "python-development",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "python-code-style",
+   "description": "Python code style, linting, formatting, naming conventions, and documentation standards. Use when writing new code, reviewing style, configuring linters, writing docstrings, or establishing project standards.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/python-development/skills/python-code-style",
+   "license": "MIT",
+   "group": "python-development",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "yes"
+   }
+  },
+  {
+   "name": "python-configuration",
+   "description": "Python configuration management via environment variables and typed settings. Use when externalizing config, setting up pydantic-settings, managing secrets, or implementing environment-specific behavior.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/python-development/skills/python-configuration",
+   "license": "MIT",
+   "group": "python-development",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "yes"
+   }
+  },
+  {
+   "name": "python-design-patterns",
+   "description": "Python design patterns including KISS, Separation of Concerns, Single Responsibility, and composition over inheritance. Use this skill when designing a new service or component from scratch and choosing how to layer responsibilities, when refactoring a God class or monolithic function that has grown too large, when deciding whether to add a new abstraction or live with duplication, when evaluating a pull request for structural issues like tight coupling or leaking internal types, when choosing between inheritance and composition for a new class hierarchy, or when a codebase is becoming hard to test because of entangled I/O and business logic.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/python-development/skills/python-design-patterns",
+   "license": "MIT",
+   "group": "python-development",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "yes"
+   }
+  },
+  {
+   "name": "python-error-handling",
+   "description": "Python error handling patterns including input validation, exception hierarchies, and partial failure handling. Use when implementing validation logic, designing exception strategies, handling batch processing failures, or building robust APIs.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/python-development/skills/python-error-handling",
+   "license": "MIT",
+   "group": "python-development",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "yes"
+   }
+  },
+  {
+   "name": "python-observability",
+   "description": "Python observability patterns including structured logging, metrics, and distributed tracing. Use when adding logging, implementing metrics collection, setting up tracing, or debugging production systems.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/python-development/skills/python-observability",
+   "license": "MIT",
+   "group": "python-development",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "yes"
+   }
+  },
+  {
+   "name": "python-packaging",
+   "description": "Create distributable Python packages with proper project structure, setup.py/pyproject.toml, and publishing to PyPI. Use when packaging Python libraries, creating CLI tools, or distributing Python code.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/python-development/skills/python-packaging",
+   "license": "MIT",
+   "group": "python-development",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "python-performance-optimization",
+   "description": "Profile and optimize Python code using cProfile, memory profilers, and performance best practices. Use when debugging slow Python code, optimizing bottlenecks, or improving application performance.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/python-development/skills/python-performance-optimization",
+   "license": "MIT",
+   "group": "python-development",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "yes"
+   }
+  },
+  {
+   "name": "python-project-structure",
+   "description": "Python project organization, module architecture, and public API design. Use when setting up new projects, organizing modules, defining public interfaces with __all__, or planning directory layouts.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/python-development/skills/python-project-structure",
+   "license": "MIT",
+   "group": "python-development",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "yes"
+   }
+  },
+  {
+   "name": "python-resilience",
+   "description": "Python resilience patterns including automatic retries, exponential backoff, timeouts, and fault-tolerant decorators. Use when adding retry logic, implementing timeouts, building fault-tolerant services, or handling transient failures.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/python-development/skills/python-resilience",
+   "license": "MIT",
+   "group": "python-development",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "yes"
+   }
+  },
+  {
+   "name": "python-resource-management",
+   "description": "Python resource management with context managers, cleanup patterns, and streaming. Use when managing connections, file handles, implementing cleanup logic, or building streaming responses with accumulated state.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/python-development/skills/python-resource-management",
+   "license": "MIT",
+   "group": "python-development",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "yes"
+   }
+  },
+  {
+   "name": "python-testing-patterns",
+   "description": "Implement comprehensive testing strategies with pytest, fixtures, mocking, and test-driven development. Use when writing Python tests, setting up test suites, or implementing testing best practices.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/python-development/skills/python-testing-patterns",
+   "license": "MIT",
+   "group": "python-development",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "yes"
+   }
+  },
+  {
+   "name": "python-type-safety",
+   "description": "Python type safety with type hints, generics, protocols, and strict type checking. Use when adding type annotations, implementing generic classes, defining structural interfaces, or configuring mypy/pyright.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/python-development/skills/python-type-safety",
+   "license": "MIT",
+   "group": "python-development",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "yes"
+   }
+  },
+  {
+   "name": "uv-package-manager",
+   "description": "Master the uv package manager for fast Python dependency management, virtual environments, and modern Python project workflows. Use when setting up Python projects, managing dependencies, or optimizing Python development workflows with uv.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/python-development/skills/uv-package-manager",
+   "license": "MIT",
+   "group": "python-development",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "attack-tree-construction",
+   "description": "Build comprehensive attack trees to visualize threat paths. Use when mapping attack scenarios, identifying defense gaps, or communicating security risks to stakeholders.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/security-scanning/skills/attack-tree-construction",
+   "license": "MIT",
+   "group": "security-scanning",
+   "relevant": {
+    "demo": "any",
+    "web-ts": "any",
+    "py-api": "any"
+   }
+  },
+  {
+   "name": "sast-configuration",
+   "description": "Configure Static Application Security Testing (SAST) tools for automated vulnerability detection in application code. Use when setting up security scanning, implementing DevSecOps practices, or automating code vulnerability detection.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/security-scanning/skills/sast-configuration",
+   "license": "MIT",
+   "group": "security-scanning",
+   "relevant": {
+    "demo": "any",
+    "web-ts": "any",
+    "py-api": "any"
+   }
+  },
+  {
+   "name": "security-requirement-extraction",
+   "description": "Derive security requirements from threat models and business context. Use when translating threats into actionable requirements, creating security user stories, or building security test cases.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/security-scanning/skills/security-requirement-extraction",
+   "license": "MIT",
+   "group": "security-scanning",
+   "relevant": {
+    "demo": "any",
+    "web-ts": "any",
+    "py-api": "any"
+   }
+  },
+  {
+   "name": "stride-analysis-patterns",
+   "description": "Apply STRIDE methodology to systematically identify threats. Use when analyzing system security, conducting threat modeling sessions, or creating security documentation.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/security-scanning/skills/stride-analysis-patterns",
+   "license": "MIT",
+   "group": "security-scanning",
+   "relevant": {
+    "demo": "any",
+    "web-ts": "any",
+    "py-api": "any"
+   }
+  },
+  {
+   "name": "threat-mitigation-mapping",
+   "description": "Map identified threats to appropriate security controls and mitigations. Use when prioritizing security investments, creating remediation plans, or validating control effectiveness.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/security-scanning/skills/threat-mitigation-mapping",
+   "license": "MIT",
+   "group": "security-scanning",
+   "relevant": {
+    "demo": "any",
+    "web-ts": "any",
+    "py-api": "any"
+   }
+  },
+  {
+   "name": "accessibility-compliance",
+   "description": "Implement WCAG 2.2 compliant interfaces with mobile accessibility, inclusive design patterns, and assistive technology support. Use when auditing accessibility, implementing ARIA patterns, building for screen readers, or ensuring inclusive user experiences.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/ui-design/skills/accessibility-compliance",
+   "license": "MIT",
+   "group": "ui-design",
+   "relevant": {
+    "demo": "yes",
+    "web-ts": "yes",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "design-system-patterns",
+   "description": "Build scalable design systems with design tokens, theming infrastructure, and component architecture patterns. Use when creating design tokens, implementing theme switching, building component libraries, or establishing design system foundations.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/ui-design/skills/design-system-patterns",
+   "license": "MIT",
+   "group": "ui-design",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "yes",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "interaction-design",
+   "description": "Design and implement microinteractions, motion design, transitions, and user feedback patterns. Use when adding polish to UI interactions, implementing loading states, or creating delightful user experiences.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/ui-design/skills/interaction-design",
+   "license": "MIT",
+   "group": "ui-design",
+   "relevant": {
+    "demo": "yes",
+    "web-ts": "yes",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "mobile-android-design",
+   "description": "Master Material Design 3 and Jetpack Compose patterns for building native Android apps. Use when designing Android interfaces, implementing Compose UI, or following Google's Material Design guidelines.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/ui-design/skills/mobile-android-design",
+   "license": "MIT",
+   "group": "ui-design",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "mobile-ios-design",
+   "description": "Master iOS Human Interface Guidelines and SwiftUI patterns for building native iOS apps. Use when designing iOS interfaces, implementing SwiftUI views, or ensuring apps follow Apple's design principles.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/ui-design/skills/mobile-ios-design",
+   "license": "MIT",
+   "group": "ui-design",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "no",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "responsive-design",
+   "description": "Implement modern responsive layouts using container queries, fluid typography, CSS Grid, and mobile-first breakpoint strategies. Use when building adaptive interfaces, implementing fluid layouts, or creating component-level responsive behavior.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/ui-design/skills/responsive-design",
+   "license": "MIT",
+   "group": "ui-design",
+   "relevant": {
+    "demo": "yes",
+    "web-ts": "yes",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "visual-design-foundations",
+   "description": "Apply typography, color theory, spacing systems, and iconography principles to create cohesive visual designs. Use when establishing design tokens, building style guides, or improving visual hierarchy and consistency.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/ui-design/skills/visual-design-foundations",
+   "license": "MIT",
+   "group": "ui-design",
+   "relevant": {
+    "demo": "yes",
+    "web-ts": "yes",
+    "py-api": "no"
+   }
+  },
+  {
+   "name": "web-component-design",
+   "description": "Master React, Vue, and Svelte component patterns including CSS-in-JS, composition strategies, and reusable component architecture. Use when building UI component libraries, designing component APIs, or implementing frontend design systems.",
+   "part": "B",
+   "source": "wshobson/agents@9b7e23a38c22/plugins/ui-design/skills/web-component-design",
+   "license": "MIT",
+   "group": "ui-design",
+   "relevant": {
+    "demo": "no",
+    "web-ts": "yes",
+    "py-api": "no"
+   }
+  }
+ ]
+}
