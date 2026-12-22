@@ -51,6 +51,14 @@ Verified for real (2026-12-22, fresh demo):
 - **A Claude stand-in for Cursor**, connected as `cursor` and given only the Cursor rule text and an unrelated frontend task ("add a loading message"), called `get_updates`, applied `fullName` in the two places that used `name`, and called `ack_update`.
 - **Not yet verified:** the Cursor app itself (no Cursor CLI here). This is the test in "How to try step 2".
 
+### How to try step 2
+1. `cd ~/Desktop/Bridge && npm install && npm run build`
+2. `npm run demo -- ~/bridge-demo-2` (a new folder; or run `bridge init` again in an older demo so it gets the rules).
+3. Cursor: open `~/bridge-demo-2`, turn **bridge** on under **Customize**, and start a **new** Agent chat.
+4. Claude Code: `cd ~/bridge-demo-2 && claude`, approve the bridge server, then say: *Rename the user field `name` to `fullName` in the backend API. Only edit files in backend/.* Allow `publish_change` when asked.
+5. Cursor, without mentioning the rename: *Add a "Loading users…" message to the users list while it loads.* Click **Run tool** for the bridge calls.
+6. Check: `npm start`, open http://localhost:3000, and confirm the names show and "Orders for …" uses the full name.
+
 ### Open items
 - DECISIONS #3 (the server starts on setup errors) and #23 (stricter superseding) are flagged for your review.
 - Step 3 must set `AUTO_APPROVE = false`.
