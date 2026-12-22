@@ -1,7 +1,8 @@
 // What the human reads. `pending` is plain English with no code; `show`
 // has the full detail, including request and response shapes.
 import type { AgentRecord } from "../core/agents.js";
-import { isBreaking, type Change } from "../core/changes.js";
+import { isBreaking, type Change, type NetEndpoint } from "../core/changes.js";
+import { describeDiff, describeDiffPlain, diffShapes, isEmptyDiff, type ShapeDiff } from "../core/shapes.js";
 
 export interface Style {
   bold: (s: string) => string;
@@ -50,10 +51,10 @@ function plural(n: number, word: string): string {
 }
 
 /** Plain-English consequences, endpoint by endpoint. No shapes. */
-function whatCouldBreak(c: Change, s: Style): string[] {
+function whatCouldBreak(endpoints: Array<{ method: string; path: string; breaking: boolean }>, s: Style): string[] {
   const lines: string[] = [];
-  const breaking = c.endpoints.filter((e) => e.breaking);
-  const safe = c.endpoints.filter((e) => !e.breaking);
+  const breaking = endpoints.filter((e) => e.breaking);
+  const safe = endpoints.filter((e) => !e.breaking);
   for (const e of breaking) {
     lines.push(`  ${s.red("✗")} ${e.method} ${e.path}: code that calls this the old way will stop working until it is updated.`);
   }
@@ -65,25 +66,59 @@ function whatCouldBreak(c: Change, s: Style): string[] {
 
 export interface PendingContext {
   replaces: Map<number, Change[]>;
+  /** Earlier pending changes merged into each pending change. */
+  drafts: Map<number, Change[]>;
+  /** Each pending change compared with what the other agents last received. */
+  net: Map<number, NetEndpoint[]>;
   names: Names;
   now?: number;
 }
 
+/**
+ * How one endpoint differs from what the other agents last received.
+ * `plain` gives field names only (for `pending`); otherwise with types.
+ */
+export function netLine(e: NetEndpoint, plain: boolean): string {
+  const route = `${e.method} ${e.path}`;
+  if (!e.base) return `${route}: new to the other agents (they have no approved version of it yet).`;
+  const since = `compared with ${e.base.id}, the last version they got`;
+  if (e.same) return `${route}: no change in shape (${since}).`;
+  const req = diffShapes(e.base.requestShape, e.requestShape);
+  const res = diffShapes(e.base.responseShape, e.responseShape);
+  if (!req || !res) return `${route}: shapes differ from ${e.base.id}, the last version they got; bridge could not compare them field by field.`;
+  const say = (d: ShapeDiff) => (plain ? describeDiffPlain(d) : describeDiff(d));
+  const parts = [...(isEmptyDiff(req) ? [] : [`request ${say(req)}`]), ...(isEmptyDiff(res) ? [] : [`response ${say(res)}`])];
+  return `${route}: ${parts.length ? parts.join("; ") : "same fields, written differently"} (${since}).`;
+}
+
+function draftLine(d: Change): string {
+  return `${d.id}${isBreaking(d) ? " (breaking)" : ""}: ${d.summary}`;
+}
+
 export function formatPendingOne(c: Change, ctx: PendingContext, s: Style): string {
-  const breaking = isBreaking(c);
+  const drafts = ctx.drafts.get(c.seq) ?? [];
+  const net = ctx.net.get(c.seq) ?? c.endpoints.map((e) => ({ ...e, base: null, same: false }));
+  const breaking = net.some((e) => e.breaking);
   const header = `${s.bold(c.id)}  from ${ctx.names(c.fromAgent)}, ${ago(c.createdAt, ctx.now)}, ${commitText(c)}`;
   const lines = [header];
   if (breaking) lines.push(s.red(s.bold("  ⚠ BREAKING: other agents' code will stop working until they update it.")));
   lines.push(`  ${s.bold("What changed:")} ${c.summary}`);
   lines.push(`  ${s.bold("Why:")} ${c.reason}`);
+  if (drafts.length) {
+    lines.push(`  ${s.bold(`Includes ${plural(drafts.length, "earlier pending change")}`)} to the same endpoints, merged into this one (nothing to review separately):`);
+    lines.push(...drafts.map((d) => `    ${draftLine(d)}`));
+  }
+  lines.push(`  ${s.bold("Net change for the other agents:")}`);
+  lines.push(...net.map((e) => `    ${netLine(e, true)}`));
   lines.push(`  ${s.bold("What could break:")}`);
-  lines.push(...whatCouldBreak(c, s).map((l) => `  ${l}`));
+  lines.push(...whatCouldBreak(net, s).map((l) => `  ${l}`));
   if (c.reverts.length) {
     lines.push(`  ${s.bold("Undoes:")} ${c.reverts.map((x) => `c${x}`).join(", ")}. Agents that never applied ${c.reverts.length === 1 ? "it" : "them"} will get neither.`);
   }
-  if (c.warnings.length) {
+  const warnings = [...drafts, c].flatMap((m) => m.warnings.map((w) => (drafts.length ? `${w.message} (${m.id})` : w.message)));
+  if (warnings.length) {
     lines.push(`  ${s.yellow(s.bold("Check against git:"))}`);
-    lines.push(...c.warnings.map((w) => `    ${s.yellow("?")} ${w.message}`));
+    lines.push(...[...new Set(warnings)].map((w) => `    ${s.yellow("?")} ${w}`));
   }
   const replaced = ctx.replaces.get(c.seq) ?? [];
   if (replaced.length) {
@@ -94,14 +129,14 @@ export function formatPendingOne(c: Change, ctx: PendingContext, s: Style): stri
       lines.push(`  ${s.bold("Approving also withdraws:")} ${undone.filter((r) => r.status === "pending").map((r) => r.id).join(", ")} (still pending), since this undoes it.`);
     }
   }
-  lines.push(`  ${s.bold("Files:")} ${c.files.join(", ")}`);
+  lines.push(`  ${s.bold("Files:")} ${[...new Set([...drafts, c].flatMap((m) => m.files))].sort().join(", ")}`);
   lines.push(s.dim(`  Details: bridge show ${c.id}   Approve: bridge approve ${c.id}   Reject: bridge reject ${c.id} "why"`));
   return lines.join("\n");
 }
 
 export function formatPending(changes: Change[], ctx: PendingContext, s: Style): string {
   if (changes.length === 0) return "Nothing is waiting for approval.\n";
-  const breaking = changes.filter(isBreaking).length;
+  const breaking = changes.filter((c) => (ctx.net.get(c.seq) ?? c.endpoints).some((e) => e.breaking)).length;
   const head =
     `${plural(changes.length, "change")} waiting for your approval` +
     (breaking ? `, ${s.red(s.bold(`${breaking} breaking`))}` : "") +
@@ -111,6 +146,9 @@ export function formatPending(changes: Change[], ctx: PendingContext, s: Style):
 
 export interface ShowContext {
   names: Names;
+  drafts: Change[];
+  /** Only for a pending change: compared with what the other agents last received. */
+  net: NetEndpoint[] | null;
   acks: Array<{ agentId: string; ackedAt: string; autoReason: string | null }>;
 }
 
@@ -119,7 +157,11 @@ export function formatShow(c: Change, ctx: ShowContext, s: Style): string {
     pending: s.yellow("pending: waiting for your approval"),
     approved: s.green(`approved${c.decidedAt ? ` on ${localTime(c.decidedAt)}` : ""}: other agents can see it`),
     rejected: s.red(`rejected${c.decidedAt ? ` on ${localTime(c.decidedAt)}` : ""}: only ${ctx.names(c.fromAgent)} sees it, with your note`),
-    superseded: s.dim(`superseded by c${c.supersededBy}: other agents now get that one instead`),
+    superseded: c.droppedReason
+      ? s.dim("dropped by bridge: with its drafts it left the API as the other agents already had it, so nothing was sent")
+      : c.draftOf !== null
+        ? s.dim(`merged into c${c.draftOf}, a newer pending change to the same endpoints; it is reviewed and sent as part of that`)
+        : s.dim(`superseded by c${c.supersededBy}: other agents now get that one instead`),
   };
   const lines = [
     `${s.bold(`Change ${c.id}`)}${isBreaking(c) ? `  ${s.red(s.bold("BREAKING"))}` : ""}`,
@@ -134,6 +176,13 @@ export function formatShow(c: Change, ctx: ShowContext, s: Style): string {
     lines.push(`     Request:  ${e.requestShape}`);
     lines.push(`     Response: ${e.responseShape}`);
   });
+  if (ctx.drafts.length) {
+    lines.push("", s.bold(`Includes ${plural(ctx.drafts.length, "earlier pending change")}, merged into this one:`));
+    for (const d of ctx.drafts) lines.push(`  ${draftLine(d)} Why: ${d.reason}`);
+  }
+  if (ctx.net) {
+    lines.push("", s.bold("Net change for the other agents:"), ...ctx.net.map((e) => `  ${netLine(e, false)}`));
+  }
   lines.push("", `${s.bold("Files:")} ${c.files.join(", ")}`);
   if (c.reverts.length) lines.push(`${s.bold("Undoes:")} ${c.reverts.map((x) => `c${x}`).join(", ")}`);
   if (c.warnings.length) {
@@ -167,7 +216,7 @@ export function formatLog(changes: Change[], names: Names, s: Style): string {
       .map((c) =>
         [
           c.id.padEnd(idWidth),
-          colour[c.status](c.status.padEnd(10)),
+          colour[c.status]((c.droppedReason ? "dropped" : c.draftOf !== null ? "merged" : c.status).padEnd(10)),
           localTime(c.createdAt),
           names(c.fromAgent).padEnd(nameWidth),
           isBreaking(c) ? s.red("BREAKING") : "        ",

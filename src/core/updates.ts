@@ -20,10 +20,17 @@
 import { isBreaking, formatId, hydrate, loadChange, parseIds, type Change, type ChangeRow, type Endpoint } from "./changes.js";
 import { now, transaction, type Db } from "./db.js";
 import { BridgeError } from "./errors.js";
+import { sameShape } from "./shapes.js";
 
 export interface MergedEndpoint extends Endpoint {
   /** Id of the change the final shape comes from. */
   from: string;
+  /**
+   * The version of this endpoint the reader had before this update (the
+   * publisher's newest approved change to it before the update's first
+   * change), or null if there was none. Only set in a reader's view.
+   */
+  before?: { id: string; requestShape: string; responseShape: string } | null;
 }
 
 export interface UpdateItem {
@@ -52,17 +59,7 @@ export interface ReaderView {
 
 const key = (e: { method: string; path: string }) => `${e.method} ${e.path}`;
 
-/** Shapes compare equal if they differ only in spacing or a trailing semicolon. */
-export function sameShape(a: string, b: string): boolean {
-  const norm = (s: string) =>
-    s
-      .replace(/\s+/g, " ")
-      .replace(/\s*([{}[\]();:,|<>?])\s*/g, "$1")
-      .replace(/;([}\]])/g, "$1")
-      .replace(/;$/, "")
-      .trim();
-  return norm(a) === norm(b);
-}
+export { sameShape };
 
 /** Combine changes (any order) into one update; the latest shape of each endpoint wins. */
 export function merge(changes: Change[], kind: UpdateItem["kind"] = "update"): UpdateItem {
@@ -186,11 +183,14 @@ export function readerView(db: Db, me: string, record: boolean): ReaderView {
   for (const members of groups.values()) {
     const item = merge(members);
     const first = item.members[0]!.seq;
-    const backToStart = item.endpoints.every((e) => {
+    for (const e of item.endpoints) {
       const before = [...later].reverse().find((n) => n.seq < first && n.fromAgent === item.fromAgent && n.endpoints.some((x) => key(x) === key(e)));
       const shape = before?.endpoints.find((x) => key(x) === key(e));
-      return shape !== undefined && sameShape(shape.requestShape, e.requestShape) && sameShape(shape.responseShape, e.responseShape);
-    });
+      e.before = before && shape ? { id: before.id, requestShape: shape.requestShape, responseShape: shape.responseShape } : null;
+    }
+    const backToStart = item.endpoints.every(
+      (e) => e.before && sameShape(e.before.requestShape, e.requestShape) && sameShape(e.before.responseShape, e.responseShape),
+    );
     if (backToStart) {
       drop(item.members, "reverted", `${item.id} ended exactly where the API was before, so nothing changed for you.`);
     } else {
@@ -229,6 +229,9 @@ function hiddenReason(change: Change, me: string): string | null {
   if (change.fromAgent === me) return null;
   if (change.approvedAt && (change.status === "approved" || change.status === "superseded")) return null;
   if (change.status === "rejected") return `${change.id} was rejected by the human, so it is not available to you.`;
+  if (change.status === "superseded" && change.draftOf !== null) {
+    return `${change.id} was merged into c${change.draftOf} before it was approved, so it reaches you only as part of c${change.draftOf}, if that is approved.`;
+  }
   if (change.status === "superseded") return `${change.id} was withdrawn before it was approved, so it is not available to you.`;
   return `${change.id} is waiting for human approval, so it is not available to you yet.`;
 }

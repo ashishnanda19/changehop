@@ -12,10 +12,10 @@ export const GUIDANCE_BODY = `This project uses bridge (the "bridge" MCP server)
 
 **Before starting a task, and always before any frontend work:**
 1. Call the bridge \`get_updates\` tool.
-2. For each update, call \`get_details\` with its id. Then change the code that uses those endpoints so it matches the new request and response shapes exactly.
+2. Each update lists its endpoints, what changed, the complete new shapes and the files to read. Change the code that uses those endpoints so it matches the new shapes exactly. Call \`get_details\` with its id only if you need the reasons or the change-by-change history.
 3. When your code matches, call \`ack_update\` with that id. Do not acknowledge an update you have not applied.
 
-Updates to the same endpoints may arrive merged, with an id like \`c1+c3\`: apply the final shapes it shows and acknowledge it with that same id.
+Several changes to the same endpoints arrive as one update, with an id like \`c1+c3\`: apply the final shapes it shows and acknowledge it with that same id.
 
 **After you change any API route, request shape or response shape:**
 - Call \`publish_change\` before you finish. List every changed endpoint with its complete request and response shape after the change, not just the difference: the other agent may not have your files.

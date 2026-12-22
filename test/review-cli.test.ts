@@ -6,7 +6,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { afterEach, describe, expect, it } from "vitest";
 import { main, type Io } from "../src/cli/main.js";
-import { loadChange, publishChange } from "../src/core/changes.js";
+import { approveChange, loadChange, publishChange } from "../src/core/changes.js";
 import { listUpdates } from "../src/core/updates.js";
 import { openDatabase } from "../src/core/db.js";
 import { init } from "../src/core/init.js";
@@ -100,11 +100,38 @@ describe("bridge pending", () => {
     expect(out).toContain("1 change waiting for your approval.");
   });
 
-  it("says when approving would replace an earlier version", async () => {
-    const { bridge, publish } = setup();
+  it("says when approving would replace an earlier approved version", async () => {
+    const { bridge, publish, withDb } = setup();
     publish();
+    withDb((db) => approveChange(db, 1));
     publish({ ...rename, summary: "Second try." });
-    expect((await bridge(["pending"])).out).toContain("Approving also replaces: c1 (pending), an earlier version of the same change.");
+    expect((await bridge(["pending"])).out).toContain("Approving also replaces: c1 (approved), an earlier version of the same change.");
+  });
+
+  it("shows several pending versions as one change, with the net difference from what the other agents have", async () => {
+    const { bridge, publish, withDb } = setup();
+    const users = (response_shape: string, breaking: boolean, summary: string) => ({
+      ...rename,
+      summary,
+      endpoints: [{ method: "GET", path: "/api/users/:id", request_shape: "none", response_shape, breaking }],
+    });
+    publish(users("{ id: number; name: string; email: string }", false, "Users get email."));
+    withDb((db) => approveChange(db, 1));
+    publish(users("{ id: number; fullName: string; email: string }", true, "Renamed name to fullName."));
+    publish(users("{ id: number; displayName: string; email: string }", true, "Renamed fullName to displayName."));
+
+    const out = (await bridge(["pending"])).out;
+    expect(out).toContain("1 change waiting for your approval, 1 breaking.");
+    expect(out).toContain("Includes 1 earlier pending change to the same endpoints, merged into this one");
+    expect(out).toContain("c2 (breaking): Renamed name to fullName.");
+    expect(out).toContain("GET /api/users/:id: response removes name; adds displayName (compared with c1, the last version they got).");
+    expect(out).not.toContain("string"); // still no code in pending
+
+    const shown = (await bridge(["show", "c3"])).out;
+    expect(shown).toContain("c2 (breaking): Renamed name to fullName. Why: Product wants full names everywhere.");
+    expect(shown).toContain("response removed name; added displayName: string");
+    expect((await bridge(["show", "c2"])).out).toContain("merged into c3, a newer pending change to the same endpoints");
+    expect((await bridge(["log"])).out).toMatch(/c2 +merged/);
   });
 });
 
@@ -186,12 +213,24 @@ describe("bridge approve", () => {
     expect(r.err).toMatch(/c1 is already rejected[\s\S]*bridge pending/);
   });
 
-  it("reports what the approval replaced", async () => {
+  it("reports what the approval replaced and which drafts go out with it", async () => {
+    const { bridge, publish, withDb } = setup();
+    publish();
+    withDb((db) => approveChange(db, 1));
+    publish({ ...rename, summary: "Second try." });
+    publish({ ...rename, summary: "Third try." });
+    const r = await bridge(["approve", "c3"], { answers: ["yes"] });
+    expect(r.out).toContain("It includes c2, which go out with it as one update.");
+    expect(r.out).toContain("It replaces c1. An agent that has not applied that yet gets it merged with c3 into one update.");
+  });
+
+  it("refuses to approve a draft on its own and names the change to review", async () => {
     const { bridge, publish } = setup();
     publish();
     publish({ ...rename, summary: "Second try." });
-    const r = await bridge(["approve", "c2"], { answers: ["yes"] });
-    expect(r.out).toContain("It replaces c1, which they will no longer see.");
+    const r = await bridge(["approve", "c1"], { answers: ["yes"] });
+    expect(r.code).not.toBe(0);
+    expect(r.err).toMatch(/c1 was merged into the newer change c2[\s\S]*bridge show c2/);
   });
 });
 

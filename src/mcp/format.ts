@@ -1,7 +1,8 @@
 // Plain text the agents read. Each update must make sense on its own: the
 // reader may be on another branch without the publisher's files.
 import { AUTO_APPROVE, type Change, type PublishResult } from "../core/changes.js";
-import type { AckResult, Details, Dropped, ReaderView, UpdateItem } from "../core/updates.js";
+import { describeDiff, diffShapes, isEmptyDiff } from "../core/shapes.js";
+import type { AckResult, Details, Dropped, MergedEndpoint, ReaderView, UpdateItem } from "../core/updates.js";
 
 function where(c: Change): string {
   const commit = c.gitCommit ? `commit ${c.gitCommit.slice(0, 7)}` : "no commit yet";
@@ -29,6 +30,60 @@ function droppedLines(dropped: Dropped[]): string[] {
   return ["", "Skipped, nothing for you to do:", ...dropped.map((d) => `- ${d.note}`)];
 }
 
+const NONE = /^\s*(none|-|n\/a|empty)?\s*$/i;
+
+/**
+ * What changed in one endpoint since the version the reader had, field by
+ * field, or null when that cannot be worked out (no earlier version, shapes
+ * bridge cannot read, or no field changed).
+ */
+export function fieldChanges(e: MergedEndpoint): string | null {
+  if (!e.before) return null;
+  const parts: string[] = [];
+  for (const [label, was, now] of [
+    ["request", e.before.requestShape, e.requestShape],
+    ["response", e.before.responseShape, e.responseShape],
+  ] as const) {
+    const diff = diffShapes(was, now);
+    if (!diff) return null;
+    if (!isEmptyDiff(diff)) parts.push(`${label}: ${describeDiff(diff)}`);
+  }
+  return parts.length ? parts.join("; ") : null;
+}
+
+/**
+ * One short update: per endpoint what changed and the new shape, then the
+ * files to read. Reasons and the change-by-change history stay in
+ * get_details. Breaking endpoints are always marked.
+ */
+function shortItem(item: UpdateItem): string[] {
+  const c = item.latest;
+  const merged = item.members.length > 1 ? ` (${item.members.length} changes merged)` : "";
+  const lines = [`${item.id}  ${item.breaking ? "BREAKING  " : ""}from ${item.fromAgent}, ${where(c)}${merged}`];
+  let explained = true;
+  for (const e of item.endpoints) {
+    lines.push(`    ${e.method} ${e.path}${e.breaking ? "  BREAKING" : ""}`);
+    const changes = fieldChanges(e);
+    if (changes) lines.push(`      Changed since ${e.before!.id}: ${changes}`);
+    else explained = false;
+    const requestChanged = e.before ? !diffIsEmpty(e.before.requestShape, e.requestShape) : !NONE.test(e.requestShape);
+    if (requestChanged) lines.push(`      New request:  ${e.requestShape}`);
+    lines.push(`      New response: ${e.responseShape}`);
+  }
+  // Without a field-by-field comparison, the publisher's own words say what changed.
+  if (!explained) {
+    if (item.members.length === 1) lines.push(`    What changed: ${c.summary}`);
+    else lines.push("    What changed, oldest first:", ...history(item).map((h) => `      - ${h}`));
+  }
+  lines.push(`    Files to read: ${item.files.join(", ")}`);
+  return lines;
+}
+
+function diffIsEmpty(was: string, now: string): boolean {
+  const diff = diffShapes(was, now);
+  return diff ? isEmptyDiff(diff) : was.replace(/\s+/g, "") === now.replace(/\s+/g, "");
+}
+
 export function formatUpdates(view: ReaderView, agentId: string): string {
   const { items } = view;
   if (items.length === 0) {
@@ -36,7 +91,7 @@ export function formatUpdates(view: ReaderView, agentId: string): string {
   }
   const lines = [
     `${items.length} update${items.length === 1 ? "" : "s"} to handle (breaking first).`,
-    "For each one: call get_details with its id, change your code to match, then call ack_update with the same id.",
+    "Each one lists the endpoints, what changed, the complete new shapes and the files to read. Change your code to match, then call ack_update with its id. Call get_details only if you need the reasons or the change-by-change history.",
     "",
   ];
   for (const item of items) {
@@ -48,11 +103,7 @@ export function formatUpdates(view: ReaderView, agentId: string): string {
       lines.push("    Fix or drop it, publish again if needed, then call ack_update with this id.");
       continue;
     }
-    const merged = item.members.length > 1 ? ` (${item.members.length} changes merged; final shapes only)` : "";
-    lines.push(`${item.id}  ${item.breaking ? "BREAKING  " : ""}from ${item.fromAgent}, ${where(c)}${merged}`);
-    lines.push(`    ${endpointList(item)}`);
-    if (item.members.length === 1) lines.push(`    ${c.summary}`);
-    else lines.push(...history(item).map((h) => `    - ${h}`));
+    lines.push(...shortItem(item));
   }
   lines.push(...droppedLines(view.dropped));
   return lines.join("\n");
@@ -92,6 +143,8 @@ export function formatDetails(details: Details, agentId: string): string {
     lines.push(`  ${i + 1}. ${e.method} ${e.path}${e.breaking ? "  BREAKING: callers of the old version stop working" : ""}`);
     lines.push(`     Request:  ${e.requestShape}`);
     lines.push(`     Response: ${e.responseShape}`);
+    const changes = fieldChanges(e);
+    if (changes) lines.push(`     Changed since ${e.before!.id}: ${changes}`);
   });
   lines.push("", `Files changed by ${item.fromAgent} (may not be in your checkout): ${item.files.join(", ")}`, "");
 
@@ -107,6 +160,14 @@ export function formatDetails(details: Details, agentId: string): string {
 
 export function formatPublished(result: PublishResult): string {
   const c = result.change;
+  if (result.dropped) {
+    const since = result.dropped.since ? ` (as of ${result.dropped.since})` : "";
+    return [
+      `Published ${c.id}, and bridge dropped it: together with ${result.drafts.length ? `your pending ${result.drafts.join(", ")}` : "what it undoes"}, it leaves the API exactly as the other agents already have it${since}.`,
+      "Nothing waits for approval and nothing is sent. If the API really did change (for example its behaviour, not its shapes), publish a change that says so.",
+      `Tell the user: "bridge dropped ${[...result.drafts, c.id].join(", ")}: no net API change."`,
+    ].join("\n");
+  }
   const lines = [
     AUTO_APPROVE
       ? `Published ${c.id}. It was approved automatically, so other agents now see it in get_updates.`
@@ -114,6 +175,11 @@ export function formatPublished(result: PublishResult): string {
     `Recorded: ${where(c)}; ${c.endpoints.length} endpoint${c.endpoints.length === 1 ? "" : "s"}; ${c.files.length} file${c.files.length === 1 ? "" : "s"}.`,
   ];
   if (c.gitDirty) lines.push("Some listed files are not committed yet. That is fine; readers are told the commit may not contain them.");
+  if (result.drafts.length) {
+    lines.push(
+      `It includes your earlier pending ${result.drafts.join(", ")} for the same endpoints, so the user reviews them as one change and the other agents get the end result.`,
+    );
+  }
   if (c.reverts.length) lines.push(`It undoes ${c.reverts.map((s) => `c${s}`).join(", ")}. Agents that never applied those will get neither.`);
   if (result.superseded.length) lines.push(`This replaces your earlier ${result.superseded.join(", ")}, which other agents will no longer see.`);
   if (c.warnings.length) {

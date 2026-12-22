@@ -3,6 +3,7 @@ import { isAbsolute, posix, relative } from "node:path";
 import { z } from "zod";
 import { now, transaction, type Db } from "./db.js";
 import { checkAgainstGit, snapshot, type Warning } from "./diffcheck.js";
+import { sameShape } from "./shapes.js";
 import { BridgeError } from "./errors.js";
 import { currentBranch, currentCommit } from "./git.js";
 import { findSecret, readEnvValues, type TextField } from "./secrets.js";
@@ -254,6 +255,10 @@ export interface Change {
   approvedAt: string | null;
   rejectReason: string | null;
   supersededBy: number | null;
+  /** Set when this pending change was merged into a newer pending one (its seq). */
+  draftOf: number | null;
+  /** Set when bridge closed it because it changed nothing for the other agents. */
+  droppedReason: "no-net-change" | null;
   endpoints: Endpoint[];
   files: string[];
   /** Earlier changes (by seq) that this one undoes. */
@@ -276,6 +281,8 @@ export interface ChangeRow {
   approved_at: string | null;
   reject_reason: string | null;
   superseded_by: number | null;
+  draft_of: number | null;
+  dropped_reason: "no-net-change" | null;
 }
 
 interface EndpointRow {
@@ -354,6 +361,8 @@ export function hydrate(db: Db, row: ChangeRow): Change {
     approvedAt: row.approved_at,
     rejectReason: row.reject_reason,
     supersededBy: row.superseded_by,
+    draftOf: row.draft_of,
+    droppedReason: row.dropped_reason,
     endpoints,
     files,
     reverts,
@@ -384,6 +393,10 @@ export interface PublishContext {
 export interface PublishResult {
   change: Change;
   superseded: string[];
+  /** Your earlier pending changes now merged into this one, oldest first. */
+  drafts: string[];
+  /** Set when bridge dropped the change: with its drafts it ended where the other agents already are. */
+  dropped: { since: string | null } | null;
 }
 
 /** reverts must name this agent's own earlier changes that were not rejected. */
@@ -456,9 +469,110 @@ export function publishChange(ctx: PublishContext, raw: unknown): PublishResult 
     const addWarning = ctx.db.prepare("INSERT INTO change_warnings (change_seq, position, kind, message) VALUES (?, ?, ?, ?)");
     warnings.forEach((w, i) => addWarning.run(seq, i, w.kind, w.message));
 
-    const superseded = AUTO_APPROVE ? approveWithin(ctx.db, seq) : [];
-    return { change: loadChange(ctx.db, seq)!, superseded };
+    const drafts = absorbDrafts(ctx.db, seq);
+    const dropped = dropIfNoNetChange(ctx.db, seq);
+    const superseded = AUTO_APPROVE && !dropped ? approveWithin(ctx.db, seq) : [];
+    return { change: loadChange(ctx.db, seq)!, superseded, drafts: drafts.map((d) => d.id), dropped };
   });
+}
+
+const endpointKey = (e: { method: string; path: string }) => `${e.method} ${e.path}`;
+
+function rowsOf(db: Db, sql: string, ...params: Array<string | number>): Change[] {
+  return (db.prepare(sql).all(...params) as unknown as ChangeRow[]).map((r) => hydrate(db, r));
+}
+
+/**
+ * Merge older pending changes into a new one, so the human reviews one
+ * change per endpoint. An older pending change from the same agent becomes
+ * a draft of the new one when the new one covers all of its endpoints, or
+ * undoes it. Drafts keep their own summary, reason and breaking flags, and
+ * are approved together with the change they were merged into.
+ */
+function absorbDrafts(db: Db, seq: number): Change[] {
+  const change = loadChange(db, seq)!;
+  const covered = new Set(change.endpoints.map(endpointKey));
+  const drafts = rowsOf(db, "SELECT * FROM changes WHERE seq < ? AND from_agent = ? AND status = 'pending' ORDER BY seq", seq, change.fromAgent).filter(
+    (old) => change.reverts.includes(old.seq) || (old.endpoints.length > 0 && old.endpoints.every((e) => covered.has(endpointKey(e)))),
+  );
+  const mark = db.prepare("UPDATE changes SET status = 'superseded', superseded_by = ?, draft_of = ? WHERE seq = ?");
+  for (const d of drafts) mark.run(seq, seq, d.seq);
+  return draftsOf(db, seq);
+}
+
+/** Every change merged into this one, directly or through another draft, oldest first. */
+export function draftsOf(db: Db, seq: number): Change[] {
+  const direct = rowsOf(db, "SELECT * FROM changes WHERE draft_of = ? ORDER BY seq", seq);
+  return direct.flatMap((d) => [...draftsOf(db, d.seq), d]).sort((a, b) => a.seq - b.seq);
+}
+
+/** The drafts that approving `seq` delivers: not the ones it (or a draft in between) undoes. */
+function deliveredDrafts(db: Db, seq: number): Change[] {
+  const undone = new Set(loadChange(db, seq)?.reverts ?? []);
+  return rowsOf(db, "SELECT * FROM changes WHERE draft_of = ? ORDER BY seq", seq)
+    .filter((d) => !undone.has(d.seq))
+    .flatMap((d) => [...deliveredDrafts(db, d.seq), d]);
+}
+
+export interface NetEndpoint extends Endpoint {
+  /** The last approved version of this endpoint from the same agent: what the other agents last received. */
+  base: { id: string; requestShape: string; responseShape: string } | null;
+  /** True when the shapes are exactly what the other agents already have. */
+  same: boolean;
+}
+
+/** The last approved version of an endpoint from `agent`, published before `beforeSeq`. */
+export function baselineFor(db: Db, agent: string, e: { method: string; path: string }, beforeSeq: number): NetEndpoint["base"] {
+  const row = db
+    .prepare(
+      `SELECT c.seq, ce.request_shape, ce.response_shape FROM changes c JOIN change_endpoints ce ON ce.change_seq = c.seq
+       WHERE c.from_agent = ? AND c.seq < ? AND c.approved_at IS NOT NULL AND ce.method = ? AND ce.path = ?
+       ORDER BY c.seq DESC LIMIT 1`,
+    )
+    .get(agent, beforeSeq, e.method, e.path) as { seq: number; request_shape: string | null; response_shape: string | null } | undefined;
+  return row ? { id: formatId(row.seq), requestShape: row.request_shape ?? "none", responseShape: row.response_shape ?? "" } : null;
+}
+
+/**
+ * A pending change as the human reviews it: its endpoints compared with
+ * what the other agents last received. An endpoint is breaking if the
+ * change or any of its drafts broke it.
+ */
+export function netEndpoints(db: Db, change: Change): NetEndpoint[] {
+  const drafts = draftsOf(db, change.seq);
+  return change.endpoints.map((e) => {
+    const base = baselineFor(db, change.fromAgent, e, change.seq);
+    const breaking = e.breaking || drafts.some((d) => d.endpoints.some((x) => endpointKey(x) === endpointKey(e) && x.breaking));
+    const same = base !== null && sameShape(base.requestShape, e.requestShape) && sameShape(base.responseShape, e.responseShape);
+    return { ...e, breaking, base, same };
+  });
+}
+
+/**
+ * Close a just-published change that, together with its drafts, leaves
+ * every endpoint exactly as the other agents already have it. Only when
+ * the drafts really changed shapes (or the change says it undoes them), so
+ * a change that alters behaviour but not shapes is never dropped.
+ */
+function dropIfNoNetChange(db: Db, seq: number): PublishResult["dropped"] {
+  const change = loadChange(db, seq)!;
+  const drafts = draftsOf(db, seq);
+  if (drafts.length === 0 && change.reverts.length === 0) return null;
+  const net = netEndpoints(db, change);
+  // An endpoint nobody ever received that the change undoes counts as unchanged too.
+  const undoneOnly = new Set(drafts.filter((d) => change.reverts.includes(d.seq)).flatMap((d) => d.endpoints.map(endpointKey)));
+  const unchanged = net.every((e) => e.same || (e.base === null && undoneOnly.has(endpointKey(e))));
+  if (!unchanged) return null;
+  const draftsMoved = drafts.every((d) =>
+    d.endpoints.some((x) => {
+      const base = baselineFor(db, change.fromAgent, x, seq);
+      return base === null || !sameShape(base.requestShape, x.requestShape) || !sameShape(base.responseShape, x.responseShape);
+    }),
+  );
+  if (change.reverts.length === 0 && !draftsMoved) return null;
+  db.prepare("UPDATE changes SET status = 'superseded', decided_at = ?, dropped_reason = 'no-net-change' WHERE seq = ?").run(now(), seq);
+  const bases = [...new Set(net.flatMap((e) => (e.base ? [e.base.id] : [])))];
+  return { since: bases.length ? bases.join(", ") : null };
 }
 
 /**
@@ -487,10 +601,24 @@ export function wouldSupersede(db: Db, change: Change): Change[] {
     );
 }
 
-function requirePending(db: Db, seq: number, action: "approved" | "rejected"): Change {
+export function requirePending(db: Db, seq: number, action: "approved" | "rejected"): Change {
   const change = loadChange(db, seq);
   if (!change) {
     throw new BridgeError(`There is no change ${formatId(seq)}.`, "Run `bridge pending` to see the changes waiting for you.");
+  }
+  if (change.draftOf !== null && change.status === "superseded") {
+    let top = loadChange(db, change.draftOf)!;
+    while (top.draftOf !== null) top = loadChange(db, top.draftOf)!;
+    throw new BridgeError(
+      `${change.id} was merged into the newer change ${top.id}, so it cannot be ${action} on its own.`,
+      `Review ${top.id} instead: \`bridge show ${top.id}\` lists ${change.id} as one of its drafts.`,
+    );
+  }
+  if (change.droppedReason) {
+    throw new BridgeError(
+      `${change.id} was dropped automatically: with its drafts it changed nothing for the other agents, so there is nothing to ${action === "approved" ? "approve" : "reject"}.`,
+      "Run `bridge pending` to see the changes waiting for you.",
+    );
   }
   if (change.status !== "pending") {
     const when = change.decidedAt ? ` on ${change.decidedAt}` : "";
@@ -508,6 +636,9 @@ function approveWithin(db: Db, seq: number): string[] {
   const change = requirePending(db, seq, "approved");
   const at = now();
   db.prepare("UPDATE changes SET status = 'approved', decided_at = ?, approved_at = ? WHERE seq = ?").run(at, at, seq);
+  // Its drafts were reviewed as part of it, so they are delivered with it.
+  const approveDraft = db.prepare("UPDATE changes SET approved_at = ? WHERE seq = ?");
+  for (const d of deliveredDrafts(db, seq)) approveDraft.run(at, d.seq);
   const replaced = wouldSupersede(db, change);
   const mark = db.prepare("UPDATE changes SET status = 'superseded', superseded_by = ? WHERE seq = ?");
   for (const old of replaced) mark.run(seq, old.seq);

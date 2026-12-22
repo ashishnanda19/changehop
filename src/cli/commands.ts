@@ -2,11 +2,14 @@ import { listAgents } from "../core/agents.js";
 import {
   acksFor,
   approveChange,
+  draftsOf,
   listChanges,
   listPending,
   loadChange,
+  netEndpoints,
   parseId,
   rejectChange,
+  requirePending,
   STATUSES,
   wouldSupersede,
   type Change,
@@ -76,7 +79,9 @@ function requirePerson(io: CommandIo, command: string): void {
 function pendingContext(db: Db) {
   const pending = listPending(db);
   const replaces = new Map(pending.map((c) => [c.seq, wouldSupersede(db, c)]));
-  return { pending, ctx: { replaces, names: namesFrom(listAgents(db)) } };
+  const drafts = new Map(pending.map((c) => [c.seq, draftsOf(db, c.seq)]));
+  const net = new Map(pending.map((c) => [c.seq, netEndpoints(db, c)]));
+  return { pending, ctx: { replaces, drafts, net, names: namesFrom(listAgents(db)) } };
 }
 
 export function pending(io: CommandIo): void {
@@ -89,7 +94,13 @@ export function pending(io: CommandIo): void {
 export function show(io: CommandIo, args: string[]): void {
   withDb(io, (db) => {
     const change = findChange(db, idArg(args, "show"));
-    io.out(formatShow(change, { names: namesFrom(listAgents(db)), acks: acksFor(db, change.seq) }, makeStyle(io.color)));
+    const ctx = {
+      names: namesFrom(listAgents(db)),
+      acks: acksFor(db, change.seq),
+      drafts: draftsOf(db, change.seq),
+      net: change.status === "pending" ? netEndpoints(db, change) : null,
+    };
+    io.out(formatShow(change, ctx, makeStyle(io.color)));
   });
 }
 
@@ -106,10 +117,7 @@ export async function approve(io: CommandIo, args: string[]): Promise<void> {
   const db = openDatabase(location.dbPath);
   try {
     const seq = idArg(args, "approve");
-    const change = findChange(db, seq);
-    if (change.status !== "pending") {
-      throw new BridgeError(`${change.id} is already ${change.status}, so there is nothing to approve.`, "Run `bridge pending` to see the changes waiting for you.");
-    }
+    const change = requirePending(db, seq, "approved");
     const { ctx } = pendingContext(db);
     io.out(formatPendingOne(change, ctx, s) + "\n\n");
     const answer = await io.ask(`Approve ${change.id} and send it to ${otherAgents(db, change, s)}? [y/N] `);
@@ -120,7 +128,9 @@ export async function approve(io: CommandIo, args: string[]): Promise<void> {
     const replaced = approveChange(db, seq);
     const others = otherAgents(db, change, s);
     io.out(`${s.green("Approved")} ${change.id}. ${others} will get it the next time ${others.includes(" and ") ? "they call" : "it calls"} get_updates.\n`);
-    if (replaced.length) io.out(`It replaces ${replaced.join(", ")}, which they will no longer see.\n`);
+    const drafts = ctx.drafts.get(seq) ?? [];
+    if (drafts.length) io.out(`It includes ${drafts.map((d) => d.id).join(", ")}, which go out with it as one update.\n`);
+    if (replaced.length) io.out(`It replaces ${replaced.join(", ")}. An agent that has not applied ${replaced.length === 1 ? "that" : "those"} yet gets ${replaced.length === 1 ? "it" : "them"} merged with ${change.id} into one update.\n`);
   } finally {
     db.close();
   }

@@ -91,6 +91,13 @@ export const MIGRATIONS: readonly string[] = [
      message     TEXT NOT NULL,
      PRIMARY KEY (change_seq, position)
    ) STRICT;`,
+  // 4: one pending change per endpoint. draft_of links a pending change to
+  // the newer pending change it was merged into; approving that one approves
+  // its drafts too. dropped_reason marks a change bridge closed by itself
+  // because, with its drafts, it ended where the other agents already are.
+  `ALTER TABLE changes ADD COLUMN draft_of INTEGER REFERENCES changes (seq);
+   ALTER TABLE changes ADD COLUMN dropped_reason TEXT CHECK (dropped_reason IS NULL OR dropped_reason = 'no-net-change');
+   CREATE INDEX changes_draft_of ON changes (draft_of);`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

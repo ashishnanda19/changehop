@@ -150,8 +150,12 @@ describe("the four tools over stdio", () => {
     const updates = await cursor("get_updates");
     expect(updates.text).toContain("1 update to handle");
     expect(updates.text).toMatch(/c1 {2}BREAKING {2}from claude-code, branch main, commit [0-9a-f]{7}/);
-    expect(updates.text).toContain("GET /api/users (breaking), GET /api/users/:id (breaking)");
-    expect(updates.text).toContain(renameChange.summary);
+    expect(updates.text).toContain("GET /api/users  BREAKING");
+    expect(updates.text).toContain("GET /api/users/:id  BREAKING");
+    expect(updates.text).toContain("New response: { id: number; fullName: string; email: string }");
+    expect(updates.text).toContain(`What changed: ${renameChange.summary}`);
+    expect(updates.text).toContain("Files to read: backend/app.js, backend/store.js");
+    expect(updates.text).not.toContain(renameChange.reason);
 
     const details = await cursor("get_details", { id: "c1" });
     expect(details.text).toContain("Response: { id: number; fullName: string; email: string }");

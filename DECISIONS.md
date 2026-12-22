@@ -120,3 +120,29 @@ Small technical decisions, made without asking, with the reason. Newest at the b
 50. **A real run found a false warning, and it is now fixed.** When a change was published *before* being committed, the next diff started from the commit before it. Undoing the change then looked like "no changes". Snapshotting the working tree at each publish (#48) fixed it, and a regression test covers it.
 
 51. **Migration 3** adds `changes.approved_at` (filled in from `decided_at` for approved changes and changes superseded after approval), `changes.git_snapshot`, `acks.auto_reason`, `change_reverts` and `change_warnings`.
+
+## Step 4, second pass: matching the step 4 brief in prompt.md (2026-12-22)
+
+52. **A newer pending change absorbs older pending ones for the same endpoints.** The brief says "merge them into one pending change... and mark the old one superseded". At publish, an older *pending* change from the same agent becomes a draft of the new one when the new one covers all of its endpoints, or declares that it undoes it. A draft gets status `superseded` with `draft_of` and `superseded_by` set to the new change. A change that only partly overlaps stays pending on its own. Approved changes are not touched at publish: by the earlier answer, an approved change stays visible until the newer one is approved.
+
+53. **Approving a change approves its drafts with it, and rejecting it keeps them out.** Drafts get the same `approved_at`. Readers then receive the whole chain as one merged update, as in #42–#44, so the history and every breaking flag survive. Drafts the change says it undoes are not delivered. A draft cannot be approved or rejected on its own; the error names the change to review (following chains of drafts to the top). This keeps "one change per endpoint" without a new table, and it needs no special case in the reader view.
+
+54. **Breaking is never lost in a merge, so absorbing ignores the rule in #23.** #23 stops a non-breaking change from *replacing* a breaking one. Drafts are different: they stay attached, `pending` and the reader view both count an endpoint as breaking if any draft broke it, and the reader gets the drafts' summaries. So a pending breaking change can be absorbed by a non-breaking one.
+
+55. **"Net difference from what the other agent last received" means: compared with the newest approved change from the same agent to that endpoint.** `bridge pending` shows it per endpoint, with field names only (no types, so still no code). `bridge show` shows it with types. With no approved version yet, it says "new to the other agents". In `get_updates`, the comparison is with the version that reader had before this update (the newest approved change before the update's first change).
+
+56. **Dropping a no-net-change change is limited, so a behaviour change is never lost.** A newly published change is closed automatically (`status = superseded`, `dropped_reason = 'no-net-change'`, migration 4) only if:
+    - with its drafts it leaves every endpoint exactly as the last approved version (or, for an endpoint never approved, it declares that it undoes the draft that added it); and
+    - it declares `reverts`, or every draft really changed a shape.
+
+    A change published on its own with unchanged shapes is never dropped, and neither is a chain of shape-preserving edits ("sort by name", then "hide deleted users"). Those may be behaviour changes that shapes cannot show. The agent is told what was dropped and asked to tell the user. `bridge log` shows `dropped`. Rows are never deleted.
+
+57. **Shapes are compared field by field, as best effort.** `src/core/shapes.ts` reads the first `{ ... }` of a shape as TypeScript-style fields (optional, nested and quoted names). It reports removed, added and retyped fields. If anything outside the braces changed (`{…}` became `Array<{…}>`, `| null` was added), or a shape cannot be read, it does not guess. The update falls back to the publisher's summaries and the full new shape. No new dependency.
+
+58. **`get_updates` items are short and complete enough to act on.** Each item shows:
+    - per endpoint: BREAKING if it applies, "Changed since cN: …", "New request" (only when the request changed), and "New response";
+    - then "Files to read".
+
+    The summaries are shown only when bridge cannot describe the change field by field. Reasons and history are in `get_details`. The rules, the tool description and the server instructions now say to call `get_details` only for reasons or history. In a real run, the Cursor stand-in applied a three-change update without calling it.
+
+59. **Migration 4** adds `changes.draft_of` (indexed) and `changes.dropped_reason` (CHECK `'no-net-change'`). Existing rows are unchanged.

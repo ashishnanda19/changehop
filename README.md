@@ -109,10 +109,13 @@ Incomplete input is refused with a message that names each missing field, for ex
 
 ## Less noise
 
-What an agent receives is cut down to what it still needs:
+What you review and what an agent receives are cut down to what is still needed:
 
-- **Merged:** several approved changes from one agent to the same endpoints arrive as one update, for example `c1+c2+c3`, showing **only the final shapes**. Each change's one-line summary is kept as history.
-- **Never cut a breaking change:** an endpoint in a merged update counts as breaking if *any* change in it was breaking. When a long history is shortened, every breaking change stays listed.
+- **One pending change per endpoint:** if an agent publishes again for the same endpoints before you approved the earlier version, the earlier one is merged into the new one as a draft. `bridge pending` shows one change, lists its drafts, and shows the **net change from what the other agents last received** (for example "response removes name; adds displayName, compared with c1"). Approving it sends the drafts along with it.
+- **No net change, nothing to review:** if the new version, with its drafts, leaves the API exactly as the other agents already have it (a rename and its undo, for example), bridge drops it. Nothing waits for approval and nothing is sent. `bridge log` shows it as `dropped`.
+- **Short updates:** each `get_updates` item has the endpoint, what changed since the version that agent had (field by field when bridge can read the shapes, otherwise the publisher's summaries), the complete new shape, and the files to read. Reasons and the change-by-change history stay in `get_details`.
+- **Merged:** several approved changes from one agent to the same endpoints arrive as one update, for example `c1+c2+c3`, showing **only the final shapes**.
+- **Never cut a breaking change:** an endpoint counts as breaking if *any* change merged into it was breaking, both in `bridge pending` and in what the agent receives. When a long history is shortened, every breaking change stays listed.
 - **Reverted:** a change and the change that undoes it cancel out for an agent that never applied the first one. The publisher can say so (`reverts: ["c4"]`), and bridge also notices on its own when an endpoint ends up exactly where it was before.
 - **Replaced:** if an agent handled a newer change to the same endpoints, older ones it never got are settled automatically.
 - **Checked against git:** when an agent publishes, bridge compares the change with the git diff since that agent's previous publish. It warns about **routes that changed but were not published**, and about listed files that did not change. The warnings go to the agent straight away and to you in `bridge pending`. They are advice only; nothing is blocked.
@@ -131,7 +134,7 @@ Reviewing changes (for you, not your agents):
 | `bridge show <id>`              | One change in full, including the request and response shapes, and which agents have handled it     |
 | `bridge approve <id>`           | Shows the change and asks `[y/N]`. Only then do other agents see it                                   |
 | `bridge reject <id> [note...]`  | Rejects it. Other agents never see it; the publishing agent sees the rejection and your note          |
-| `bridge log`                    | Every change, newest first. Filters: `--status pending\|approved\|rejected\|superseded`, `--agent cursor`, `--limit 20` |
+| `bridge log`                    | Every change, newest first (`merged` = a draft of a newer change, `dropped` = no net change). Filters: `--status pending\|approved\|rejected\|superseded`, `--agent cursor`, `--limit 20` |
 
 Setup:
 

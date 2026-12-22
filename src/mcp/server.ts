@@ -115,9 +115,10 @@ export const TOOLS: ToolDef[] = [
       name: "get_updates",
       title: "Get updates from other agents",
       description:
-        "List approved changes from other agents that you have not acknowledged yet, in short form, breaking changes first. " +
+        "List approved changes from other agents that you have not acknowledged yet, breaking changes first. " +
+        "Each update gives the endpoints, what changed since the version you had, the complete new shapes and the files to read. " +
         "Repeated changes to the same endpoints are merged into one update with an id like c1+c3; changes that were undone are skipped. " +
-        "Call it before starting a task, and always before frontend work. For each update: call get_details, update your code, then ack_update with the same id.",
+        "Call it before starting a task, and always before frontend work. For each update: update your code, then ack_update with the same id. Call get_details only for the reasons or full history.",
       inputSchema: { type: "object", properties: {} },
       annotations: { readOnlyHint: false, idempotentHint: true, openWorldHint: false },
     },
@@ -149,7 +150,7 @@ export const TOOLS: ToolDef[] = [
 
 const INSTRUCTIONS =
   "bridge passes short, human-approved updates between the coding agents on this repo. " +
-  "Before a task (always before frontend work), call get_updates; for each update call get_details, apply it, then ack_update. " +
+  "Before a task (always before frontend work), call get_updates; apply each update (it has the new shapes and files; get_details has the reasons), then ack_update. " +
   "After changing any API route, request or response, call publish_change with the complete new shapes (if it undoes an earlier change of yours, list that id in reverts). " +
   "Never run `bridge approve` or `bridge reject`; approval is the human's job.";
 

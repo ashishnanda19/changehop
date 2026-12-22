@@ -7,7 +7,7 @@
 | 1 | Foundation: setup, database, ping, `bridge init`, demo app, README | Done |
 | 2 | Tools: publish_change, get_updates, get_details, ack_update, agent rules | Done |
 | 3 | Approval CLI: pending, approve, reject, log | Done |
-| 4 | Less noise: diff checks, merging, reverts | **Done, waiting for your check** |
+| 4 | Less noise: diff checks, one pending change per endpoint, short updates, reverts | **Done (second pass to match prompt.md), waiting for your check** |
 | 5 | EVAL.md | Guide written (2026-12-22); runs not done yet |
 
 ## Step 1: Foundation (2026-12-22)
@@ -97,12 +97,37 @@ Tests: 182 passing. New tests cover route detection, the git check (matching cla
 
 Verified for real (2026-12-22, fresh demo): Claude Code's rename produced no warnings, so there were no false alarms on a real edit. Asked to undo it, Claude Code published `reverts: ["c1"]` without being told to. After both were approved, Cursor's `get_updates` returned nothing, with "c2 undid c1, which you never applied". That run also exposed a false "no changes" warning, which is now fixed (DECISIONS #50).
 
+### Second pass: matching the step 4 brief in prompt.md (2026-12-22)
+
+prompt.md's step 4 asks for more than the first pass did: one *pending* change per endpoint with the net difference from what the other agent last received, no-net-change changes dropped, and short `get_updates` items (endpoint, what changed, new shape, files to read). Added:
+- **One pending change per endpoint:** a new publish absorbs the same agent's older pending changes for the same endpoints as drafts. Approving it sends the drafts too; a draft cannot be approved alone (DECISIONS #52–#54).
+- **Net change in `bridge pending`,** per endpoint, against the last approved version: "response removes name; adds displayName, avatarUrl (compared with c1, the last version they got)" (#55).
+- **No net change, dropped:** a rename and its undo leave nothing to approve and send nothing (#56).
+- **Short updates:** "Changed since c1: response: removed name; added displayName: string", the new shape, and the files to read. Summaries appear only when shapes cannot be compared. History and reasons are in `get_details` (#57, #58).
+- Rules and tool descriptions now say to call `get_details` only for reasons or history. Migration 4 (#59).
+
+Tests: 197 passing (was 182). New tests cover the brief's list: a field renamed twice, a change reverted (pending and approved), an unpublished route (already covered), and many changes at once (40 changes across 5 endpoints, plus another publisher and a pending change, become 5 short updates with all 3 breaks kept). There are also tests for shape comparison, drafts and approval, refusing to approve a draft, rejecting a merged change, never dropping shape-preserving changes, partial overlap, and the v3 to v4 upgrade.
+
+**Before and after** (same script, real MCP server and CLI). Cursor has `{ id, name, email }` from c1. Claude Code then renames `name`→`fullName`, adds `avatarUrl`, and renames `fullName`→`displayName`:
+
+- Before (step 3): `bridge pending` listed 3 changes. Cursor got one update, `c4 ... Renamed fullName to displayName`, which is wrong for code that still has `name`.
+- After: `bridge pending` lists 1 change (c4, drafts c2 and c3, "response removes name; adds displayName, avatarUrl (compared with c1)"). Cursor gets:
+  ```
+  c2+c3+c4  BREAKING  from claude-code, branch main, commit 6efd9f3 (3 changes merged)
+      GET /api/users/:id  BREAKING
+        Changed since c1: response: removed name; added displayName: string, avatarUrl: string
+        New response: { id: number; displayName: string; email: string; avatarUrl: string }
+      Files to read: backend/app.js
+  ```
+
+Verified for real (fresh demo): Claude Code made the three edits as three separate `claude -p` requests and published each. It read bridge's reply and told the user the edits had been merged. `bridge pending` showed one change; `bridge approve c1` (in a terminal) was refused with "merged into c3"; `bridge approve c3` sent all three. A Claude stand-in given only the Cursor rule called `get_updates` (not `get_details`), used `displayName` and `avatarUrl` in the frontend, and acknowledged `c1+c2+c3`.
+
 ### How to try step 4
 1. `cd ~/Desktop/Bridge && npm run build`, then `npm run demo -- ~/bridge-demo-4`.
-2. Claude Code, as three separate requests: *Rename the user field `name` to `fullName` in the backend API.*, then *Add an `avatarUrl` string to users in the backend API.*, then *Add a `createdAt` ISO date to users in the backend API.* (each time: "Only edit files in backend/").
-3. Your terminal: `bridge pending`, then approve each change (`bridge approve c1`, and so on).
-4. Cursor, new Agent chat: *Show each user's avatar next to their name.* It should get **one** update, `c1+c2+c3`, with the final shape only, and use `fullName`.
-5. Undo: ask Claude Code *Undo the createdAt change in the backend.* Approve it, then ask Cursor to check for updates. If Cursor had not handled the createdAt change yet, it gets nothing; otherwise it gets the undo.
+2. Claude Code, as three separate requests, without approving in between: *Rename the user field `name` to `fullName` in the backend API.*, then *Add an `avatarUrl` string to users in the backend API.*, then *Rename the user field `fullName` to `displayName` in the backend API.* (each time: "Only edit files in backend/").
+3. Your terminal: `bridge pending`. It shows **one** change (c3) listing c1 and c2 as drafts. `bridge approve c3`.
+4. Cursor, new Agent chat: *Show each user's avatar next to their name.* It should get **one** update, `c1+c2+c3`, with the final shape only, and use `displayName`.
+5. No net change: ask Claude Code *Rename `displayName` to `nickname` in the backend API*, then *Undo that rename*. `bridge pending` shows nothing, and `bridge log` shows both as `merged` / `dropped`.
 6. Unpublished route: change a route in `backend/app.js` by hand, then ask Claude Code to publish a change that doesn't list it. `bridge pending` shows "Check against git".
 
 ## Step 5: Evaluation guide (2026-12-22)
@@ -111,3 +136,4 @@ Verified for real (2026-12-22, fresh demo): Claude Code's rename produced no war
 
 ### Open items
 - DECISIONS #3 (the server starts on setup errors) and #23 (stricter superseding) are still flagged for your review.
+- prompt.md: Steps 0–4 and the EVAL guide are done. The later features (dashboard, contract check, lane lock, third agent, skills, vector store) wait, as prompt.md says, until the EVAL.md runs show a real saving and other developers use bridge again on their own.

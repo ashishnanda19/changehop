@@ -93,18 +93,31 @@ describe("done when: only the final shape arrives", () => {
     });
     git(repo, "commit", "-qam", "avatar");
     edit('avatarUrl: ""', 'avatarUrl: "", createdAt: ""');
-    await claude("publish_change", {
+    const third = await claude("publish_change", {
       summary: "GET /api/users/:id also returns createdAt.",
       reason: "Show join dates.",
       endpoints: [endpoint("{ id: number; fullName: string; email: string; avatarUrl: string; createdAt: string }", false)],
       files: ["backend/app.js"],
     });
+    expect(third.text).toContain("It includes your earlier pending c1, c2 for the same endpoints");
 
-    for (const id of ["c1", "c2", "c3"]) expect(await bridge(repo, ["approve", id])).toContain(`Approved ${id}.`);
+    // The human reviews one change, still marked breaking because c1 was.
+    const pending = await bridge(repo, ["pending"]);
+    expect(pending).toContain("1 change waiting for your approval, 1 breaking.");
+    expect(pending).toContain("c1 (breaking): GET /api/users/:id returns fullName instead of name.");
+    expect(pending).toContain("GET /api/users/:id: new to the other agents");
+    expect(await bridge(repo, ["approve", "c1"])).toContain("c1 was merged into the newer change c3");
+    const approved = await bridge(repo, ["approve", "c3"]);
+    expect(approved).toContain("Approved c3.");
+    expect(approved).toContain("It includes c1, c2, which go out with it as one update.");
 
     const updates = await cursor("get_updates");
     expect(updates.text).toContain("1 update to handle");
     expect(updates.text).toContain("c1+c2+c3  BREAKING  from claude-code");
+    expect(updates.text).toContain("New response: { id: number; fullName: string; email: string; avatarUrl: string; createdAt: string }");
+    expect(updates.text).toContain("- c1 (breaking): GET /api/users/:id returns fullName instead of name.");
+    expect(updates.text).toContain("Files to read: backend/app.js");
+    expect(updates.text.match(/New response:/g)).toHaveLength(1);
 
     const details = await cursor("get_details", { id: "c1+c2+c3" });
     expect(details.text).toContain("Response: { id: number; fullName: string; email: string; avatarUrl: string; createdAt: string }");
