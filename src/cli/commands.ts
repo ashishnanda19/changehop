@@ -18,7 +18,8 @@ import {
 import { openDatabase, type Db } from "../core/db.js";
 import { BridgeError } from "../core/errors.js";
 import { resolveLocation } from "../core/location.js";
-import { formatLog, formatPending, formatPendingOne, formatShow, makeStyle, namesFrom, type Style } from "./format.js";
+import { runCheck } from "../core/contract/check.js";
+import { formatCheck, formatLog, formatPending, formatPendingOne, formatShow, makeStyle, namesFrom, type Style } from "./format.js";
 
 export interface CommandIo {
   out: (text: string) => void;
@@ -233,5 +234,20 @@ function untilSignal(): Promise<void> {
     };
     process.on("SIGINT", stop);
     process.on("SIGTERM", stop);
+  });
+}
+
+export interface CheckCommandOptions {
+  frontend?: string | undefined;
+  backend?: string | undefined;
+}
+
+/** Compare the frontend's API calls with the backend. Returns the exit code: 1 when problems were found. */
+export function check(io: CommandIo, options: CheckCommandOptions): number {
+  const location = resolveLocation(io.cwd, io.env);
+  return withDb(io, (db) => {
+    const report = runCheck(db, location.worktree, options);
+    io.out(formatCheck(report, makeStyle(io.color)));
+    return report.problems.length ? 1 : 0;
   });
 }

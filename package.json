@@ -23,6 +23,7 @@
     "demo"
   ],
   "dependencies": {
+    "@babel/parser": "^7.29.21",
     "@modelcontextprotocol/sdk": "^1.32.3",
     "zod": "^4.6.7"
   },

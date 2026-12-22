@@ -24,7 +24,7 @@ TypeScript, Node, a stdio MCP server using the official MCP SDK, SQLite, a CLI i
 
 ## CLI
 
-`bridge init`, `pending`, `show`, `approve`, `reject`, `log`, `dashboard`.
+`bridge init`, `pending`, `show`, `approve`, `reject`, `log`, `dashboard`, `check`.
 
 ## RULES
 
@@ -110,3 +110,29 @@ Where these conflict with the sections above, these win.
 
 ### Not in this feature
 Notifications, editing a change before approval, remote access, and agents reading requirements.
+
+## FEATURE 2: CONTRACT CHECK (2026-12-22)
+
+`bridge check` compares the API calls in the frontend with the backend's routes and shapes. It reports wrong paths, methods and field names, with file and line. It says clearly what it could not check instead of guessing. Results show in the CLI and in the dashboard. Done when: a renamed field that the frontend still uses is reported.
+
+### What is compared with what
+- **Paths and methods** are checked against the route definitions found in the backend code (`app.get("/path", ...)` style, as the git check already reads them).
+- **Field names** are checked against the newest *approved* bridge change for each endpoint: the contract the developer signed off. Pending changes are not the contract yet. A field the frontend reads that the response does not list is a problem. So is a field it sends that the request does not take, or a required request field it leaves out (only when the body is a plain object literal).
+- When a field is missing, the report names the approved change that removed it and what that change added, for example "c4 removed it and added "fullName"".
+
+### Which files
+- Backend: code files that use express, fastify, hono or koa-router, plus the files in the same folders.
+- Frontend: every other code file git knows about.
+- Tests, `*.config.*` files, `.d.ts`, minified files, ignored files and files over 512 KB are skipped.
+- `--frontend <folder>` and `--backend <folder>` override the guess.
+
+### How far it follows the code
+It parses JavaScript, TypeScript and JSX (`@babel/parser`). It finds `fetch` and `axios` calls, including through a wrapper function in the same file such as `api(path, options)`. It follows each response through `await`, `.then`, `.json()`, axios's `.data`, variables, destructuring, loops, array callbacks and functions in the same file. Fields read inside a shared wrapper (such as `body.error`) are not counted against any one endpoint.
+
+### Not checked, and said so
+A URL built at run time; a method it cannot read; endpoints with no approved shape; shapes that name a type (`Order[]`) instead of listing fields; paths under a router mounted with `app.use("/prefix", router)`; calls to paths no backend route starts with (static files, other servers); files it cannot parse; backends with no recognisable routes. It does not follow values into other files and does not check behaviour.
+
+### Output
+- **CLI:** a summary line, problems as `file:line  message`, then "Not checked", then what the check cannot see. It exits with 1 when problems are found and 0 otherwise.
+- **Dashboard:** a **Check** page with the same report; each problem's line of code is under a closed "Show code". On each pending change, box 5 lists the frontend lines that approving it would break: problems that appear when the change's shapes replace the approved ones.
+- Agents may run `bridge check` too: it only reads.

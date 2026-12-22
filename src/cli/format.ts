@@ -2,6 +2,8 @@
 // has the full detail, including request and response shapes.
 import type { AgentRecord } from "../core/agents.js";
 import { isBreaking, type Change, type NetEndpoint } from "../core/changes.js";
+import type { ContractReport } from "../core/contract/check.js";
+import { LIMITS_NOTE } from "../core/contract/check.js";
 import { describeDiff, describeDiffPlain, diffShapes, isEmptyDiff, type ShapeDiff } from "../core/shapes.js";
 
 export interface Style {
@@ -225,4 +227,26 @@ export function formatLog(changes: Change[], names: Names, s: Style): string {
       )
       .join("\n") + "\n"
   );
+}
+
+export function formatCheck(r: ContractReport, s: Style): string {
+  const lines: string[] = [];
+  const files = (n: number) => plural(n, "file");
+  lines.push(
+    `Checked ${plural(r.calls, "API call")} in ${files(r.frontendFiles.length)} of frontend code against ${plural(r.routes, "backend route")}` +
+      ` (${files(r.backendFiles.length)}) and the shapes in approved bridge changes. Field names checked for ${r.callsWithShapes} of the calls.`,
+  );
+  lines.push("");
+  if (r.problems.length === 0) {
+    lines.push(s.green("No problems found.") + (r.notChecked.length ? " Some things could not be checked (below)." : ""));
+  } else {
+    lines.push(s.red(s.bold(`${plural(r.problems.length, "problem")}:`)));
+    for (const p of r.problems) lines.push(`  ${s.bold(`${p.file}:${p.line}`)}  ${p.message}`);
+  }
+  if (r.notChecked.length) {
+    lines.push("", s.yellow(s.bold("Not checked:")));
+    for (const n of r.notChecked) lines.push(`  ${s.yellow("?")} ${n.reason}`);
+  }
+  lines.push("", s.dim(LIMITS_NOTE));
+  return lines.join("\n") + "\n";
 }

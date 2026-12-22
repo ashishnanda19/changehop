@@ -9,7 +9,8 @@
 | 3 | Approval CLI: pending, approve, reject, log | Done |
 | 4 | Less noise: diff checks, one pending change per endpoint, short updates, reverts | **Done (second pass to match prompt.md), waiting for your check** |
 | 5 | EVAL.md | Guide written; **stand-in runs done** for the same-checkout and separate-branch setups; real Cursor runs not done yet |
-| F1 | `bridge dashboard`: local review page with requirements | **Done, waiting for your check** |
+| F1 | `bridge dashboard`: local review page with requirements | Done |
+| F2 | `bridge check`: frontend API calls against the backend | **Done, waiting for your check** |
 
 ## Step 1: Foundation (2026-12-22)
 
@@ -137,7 +138,7 @@ Verified for real (fresh demo): Claude Code made the three edits as three separa
 
 ### Open items
 - DECISIONS #3 (the server starts on setup errors) and #23 (stricter superseding) are still flagged for your review.
-- prompt.md: Steps 0–4 and the EVAL guide are done. You started Feature 1 (the dashboard) on 2026-12-22. The other features (contract check, lane lock, third agent, skills, vector store) still wait, as prompt.md says, until the EVAL.md runs show a real saving and other developers use bridge again on their own.
+- prompt.md: Steps 0–4 and the EVAL guide are done. You started Feature 1 (the dashboard) and Feature 2 (contract check) on 2026-12-22. The other features (lane lock, third agent, skills, vector store) still wait, as prompt.md says, until the EVAL.md runs show a real saving and other developers use bridge again on their own.
 
 ### Stand-in runs (2026-12-22)
 All 5 EVAL.md tasks were run in two setups, with Claude (`claude -p`, Sonnet 5.5) standing in for Cursor and automatic checks in jsdom (`eval/standin/`, DECISIONS #61). Full tables are in EVAL.md under "Stand-in results".
@@ -180,3 +181,21 @@ All 5 EVAL.md tasks were run in two setups, with Claude (`claude -p`, Sonnet 5.5
 4. Read the change on the Waiting page without opening "Show code". In box 3, record a requirement (for example *Profile page shows full names*). Tick **I have read this change**, then click **Approve and send to Cursor**. The stamp appears.
 5. Cursor, new Agent chat: *Show each user's full name.* It gets the update. Reload **Agents** to see "applied the update", and **History** to see the decision next to the requirement.
 6. Check the protection: open the same link in another browser (refused), and `curl -X POST http://127.0.0.1:PORT/c/c1/decide` (refused).
+
+## Feature 2: Contract check (2026-12-22)
+
+`bridge check` compares the frontend's `fetch` and `axios` calls with the backend's routes (paths, methods) and with the approved bridge shapes (field names). It prints problems as `file:line` in plain English, plus what it could not check (SPEC.md "Feature 2"; DECISIONS #74–#80).
+- **Done when:** on the demo app, after a rename of `name` to `fullName` is approved, it reports both lines that still read `name`: `frontend/app.js:33` and `:84`. Each report lists what the backend sends now, and the command exits with 1. When an earlier version of the endpoint was approved, it also names the change that removed the field, for example "c2 removed it and added "fullName"". On the demo as shipped it finds no problems and lists the endpoints it could not check yet.
+- **Dashboard:**
+  - a new **Check** page;
+  - on each waiting change, box 5 lists "Breaks in the frontend as it is now: frontend/app.js line 33 uses "name" from GET /api/users".
+- **New dependency:** `@babel/parser` 7 (#75).
+- **Tests:** 242 passing. New: `test/contract.test.ts` (14: scanning, matching, not-checked reasons, file split, and the demo "done when") and 2 dashboard tests.
+
+### How to try Feature 2
+1. `cd ~/Desktop/Bridge && npm run build`, then `npm run demo -- ~/bridge-demo-f2` and `cd ~/bridge-demo-f2`.
+2. `node ~/Desktop/Bridge/bin/bridge.js check`. It finds no problems and says GET /api/users, GET /api/orders and POST /api/orders are not checked, because no approved change describes them yet.
+3. Ask Claude Code: *Rename the user field `name` to `fullName` in the backend API. Only edit files in backend/.* Don't ask Cursor to do anything yet.
+4. `node ~/Desktop/Bridge/bin/bridge.js dashboard` (your own terminal). On the waiting change, box 5 should list the frontend lines that still use `name`. Approve it.
+5. `node ~/Desktop/Bridge/bin/bridge.js check`. It reports `frontend/app.js:33` and `:84` ("reads "name" ... but the backend does not send it. It sends: id, fullName, email") and exits with 1 (`echo $?`). The dashboard's **Check** page shows the same.
+6. Ask Cursor to apply the update, then run `bridge check` again. It should find no problems.

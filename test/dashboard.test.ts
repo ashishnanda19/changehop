@@ -10,7 +10,7 @@ import { init } from "../src/core/init.js";
 import { addRequirement, linkChange, listRequirements } from "../src/core/requirements.js";
 import { ackUpdate, getUpdates, listUpdates } from "../src/core/updates.js";
 import { startDashboard, type Dashboard } from "../src/dashboard/server.js";
-import { makeRepo } from "./helpers.js";
+import { makeRepo, writeFile } from "./helpers.js";
 
 const launch = { command: process.execPath, args: ["bridge", "mcp"] };
 
@@ -315,6 +315,47 @@ describe("bridge dashboard: requirements, history and agents", () => {
     const agents = text((await b.get("/agents")).body);
     expect(agents).toMatch(/Claude Code .*c1 published: Users now have fullName instead of name\..*for r1 Profile page shows full names/);
     expect(agents).toMatch(/Cursor .*c1 applied the update/);
+  });
+});
+
+describe("bridge dashboard: the contract check", () => {
+  const listUsers = (response: string, breaking = false) => ({
+    summary: "Users list.",
+    reason: "Profile page.",
+    endpoints: [{ method: "GET", path: "/api/users", request_shape: "none", response_shape: response, breaking }],
+    files: ["backend/app.js"],
+  });
+
+  it("shows bridge check's problems on the Check page, with the code hidden", async () => {
+    const { repo, browser, publish, db } = await setup();
+    writeFile(join(repo, "backend/app.js"), 'import express from "express";\nconst app = express();\napp.get("/api/users", (req, res) => res.json([]));\n');
+    writeFile(join(repo, "frontend/app.js"), 'const users = await (await fetch("/api/users")).json();\nfor (const u of users) li.textContent = u.name;\n');
+    const b = await browser();
+    expect(text((await b.get("/check")).body)).toContain("GET /api/users: no approved bridge change describes it");
+    const c = publish(listUsers("{ id: number; fullName: string }[]", true));
+    await b.post(`/c/${c.id}/decide`, { decision: "approve", confirm: "yes" });
+    const html = (await b.get("/check")).body;
+    expect(text(shownByDefault(html))).toContain(`frontend/app.js, line 2 reads "name" of each item from GET /api/users, but the backend does not send it. It sends: id, fullName (as of ${c.id}).`);
+    expect(text(shownByDefault(html))).not.toContain("u.name");
+    expect(text(html)).toContain("for (const u of users) li.textContent = u.name;");
+    void db;
+  });
+
+  it("warns on a pending change which frontend lines it would break if approved", async () => {
+    const { repo, browser, publish } = await setup();
+    writeFile(join(repo, "backend/app.js"), 'import express from "express";\nconst app = express();\napp.get("/api/users", (req, res) => res.json([]));\n');
+    writeFile(join(repo, "frontend/app.js"), 'const users = await (await fetch("/api/users")).json();\nfor (const u of users) li.textContent = u.name;\n');
+    const b = await browser();
+    const c1 = publish(listUsers("{ id: number; name: string }[]"));
+    await b.post(`/c/${c1.id}/decide`, { decision: "approve", confirm: "yes" });
+    const c2 = publish(listUsers("{ id: number; fullName: string }[]", true));
+    for (const path of ["/", `/c/${c2.id}`]) {
+      expect(text((await b.get(path)).body)).toContain('Breaks in the frontend as it is now: frontend/app.js line 2 uses "name" from GET /api/users.');
+    }
+    // A change that removes nothing the frontend uses gets no warning.
+    await b.post(`/c/${c2.id}/decide`, { decision: "reject", confirm: "yes" });
+    publish(listUsers("{ id: number; name: string; avatarUrl: string }[]"));
+    expect(text((await b.get("/")).body)).not.toContain("Breaks in the frontend");
   });
 });
 

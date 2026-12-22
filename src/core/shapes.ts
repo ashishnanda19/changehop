@@ -136,3 +136,49 @@ export function describeDiffPlain(d: ShapeDiff): string {
   if (d.changed.length) parts.push(`changes the type of ${d.changed.map(([n]) => n).join(", ")}`);
   return parts.join("; ") || "no field changes";
 }
+
+/** What a type string describes, as far as bridge can tell. */
+export type ShapeNode =
+  | { kind: "object"; fields: Map<string, Field> }
+  | { kind: "array"; element: string }
+  | { kind: "other" };
+
+function splitUnion(text: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let current = "";
+  for (const ch of text) {
+    if ("{[(<".includes(ch)) depth++;
+    else if ("}])>".includes(ch)) depth--;
+    else if (ch === "|" && depth === 0) {
+      parts.push(current.trim());
+      current = "";
+      continue;
+    }
+    current += ch;
+  }
+  parts.push(current.trim());
+  return parts.filter((p) => p !== "");
+}
+
+/**
+ * Read a type string as an object with fields, a list, or something else
+ * (a named type such as `User`, a primitive, a union). `| null` and
+ * `| undefined` are ignored. Never guesses: anything unclear is "other".
+ */
+export function shapeNode(type: string): ShapeNode {
+  let t = type.trim();
+  while (t.startsWith("(") && t.endsWith(")")) t = t.slice(1, -1).trim();
+  const parts = splitUnion(t).filter((p) => !/^(null|undefined)$/.test(p));
+  if (parts.length !== 1) return { kind: "other" };
+  t = parts[0]!;
+  if (t.endsWith("[]")) return { kind: "array", element: t.slice(0, -2) };
+  const generic = t.match(/^(?:Readonly)?Array\s*<([\s\S]*)>$/);
+  if (generic) return { kind: "array", element: generic[1]! };
+  if (t.startsWith("{")) {
+    const span = objectSpan(t);
+    const fields = span && span[1] === t.length - 1 ? parseFields(t) : null;
+    if (fields) return { kind: "object", fields };
+  }
+  return { kind: "other" };
+}

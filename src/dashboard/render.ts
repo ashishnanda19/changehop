@@ -7,10 +7,11 @@
 import type { Change } from "../core/changes.js";
 import { ago, netLine } from "../cli/format.js";
 import type { Requirement } from "../core/requirements.js";
+import { LIMITS_NOTE, type ContractReport, type Finding } from "../core/contract/check.js";
 import { esc, html, raw, toString, type Html } from "./html.js";
 import { statusLabel, type ActivityEvent, type AgentActivity, type Declaration, type HistoryFilter, type HistoryRow, type Names } from "./model.js";
 
-export type Section = "waiting" | "history" | "agents" | "requirements" | "change";
+export type Section = "waiting" | "history" | "agents" | "requirements" | "check" | "change";
 
 export interface Flash {
   kind: "ok" | "error";
@@ -25,6 +26,8 @@ export interface PageContext {
   where: string;
   flash: Flash | null;
   now: number;
+  /** For pending changes: frontend lines the contract check says would break if approved. */
+  breaks?: Map<number, Finding[]>;
 }
 
 // ---------------------------------------------------------------- helpers
@@ -81,6 +84,7 @@ const NAV: Array<[Exclude<Section, "change">, string, string]> = [
   ["history", "/history", "History"],
   ["agents", "/agents", "Agents"],
   ["requirements", "/requirements", "Requirements"],
+  ["check", "/check", "Check"],
 ];
 
 export function page(
@@ -183,12 +187,20 @@ function boxBreak(d: Declaration, ctx: PageContext): Html {
     ${breaking.map((e) => html`<li class="risk"><strong>Breaks:</strong> ${e.method} ${e.path}. ${to}'s code that calls it the old way stops working until it is updated.</li>`)}
     ${safe.length ? html`<li><strong>Safe:</strong> ${safe.map((e) => `${e.method} ${e.path}`).join(", ")}. Existing callers should keep working.</li>` : ""}
   </ul>
+  ${frontendBreaks(ctx.breaks?.get(d.change.seq) ?? [])}
   ${
     d.warnings.length
       ? html`<p class="check"><strong>Check against git:</strong></p><ul class="plain check-list">${gitNotes(d).map((w) => html`<li>${w}</li>`)}</ul>`
       : ""
   }
 </section>`;
+}
+
+/** What `bridge check` says approving this change would break in the frontend as it is now. */
+function frontendBreaks(found: Finding[]): Html {
+  if (found.length === 0) return html``;
+  return html`<p class="check risk"><strong>Breaks in the frontend as it is now:</strong></p>
+  <ul class="plain check-list">${found.slice(0, 5).map((f) => html`<li>${f.file} line ${f.line} ${f.kind === "unknown-request-field" || f.kind === "missing-request-field" ? f.message.replace(/ \(as of .*\)\.$/, ".") : `uses "${f.field ?? ""}" from ${f.endpoint}`}.</li>`)}${found.length > 5 ? html`<li>and ${found.length - 5} more (see <a href="/check">Check</a>).</li>` : ""}</ul>`;
 }
 
 /** The git check's findings in plain words, one line per kind; the exact notes are under Show code. */
@@ -441,4 +453,26 @@ ${done.length ? html`<h2 class="label">Met</h2><ul class="reqlist">${done.map(it
 
 export function errorPage(status: number, title: string, next: string): string {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)} · bridge</title><link rel="stylesheet" href="/assets/style.css"></head><body><header class="bar"><span class="brand">bridge</span></header><div class="layout single"><main id="main"><h1>${esc(title)}</h1><div class="empty"><p>${esc(next)}</p></div><p class="meta">HTTP ${status}</p></main></div></body></html>`;
+}
+
+export function checkBody(report: ContractReport | null, error: string | null): Html {
+  if (!report) {
+    return html`<h1>Contract check</h1><div class="empty"><p>${error ?? "The check did not run."}</p></div>`;
+  }
+  const r = report;
+  return html`<h1>Contract check</h1>
+<p class="lede">Do the frontend's API calls match the backend? bridge compared ${r.calls === 1 ? "1 call" : `${r.calls} calls`} in ${r.frontendFiles.length === 1 ? "1 frontend file" : `${r.frontendFiles.length} frontend files`} with ${r.routes === 1 ? "1 backend route" : `${r.routes} backend routes`} and with the shapes you approved. Field names were checked for ${r.callsWithShapes} of the calls. It runs again each time you open this page.</p>
+${
+  r.problems.length
+    ? html`<h2 class="label">${r.problems.length === 1 ? "1 problem" : `${r.problems.length} problems`}</h2>
+<ul class="findings">${r.problems.map(
+        (f) => html`<li class="finding">
+  <p><strong>${f.file}, line ${f.line}</strong> ${f.message}</p>
+  <details class="show-code"><summary>Show code<span class="vh"> for ${f.file} line ${f.line}</span></summary><div class="code-body"><pre>${f.code}</pre></div></details>
+</li>`,
+      )}</ul>`
+    : html`<p class="flash ok" role="status">No problems found${r.notChecked.length ? ". Some things could not be checked (below)." : "."}</p>`
+}
+${r.notChecked.length ? html`<h2 class="label">Not checked</h2><ul class="reqlist notchecked">${r.notChecked.map((n) => html`<li class="req"><p>${n.reason}</p></li>`)}</ul>` : ""}
+<p class="meta">${LIMITS_NOTE} The same check runs in your terminal with <strong>bridge check</strong>.</p>`;
 }

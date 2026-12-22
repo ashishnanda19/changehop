@@ -17,6 +17,9 @@ Review changes (you, not your agents):
   reject <id> [note...]    Reject a change; only its publisher sees it, with your note
   log [--status S] [--agent A] [--limit N]
                            Every change, newest first
+  check [--frontend DIR] [--backend DIR]
+                           Do the frontend's API calls match the backend? Wrong paths,
+                           methods and field names, with file and line
   dashboard [--port N]     The same review in your browser, on this computer only,
                            with history, each agent's activity and your requirements
 
@@ -168,6 +171,11 @@ export async function main(argv: string[], partial: Io = defaultIo): Promise<num
         noArgs("log", positionals);
         commands.log(cmdIo, values);
         return 0;
+      }
+      case "check": {
+        const { positionals, values } = parse(rest, { frontend: { type: "string" }, backend: { type: "string" } });
+        noArgs("check", positionals);
+        return commands.check(cmdIo, values);
       }
       case "dashboard": {
         const { positionals, values } = parse(rest, { port: { type: "string" } });

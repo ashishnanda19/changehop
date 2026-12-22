@@ -23,7 +23,8 @@ import { BridgeError } from "../core/errors.js";
 import { tryGit } from "../core/git.js";
 import { addRequirement, linkChange, parseRequirementId, setRequirementDone, unlinkChange, listRequirements, requirementsFor } from "../core/requirements.js";
 import * as model from "./model.js";
-import { agentsBody, changeBody, errorPage, historyBody, page, rail, requirementsBody, waitingBody, type Flash, type PageContext } from "./render.js";
+import { approvedShapes, checkContract, scanWorktree, segmentsOf, type Finding, type Scanned, type ShapeVersion } from "../core/contract/check.js";
+import { agentsBody, changeBody, checkBody, errorPage, historyBody, page, rail, requirementsBody, waitingBody, type Flash, type PageContext } from "./render.js";
 
 export const SESSION_COOKIE = "bridge_session";
 const MAX_BODY = 16 * 1024;
@@ -190,12 +191,49 @@ export function startDashboard(opts: DashboardOptions): Promise<Dashboard> {
     }
   }
 
+  /** Read the worktree for the contract check; null (with the reason) if it cannot run. */
+  function scanned(): { scan: Scanned | null; error: string | null } {
+    try {
+      return { scan: scanWorktree(opts.worktree), error: null };
+    } catch (e) {
+      return { scan: null, error: e instanceof BridgeError ? `${e.message} ${e.next}` : (e as Error).message };
+    }
+  }
+
+  /** For each pending change: frontend lines that approving it would break (new problems only). */
+  function breaksFor(items: model.Declaration[]): Map<number, Finding[]> {
+    const out = new Map<number, Finding[]>();
+    const pending = items.filter((d) => d.change.status === "pending" && d.change.endpoints.length);
+    if (pending.length === 0) return out;
+    const { scan } = scanned();
+    if (!scan) return out;
+    const approved = approvedShapes(db);
+    const key = (f: Finding) => `${f.kind}|${f.file}|${f.line}|${f.field ?? ""}`;
+    const before = new Set(checkContract({ ...scan, shapes: approved }).problems.map(key));
+    for (const d of pending) {
+      const c = d.change;
+      const mine: ShapeVersion[] = c.endpoints.map((e) => ({
+        id: c.id,
+        seq: c.seq,
+        method: e.method,
+        path: e.path,
+        segments: segmentsOf(e.path),
+        request: e.requestShape,
+        response: e.responseShape,
+      }));
+      const after = checkContract({ ...scan, shapes: [...mine, ...approved] }).problems.filter((f) => !before.has(key(f)));
+      if (after.length) out.set(c.seq, after);
+    }
+    return out;
+  }
+
   function getPage(req: IncomingMessage, res: ServerResponse, url: URL, s: Session) {
     const ctx = context(s);
     const open = listRequirements(db).filter((r) => !r.doneAt);
     const path = url.pathname;
     if (path === "/") {
       const items = model.waiting(db);
+      ctx.breaks = breaksFor(items);
       const body = waitingBody(items, ctx, open);
       return send(res, 200, page(ctx, { title: items.length ? `${items.length} waiting` : "Nothing waiting", section: "waiting", body, rail: sideRail(ctx), ...(items.length ? {} : { refreshSeconds: 20 }) }));
     }
@@ -203,6 +241,7 @@ export function startDashboard(opts: DashboardOptions): Promise<Dashboard> {
     if (m) {
       const d = model.findDeclaration(db, changeSeq(m[1]!));
       if (!d) throw new HttpError(404, `There is no change ${m[1]}.`, "Open a change from the Waiting or History page.");
+      ctx.breaks = breaksFor([d]);
       return send(res, 200, page(ctx, { title: `${d.change.id}: ${d.change.summary}`, section: "change", body: changeBody(d, ctx, open), rail: sideRail(ctx) }));
     }
     if (path === "/history") {
@@ -213,6 +252,11 @@ export function startDashboard(opts: DashboardOptions): Promise<Dashboard> {
     if (path === "/agents") {
       const reqOf = (id: string) => requirementsFor(db, [parseId(id, "dashboard")]);
       return send(res, 200, page(ctx, { title: "Agents", section: "agents", body: agentsBody(model.activity(db, 50), reqOf, ctx) }));
+    }
+    if (path === "/check") {
+      const { scan, error } = scanned();
+      const report = scan ? checkContract({ ...scan, shapes: approvedShapes(db) }) : null;
+      return send(res, 200, page(ctx, { title: report ? (report.problems.length ? `${report.problems.length} problems` : "Contract check") : "Contract check", section: "check", body: checkBody(report, error) }));
     }
     if (path === "/requirements") {
       return send(res, 200, page(ctx, { title: "Requirements", section: "requirements", body: requirementsBody(model.requirements(db), ctx) }));

@@ -192,3 +192,33 @@ Small technical decisions, made without asking, with the reason. Newest at the b
 72. **The page does not refresh while a change is on screen**, because a refresh would lose a ticked box or a half-written note. An empty Waiting page reloads every 20 seconds (a meta refresh, which needs no script), so the user sees new changes when glancing back.
 
 73. **The decision must be on the first screen.** Boxes 4 and 5 sit side by side, as in the sketch, so even the heaviest case shows the whole first change, including Approve, at 1280×800 and at 1440×900. That case is a change with a merged draft, git notes and a linked requirement, and it was checked with impeccable's first-viewport tool. The "link a requirement" forms stay folded until opened, so they never push the decision down. This follows the design review.
+
+## Feature 2: contract check (2026-12-22)
+
+74. **Field names are checked against approved bridge changes, not inferred from backend code.** The backend's JavaScript rarely states its response shape in a form that can be read without guessing. The approved shapes are what the human signed off and what the frontend agent was told. So "the backend does not send it" means "no approved change says it does". Endpoints with no approved shape are listed under "Not checked". Paths and methods do come from the backend code, through the same route reader as the git check.
+
+75. **`@babel/parser` 7 is a new runtime dependency.** Following a response through wrappers, loops and callbacks needs a real parser. A regex cannot do it. `@babel/parser` reads JavaScript, TypeScript and JSX in one package, with no other runtime dependencies apart from Babel's own type helpers (3 small packages). Version 8 needs Node 22.18, above the 22.13 bridge supports, so version 7 it is. The scope analysis and data flow are bridge's own (`src/core/contract/frontend.ts`), about 500 lines, so `@babel/traverse` is not needed.
+
+76. **The check follows values only within one file, and is context-sensitive for wrappers.** A wrapper such as `api(path, options)` makes each call of it an API call of its own. What it returns goes back only to that call. Fields the wrapper reads itself (`body.error`) are not counted against any endpoint, because they run for all of them. Values passed to functions in the same file, stored in a module-level `let`, iterated or destructured are followed. Imports between files are not, and the report says so.
+
+77. **"Not checked" is part of the result, not a footnote.** These are listed, never guessed:
+    - a URL built at run time;
+    - a method it cannot read;
+    - endpoints with no approved shape;
+    - shapes that name a type, such as `Order[]`, until one field has been found;
+    - routers mounted under a prefix;
+    - paths that no backend route starts with (static files or other servers, counted rather than flagged);
+    - files it cannot parse.
+
+    A path is only called wrong when its first segment belongs to the backend (`/api/...`).
+
+78. **Which files are frontend and backend is guessed, and can be overridden.**
+    - Backend: files that use a server framework, plus the files in the same folders (so `store.js` and `server.js` next to `app.js` count).
+    - Frontend: everything else git knows about, except tests, config, `.d.ts`, minified and ignored files, and files over 512 KB.
+    - `--frontend` and `--backend` override the guess.
+
+    Feature 3 (lane lock) will add per-agent folders, and the check can then use them.
+
+79. **`bridge check` exits with 1 when it finds problems.** That lets it run in a script or a hook. Errors also exit with 1 and say what to do next. Agents may run it, because it only reads.
+
+80. **On a pending change, the dashboard shows what approving it would break.** It runs the same check twice: once with the approved shapes, and once with this change's shapes in front of them. It lists only the problems that are new. This puts "would this break the frontend as it is now?" next to the decision. That answer is the check's most useful one, and it costs one extra in-memory pass, because file scans are cached by modification time.

@@ -135,6 +135,7 @@ Reviewing changes (for you, not your agents):
 | `bridge approve <id>`           | Shows the change and asks `[y/N]`. Only then do other agents see it                                   |
 | `bridge reject <id> [note...]`  | Rejects it. Other agents never see it; the publishing agent sees the rejection and your note          |
 | `bridge log`                    | Every change, newest first (`merged` = a draft of a newer change, `dropped` = no net change). Filters: `--status pending\|approved\|rejected\|superseded`, `--agent cursor`, `--limit 20` |
+| `bridge check`                  | Do the frontend's API calls match the backend? Wrong paths, methods and field names, with file and line. See [Contract check](#contract-check) |
 | `bridge dashboard [--port N]`   | The same review in your browser, on this computer only, with history, what each agent did and your requirements. See [Dashboard](#dashboard) |
 
 Setup:
@@ -161,6 +162,26 @@ Run it in your own terminal, not through an agent. It prints a link like `http:/
 - **Requirements** is where you write down what you asked the agents for. On a change, link it to one (or type a new one). Agents never see requirements.
 
 The page does not refresh while you read; reload it to check for new changes. When nothing is waiting it checks again every 20 seconds.
+
+## Contract check
+
+```sh
+bridge check
+```
+
+```
+2 problems:
+  frontend/app.js:33  reads "name" of each item from GET /api/users, but the backend does not send it (c2 removed it and added "fullName"). It sends: id, fullName, email (as of c2).
+  frontend/app.js:84  ...
+```
+
+`bridge check` reads the frontend's `fetch` and `axios` calls and compares them with:
+- the backend's routes, for paths and methods;
+- the shapes in **approved** bridge changes, for field names. A field the frontend reads that the backend no longer sends is reported, with the change that removed it.
+
+It lists separately what it could **not** check, for example an endpoint no approved change describes, or a URL built at run time. It exits with 1 when it finds problems, so you can use it in a script. To tell it where the code is: `--frontend web --backend server`.
+
+The dashboard has the same report on its **Check** page. On each waiting change it also warns which frontend lines approving the change would break.
 
 ## When something is wrong
 

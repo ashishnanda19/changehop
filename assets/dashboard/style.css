@@ -349,3 +349,13 @@ textarea { resize: vertical; }
 
 .heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 1.5rem; }
 .heading .jump { font-size: var(--size-s); }
+
+/* ---------------------------------------------------------- contract check */
+
+.findings { list-style: none; padding: 0; max-width: 72rem; border-top: var(--rule); }
+.finding { background: var(--form); border: var(--rule); border-top: 0; }
+.finding > p { padding: 0.625rem 1rem; }
+.finding > p strong { margin-right: 0.375rem; }
+.finding .show-code > summary { padding: 0.375rem 1rem 0.5rem; font-size: var(--size-s); }
+.notchecked .req p { margin-top: 0; color: var(--ink-2); }
+.check.risk strong { color: var(--refuse); }
