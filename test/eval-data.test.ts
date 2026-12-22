@@ -12,6 +12,7 @@ describe("eval/bench skill sets", () => {
   const reals: Array<[string, { skills: Array<Record<string, any>>; sources: Record<string, { commit: string }> }, number]> = [
     ["skills-real", read("skills-real.json"), 195],
     ["skills-real2", read("skills-real2.json"), 219],
+    ["skills-real3", read("skills-real3.json"), 154],
   ];
   const projects = Object.keys(held.projects);
 
