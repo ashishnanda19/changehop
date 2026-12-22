@@ -44,6 +44,15 @@ export function normalizePath(path: string): string {
 }
 
 /**
+ * What makes two endpoints the same endpoint: the method and the path with
+ * its parameters normalized, so "GET /api/users/:id", "GET /api/users/{id}"
+ * and "GET /api/users/:userId/" are one endpoint.
+ */
+export function routeKey(method: string, path: string): string {
+  return `${method} ${normalizePath(path)}`;
+}
+
+/**
  * Does a published endpoint describe this route? Exact match after
  * normalizing parameters, or the published path ends with the route path
  * (a router mounted under a prefix, e.g. "/:id" under "/api/users").

@@ -17,7 +17,7 @@
  * Steps 2 and 3 are recorded as automatic acknowledgements (acks with an
  * auto_reason), so dropped changes never come back as noise.
  */
-import { isBreaking, formatId, hydrate, loadChange, parseIds, type Change, type ChangeRow, type Endpoint } from "./changes.js";
+import { endpointKey, isBreaking, formatId, hydrateMany, loadChange, parseIds, type Change, type ChangeRow, type Endpoint } from "./changes.js";
 import { now, transaction, type Db } from "./db.js";
 import { BridgeError } from "./errors.js";
 import { sameShape } from "./shapes.js";
@@ -57,7 +57,8 @@ export interface ReaderView {
   dropped: Dropped[];
 }
 
-const key = (e: { method: string; path: string }) => `${e.method} ${e.path}`;
+/** One endpoint, however its path parameters are spelled (see routeKey). */
+const key = endpointKey;
 
 export { sameShape };
 
@@ -86,7 +87,7 @@ export function merge(changes: Change[], kind: UpdateItem["kind"] = "update"): U
 }
 
 function rows(db: Db, sql: string, params: Record<string, string | number>): Change[] {
-  return (db.prepare(sql).all(params) as unknown as ChangeRow[]).map((r) => hydrate(db, r));
+  return hydrateMany(db, db.prepare(sql).all(params) as unknown as ChangeRow[]);
 }
 
 /** Approved (now or before being superseded), from someone else. */
@@ -155,12 +156,35 @@ export function readerView(db: Db, me: string, record: boolean): ReaderView {
     );
   }
 
-  // 3. Replaced by a newer change the reader already handled.
-  const later = rows(db, `SELECT c.* FROM changes c WHERE c.from_agent != :me AND ${EVER_APPROVED} ORDER BY c.seq`, { me });
+  // 3. Replaced by a newer change the reader already handled. Only changes
+  // on the endpoints still open matter, so only those are loaded (and the
+  // ones already in `open` are reused), by publisher and endpoint.
+  const loaded = new Map(open.map((c) => [c.seq, c]));
+  const keys = JSON.stringify([...new Set(open.flatMap((c) => c.endpoints.map(key)))]);
+  const related = (
+    db
+      .prepare(
+        `SELECT DISTINCT c.* FROM changes c JOIN change_endpoints ce ON ce.change_seq = c.seq
+         WHERE c.from_agent != :me AND ${EVER_APPROVED} AND ce.route_key IN (SELECT value FROM json_each(:keys)) ORDER BY c.seq`,
+      )
+      .all({ me, keys }) as unknown as ChangeRow[]
+  );
+  const missing = hydrateMany(db, related.filter((r) => !loaded.has(r.seq)));
+  for (const c of missing) loaded.set(c.seq, c);
+  const later = related.map((r) => loaded.get(r.seq)!);
+  /** Approved changes by publisher and endpoint, oldest first. */
+  const history = new Map<string, Change[]>();
+  for (const n of later) {
+    for (const e of n.endpoints) {
+      const k = `${n.fromAgent} ${key(e)}`;
+      const list = history.get(k);
+      if (list) list.push(n);
+      else history.set(k, [n]);
+    }
+  }
+  const on = (agent: string, e: { method: string; path: string }) => history.get(`${agent} ${key(e)}`) ?? [];
   for (const c of [...open]) {
-    const covered = c.endpoints.every((e) =>
-      later.some((n) => n.seq > c.seq && n.fromAgent === c.fromAgent && applied(n.seq) && n.endpoints.some((x) => key(x) === key(e))),
-    );
+    const covered = c.endpoints.every((e) => on(c.fromAgent, e).some((n) => n.seq > c.seq && applied(n.seq)));
     if (c.endpoints.length && covered) drop([c], "replaced", `${c.id} was replaced by a newer change you already handled.`);
   }
 
@@ -184,7 +208,7 @@ export function readerView(db: Db, me: string, record: boolean): ReaderView {
     const item = merge(members);
     const first = item.members[0]!.seq;
     for (const e of item.endpoints) {
-      const before = [...later].reverse().find((n) => n.seq < first && n.fromAgent === item.fromAgent && n.endpoints.some((x) => key(x) === key(e)));
+      const before = [...on(item.fromAgent, e)].reverse().find((n) => n.seq < first);
       const shape = before?.endpoints.find((x) => key(x) === key(e));
       e.before = before && shape ? { id: before.id, requestShape: shape.requestShape, responseShape: shape.responseShape } : null;
     }

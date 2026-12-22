@@ -14,7 +14,7 @@
 | F3 | Lane lock: folders per agent, warnings in the CLI and dashboard | **Done, waiting for your check** |
 | F4 | Antigravity as a third agent; one adapter per agent, neutral core | **Done, waiting for your check** |
 | F5 | Skill suggestions from approved sources; install only after your yes | **Done, waiting for your check** |
-| F6 | Vector store, only if needed: measured; **not needed** | **Done (measurement only), waiting for your decision on the three fixes below** |
+| F6 | Vector store, only if needed: measured; **not needed**. Fixes (a) and (b) made | **Done, waiting for your check** |
 
 ## Step 1: Foundation (2026-12-22)
 
@@ -285,7 +285,14 @@ Measured, nothing built. `eval/bench/bench.mjs` times bridge's real code and che
   - (b) normalise endpoint spelling;
   - (c) better skill word matching, checked on a held-out set.
 
+### Fixes (a) and (b) (2026-12-22)
+- **Faster `get_updates`:** the reader's view loads only approved changes on the endpoints still open for that reader, and loads their parts in bulk. At 10,000 changes: up-to-date agent 246 → 8 ms, late joiner 1,017 → 151 ms, `get_details` 274 → 7.5 ms, `ack_update` 217 → 8 ms. `bridge log` and `pending` roughly halved (DECISIONS #106).
+- **One endpoint, any parameter spelling:** `/api/users/:id`, `{id}`, `:userId` and `:id/` are the same endpoint for merging, superseding and "compared with". Migration 8 adds `route_key` and fills it in for existing changes. A change listing one endpoint twice under two spellings is refused (DECISIONS #107).
+- Quality is unchanged: 100% precision and recall, nothing unapproved leaked. Fix (c), skill matching, is not made.
+- **Tests:** 296 passing. New: `test/endpoints.test.ts` (7 tests): one key for every spelling, "compared with" across spellings, merging drafts and superseding across spellings, one update and one acknowledgement, the duplicate refusal, the migration 8 fill-in, and bulk loading keeping each change's parts with that change.
+
 ### How to check Feature 6
 1. `cd ~/Desktop/Bridge && npm run build && node eval/bench/bench.mjs`. It takes about 45 s and prints the tables. `BENCH_SIZES=500,5000` changes the sizes.
-2. Edit the labels in `eval/bench/skills.json` if you disagree with them, and run it again to see the skill-fit numbers move.
+2. Spelling: in a scratch repo, approve a change to `GET /api/users/:id`, then publish one to `GET /api/users/{id}`. `bridge pending` says "compared with c1", not "new to the other agents".
+3. Edit the labels in `eval/bench/skills.json` if you disagree with them, and run it again to see the skill-fit numbers move.
 

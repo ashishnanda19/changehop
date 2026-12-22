@@ -62,7 +62,7 @@ Where these conflict with the sections above, these win.
 - **Rejections** are shown to the publishing agent in `get_updates` until it acknowledges them. They are never shown to other agents.
 
 ### Superseding
-- When a change is approved, any older pending or approved change for the same method and path becomes `superseded`.
+- When a change is approved, any older pending or approved change for the same method and path becomes `superseded`. Paths are compared with parameter names and a trailing slash ignored (`/users/:id` is `/users/{id}`).
 - An approved change stays visible until the newer change is also approved. A pending change never hides an approved one.
 
 ### Approval
@@ -218,4 +218,8 @@ Measured, not built. See EVAL.md "Feature 6: storage and search benchmark" and `
 - bridge's searches are exact lookups by agent, endpoint, status and id. At 1,000 and 10,000 changes they return exactly the right changes (100% precision and recall, nothing unapproved leaked).
 - The slow paths (up to 0.25 s for an up-to-date agent at 10,000 changes, 1 s for one that joins late) come from loading every approved change in full, which SQL fixes. Searching is not the cost.
 - The C++ engine is not proposed, because nothing needs it. It would become worth proposing for a semantic search over about a million items.
+
+Fixes made after the measurement (DECISIONS #106, #107):
+- The reader's view loads only related approved changes, in bulk. At 10,000 changes `get_updates` takes 8 ms for an up-to-date agent and 0.15 s for one that joined late.
+- An endpoint is identified by its method and normalised path, so `/users/:id`, `/users/{id}` and `/users/:userId/` are one endpoint.
 

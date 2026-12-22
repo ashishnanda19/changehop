@@ -381,6 +381,9 @@ All 10 new runs passed every check, and none called `get_details`.
 **Question.** Does bridge need a vector store? The brief asks to measure search speed and result quality with the current SQLite setup, on a realistic set of changes and on one ten times larger.
 
 **Answer: no.**
+
+Two of the fixes this measurement found have since been made: see "After fixes (a) and (b)" at the end of this section. The tables below are from before them.
+
 - bridge's searches are exact lookups, and they return exactly the right changes at both sizes.
 - Their speed grows with history, but because of how rows are loaded, not because of searching.
 - The one weak spot, matching skills to a project, comes from vocabulary, not from the lack of embeddings.
@@ -449,7 +452,7 @@ For scale, each agent model call in the stand-in runs carried about 46,000 token
 
 **Lookups by key are exact, which is what bridge needs.** "Which approved changes has Cursor not handled?" has one right answer, and SQLite returns it. A vector store returns nearest neighbours, which is the wrong tool for that question.
 
-**One real gap: the spelling of an endpoint.** Updates are merged and superseded by the exact text "METHOD path". If one agent writes `/api/users/{id}` and another `/api/users/:id`, bridge treats them as two endpoints. The git and contract checks already use `normalizePath`, but this key does not. Agents copy paths from the server code, so how often this happens is unknown (the generated data never does it). It is a one-line normalisation, not a store.
+**One real gap: the spelling of an endpoint** (fixed since, see below). Updates are merged and superseded by the exact text "METHOD path". If one agent writes `/api/users/{id}` and another `/api/users/:id`, bridge treats them as two endpoints. The git and contract checks already use `normalizePath`, but this key does not. Agents copy paths from the server code, so how often this happens is unknown (the generated data never does it). It is a one-line normalisation, not a store.
 
 **Skill fit (Feature 5) is the weak spot.** On the 40 labelled skills, bridge's word match scores **60% precision and 60% recall**.
 - **It misses** http-route-naming, request-validation, fetch-retries, web-accessibility, website-typography and breaking-change-review. They say "routes", "request bodies", "browser", "web pages" (plural), "website" and "public interface", not the words bridge looks for.
@@ -461,3 +464,31 @@ For scale, each agent model call in the stand-in runs carried about 46,000 token
 ### What would change the answer
 
 A vector store (or the C++ engine) becomes worth proposing if bridge gets a semantic search, for example "ask the history in plain words" or matching skills by meaning, over a corpus about 100 times the 10,000-change set (around a million items). At that size brute force costs about 0.35 s or more per query. Neither exists today. Below that, SQLite keeps the exact data, FTS5 can search its words (3.8 ms at 10,000), and similarity can be brute-forced in memory.
+
+### After fixes (a) and (b) (2026-12-22)
+
+You approved (a) faster `get_updates` and (b) one endpoint whatever the parameter spelling (DECISIONS #106 and #107). Fix (c), better skill matching, is not made.
+
+- **(a)** The reader's view now loads the related changes only. These are approved changes from other agents on the endpoints of the changes still open for that reader. It loads each part (endpoints, files, reverts, warnings, skills) for all of them in one query each, instead of five queries per change. Listing pages use the same bulk load.
+- **(b)** Every stored endpoint has a `route_key`: the method plus the path with parameters and a trailing slash made uniform (`/api/users/{id}`, `:id`, `:userId`, `[id]` and `:id/` all give `GET /api/users/:`). Merging, superseding, "compared with" and the duplicate check all use it. Migration 8 fills it in for existing changes.
+
+Same benchmark, same machine, same data:
+
+| Operation | 1,000 before → after (median ms) | 10,000 before → after (median ms) |
+| --- | --- | --- |
+| get_updates, agent up to date | 23 → 1.3 | 246 → 8.0 |
+| get_updates, agent that joined late | 56 → 11 | 1,017 → 151 |
+| get_details of one update | 20 → 1.3 | 274 → 7.5 |
+| ack_update | 18 → 1.7 | 217 → 8.1 |
+| approve one change | 1.8 → 1.0 | 5.2 → 3.1 |
+| bridge pending | 101 → 55 | 180 → 102 |
+| bridge log | 48 → 24 | 302 → 92 |
+| dashboard: Waiting page | 113 → 56 | 299 → 236 |
+| dashboard: Agents page | 28 → 18 | 106 → 96 |
+| dashboard: one change | 27 → 16 | 104 → 93 |
+
+- Publishing is unchanged (about 345 ms, almost all of it git). `show`, `check` and the History page are unchanged within noise.
+- **Quality is unchanged:** 100% precision and recall for both agents at both sizes, and no unapproved change reached an agent.
+- **Spelling:** `GET /api/users/:id` written as `{id}`, `:userId` or `:id/` is now found in 100% of cases, up from 0%.
+- **Cost:** the database is 1.0 MB and 9.2 MB, up from 0.9 MB and 8.3 MB, because of the new column and its index.
+- **Still slowest:** a late joiner at 10,000 changes takes 0.15 s, because it really does need most of the history. The Waiting page takes 0.24 s, because it renders 20 changes with their net changes. Neither matters next to an agent's model call.

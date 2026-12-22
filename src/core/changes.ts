@@ -8,6 +8,7 @@ import { sameShape } from "./shapes.js";
 import { BridgeError } from "./errors.js";
 import { currentBranch, currentCommit } from "./git.js";
 import { findSecret, readEnvValues, type TextField } from "./secrets.js";
+import { routeKey } from "./routes.js";
 
 /**
  * Nothing reaches another agent without human approval: publish_change
@@ -211,11 +212,19 @@ export function validatePublishInput(raw: unknown, worktree: string): PublishInp
     else if (!files.includes(normalized)) files.push(normalized);
   });
 
-  const seen = new Set<string>();
+  const seen = new Map<string, string>();
   input.endpoints.forEach((e, i) => {
-    const key = `${e.method} ${e.path}`;
-    if (seen.has(key)) problems.push(`Invalid field endpoints[${i}]: ${key} is listed twice; list each endpoint once.`);
-    seen.add(key);
+    const key = routeKey(e.method, e.path);
+    const first = seen.get(key);
+    const shown = `${e.method} ${e.path}`;
+    if (first !== undefined) {
+      problems.push(
+        first === shown
+          ? `Invalid field endpoints[${i}]: ${shown} is listed twice; list each endpoint once.`
+          : `Invalid field endpoints[${i}]: ${shown} is the same endpoint as ${first} (only the parameter is spelled differently); list it once.`,
+      );
+    }
+    seen.set(key, shown);
   });
 
   if (problems.length) {
@@ -340,28 +349,35 @@ export function parseIds(value: unknown, tool: string, next?: string): number[] 
   return [...new Set(parts.map((p) => parseId(p, tool, next)))].sort((a, b) => a - b);
 }
 
-export function hydrate(db: Db, row: ChangeRow): Change {
-  const endpoints = (
-    db
-      .prepare("SELECT method, path, request_shape, response_shape, breaking FROM change_endpoints WHERE change_seq = ? ORDER BY position")
-      .all(row.seq) as unknown as EndpointRow[]
-  ).map((e) => ({
-    method: e.method,
-    path: e.path,
-    requestShape: e.request_shape ?? "none",
-    responseShape: e.response_shape ?? "",
-    breaking: e.breaking === 1,
-  }));
-  const files = (db.prepare("SELECT path FROM change_files WHERE change_seq = ? ORDER BY path").all(row.seq) as Array<{ path: string }>).map(
-    (f) => f.path,
+/**
+ * Load changes in full: their endpoints, files, reverts, warnings and
+ * skills, with one query per kind for all of them (not five per change).
+ */
+export function hydrateMany(db: Db, rows: ChangeRow[]): Change[] {
+  if (rows.length === 0) return [];
+  const seqs = JSON.stringify(rows.map((r) => r.seq));
+  const IN = "change_seq IN (SELECT value FROM json_each(?))";
+  const byChange = <T extends { change_seq: number }>(list: T[]) => {
+    const map = new Map<number, T[]>();
+    for (const x of list) {
+      const at = map.get(x.change_seq);
+      if (at) at.push(x);
+      else map.set(x.change_seq, [x]);
+    }
+    return map;
+  };
+  const endpoints = byChange(
+    db.prepare(`SELECT change_seq, method, path, request_shape, response_shape, breaking FROM change_endpoints WHERE ${IN} ORDER BY change_seq, position`).all(seqs) as unknown as Array<EndpointRow & { change_seq: number }>,
   );
-  const reverts = (
-    db.prepare("SELECT reverts_seq FROM change_reverts WHERE change_seq = ? ORDER BY reverts_seq").all(row.seq) as Array<{ reverts_seq: number }>
-  ).map((r) => r.reverts_seq);
-  const warnings = db
-    .prepare("SELECT kind, message FROM change_warnings WHERE change_seq = ? ORDER BY position")
-    .all(row.seq) as unknown as Warning[];
-  return {
+  const files = byChange(db.prepare(`SELECT change_seq, path FROM change_files WHERE ${IN} ORDER BY change_seq, path`).all(seqs) as Array<{ change_seq: number; path: string }>);
+  const reverts = byChange(
+    db.prepare(`SELECT change_seq, reverts_seq FROM change_reverts WHERE ${IN} ORDER BY change_seq, reverts_seq`).all(seqs) as Array<{ change_seq: number; reverts_seq: number }>,
+  );
+  const warnings = byChange(
+    db.prepare(`SELECT change_seq, kind, message FROM change_warnings WHERE ${IN} ORDER BY change_seq, position`).all(seqs) as unknown as Array<Warning & { change_seq: number }>,
+  );
+  const skills = byChange(db.prepare(`SELECT change_seq, skill FROM change_skills WHERE ${IN} ORDER BY change_seq, skill`).all(seqs) as Array<{ change_seq: number; skill: string }>);
+  return rows.map((row) => ({
     seq: row.seq,
     id: formatId(row.seq),
     fromAgent: row.from_agent,
@@ -379,12 +395,22 @@ export function hydrate(db: Db, row: ChangeRow): Change {
     supersededBy: row.superseded_by,
     draftOf: row.draft_of,
     droppedReason: row.dropped_reason,
-    endpoints,
-    files,
-    reverts,
-    warnings: warnings.map((w) => ({ kind: w.kind, message: w.message })),
-    skillsUsed: (db.prepare("SELECT skill FROM change_skills WHERE change_seq = ? ORDER BY skill").all(row.seq) as Array<{ skill: string }>).map((r) => r.skill),
-  };
+    endpoints: (endpoints.get(row.seq) ?? []).map((e) => ({
+      method: e.method,
+      path: e.path,
+      requestShape: e.request_shape ?? "none",
+      responseShape: e.response_shape ?? "",
+      breaking: e.breaking === 1,
+    })),
+    files: (files.get(row.seq) ?? []).map((f) => f.path),
+    reverts: (reverts.get(row.seq) ?? []).map((r) => r.reverts_seq),
+    warnings: (warnings.get(row.seq) ?? []).map((w) => ({ kind: w.kind, message: w.message })),
+    skillsUsed: (skills.get(row.seq) ?? []).map((k) => k.skill),
+  }));
+}
+
+export function hydrate(db: Db, row: ChangeRow): Change {
+  return hydrateMany(db, [row])[0]!;
 }
 
 export function loadChange(db: Db, seq: number): Change | null {
@@ -489,10 +515,10 @@ export function publishChange(ctx: PublishContext, raw: unknown): PublishResult 
     const seq = Number(result.lastInsertRowid);
 
     const addEndpoint = ctx.db.prepare(
-      `INSERT INTO change_endpoints (change_seq, position, method, path, request_shape, response_shape, breaking)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO change_endpoints (change_seq, position, method, path, request_shape, response_shape, breaking, route_key)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     );
-    input.endpoints.forEach((e, i) => addEndpoint.run(seq, i, e.method, e.path, e.request_shape, e.response_shape, e.breaking ? 1 : 0));
+    input.endpoints.forEach((e, i) => addEndpoint.run(seq, i, e.method, e.path, e.request_shape, e.response_shape, e.breaking ? 1 : 0, routeKey(e.method, e.path)));
     const addFile = ctx.db.prepare("INSERT INTO change_files (change_seq, path) VALUES (?, ?)");
     for (const file of input.files) addFile.run(seq, file);
     const addRevert = ctx.db.prepare("INSERT INTO change_reverts (change_seq, reverts_seq) VALUES (?, ?)");
@@ -509,10 +535,11 @@ export function publishChange(ctx: PublishContext, raw: unknown): PublishResult 
   });
 }
 
-const endpointKey = (e: { method: string; path: string }) => `${e.method} ${e.path}`;
+/** Endpoint identity: method plus normalized path (see routeKey). */
+export const endpointKey = (e: { method: string; path: string }) => routeKey(e.method, e.path);
 
 function rowsOf(db: Db, sql: string, ...params: Array<string | number>): Change[] {
-  return (db.prepare(sql).all(...params) as unknown as ChangeRow[]).map((r) => hydrate(db, r));
+  return hydrateMany(db, db.prepare(sql).all(...params) as unknown as ChangeRow[]);
 }
 
 /**
@@ -559,10 +586,10 @@ export function baselineFor(db: Db, agent: string, e: { method: string; path: st
   const row = db
     .prepare(
       `SELECT c.seq, ce.request_shape, ce.response_shape FROM changes c JOIN change_endpoints ce ON ce.change_seq = c.seq
-       WHERE c.from_agent = ? AND c.seq < ? AND c.approved_at IS NOT NULL AND ce.method = ? AND ce.path = ?
+       WHERE c.from_agent = ? AND c.seq < ? AND c.approved_at IS NOT NULL AND ce.route_key = ?
        ORDER BY c.seq DESC LIMIT 1`,
     )
-    .get(agent, beforeSeq, e.method, e.path) as { seq: number; request_shape: string | null; response_shape: string | null } | undefined;
+    .get(agent, beforeSeq, endpointKey(e)) as { seq: number; request_shape: string | null; response_shape: string | null } | undefined;
   return row ? { id: formatId(row.seq), requestShape: row.request_shape ?? "none", responseShape: row.response_shape ?? "" } : null;
 }
 
@@ -616,19 +643,18 @@ function dropIfNoNetChange(db: Db, seq: number): PublishResult["dropped"] {
  * change must still learn that something broke.
  */
 export function wouldSupersede(db: Db, change: Change): Change[] {
-  const newer = new Map(change.endpoints.map((e) => [`${e.method} ${e.path}`, e.breaking]));
+  const newer = new Map(change.endpoints.map((e) => [endpointKey(e), e.breaking]));
   const older = db
     .prepare("SELECT * FROM changes WHERE seq < ? AND from_agent = ? AND status IN ('pending', 'approved') ORDER BY seq")
     .all(change.seq, change.fromAgent) as unknown as ChangeRow[];
-  return older
-    .map((row) => hydrate(db, row))
+  return hydrateMany(db, older)
     .filter(
       (old) =>
         // A change it undoes is replaced too (a pending one is withdrawn).
         change.reverts.includes(old.seq) ||
         (old.endpoints.length > 0 &&
           old.endpoints.every((e) => {
-            const key = `${e.method} ${e.path}`;
+            const key = endpointKey(e);
             return newer.has(key) && !(e.breaking && !newer.get(key));
           })),
     );
@@ -711,12 +737,12 @@ export function listChanges(db: Db, filter: LogFilter = {}): Change[] {
        ORDER BY seq DESC LIMIT :limit`,
     )
     .all({ status: filter.status ?? null, agent: filter.agent ?? null, limit: filter.limit ?? -1 }) as unknown as ChangeRow[];
-  return rows.map((r) => hydrate(db, r));
+  return hydrateMany(db, rows);
 }
 
 export function listPending(db: Db): Change[] {
   const rows = db.prepare("SELECT * FROM changes WHERE status = 'pending' ORDER BY seq").all() as unknown as ChangeRow[];
-  return rows.map((r) => hydrate(db, r));
+  return hydrateMany(db, rows);
 }
 
 /** Which agents have acknowledged a change, and when. */

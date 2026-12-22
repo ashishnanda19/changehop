@@ -13,7 +13,7 @@ import { openDatabase } from "../../dist/core/db.js";
 import { approveChange, publishChange } from "../../dist/core/changes.js";
 import { checkGit } from "../../dist/core/diffcheck.js";
 import { ackUpdate, getDetails, readerView } from "../../dist/core/updates.js";
-import { normalizePath } from "../../dist/core/routes.js";
+import { routeKey } from "../../dist/core/routes.js";
 import { findSkills, isSkill, projectSignals, suggest } from "../../dist/core/skills.js";
 import { main } from "../../dist/cli/main.js";
 import { startDashboard } from "../../dist/dashboard/server.js";
@@ -171,7 +171,7 @@ async function runSize(n, demo) {
   }
 
   // Endpoint lookups: the same endpoint written another way.
-  const rows = db.prepare("SELECT change_seq, method, path FROM change_endpoints").all();
+  const rows = db.prepare("SELECT change_seq, method, path, route_key FROM change_endpoints").all();
   const target = { method: "GET", path: "/api/users/:id" };
   const truthCount = rows.filter((x) => x.method === target.method && x.path === target.path).length;
   quality["same endpoint, other spellings"] = Object.fromEntries(
@@ -179,7 +179,7 @@ async function runSize(n, demo) {
       spelling,
       {
         exactKey: rows.filter((x) => x.method === "GET" && x.path === spelling).length / truthCount,
-        normalized: rows.filter((x) => x.method === "GET" && normalizePath(x.path) === normalizePath(spelling)).length / truthCount,
+        normalized: rows.filter((x) => x.route_key === routeKey("GET", spelling)).length / truthCount,
       },
     ]),
   );
@@ -305,7 +305,7 @@ for (const q of ["get_updates, Cursor", "get_updates, Antigravity"]) {
   lines.push(`| ${q}: precision / recall, updates, unapproved leaked | ${results.sizes.map((s) => `${(s.quality[q].precision * 100).toFixed(1)}% / ${(s.quality[q].recall * 100).toFixed(1)}% of ${s.quality[q].expected}, ${s.quality[q].updates} updates, ${s.quality[q].leakedUnapproved}`).join(" | ")} |`);
 }
 for (const [spelling, v] of Object.entries(results.sizes.at(-1).quality["same endpoint, other spellings"])) {
-  lines.push(`| GET ${spelling}: found by exact key / by normalized path | ${results.sizes.map((s) => { const x = s.quality["same endpoint, other spellings"][spelling]; return `${Math.round(x.exactKey * 100)}% / ${Math.round(x.normalized * 100)}%`; }).join(" | ")} |`);
+  lines.push(`| GET ${spelling}: found by the exact text (bridge before) / by route_key (bridge now) | ${results.sizes.map((s) => { const x = s.quality["same endpoint, other spellings"][spelling]; return `${Math.round(x.exactKey * 100)}% / ${Math.round(x.normalized * 100)}%`; }).join(" | ")} |`);
   void v;
 }
 const sk = results.skills;

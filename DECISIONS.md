@@ -288,8 +288,19 @@ Small technical decisions, made without asking, with the reason. Newest at the b
 
 104. **The benchmark generates its data in SQL, in the end state bridge's code would produce, instead of calling `publish_change` 10,000 times.** Each publish runs git (about 0.3 s), so generating through it would take about an hour. The generator follows bridge's rules for superseding and acknowledgements, and checks `get_updates` against its own record of what each agent should receive.
 
-105. **Found while measuring, not changed (each needs your go-ahead):**
+105. **Found while measuring.** You approved (a) and (b); they are #106 and #107. (c) is not made.
     - (a) `get_updates`, `get_details` and `ack_update` load every approved change in full (15 ms to select at 10,000, 259 ms to load). Loading only the endpoints in play would keep them near the 1,000-change times.
     - (b) Updates are merged by the exact endpoint text, so `/users/{id}` and `/users/:id` would be two endpoints. `normalizePath` already exists.
     - (c) Skill fit is 60% precision and 60% recall on the labelled set. Plurals, a few synonyms and leaving out other stacks reached 100% and 93% in the experiment, but that needs a held-out check first.
 
+106. **The reader's view loads only related changes, and loads them in bulk (fix 105a).**
+    - To decide whether an open change was replaced or reverted, the view needs other approved changes on the same endpoints. It now selects only those: approved changes from other agents whose `route_key` is one of the open changes' keys.
+    - `hydrateMany` loads endpoints, files, reverts, warnings and skills for a list of changes with one query each (`change_seq IN json_each(?)`). `hydrate` is `hydrateMany` of one row, so there is one code path.
+    - At 10,000 changes `get_updates` for an up-to-date agent went from 246 ms to 8 ms. Results are unchanged (EVAL.md "After fixes (a) and (b)").
+
+107. **An endpoint is its `route_key`, not its exact text (fix 105b).**
+    - The key is the method plus `normalizePath(path)`, the same normalisation the git and contract checks already used. Parameter names, `{x}`, `:x`, `[x]` and a trailing slash do not count.
+    - It is stored in `change_endpoints.route_key`, with an index, by migration 8. The migration fills it in for existing rows using a SQL function registered while migrating.
+    - Merging drafts, superseding, "compared with cN" and merged updates use the key. The path shown is the one in the newest change, because that is what the server code says now.
+    - One change listing the same endpoint twice under two spellings is refused, with a message saying to list it once.
+    - The cost is 0.1 MB per 1,000 changes.

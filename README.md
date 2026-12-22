@@ -129,6 +129,7 @@ What you review and what an agent receives are cut down to what is still needed:
 - **Never cut a breaking change:** an endpoint counts as breaking if *any* change merged into it was breaking, both in `bridge pending` and in what the agent receives. When a long history is shortened, every breaking change stays listed.
 - **Reverted:** a change and the change that undoes it cancel out for an agent that never applied the first one. The publisher can say so (`reverts: ["c4"]`), and bridge also notices on its own when an endpoint ends up exactly where it was before.
 - **Replaced:** if an agent handled a newer change to the same endpoints, older ones it never got are settled automatically.
+- **One endpoint, any spelling:** `/api/users/:id`, `/api/users/{id}` and `/api/users/:userId/` count as the same endpoint everywhere above. Updates show the spelling from the newest change.
 - **Checked against git:** when an agent publishes, bridge compares the change with the git diff since that agent's previous publish. It warns about **routes that changed but were not published**, and about listed files that did not change. The warnings go to the agent straight away and to you in `bridge pending`. They are advice only; nothing is blocked.
 
 Anything bridge skips is listed under "Skipped, nothing for you to do", and `bridge show` records it (for example "Cursor (skipped: undone before they applied it)").

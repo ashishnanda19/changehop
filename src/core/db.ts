@@ -2,6 +2,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { BridgeError } from "./errors.js";
+import { routeKey } from "./routes.js";
 
 export type Db = DatabaseSync;
 
@@ -151,6 +152,13 @@ export const MIGRATIONS: readonly string[] = [
      skill      TEXT NOT NULL,
      PRIMARY KEY (change_seq, skill)
    ) STRICT;`,
+  // 8: endpoint identity ignores how a path parameter is spelled
+  // (":id", "{id}", ":userId") and a trailing slash. route_key is
+  // routeKey(method, path), filled by bridge (SQLite calls bridge's own
+  // function for the rows that already exist).
+  `ALTER TABLE change_endpoints ADD COLUMN route_key TEXT;
+   UPDATE change_endpoints SET route_key = bridge_route_key(method, path);
+   CREATE INDEX change_endpoints_by_key ON change_endpoints (route_key, change_seq);`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
@@ -200,6 +208,9 @@ function userVersion(db: Db): number {
 
 export function migrate(db: Db, dbPath = "the database"): void {
   if (userVersion(db) === SCHEMA_VERSION) return;
+
+  // Migration 8 computes endpoint keys with bridge's own normalization.
+  db.function("bridge_route_key", { deterministic: true }, (method, path) => routeKey(String(method), String(path)));
 
   // IMMEDIATE takes the write lock up front, so two processes starting at
   // once cannot both run the same migration.

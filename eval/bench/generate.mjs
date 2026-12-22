@@ -3,6 +3,7 @@
 // rejected, pending, acknowledgements), without running git for each change.
 // Deterministic: the same size and seed give the same database.
 import { openDatabase } from "../../dist/core/db.js";
+import { routeKey } from "../../dist/core/routes.js";
 
 const RESOURCES = [
   "users", "orders", "products", "invoices", "payments", "carts", "reviews", "categories", "coupons", "shipments",
@@ -78,7 +79,7 @@ export function generate(path, { changes, seed = 1, pending = 20 }) {
     `INSERT INTO changes (from_agent, created_at, summary, reason, git_branch, git_commit, git_dirty, status, decided_at, approved_at, reject_reason)
      VALUES (?, ?, ?, ?, 'main', ?, 0, ?, ?, ?, ?)`,
   );
-  const insEndpoint = db.prepare("INSERT INTO change_endpoints (change_seq, position, method, path, request_shape, response_shape, breaking) VALUES (?, ?, ?, ?, ?, ?, ?)");
+  const insEndpoint = db.prepare("INSERT INTO change_endpoints (change_seq, position, method, path, request_shape, response_shape, breaking, route_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
   const insFile = db.prepare("INSERT INTO change_files (change_seq, path) VALUES (?, ?)");
   const insWarning = db.prepare("INSERT INTO change_warnings (change_seq, position, kind, message) VALUES (?, 0, 'unpublished-route', ?)");
   const insSkill = db.prepare("INSERT INTO change_skills (change_seq, skill) VALUES (?, ?)");
@@ -102,7 +103,7 @@ export function generate(path, { changes, seed = 1, pending = 20 }) {
     eps.forEach(([m, p], pos) => {
       const fields = [...new Set(Array.from({ length: 3 + Math.floor(rand() * 5) }, () => pick(FIELDS)))];
       const shape = `{ id: number; ${fields.map((f) => `${f}: string`).join("; ")} }`;
-      insEndpoint.run(seq, pos, m, p, m === "GET" || m === "DELETE" ? "none" : shape, p.endsWith(":id") || m === "POST" ? shape : `Array<${shape}>`, rand() < 0.25 ? 1 : 0);
+      insEndpoint.run(seq, pos, m, p, m === "GET" || m === "DELETE" ? "none" : shape, p.endsWith(":id") || m === "POST" ? shape : `Array<${shape}>`, rand() < 0.25 ? 1 : 0, routeKey(m, p));
     });
     insFile.run(seq, agent === "claude-code" ? `backend/routes/${res}.js` : `frontend/${res}.js`);
     if (rand() < 0.3) insWarning.run(seq, `GET /api/${res}/:id changed but is not in endpoints.`);

@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-22T07:55:46.702Z",
+  "date": "2026-12-22T08:04:03.991Z",
   "machine": "Apple M3 Pro, 11 cores, Node v22.16.0",
   "sizes": [
     {
@@ -11,87 +11,87 @@
         "superseded": 760
       },
       "endpointRows": 1742,
-      "dbBytes": 954368,
-      "generateMs": 32.236458999999996,
+      "dbBytes": 1048576,
+      "generateMs": 35.359583,
       "timings": {
         "get_updates, agent up to date (Cursor, 3 new)": {
-          "median": 22.65224999999998,
-          "max": 25.788250000000005,
+          "median": 1.3019579999999848,
+          "max": 1.6527089999999873,
           "runs": 9
         },
         "get_updates, agent that joined late (Antigravity, 0 acknowledged)": {
-          "median": 56.22095899999999,
-          "max": 64.91075000000001,
+          "median": 11.169584000000015,
+          "max": 13.384082999999976,
           "runs": 9
         },
         "get_details of one update": {
-          "median": 20.470000000000027,
-          "max": 26.744666999999936,
+          "median": 1.2667920000000095,
+          "max": 1.370207999999991,
           "runs": 9
         },
         "ack_update": {
-          "median": 18.128417000000127,
-          "max": 21.49908400000004,
+          "median": 1.7278749999999832,
+          "max": 1.8267920000000117,
           "runs": 5
         },
         "approve one change": {
-          "median": 1.8297080000002097,
-          "max": 2.0671250000000327,
+          "median": 1.0426249999999868,
+          "max": 1.3925419999999917,
           "runs": 5
         },
         "publish_change (all of it, including git)": {
-          "median": 370.38041599999997,
-          "max": 380.98237500000005,
+          "median": 343.7091660000001,
+          "max": 349.1551249999999,
           "runs": 5
         },
         "  of which: the git check": {
-          "median": 304.63816700000007,
-          "max": 306.6112909999997,
+          "median": 289.4662079999998,
+          "max": 290.2224590000001,
           "runs": 5
         },
         "bridge pending (20 waiting)": {
-          "median": 100.77133400000002,
-          "max": 104.76529199999914,
+          "median": 55.2318750000004,
+          "max": 67.90929200000028,
           "runs": 9
         },
         "bridge log (every change)": {
-          "median": 48.10137500000019,
-          "max": 49.75200000000041,
+          "median": 24.197042000000692,
+          "max": 24.59491700000035,
           "runs": 9
         },
         "bridge show": {
-          "median": 19.40216700000019,
-          "max": 19.81012499999997,
+          "median": 18.43366700000024,
+          "max": 18.74199999999928,
           "runs": 9
         },
         "bridge check (demo frontend against approved shapes)": {
-          "median": 49.24020799999926,
-          "max": 50.68212499999936,
+          "median": 47.10587499999929,
+          "max": 48.92183300000033,
           "runs": 9
         },
         "dashboard: Waiting page": {
-          "median": 112.86495900000045,
-          "max": 116.95795799999905,
+          "median": 56.159458999999515,
+          "max": 65.72625000000062,
           "runs": 9
         },
         "dashboard: History page (200 rows)": {
-          "median": 19.98254199999974,
-          "max": 23.397541000000274,
+          "median": 15.899250000000393,
+          "max": 17.027084000000286,
           "runs": 9
         },
         "dashboard: Agents page": {
-          "median": 28.28166600000077,
-          "max": 33.23212500000045,
+          "median": 17.511083000000326,
+          "max": 18.879750000000058,
           "runs": 9
         },
         "dashboard: one change": {
-          "median": 27.239792000000307,
-          "max": 31.570957999998427,
+          "median": 15.885709000000134,
+          "max": 16.18829199999982,
           "runs": 9
         },
         "(hypothetical) full-text search of all changes, FTS5": {
-          "median": 0.40050000000155705,
-          "max": 0.45279200000004494,
+          "median": 0.41266600000017206,
+          "max": 0.42479199999979755,
           "runs": 9,
           "note": "5 queries per run"
         }
@@ -142,87 +142,87 @@
         "superseded": 9133
       },
       "endpointRows": 17551,
-      "dbBytes": 8687616,
-      "generateMs": 310.49583300000086,
+      "dbBytes": 9629696,
+      "generateMs": 346.34679199999937,
       "timings": {
         "get_updates, agent up to date (Cursor, 3 new)": {
-          "median": 246.18262499999946,
-          "max": 253.82849999999962,
+          "median": 7.967333999999937,
+          "max": 13.677625000000262,
           "runs": 9
         },
         "get_updates, agent that joined late (Antigravity, 0 acknowledged)": {
-          "median": 1016.8855409999996,
-          "max": 1177.5865830000002,
+          "median": 150.51466699999946,
+          "max": 166.33908400000018,
           "runs": 9
         },
         "get_details of one update": {
-          "median": 273.6961670000019,
-          "max": 328.6816660000004,
+          "median": 7.5032910000009,
+          "max": 8.126082999999198,
           "runs": 9
         },
         "ack_update": {
-          "median": 216.5042919999978,
-          "max": 223.00612499999988,
+          "median": 8.09649999999965,
+          "max": 8.700875000000451,
           "runs": 5
         },
         "approve one change": {
-          "median": 5.1529589999991,
-          "max": 8.25616600000285,
+          "median": 3.0789590000003955,
+          "max": 3.7757499999988795,
           "runs": 5
         },
         "publish_change (all of it, including git)": {
-          "median": 368.93458400000236,
-          "max": 374.42320800000016,
+          "median": 344.89466699999866,
+          "max": 345.9646249999987,
           "runs": 5
         },
         "  of which: the git check": {
-          "median": 320.03191700000025,
-          "max": 379.4689169999983,
+          "median": 287.3704579999994,
+          "max": 290.6975000000002,
           "runs": 5
         },
         "bridge pending (20 waiting)": {
-          "median": 179.895916999998,
-          "max": 187.53662500000064,
+          "median": 101.90483300000051,
+          "max": 103.02774999999929,
           "runs": 9
         },
         "bridge log (every change)": {
-          "median": 301.6603749999995,
-          "max": 315.6271659999984,
+          "median": 91.64199999999983,
+          "max": 97.31837500000074,
           "runs": 9
         },
         "bridge show": {
-          "median": 20.96600000000035,
-          "max": 25.076292000005196,
+          "median": 19.329666999999972,
+          "max": 19.791333000001032,
           "runs": 9
         },
         "bridge check (demo frontend against approved shapes)": {
-          "median": 66.03737499999988,
-          "max": 69.07816699999967,
+          "median": 69.82720900000095,
+          "max": 75.41600000000108,
           "runs": 9
         },
         "dashboard: Waiting page": {
-          "median": 299.28304200000275,
-          "max": 313.4248340000049,
+          "median": 236.11008399999992,
+          "max": 284.1741669999974,
           "runs": 9
         },
         "dashboard: History page (200 rows)": {
-          "median": 76.14191600000049,
-          "max": 78.27062499999738,
+          "median": 78.53866600000038,
+          "max": 85.61095799999748,
           "runs": 9
         },
         "dashboard: Agents page": {
-          "median": 105.61079099999915,
-          "max": 108.76091699999961,
+          "median": 96.20966700000281,
+          "max": 103.57266700000037,
           "runs": 9
         },
         "dashboard: one change": {
-          "median": 104.00212499999907,
-          "max": 106.61570800000482,
+          "median": 92.98312500000247,
+          "max": 101.79062499999782,
           "runs": 9
         },
         "(hypothetical) full-text search of all changes, FTS5": {
-          "median": 3.8369579999998678,
-          "max": 4.113499999999476,
+          "median": 3.790166999999201,
+          "max": 3.7959159999991243,
           "runs": 9,
           "note": "5 queries per run"
         }
@@ -303,36 +303,36 @@
     },
     "timings": {
       "read the project (signals)": {
-        "median": 9.728957999999693,
-        "max": 10.308333000000857,
+        "median": 9.19616600000154,
+        "max": 10.106125000002066,
         "runs": 9
       },
       "read 40 skills and match them": {
-        "median": 2.3192499999931897,
-        "max": 3.363500000006752,
+        "median": 2.419000000001688,
+        "max": 2.706957999998849,
         "runs": 9
       },
       "read 400 skills and match them": {
-        "median": 22.163124999999127,
-        "max": 23.237709000000905,
+        "median": 22.474291000002268,
+        "max": 23.68224999999802,
         "runs": 9
       }
     }
   },
   "vectors": {
     "1000": {
-      "median": 0.3208749999976135,
-      "max": 0.3355410000003758,
+      "median": 0.3201249999983702,
+      "max": 0.33391600000322796,
       "runs": 9
     },
     "10000": {
-      "median": 3.138834000004863,
-      "max": 3.2086249999993015,
+      "median": 3.143458999998984,
+      "max": 3.171875,
       "runs": 9
     },
     "100000": {
-      "median": 34.55629200000112,
-      "max": 39.02641700000095,
+      "median": 31.44987499999843,
+      "max": 32.22258299999885,
       "runs": 9
     }
   }
