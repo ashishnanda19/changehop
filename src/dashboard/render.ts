@@ -1,0 +1,444 @@
+/**
+ * The dashboard's pages, server-rendered. No JavaScript: every action is a
+ * plain form. Each change is drawn as a declaration with numbered boxes, in
+ * plain English; code (shapes, files, commits) stays inside a closed
+ * "Show code" disclosure. The stamp appears only where a person decided.
+ */
+import type { Change } from "../core/changes.js";
+import { ago, netLine } from "../cli/format.js";
+import type { Requirement } from "../core/requirements.js";
+import { esc, html, raw, toString, type Html } from "./html.js";
+import { statusLabel, type ActivityEvent, type AgentActivity, type Declaration, type HistoryFilter, type HistoryRow, type Names } from "./model.js";
+
+export type Section = "waiting" | "history" | "agents" | "requirements" | "change";
+
+export interface Flash {
+  kind: "ok" | "error";
+  text: string;
+}
+
+export interface PageContext {
+  names: Names;
+  csrf: string;
+  pendingCount: number;
+  /** Shown on the right of the top bar: the repository and branch. */
+  where: string;
+  flash: Flash | null;
+  now: number;
+}
+
+// ---------------------------------------------------------------- helpers
+
+function plural(n: number, word: string): string {
+  return `${n} ${word}${n === 1 ? "" : "s"}`;
+}
+
+function andList(items: string[]): string {
+  if (items.length <= 1) return items.join("");
+  return `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+}
+
+function time(iso: string): string {
+  const d = new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function when(iso: string, now: number): Html {
+  return html`<time datetime="${iso}" title="${time(iso)}">${ago(iso, now)}</time>`;
+}
+
+function code(id: string): Html {
+  return html`<a class="code" href="/c/${id}">${id}</a>`;
+}
+
+function receiversOf(d: Declaration, names: Names): string {
+  return d.receivers.length ? andList(d.receivers.map((a) => names(a.id))) : "the other agents";
+}
+
+function csrfField(ctx: PageContext): Html {
+  return html`<input type="hidden" name="csrf" value="${ctx.csrf}">`;
+}
+
+function stamp(c: Change): Html {
+  const s = statusLabel(c);
+  if (!s.stamp || !c.decidedAt) return html``;
+  return html`<span class="stamp ${s.stamp} tilt-${c.seq % 4}"><span class="stamp-word">${s.stamp === "cleared" ? "Cleared" : "Refused"}</span><span class="stamp-date">${time(c.decidedAt)}</span></span>`;
+}
+
+/** The decision in words, with a mark only for a person's decision. */
+function statusText(c: Change): Html {
+  const s = statusLabel(c);
+  if (s.stamp) return html`<span class="mark ${s.stamp}">${s.text}</span>`;
+  if (c.status === "pending") return html`<span class="mark waiting">${s.text}</span>`;
+  return s.link ? html`<span class="mark quiet">${s.text.replace(s.link, "")}${code(s.link)}</span>` : html`<span class="mark quiet">${s.text}</span>`;
+}
+
+// ---------------------------------------------------------------- layout
+
+const NAV: Array<[Exclude<Section, "change">, string, string]> = [
+  ["waiting", "/", "Waiting"],
+  ["history", "/history", "History"],
+  ["agents", "/agents", "Agents"],
+  ["requirements", "/requirements", "Requirements"],
+];
+
+export function page(
+  ctx: PageContext,
+  opts: { title: string; section: Section; body: Html; rail?: Html; refreshSeconds?: number },
+): string {
+  const nav = NAV.map(([key, href, label]) => {
+    const text = key === "waiting" ? `${label} (${ctx.pendingCount})` : label;
+    return html`<a href="${href}"${opts.section === key ? raw(' aria-current="page"') : ""}>${text}</a>`;
+  });
+  const flash = ctx.flash
+    ? html`<p class="flash ${ctx.flash.kind}" role="${ctx.flash.kind === "error" ? "alert" : "status"}">${ctx.flash.text}</p>`
+    : "";
+  const doc = html`<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+${opts.refreshSeconds ? raw(`<meta http-equiv="refresh" content="${opts.refreshSeconds}">`) : ""}
+<title>${opts.title} · bridge</title>
+<link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="bar">
+  <a class="brand" href="/">bridge</a>
+  <nav aria-label="Sections">${nav}</nav>
+  <span class="where">${ctx.where}</span>
+</header>
+<div class="layout${opts.rail ? "" : " single"}">
+  <main id="main">${flash}${opts.body}</main>
+  ${opts.rail ? html`<aside class="rail" aria-label="Recent activity">${opts.rail}</aside>` : ""}
+</div>
+</body>
+</html>
+`;
+  return toString(doc);
+}
+
+// ---------------------------------------------------------------- the declaration
+
+function boxRequirements(d: Declaration, ctx: PageContext, open: Requirement[], back: string): Html {
+  const linked = d.requirements;
+  const choices = open.filter((r) => !linked.some((l) => l.seq === r.seq));
+  const id = d.change.id;
+  return html`<section class="box">
+  <h3><span class="n">3</span> For requirement</h3>
+  ${
+    linked.length
+      ? html`<ul class="reqs">${linked.map(
+          (r) => html`<li><span class="rid">${r.id}</span> ${r.title}${r.doneAt ? html` <span class="mark quiet">met</span>` : ""}
+            <form method="post" action="/c/${id}/unlink" class="inline">${csrfField(ctx)}<input type="hidden" name="back" value="${back}"><input type="hidden" name="requirement" value="${r.id}"><button class="link" type="submit">Unlink<span class="vh"> ${r.id} from ${id}</span></button></form></li>`,
+        )}</ul>`
+      : html`<p class="none">Not linked to a requirement yet.</p>`
+  }
+  <details class="linker">
+    <summary>Link ${id} to a requirement</summary>
+    ${
+      choices.length
+        ? html`<form method="post" action="/c/${id}/link" class="row-form">${csrfField(ctx)}<input type="hidden" name="back" value="${back}">
+      <label for="req-${id}">Requirement</label>
+      <select id="req-${id}" name="requirement">${choices.map((r) => html`<option value="${r.id}">${r.id}: ${r.title}</option>`)}</select>
+      <button type="submit" class="small">Link</button></form>`
+        : ""
+    }
+    <form method="post" action="/c/${id}/link" class="row-form">${csrfField(ctx)}<input type="hidden" name="back" value="${back}">
+      <label for="newreq-${id}">${choices.length ? "Or record a new one" : "Record what you asked for"}</label>
+      <input id="newreq-${id}" name="title" maxlength="200" required placeholder="For example: profile page shows each user's avatar">
+      <button type="submit" class="small">Record and link</button></form>
+  </details>
+</section>`;
+}
+
+function boxNet(d: Declaration, ctx: PageContext): Html {
+  const to = receiversOf(d, ctx.names);
+  const c = d.change;
+  const lines: Html[] = d.net
+    ? d.net.map((e) => html`<li>${netLine(e, true)}</li>`)
+    : c.endpoints.map((e) => html`<li>${e.method} ${e.path}${e.breaking ? " (breaking)" : ""}</li>`);
+  const replaced = d.replaces.filter((r) => !c.reverts.includes(r.seq));
+  const withdrawn = d.replaces.filter((r) => c.reverts.includes(r.seq) && r.status === "pending");
+  return html`<section class="box left">
+  <h3><span class="n">4</span> ${d.net ? `Net change for ${to}` : "Endpoints"}</h3>
+  <ul class="plain">${lines}</ul>
+  ${c.reverts.length ? html`<p>Undoes ${c.reverts.map((x, i) => html`${i ? ", " : ""}${code(`c${x}`)}`)}. An agent that never applied ${c.reverts.length === 1 ? "it" : "them"} gets neither.</p>` : ""}
+  ${replaced.length ? html`<p>Approving also replaces ${replaced.map((r, i) => html`${i ? ", " : ""}${code(r.id)}`)}, an earlier version of the same change.</p>` : ""}
+  ${withdrawn.length ? html`<p>Approving also withdraws ${withdrawn.map((r, i) => html`${i ? ", " : ""}${code(r.id)}`)}, still waiting, since this undoes it.</p>` : ""}
+</section>`;
+}
+
+function boxBreak(d: Declaration, ctx: PageContext): Html {
+  const endpoints = d.net ?? d.change.endpoints;
+  const breaking = endpoints.filter((e) => e.breaking);
+  const safe = endpoints.filter((e) => !e.breaking);
+  const to = receiversOf(d, ctx.names);
+  return html`<section class="box">
+  <h3><span class="n">5</span> What could break</h3>
+  <ul class="plain">
+    ${breaking.map((e) => html`<li class="risk"><strong>Breaks:</strong> ${e.method} ${e.path}. ${to}'s code that calls it the old way stops working until it is updated.</li>`)}
+    ${safe.length ? html`<li><strong>Safe:</strong> ${safe.map((e) => `${e.method} ${e.path}`).join(", ")}. Existing callers should keep working.</li>` : ""}
+  </ul>
+  ${
+    d.warnings.length
+      ? html`<p class="check"><strong>Check against git:</strong></p><ul class="plain check-list">${gitNotes(d).map((w) => html`<li>${w}</li>`)}</ul>`
+      : ""
+  }
+</section>`;
+}
+
+/** The git check's findings in plain words, one line per kind; the exact notes are under Show code. */
+function gitNotes(d: Declaration): string[] {
+  const kinds = new Set(d.warnings.map((w) => w.kind));
+  const routes = d.warnings.filter((w) => w.kind === "unpublished-route").length;
+  const notes: string[] = [];
+  if (kinds.has("no-diff")) notes.push("git shows no code changes for it. The code may be on another branch or not saved yet.");
+  if (kinds.has("file-unchanged")) notes.push("Some files it lists have no changes in git.");
+  if (routes) notes.push(`git shows ${routes === 1 ? "an API route" : `${routes} API routes`} changed in the code that this change does not mention. Ask the agent before approving.`);
+  return [...notes, "The exact notes are under Show code."];
+}
+
+function boxDecision(d: Declaration, ctx: PageContext, back: string): Html {
+  const c = d.change;
+  const from = ctx.names(c.fromAgent);
+  const to = receiversOf(d, ctx.names);
+  if (c.status === "pending") {
+    return html`<section class="box wide decision">
+  <div class="act">
+    <h3><span class="n">6</span> Your decision</h3>
+    <form method="post" action="/c/${c.id}/decide">
+      ${csrfField(ctx)}<input type="hidden" name="back" value="${back}">
+      <p class="confirm"><input type="checkbox" id="read-${c.id}" name="confirm" value="yes" required> <label for="read-${c.id}">I have read this change</label></p>
+      <label class="note-label" for="note-${c.id}">Note for ${from}, sent only if you reject</label>
+      <textarea id="note-${c.id}" name="note" rows="1" maxlength="2000" placeholder="What should ${from} change?"></textarea>
+      <p class="buttons">
+        <button type="submit" name="decision" value="approve" class="primary">Approve and send to ${to}</button>
+        <button type="submit" name="decision" value="reject" class="refuse">Reject and return to ${from}</button>
+      </p>
+    </form>
+  </div>
+  <div class="slot"><span class="slot-label">For your stamp</span><span class="ring">Not yet stamped</span></div>
+</section>`;
+  }
+  const s = statusLabel(c);
+  return html`<section class="box wide decision">
+  <div class="act">
+    <h3><span class="n">6</span> Decision</h3>
+    <p>${statusText(c)}${c.decidedAt && s.stamp ? html` on ${time(c.decidedAt)}` : ""}.</p>
+    ${c.rejectReason ? html`<p><strong>Your note to ${from}:</strong> ${c.rejectReason}</p>` : ""}
+    ${c.status === "rejected" ? html`<p>Only ${from} sees this change, with your note.</p>` : ""}
+    ${c.status === "approved" ? html`<p>${to} get${d.receivers.length === 1 ? "s" : ""} it the next time ${d.receivers.length === 1 ? "it calls" : "they call"} get_updates.</p>` : ""}
+  </div>
+  <div class="slot">${s.stamp ? stamp(c) : html`<span class="slot-label">No stamp: bridge closed this, not you</span>`}</div>
+</section>`;
+}
+
+function lifecycle(d: Declaration, ctx: PageContext): Html {
+  const c = d.change;
+  const stamped = c.status === "approved" || c.status === "rejected" || c.approvedAt !== null;
+  const steps: Array<{ label: string; detail: string; done: boolean }> = [
+    { label: "Published", detail: time(c.createdAt), done: true },
+    { label: "Drafts merged", detail: d.drafts.length ? d.drafts.map((x) => x.id).join(", ") : "none", done: d.drafts.length > 0 },
+    {
+      label: "Stamped",
+      detail: c.status === "pending" ? "waiting for you" : c.decidedAt && stamped ? `${statusLabel(c).stamp === "refused" ? "refused" : "cleared"} ${time(c.decidedAt)}` : "not stamped",
+      done: stamped,
+    },
+  ];
+  for (const r of d.receivers) {
+    const ack = d.acks.find((a) => a.agentId === r.id);
+    const detail = ack
+      ? ack.autoReason === "reverted"
+        ? "skipped: undone first"
+        : ack.autoReason === "replaced"
+          ? "skipped: newer change"
+          : time(ack.ackedAt)
+      : c.status === "rejected"
+        ? "never sent"
+        : "not yet";
+    steps.push({ label: `Applied by ${ctx.names(r.id)}`, detail, done: Boolean(ack) });
+  }
+  return html`<ol class="life" aria-label="Where ${c.id} is">${steps.map(
+    (s) => html`<li class="${s.done ? "done" : ""}"><span class="step">${s.label}</span> <span class="detail">${s.detail}</span>${s.done ? html`<span class="vh"> (done)</span>` : ""}</li>`,
+  )}</ol>`;
+}
+
+function codeDetails(d: Declaration): Html {
+  const c = d.change;
+  return html`<details class="show-code" id="code-${c.id}">
+  <summary>Show code<span class="vh"> for ${c.id}</span></summary>
+  <div class="code-body">
+    ${c.endpoints.map(
+      (e) => html`<h4>${e.method} ${e.path}${e.breaking ? " (breaking)" : ""}</h4>
+      <dl><dt>Request</dt><dd><pre>${e.requestShape}</pre></dd><dt>Response</dt><dd><pre>${e.responseShape}</pre></dd></dl>`,
+    )}
+    ${d.net ? html`<h4>Changed since the last version the other agents got</h4><ul class="plain">${d.net.map((e) => html`<li><pre>${netLine(e, false)}</pre></li>`)}</ul>` : ""}
+    ${d.drafts.length ? html`<h4>Merged drafts</h4><ul class="plain">${d.drafts.map((x) => html`<li>${code(x.id)}: ${x.summary} Why: ${x.reason}</li>`)}</ul>` : ""}
+    ${d.warnings.length ? html`<h4>What the git check found</h4><ul class="plain">${d.warnings.map((w) => html`<li>${w.message}${d.drafts.length ? ` (${w.changeId})` : ""}</li>`)}</ul>` : ""}
+    <h4>Files</h4><ul class="plain files">${d.files.map((f) => html`<li><pre>${f}</pre></li>`)}</ul>
+    <h4>Where</h4><p>Branch ${c.gitBranch}${c.gitCommit ? html`, commit <span class="mono">${c.gitCommit.slice(0, 12)}</span>${c.gitDirty ? " with uncommitted edits" : ""}` : ", no commit yet"}.</p>
+  </div>
+</details>`;
+}
+
+export function declaration(d: Declaration, ctx: PageContext, open: Requirement[], back: string): Html {
+  const c = d.change;
+  const to = receiversOf(d, ctx.names);
+  return html`<article class="decl" id="${c.id}" aria-labelledby="h-${c.id}">
+  <header class="decl-head">
+    <h2 id="h-${c.id}">${code(c.id)}</h2>
+    <p class="meta">from ${ctx.names(c.fromAgent)} to ${to} · ${when(c.createdAt, ctx.now)}</p>
+    ${d.breaking ? html`<p class="breaking"><strong>Breaking</strong> ${to}'s code will stop working until it is updated.</p>` : ""}
+  </header>
+  <div class="boxes">
+    <section class="box wide">
+      <h3><span class="n">1</span> What changed</h3>
+      <p class="say">${c.summary}</p>
+      ${d.drafts.length ? html`<p class="aside">Includes ${plural(d.drafts.length, "earlier pending change")} to the same endpoints (${d.drafts.map((x, i) => html`${i ? ", " : ""}${code(x.id)}`)}), merged into this one. Nothing to review separately.</p>` : ""}
+    </section>
+    <section class="box left"><h3><span class="n">2</span> Why</h3><p>${c.reason}</p></section>
+    ${boxRequirements(d, ctx, open, back)}
+    ${boxNet(d, ctx)}
+    ${boxBreak(d, ctx)}
+    ${boxDecision(d, ctx, back)}
+  </div>
+  ${lifecycle(d, ctx)}
+  ${codeDetails(d)}
+</article>`;
+}
+
+// ---------------------------------------------------------------- the rail
+
+export function rail(activity: AgentActivity[], stamped: Change[], ctx: PageContext): Html {
+  return html`<section class="rail-part">
+  <h2 class="label">What the agents did</h2>
+  ${activity.map(
+    (a) => html`<div class="agent"><h3>${a.agent.displayName}</h3>
+    ${a.events.length ? html`<ul class="events">${a.events.slice(0, 3).map((e) => html`<li>${eventItem(e, ctx)}</li>`)}</ul>` : html`<p class="none">Nothing yet.</p>`}</div>`,
+  )}
+  <p class="more"><a href="/agents">All activity</a></p>
+</section>
+<section class="rail-part">
+  <h2 class="label">Recently stamped</h2>
+  ${
+    stamped.length
+      ? html`<ul class="stamped">${stamped.map((c) => html`<li>${stamp(c)}<span>${code(c.id)} ${c.summary}</span></li>`)}</ul>`
+      : html`<p class="none">No decisions yet.</p>`
+  }
+  <p class="more"><a href="/history">Full history</a></p>
+</section>`;
+}
+
+function eventItem(e: ActivityEvent, ctx: PageContext): Html {
+  return html`<span class="ids">${e.ids.map((id, i) => html`${i ? "+" : ""}${code(id)}`)}</span> ${e.text} <span class="ago">${when(e.at, ctx.now)}</span>`;
+}
+
+// ---------------------------------------------------------------- pages
+
+export function waitingBody(items: Declaration[], ctx: PageContext, open: Requirement[]): Html {
+  if (items.length === 0) {
+    return html`<h1>Nothing is waiting for you</h1>
+<div class="empty">
+  <p>When an agent publishes an API change, it appears here as a declaration: what changed, why, and what could break, in plain English. You approve it before any other agent sees it.</p>
+  <p>This page checks again every 20 seconds. Decisions you already made are in <a href="/history">History</a>.</p>
+</div>`;
+  }
+  const breaking = items.filter((d) => d.breaking).length;
+  return html`<div class="heading"><h1>${plural(items.length, "change")} waiting for your stamp${breaking ? html`, <span class="risk-word">${breaking} breaking</span>` : ""}</h1>
+${items.length > 1 ? html`<p class="jump">Oldest first: ${items.map((d, i) => html`${i ? ", " : ""}<a href="#${d.change.id}">${d.change.id}</a>`)}</p>` : ""}</div>
+${items.map((d) => declaration(d, ctx, open, `/#${d.change.id}`))}`;
+}
+
+export function changeBody(d: Declaration, ctx: PageContext, open: Requirement[]): Html {
+  return html`<p class="crumb"><a href="${d.change.status === "pending" ? "/" : "/history"}">${d.change.status === "pending" ? "Waiting" : "History"}</a></p>
+<h1 class="vh">Change ${d.change.id}</h1>
+${declaration(d, ctx, open, `/c/${d.change.id}`)}`;
+}
+
+const FILTERS: Array<[HistoryFilter, string]> = [
+  ["all", "All"],
+  ["waiting", "Waiting"],
+  ["cleared", "Cleared"],
+  ["refused", "Refused"],
+  ["other", "Merged, replaced or dropped"],
+];
+
+export function historyBody(rows: HistoryRow[], filter: HistoryFilter, ctx: PageContext): Html {
+  return html`<h1>History</h1>
+<nav class="filters" aria-label="Show">${FILTERS.map(
+    ([key, label]) => html`<a href="/history${key === "all" ? "" : `?show=${key}`}"${key === filter ? raw(' aria-current="page"') : ""}>${label}</a>`,
+  )}</nav>
+${
+  rows.length
+    ? html`<table class="ledger">
+  <thead><tr><th scope="col">Change</th><th scope="col">Decision</th><th scope="col">What changed</th><th scope="col">For requirement</th><th scope="col">From</th><th scope="col">Published</th></tr></thead>
+  <tbody>${rows.map(
+    (r) => html`<tr>
+    <th scope="row">${code(r.change.id)}</th>
+    <td>${statusText(r.change)}</td>
+    <td>${r.breaking ? html`<strong class="risk-word">Breaking.</strong> ` : ""}${r.change.summary}</td>
+    <td>${r.requirements.length ? r.requirements.map((q, i) => html`${i ? "; " : ""}<span class="rid">${q.id}</span> ${q.title}`) : html`<span class="none">none</span>`}</td>
+    <td>${ctx.names(r.change.fromAgent)}</td>
+    <td>${when(r.change.createdAt, ctx.now)}</td>
+  </tr>`,
+  )}</tbody>
+</table>`
+    : html`<p class="empty">No changes match. ${filter === "all" ? "When an agent publishes one, it is listed here." : html`<a href="/history">Show all</a>.`}</p>`
+}`;
+}
+
+export function agentsBody(activity: AgentActivity[], reqOf: (id: string) => Requirement[], ctx: PageContext): Html {
+  return html`<h1>What each agent did</h1>
+${
+  activity.length
+    ? activity.map(
+        (a) => html`<section class="agent-log">
+  <h2>${a.agent.displayName}</h2>
+  <p class="meta">${a.agent.lastSeenAt ? html`Last talked to bridge ${when(a.agent.lastSeenAt, ctx.now)}` : "Has not talked to bridge yet"}</p>
+  ${
+    a.events.length
+      ? html`<ol class="events long">${a.events.map((e) => {
+          const reqs = e.ids.flatMap((id) => reqOf(id));
+          return html`<li>${eventItem(e, ctx)}${reqs.length ? html`<span class="for">for ${reqs.map((r, i) => html`${i ? "; " : ""}<span class="rid">${r.id}</span> ${r.title}`)}</span>` : ""}</li>`;
+        })}</ol>`
+      : html`<p class="none">Nothing yet.</p>`
+  }
+</section>`,
+      )
+    : html`<p class="empty">No agents are registered. Run <strong>bridge init</strong> in the repository.</p>`
+}`;
+}
+
+export function requirementsBody(reqs: Array<Requirement & { linked: Change[] }>, ctx: PageContext): Html {
+  const openReqs = reqs.filter((r) => !r.doneAt);
+  const done = reqs.filter((r) => r.doneAt);
+  const item = (r: Requirement & { linked: Change[] }) => html`<li class="req">
+    <h3><span class="rid">${r.id}</span> ${r.title}</h3>
+    ${r.details ? html`<p>${r.details}</p>` : ""}
+    <p class="linked">${r.linked.length ? html`Changes: ${r.linked.map((c, i) => html`${i ? "; " : ""}${code(c.id)} ${statusText(c)}`)}` : html`<span class="none">No changes linked yet. Link one from its page.</span>`}</p>
+    <form method="post" action="/requirements/${r.id}/done" class="inline">${csrfField(ctx)}<input type="hidden" name="done" value="${r.doneAt ? "no" : "yes"}">
+      <button type="submit" class="small">${r.doneAt ? "Reopen" : "Mark met"}<span class="vh"> ${r.id}</span></button></form>
+  </li>`;
+  return html`<h1>Requirements</h1>
+<p class="lede">What you asked the agents for. Link each change to the requirement it was meant to meet, and read the change next to it. Agents never see these.</p>
+<form method="post" action="/requirements" class="record">
+  ${csrfField(ctx)}
+  <h2 class="label">Record a requirement</h2>
+  <label for="req-title">What you asked for</label>
+  <input id="req-title" name="title" maxlength="200" required placeholder="For example: profile page shows each user's avatar">
+  <label for="req-details">Details (optional)</label>
+  <textarea id="req-details" name="details" rows="3" maxlength="2000"></textarea>
+  <p class="buttons"><button type="submit" class="primary">Record requirement</button></p>
+</form>
+<h2 class="label">Open</h2>
+${openReqs.length ? html`<ul class="reqlist">${openReqs.map(item)}</ul>` : html`<p class="none">None open.</p>`}
+${done.length ? html`<h2 class="label">Met</h2><ul class="reqlist">${done.map(item)}</ul>` : ""}`;
+}
+
+export function errorPage(status: number, title: string, next: string): string {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)} · bridge</title><link rel="stylesheet" href="/assets/style.css"></head><body><header class="bar"><span class="brand">bridge</span></header><div class="layout single"><main id="main"><h1>${esc(title)}</h1><div class="empty"><p>${esc(next)}</p></div><p class="meta">HTTP ${status}</p></main></div></body></html>`;
+}

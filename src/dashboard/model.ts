@@ -1,0 +1,174 @@
+/**
+ * What the dashboard shows, as plain data. Everything here comes from the
+ * same core functions as the CLI, so the page and `bridge pending` agree.
+ */
+import { listAgents, type AgentRecord } from "../core/agents.js";
+import {
+  acksFor,
+  draftsOf,
+  formatId,
+  isBreaking,
+  listChanges,
+  listPending,
+  loadChange,
+  netEndpoints,
+  wouldSupersede,
+  type Change,
+  type NetEndpoint,
+} from "../core/changes.js";
+import type { Db } from "../core/db.js";
+import type { Warning } from "../core/diffcheck.js";
+import { listRequirements, requirementsFor, type Requirement } from "../core/requirements.js";
+
+export interface Names {
+  (agentId: string): string;
+}
+
+export function names(db: Db): Names {
+  const map = new Map(listAgents(db).map((a) => [a.id, a.displayName]));
+  return (id) => map.get(id) ?? id;
+}
+
+/** One change as the developer reviews it. */
+export interface Declaration {
+  change: Change;
+  /** Earlier pending versions merged into it, oldest first. */
+  drafts: Change[];
+  /** Compared with what the other agents last received (pending changes only). */
+  net: NetEndpoint[] | null;
+  breaking: boolean;
+  /** Older changes that approving this one replaces (approved) or withdraws (pending). */
+  replaces: Change[];
+  requirements: Requirement[];
+  /** The git check's notes, from this change and its drafts. */
+  warnings: Array<Warning & { changeId: string }>;
+  /** Files from the change and its drafts. */
+  files: string[];
+  /** Agents other than the publisher (who would receive it). */
+  receivers: AgentRecord[];
+  acks: Array<{ agentId: string; ackedAt: string; autoReason: string | null }>;
+}
+
+export function declaration(db: Db, change: Change): Declaration {
+  const drafts = draftsOf(db, change.seq);
+  const pending = change.status === "pending";
+  const net = pending ? netEndpoints(db, change) : null;
+  const members = [...drafts, change];
+  const warnings = members.flatMap((m) => m.warnings.map((w) => ({ ...w, changeId: m.id })));
+  return {
+    change,
+    drafts,
+    net,
+    breaking: net ? net.some((e) => e.breaking) : members.some(isBreaking),
+    replaces: pending ? wouldSupersede(db, change) : [],
+    requirements: requirementsFor(db, members.map((m) => m.seq)),
+    warnings,
+    files: [...new Set(members.flatMap((m) => m.files))].sort(),
+    receivers: listAgents(db).filter((a) => a.id !== change.fromAgent),
+    acks: acksFor(db, change.seq),
+  };
+}
+
+export function waiting(db: Db): Declaration[] {
+  return listPending(db).map((c) => declaration(db, c));
+}
+
+export function findDeclaration(db: Db, seq: number): Declaration | null {
+  const change = loadChange(db, seq);
+  return change ? declaration(db, change) : null;
+}
+
+/** What a change's status means, in a few words. Stamps are only for a human's decision. */
+export interface StatusLabel {
+  text: string;
+  stamp: "cleared" | "refused" | null;
+  /** Another change this one points to (merged into, replaced by). */
+  link: string | null;
+}
+
+export function statusLabel(c: Change): StatusLabel {
+  if (c.status === "pending") return { text: "Waiting for you", stamp: null, link: null };
+  if (c.status === "approved") return { text: "Cleared", stamp: "cleared", link: null };
+  if (c.status === "rejected") return { text: "Refused", stamp: "refused", link: null };
+  if (c.droppedReason) return { text: "Dropped: no net change", stamp: null, link: null };
+  if (c.draftOf !== null) {
+    return { text: c.approvedAt ? `Cleared as part of ${formatId(c.draftOf)}` : `Merged into ${formatId(c.draftOf)}`, stamp: null, link: formatId(c.draftOf) };
+  }
+  if (c.supersededBy !== null) {
+    return { text: c.approvedAt ? `Cleared, then replaced by ${formatId(c.supersededBy)}` : `Withdrawn for ${formatId(c.supersededBy)}`, stamp: null, link: formatId(c.supersededBy) };
+  }
+  return { text: "Superseded", stamp: null, link: null };
+}
+
+export type HistoryFilter = "all" | "waiting" | "cleared" | "refused" | "other";
+
+export interface HistoryRow {
+  change: Change;
+  status: StatusLabel;
+  breaking: boolean;
+  requirements: Requirement[];
+}
+
+export function history(db: Db, filter: HistoryFilter = "all", limit = 200): HistoryRow[] {
+  const status = { all: undefined, waiting: "pending", cleared: "approved", refused: "rejected", other: "superseded" } as const;
+  return listChanges(db, { status: status[filter], limit }).map((c) => ({
+    change: c,
+    status: statusLabel(c),
+    breaking: isBreaking(c),
+    requirements: requirementsFor(db, [c.seq]),
+  }));
+}
+
+export interface ActivityEvent {
+  at: string;
+  /** Plain English, without the change ids (they are in `ids`). */
+  text: string;
+  ids: string[];
+}
+
+export interface AgentActivity {
+  agent: AgentRecord;
+  events: ActivityEvent[];
+}
+
+/**
+ * What each agent did, newest first: the changes it published and the
+ * updates it applied. Acknowledgements made together (one merged update)
+ * are shown as one event.
+ */
+export function activity(db: Db, perAgent = 12): AgentActivity[] {
+  const all = listChanges(db, { limit: 500 });
+  return listAgents(db).map((agent) => {
+    const events: ActivityEvent[] = all
+      .filter((c) => c.fromAgent === agent.id)
+      .map((c) => ({ at: c.createdAt, text: `published: ${c.summary}`, ids: [c.id] }));
+    const acks = db
+      .prepare("SELECT change_seq, acked_at, auto_reason FROM acks WHERE agent_id = ? ORDER BY acked_at, change_seq")
+      .all(agent.id) as Array<{ change_seq: number; acked_at: string; auto_reason: string | null }>;
+    const groups = new Map<string, { at: string; reason: string | null; ids: string[] }>();
+    for (const a of acks) {
+      const key = `${a.acked_at} ${a.auto_reason ?? ""}`;
+      const g = groups.get(key) ?? { at: a.acked_at, reason: a.auto_reason, ids: [] };
+      g.ids.push(formatId(a.change_seq));
+      groups.set(key, g);
+    }
+    for (const g of groups.values()) {
+      const own = g.ids.every((id) => all.find((c) => c.id === id)?.fromAgent === agent.id);
+      const text =
+        g.reason === "reverted"
+          ? "skipped (undone before it applied it)"
+          : g.reason === "replaced"
+            ? "skipped (a newer change covered it)"
+            : own
+              ? "read your refusal"
+              : "applied the update";
+      events.push({ at: g.at, text, ids: g.ids });
+    }
+    events.sort((a, b) => b.at.localeCompare(a.at));
+    return { agent, events: events.slice(0, perAgent) };
+  });
+}
+
+export function requirements(db: Db): Array<Requirement & { linked: Change[] }> {
+  return listRequirements(db).map((r) => ({ ...r, linked: r.changes.map((seq) => loadChange(db, seq)!).filter(Boolean) }));
+}

@@ -22,6 +22,8 @@ import { formatLog, formatPending, formatPendingOne, formatShow, makeStyle, name
 
 export interface CommandIo {
   out: (text: string) => void;
+  /** Resolves when the person stops a long-running command (Ctrl+C). */
+  untilStopped?: () => Promise<void>;
   cwd: string;
   env: NodeJS.ProcessEnv;
   /** stdin and stdout are both a terminal, so a person can answer. */
@@ -60,11 +62,11 @@ function findChange(db: Db, seq: number): Change {
  * that follows its rules from approving by accident; it is not a security
  * boundary against an agent that tries to get around it (see README).
  */
-function requirePerson(io: CommandIo, command: string): void {
+function requirePerson(io: CommandIo, command: string, what = `${command} changes`): void {
   const agentShell = io.env.CLAUDECODE === "1" || Boolean(io.env.BRIDGE_AGENT);
   if (agentShell) {
     throw new BridgeError(
-      `\`bridge ${command}\` was run from a coding agent's shell. Only a person can ${command} changes.`,
+      `\`bridge ${command}\` was run from a coding agent's shell. Only a person can ${what}.`,
       `Run \`bridge ${command}\` yourself, in your own terminal (not through an agent).`,
     );
   }
@@ -176,5 +178,60 @@ export function log(io: CommandIo, options: LogOptions): void {
     }
     const changes = listChanges(db, { status: options.status as Status | undefined, agent: options.agent, limit });
     io.out(formatLog(changes, namesFrom(agents), makeStyle(io.color)));
+  });
+}
+
+export interface DashboardOptions {
+  port?: string | undefined;
+}
+
+/**
+ * Serve the dashboard on 127.0.0.1 until stopped. Only a person may start
+ * it: it prints a one-time link, and whoever opens it can approve.
+ */
+export async function dashboard(io: CommandIo, options: DashboardOptions): Promise<void> {
+  requirePerson(io, "dashboard", "open the dashboard, because it can approve changes");
+  let port = 0;
+  if (options.port !== undefined) {
+    port = Number(options.port);
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      throw new BridgeError(`--port must be a number from 1 to 65535 (got "${options.port}").`, "Leave --port out to pick a free port.");
+    }
+  }
+  const location = resolveLocation(io.cwd, io.env);
+  const db = openDatabase(location.dbPath);
+  const { startDashboard } = await import("../dashboard/server.js");
+  let running;
+  try {
+    running = await startDashboard({ db, root: location.root, worktree: location.worktree, port });
+  } catch (e) {
+    db.close();
+    throw e;
+  }
+  const s = makeStyle(io.color);
+  io.out(
+    `${s.bold("bridge dashboard")} is running for ${location.root}, on this computer only.\n\n` +
+      `Open this link in your browser. It works once, in one browser, and then that browser is signed in:\n\n` +
+      `  ${running.url}\n\n` +
+      s.dim("Do not paste the link into an agent: whoever opens it can approve changes.\nPress Ctrl+C to stop.\n"),
+  );
+  try {
+    await (io.untilStopped ?? untilSignal)();
+  } finally {
+    await running.close();
+    db.close();
+    io.out("Dashboard stopped.\n");
+  }
+}
+
+function untilSignal(): Promise<void> {
+  return new Promise((resolve) => {
+    const stop = () => {
+      process.off("SIGINT", stop);
+      process.off("SIGTERM", stop);
+      resolve();
+    };
+    process.on("SIGINT", stop);
+    process.on("SIGTERM", stop);
   });
 }

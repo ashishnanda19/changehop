@@ -9,6 +9,7 @@
 | 3 | Approval CLI: pending, approve, reject, log | Done |
 | 4 | Less noise: diff checks, one pending change per endpoint, short updates, reverts | **Done (second pass to match prompt.md), waiting for your check** |
 | 5 | EVAL.md | Guide written; **stand-in runs done** for the same-checkout and separate-branch setups; real Cursor runs not done yet |
+| F1 | `bridge dashboard`: local review page with requirements | **Done, waiting for your check** |
 
 ## Step 1: Foundation (2026-12-22)
 
@@ -136,7 +137,7 @@ Verified for real (fresh demo): Claude Code made the three edits as three separa
 
 ### Open items
 - DECISIONS #3 (the server starts on setup errors) and #23 (stricter superseding) are still flagged for your review.
-- prompt.md: Steps 0–4 and the EVAL guide are done. The later features (dashboard, contract check, lane lock, third agent, skills, vector store) wait, as prompt.md says, until the EVAL.md runs show a real saving and other developers use bridge again on their own.
+- prompt.md: Steps 0–4 and the EVAL guide are done. You started Feature 1 (the dashboard) on 2026-12-22. The other features (contract check, lane lock, third agent, skills, vector store) still wait, as prompt.md says, until the EVAL.md runs show a real saving and other developers use bridge again on their own.
 
 ### Stand-in runs (2026-12-22)
 All 5 EVAL.md tasks were run in two setups, with Claude (`claude -p`, Sonnet 5.5) standing in for Cursor and automatic checks in jsdom (`eval/standin/`, DECISIONS #61). Full tables are in EVAL.md under "Stand-in results".
@@ -150,3 +151,32 @@ All 5 EVAL.md tasks were run in two setups, with Claude (`claude -p`, Sonnet 5.5
   - a harness bug that voided the first stand-in run (#63).
 
   Tests: 200 passing.
+
+## Feature 1: Dashboard (2026-12-22)
+
+`bridge dashboard` serves a review page on 127.0.0.1 (SPEC.md, "Feature 1"; DECISIONS #65–#73).
+- **Waiting:** each pending change is a declaration in plain English, in numbered boxes: what changed, why, requirement, net change for the other agents, what could break, your decision. A strip shows published → drafts merged → stamped → applied by each agent. Approving or rejecting takes one tick ("I have read this change") and one click. Code is only in a closed "Show code" section.
+- **History, Agents, Requirements:** every change with its decision and requirement. What each agent published, applied or skipped. Requirements you record and link to changes; agents never see them (migration 5).
+- **Protection:**
+  - it starts only from your own terminal and prints a one-time link;
+  - one browser session;
+  - Host, Origin and form-token checks, plus the tick box;
+  - no JavaScript, with a strict CSP.
+
+  As with the CLI, this is not a boundary against a hostile local program.
+- **Design:** "customs form" look, which you picked from three sketches. Recorded in DESIGN.md, with screenshots in `.impeccable/review/`.
+- **Tests:** 226 passing. New: `test/dashboard.test.ts` (20 tests: access, headers, CSRF and Origin, the tick box, approve and reject, drafts, code hidden, escaping, requirements, history, agents, the command, and the "done when" flow) and `test/requirements.test.ts` (6).
+- **Design review:** I applied its fixes:
+  - linker folded;
+  - boxes 4 and 5 side by side, so Approve is on the first screen at 1280×800 too;
+  - neutral note placeholder;
+  - "Not yet stamped" in the empty slot;
+  - a tighter mobile bar.
+
+### How to try Feature 1
+1. `cd ~/Desktop/Bridge && npm run build`, then `npm run demo -- ~/bridge-demo-f1`.
+2. Claude Code (in the demo): *Rename the user field `name` to `fullName` in the backend API. Only edit files in backend/.*
+3. **Your own terminal** (not an agent's): `cd ~/bridge-demo-f1 && node ~/Desktop/Bridge/bin/bridge.js dashboard`. Open the printed link.
+4. Read the change on the Waiting page without opening "Show code". In box 3, record a requirement (for example *Profile page shows full names*). Tick **I have read this change**, then click **Approve and send to Cursor**. The stamp appears.
+5. Cursor, new Agent chat: *Show each user's full name.* It gets the update. Reload **Agents** to see "applied the update", and **History** to see the decision next to the requirement.
+6. Check the protection: open the same link in another browser (refused), and `curl -X POST http://127.0.0.1:PORT/c/c1/decide` (refused).

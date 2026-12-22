@@ -1,0 +1,410 @@
+// bridge dashboard: a local review page. Who may use it, what it shows,
+// and that its actions do what `bridge approve` and `bridge reject` do.
+import { request as httpRequest } from "node:http";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { main, type Io } from "../src/cli/main.js";
+import { loadChange, publishChange } from "../src/core/changes.js";
+import { openDatabase, type Db } from "../src/core/db.js";
+import { init } from "../src/core/init.js";
+import { addRequirement, linkChange, listRequirements } from "../src/core/requirements.js";
+import { ackUpdate, getUpdates, listUpdates } from "../src/core/updates.js";
+import { startDashboard, type Dashboard } from "../src/dashboard/server.js";
+import { makeRepo } from "./helpers.js";
+
+const launch = { command: process.execPath, args: ["bridge", "mcp"] };
+
+const rename = {
+  summary: "Users now have fullName instead of name.",
+  reason: "Product wants full names on the profile page.",
+  endpoints: [
+    { method: "GET", path: "/api/users/:id", request_shape: "none", response_shape: "{ id: number; fullName: string; email: string }", breaking: true },
+  ],
+  files: ["backend/app.js"],
+};
+
+interface Reply {
+  status: number;
+  headers: Record<string, string | string[] | undefined>;
+  body: string;
+}
+
+const open: Array<{ d: Dashboard; db: Db }> = [];
+afterEach(async () => {
+  while (open.length) {
+    const { d, db } = open.pop()!;
+    await d.close();
+    db.close();
+  }
+});
+
+async function setup() {
+  const repo = makeRepo();
+  init({ cwd: repo, env: {}, launch });
+  const db = openDatabase(join(repo, ".bridge", "bridge.db"));
+  const d = await startDashboard({ db, root: repo, worktree: repo });
+  open.push({ d, db });
+  const publish = (raw: unknown = rename) => publishChange({ db, agentId: "claude-code", worktree: repo, root: repo }, raw).change;
+  const host = `127.0.0.1:${d.port}`;
+
+  const send = (method: string, path: string, opts: { headers?: Record<string, string>; body?: string } = {}): Promise<Reply> =>
+    new Promise((resolve, reject) => {
+      const req = httpRequest({ host: "127.0.0.1", port: d.port, method, path, headers: { host, ...opts.headers } }, (res) => {
+        let body = "";
+        res.setEncoding("utf8");
+        res.on("data", (c) => (body += c));
+        res.on("end", () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body }));
+      });
+      req.on("error", reject);
+      if (opts.body !== undefined) req.write(opts.body);
+      req.end();
+    });
+
+  /** Open the one-time link like a browser and keep its cookie. */
+  const signIn = async () => {
+    const r = await send("GET", new URL(d.url).pathname + new URL(d.url).search);
+    const cookie = String(r.headers["set-cookie"] ?? "").split(";")[0]!;
+    return { reply: r, cookie };
+  };
+
+  const browser = async () => {
+    const { cookie } = await signIn();
+    const get = (path: string) => send("GET", path, { headers: { cookie } });
+    const csrfOf = (html: string) => html.match(/name="csrf" value="([^"]+)"/)?.[1] ?? "";
+    const post = async (path: string, fields: Record<string, string>, extra: { origin?: string | null; csrf?: string | null } = {}) => {
+      const csrf = extra.csrf === undefined ? csrfOf((await get("/requirements")).body) : extra.csrf;
+      const form = new URLSearchParams({ ...(csrf === null ? {} : { csrf }), ...fields }).toString();
+      const headers: Record<string, string> = { cookie, "content-type": "application/x-www-form-urlencoded" };
+      const origin = extra.origin === undefined ? `http://${host}` : extra.origin;
+      if (origin !== null) headers.origin = origin;
+      return send("POST", path, { headers, body: form });
+    };
+    return { cookie, get, post };
+  };
+
+  return { repo, db, d, publish, send, signIn, browser, host };
+}
+
+/** Visible text, without tags (what a person reads). */
+function text(html: string): string {
+  return html.replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ");
+}
+
+/** The page with every closed <details> section removed: what shows before you open anything. */
+function shownByDefault(html: string): string {
+  return html.replace(/<details(?![^>]*\bopen\b)[^>]*>[\s\S]*?<\/details>/g, "");
+}
+
+describe("bridge dashboard: who can use it", () => {
+  it("listens on 127.0.0.1 only", async () => {
+    const { d } = await setup();
+    expect(d.server.address()).toMatchObject({ address: "127.0.0.1" });
+    expect(d.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/\?key=[A-Za-z0-9_-]{32}$/);
+  });
+
+  it("refuses every page without the session, and says how to get in", async () => {
+    const { send } = await setup();
+    for (const path of ["/", "/c/c1", "/history", "/agents", "/requirements"]) {
+      const r = await send("GET", path);
+      expect(r.status).toBe(403);
+      expect(text(r.body)).toMatch(/only opens from the link printed in your terminal.*run `bridge dashboard` again/);
+    }
+    expect((await send("GET", "/assets/style.css")).status).toBe(200);
+  });
+
+  it("exchanges the one-time key for an HttpOnly, SameSite=Strict cookie, and the key then stops working", async () => {
+    const { signIn, d, send } = await setup();
+    const { reply, cookie } = await signIn();
+    expect(reply.status).toBe(303);
+    expect(reply.headers.location).toBe("/");
+    expect(String(reply.headers["set-cookie"])).toMatch(/^bridge_session=[^;]+; HttpOnly; SameSite=Strict; Path=\/$/);
+    expect((await send("GET", "/", { headers: { cookie } })).status).toBe(200);
+
+    // Someone else (an agent with curl, another browser) using the same link afterwards gets nothing.
+    const again = await send("GET", new URL(d.url).pathname + new URL(d.url).search);
+    expect(again.status).toBe(403);
+    expect(again.headers["set-cookie"]).toBeUndefined();
+    expect((await send("GET", "/?key=guess")).status).toBe(403);
+    expect((await send("GET", "/", { headers: { cookie: "bridge_session=guess" } })).status).toBe(403);
+  });
+
+  it("refuses requests addressed to another host name (DNS rebinding)", async () => {
+    const { browser, d, send } = await setup();
+    const { cookie } = await browser();
+    const r = await send("GET", "/", { headers: { cookie, host: `evil.example:${d.port}` } });
+    expect(r.status).toBe(421);
+    expect(text(r.body)).toContain(`http://127.0.0.1:${d.port}/`);
+    expect((await send("GET", "/", { headers: { cookie, host: `localhost:${d.port}` } })).status).toBe(200);
+  });
+
+  it("sends headers that stop framing, scripts and caching", async () => {
+    const { browser } = await setup();
+    const r = await (await browser()).get("/");
+    const csp = String(r.headers["content-security-policy"]);
+    expect(csp).toContain("default-src 'none'");
+    expect(csp).toContain("frame-ancestors 'none'");
+    expect(csp).toContain("form-action 'self'");
+    expect(csp).not.toContain("script-src");
+    expect(r.headers["x-frame-options"]).toBe("DENY");
+    expect(r.headers["referrer-policy"]).toBe("no-referrer");
+    expect(r.headers["cache-control"]).toBe("no-store");
+    expect(r.body).not.toMatch(/<script/i);
+  });
+
+  it("refuses actions from another site, without the form token, or not sent as a form", async () => {
+    const { browser, publish, db, send, host } = await setup();
+    const c = publish();
+    const b = await browser();
+    const decide = { decision: "approve", confirm: "yes" };
+    expect((await b.post(`/c/${c.id}/decide`, decide, { origin: null })).status).toBe(403);
+    expect((await b.post(`/c/${c.id}/decide`, decide, { origin: "https://evil.example" })).status).toBe(403);
+    const noToken = await b.post(`/c/${c.id}/decide`, decide, { csrf: null });
+    expect(noToken.status).toBe(403);
+    expect(text(noToken.body)).toMatch(/out of date.*Reload the page/);
+    expect((await b.post(`/c/${c.id}/decide`, decide, { csrf: "wrong" })).status).toBe(403);
+    const json = await send("POST", `/c/${c.id}/decide`, {
+      headers: { cookie: b.cookie, origin: `http://${host}`, "content-type": "application/json" },
+      body: "{}",
+    });
+    expect(json.status).toBe(415);
+    expect(loadChange(db, c.seq)!.status).toBe("pending");
+  });
+
+  it("does nothing until you tick \"I have read this change\"", async () => {
+    const { browser, publish, db } = await setup();
+    const c = publish();
+    const b = await browser();
+    const r = await b.post(`/c/${c.id}/decide`, { decision: "approve" });
+    expect(r.status).toBe(303);
+    expect(loadChange(db, c.seq)!.status).toBe("pending");
+    expect(listUpdates(db, "cursor")).toEqual([]);
+    const page = await b.get(String(r.headers.location));
+    expect(text(page.body)).toContain(`Tick "I have read this change" first. ${c.id} is still waiting; nothing was sent.`);
+    // The flash shows once.
+    expect(text((await b.get("/")).body)).not.toContain("Tick");
+  });
+
+  it("only redirects back to pages on the dashboard", async () => {
+    const { browser, publish } = await setup();
+    const c = publish();
+    const b = await browser();
+    const r = await b.post(`/c/${c.id}/decide`, { decision: "approve", back: "//evil.example/" });
+    expect(r.headers.location).toBe(`/c/${c.id}`);
+  });
+});
+
+describe("bridge dashboard: reviewing a change", () => {
+  it("approves: Cursor gets the update, and the page shows the stamp", async () => {
+    const { browser, publish, db } = await setup();
+    const c = publish();
+    const b = await browser();
+    const r = await b.post(`/c/${c.id}/decide`, { decision: "approve", confirm: "yes", back: "/" });
+    expect(r.status).toBe(303);
+    expect(r.headers.location).toBe(`/c/${c.id}`);
+    expect(loadChange(db, c.seq)!.status).toBe("approved");
+    expect(listUpdates(db, "cursor").map((u) => u.id)).toEqual([c.id]);
+    const page = text((await b.get(`/c/${c.id}`)).body);
+    expect(page).toContain(`Cleared ${c.id}. Cursor gets it the next time it calls get_updates.`);
+    expect(page).toMatch(/Cleared \d{4}-\d\d-\d\d \d\d:\d\d/);
+    expect(page).not.toContain("I have read this change");
+  });
+
+  it("rejects with a note: only the publisher sees it", async () => {
+    const { browser, publish, db } = await setup();
+    const c = publish();
+    const b = await browser();
+    await b.post(`/c/${c.id}/decide`, { decision: "reject", confirm: "yes", note: "Keep name until Cursor moves." });
+    expect(loadChange(db, c.seq)).toMatchObject({ status: "rejected", rejectReason: "Keep name until Cursor moves." });
+    expect(listUpdates(db, "cursor")).toEqual([]);
+    expect(listUpdates(db, "claude-code").map((u) => u.kind)).toEqual(["rejected"]);
+    const page = text((await b.get(`/c/${c.id}`)).body);
+    expect(page).toContain("Your note to Claude Code: Keep name until Cursor moves.");
+  });
+
+  it("refuses to decide a change that was merged into a newer one, and points to it", async () => {
+    const { browser, publish, db } = await setup();
+    const c1 = publish({ ...rename, summary: "displayName instead of name.", endpoints: [{ ...rename.endpoints[0], response_shape: "{ id: number; displayName: string }" }] });
+    const c2 = publish();
+    const b = await browser();
+    const r = await b.post(`/c/${c1.id}/decide`, { decision: "approve", confirm: "yes" });
+    expect(text((await b.get(String(r.headers.location))).body)).toContain(`merged into the newer change ${c2.id}`);
+    expect(loadChange(db, c2.seq)!.status).toBe("pending");
+  });
+
+  it("shows the change in plain English, with code hidden until you open it", async () => {
+    const { browser, publish } = await setup();
+    const c = publish();
+    const b = await browser();
+    for (const path of ["/", `/c/${c.id}`]) {
+      const html = (await b.get(path)).body;
+      const shown = text(shownByDefault(html));
+      expect(shown).toContain("What changed Users now have fullName instead of name.");
+      expect(shown).toContain("Why Product wants full names on the profile page.");
+      expect(shown).toContain("Net change for Cursor GET /api/users/:id: new to the other agents");
+      expect(shown).toContain("Breaks: GET /api/users/:id. Cursor's code that calls it the old way stops working");
+      expect(shown).toContain("Breaking Cursor's code will stop working until it is updated.");
+      // No shapes, types or file names until "Show code" is opened.
+      expect(shown).not.toContain("fullName: string");
+      expect(shown).not.toContain("backend/app.js");
+      expect(html).toMatch(/<details class="show-code"[^>]*>\s*<summary>Show code/);
+      expect(html).not.toMatch(/<details class="show-code"[^>]*\bopen/);
+      expect(text(html)).toContain("{ id: number; fullName: string; email: string }");
+    }
+  });
+
+  it("escapes everything an agent wrote", async () => {
+    const { browser, publish } = await setup();
+    publish({ ...rename, summary: 'Adds <script>alert("x")</script> & <b>bold</b>.' });
+    const html = (await (await browser()).get("/")).body;
+    expect(html).not.toContain("<script>");
+    expect(html).not.toContain("<b>bold</b>");
+    expect(html).toContain("&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; &amp; &lt;b&gt;bold&lt;/b&gt;.");
+  });
+
+  it("explains an empty queue", async () => {
+    const { browser } = await setup();
+    const html = (await (await browser()).get("/")).body;
+    expect(text(html)).toContain("Nothing is waiting for you");
+    expect(html).toContain('<meta http-equiv="refresh" content="20">');
+  });
+});
+
+describe("bridge dashboard: requirements, history and agents", () => {
+  it("records a requirement and links a change to it, by picking one or typing a new one", async () => {
+    const { browser, publish, db } = await setup();
+    const c = publish();
+    const b = await browser();
+    await b.post("/requirements", { title: "Profile page shows full names", details: "Cursor builds it." });
+    expect(listRequirements(db).map((r) => r.title)).toEqual(["Profile page shows full names"]);
+    await b.post(`/c/${c.id}/link`, { requirement: "r1" });
+    expect(text((await b.get(`/c/${c.id}`)).body)).toContain("For requirement r1 Profile page shows full names");
+
+    await b.post(`/c/${c.id}/link`, { title: "Names match the sign-up form" });
+    expect(listRequirements(db).find((r) => r.id === "r2")!.changes).toEqual([c.seq]);
+
+    await b.post(`/c/${c.id}/unlink`, { requirement: "r1" });
+    expect(listRequirements(db).find((r) => r.id === "r1")!.changes).toEqual([]);
+
+    await b.post("/requirements/r2/done", { done: "yes" });
+    const page = text((await b.get("/requirements")).body);
+    expect(page).toMatch(/Met r2 Names match the sign-up form/);
+  });
+
+  it("tells you when a requirement cannot be saved", async () => {
+    const { browser, db } = await setup();
+    const b = await browser();
+    const r = await b.post("/requirements", { title: "Use ghp_" + "a".repeat(36) });
+    expect(text((await b.get(String(r.headers.location))).body)).toMatch(/not saved.*Describe it without the real value/);
+    expect(listRequirements(db)).toEqual([]);
+  });
+
+  it("history lists each change with its decision and requirement; agents shows what each did", async () => {
+    const { browser, publish, db } = await setup();
+    const c1 = publish();
+    const r = addRequirement(db, { title: "Profile page shows full names" });
+    linkChange(db, c1.seq, r.seq);
+    const b = await browser();
+    await b.post(`/c/${c1.id}/decide`, { decision: "approve", confirm: "yes" });
+    getUpdates(db, "cursor");
+    ackUpdate(db, "cursor", c1.id);
+
+    const history = text((await b.get("/history")).body);
+    expect(history).toMatch(new RegExp(`${c1.id} Cleared Breaking\\. Users now have fullName instead of name\\. r1 Profile page shows full names Claude Code`));
+    expect(text((await b.get("/history?show=refused")).body)).toContain("No changes match");
+
+    const agents = text((await b.get("/agents")).body);
+    expect(agents).toMatch(/Claude Code .*c1 published: Users now have fullName instead of name\..*for r1 Profile page shows full names/);
+    expect(agents).toMatch(/Cursor .*c1 applied the update/);
+  });
+});
+
+describe("bridge dashboard: the command", () => {
+  function run(args: string[], opts: { env?: NodeJS.ProcessEnv; interactive?: boolean; cwd: string; onOut?: (t: string) => void }) {
+    let out = "";
+    let err = "";
+    let stop!: () => void;
+    const stopped = new Promise<void>((r) => (stop = r));
+    const io: Io = {
+      cwd: opts.cwd,
+      env: opts.env ?? {},
+      interactive: opts.interactive ?? true,
+      color: false,
+      out: (t) => {
+        out += t;
+        opts.onOut?.(t);
+      },
+      err: (t) => (err += t),
+      untilStopped: () => stopped,
+    };
+    const code = main(["dashboard", ...args], io);
+    return { code, stop, out: () => out, err: () => err };
+  }
+
+  it("refuses to start from an agent's shell or without a terminal", async () => {
+    const repo = makeRepo();
+    init({ cwd: repo, env: {}, launch });
+    const agent = run([], { cwd: repo, env: { CLAUDECODE: "1" } });
+    expect(await agent.code).toBe(1);
+    expect(agent.err()).toMatch(/coding agent's shell\. Only a person can open the dashboard, because it can approve changes/);
+    const piped = run([], { cwd: repo, interactive: false });
+    expect(await piped.code).toBe(1);
+    expect(piped.err()).toMatch(/needs an interactive terminal/);
+    const port = run(["--port", "http"], { cwd: repo });
+    expect(await port.code).toBe(1);
+    expect(port.err()).toMatch(/--port must be a number/);
+  });
+
+  it("prints a one-time link, serves until stopped, then stops", async () => {
+    const repo = makeRepo();
+    init({ cwd: repo, env: {}, launch });
+    let resolveLink!: (u: string) => void;
+    const link = new Promise<string>((r) => (resolveLink = r));
+    const r = run([], { cwd: repo, onOut: (t) => t.match(/http:\/\/127\.0\.0\.1:\d+\/\?key=\S+/) && resolveLink(t.match(/http:\/\/127\.0\.0\.1:\d+\/\?key=\S+/)![0]) });
+    const url = new URL(await link);
+    expect(r.out()).toMatch(/works once, in one browser/);
+    expect(r.out()).toMatch(/Do not paste the link into an agent/);
+    const status = await new Promise<number>((resolve, reject) => {
+      httpRequest({ host: "127.0.0.1", port: url.port, path: url.pathname + url.search, headers: { host: url.host } }, (res) => {
+        res.resume();
+        resolve(res.statusCode ?? 0);
+      })
+        .on("error", reject)
+        .end();
+    });
+    expect(status).toBe(303);
+    r.stop();
+    expect(await r.code).toBe(0);
+    expect(r.out()).toContain("Dashboard stopped.");
+  });
+});
+
+describe("bridge dashboard: done when you can understand and approve a change without reading code", () => {
+  it("a breaking change, its drafts and its requirement read in plain English, and one tick and click sends it", async () => {
+    const { browser, publish, db } = await setup();
+    // An earlier version Cursor already has.
+    const c1 = publish({ ...rename, summary: "Users include an avatar.", endpoints: [{ ...rename.endpoints[0], response_shape: "{ id: number; name: string; email: string }", breaking: false }] });
+    const b = await browser();
+    await b.post(`/c/${c1.id}/decide`, { decision: "approve", confirm: "yes" });
+    getUpdates(db, "cursor");
+    ackUpdate(db, "cursor", c1.id);
+    // Two attempts at the rename; the second absorbs the first.
+    const c2 = publish({ ...rename, summary: "displayName instead of name.", endpoints: [{ ...rename.endpoints[0], response_shape: "{ id: number; displayName: string; email: string }" }] });
+    const c3 = publish();
+    await b.post("/requirements", { title: "Profile page shows full names" });
+    await b.post(`/c/${c3.id}/link`, { requirement: "r1" });
+
+    const shown = text(shownByDefault((await b.get("/")).body));
+    expect(shown).toContain("1 change waiting for your stamp, 1 breaking");
+    expect(shown).toContain(`Includes 1 earlier pending change to the same endpoints ( ${c2.id} ), merged into this one`);
+    expect(shown).toContain("For requirement r1 Profile page shows full names");
+    expect(shown).toContain(`GET /api/users/:id: response removes name; adds fullName (compared with ${c1.id}, the last version they got)`);
+    expect(shown).toContain("Approving also replaces");
+    expect(shown).toMatch(/Published.*Drafts merged c2.*Stamped waiting for you.*Applied by Cursor not yet/);
+    expect(shown).not.toMatch(/: (string|number)/);
+
+    await b.post(`/c/${c3.id}/decide`, { decision: "approve", confirm: "yes" });
+    const update = listUpdates(db, "cursor");
+    expect(update.map((u) => u.id)).toEqual([`${c2.id}+${c3.id}`]); // the draft goes out with it, as one update
+    expect(text(shownByDefault((await b.get(`/c/${c3.id}`)).body))).toMatch(/Stamped cleared.*Applied by Cursor not yet/);
+  });
+});

@@ -17,6 +17,7 @@
     "demo": "npm run build && node scripts/create-demo.js"
   },
   "files": [
+    "assets",
     "bin",
     "dist",
     "demo"

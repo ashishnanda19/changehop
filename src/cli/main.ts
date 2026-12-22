@@ -17,6 +17,8 @@ Review changes (you, not your agents):
   reject <id> [note...]    Reject a change; only its publisher sees it, with your note
   log [--status S] [--agent A] [--limit N]
                            Every change, newest first
+  dashboard [--port N]     The same review in your browser, on this computer only,
+                           with history, each agent's activity and your requirements
 
 Set up:
   init                     Set bridge up in this git repository (safe to run again)
@@ -32,6 +34,7 @@ export interface Io {
   interactive?: boolean;
   ask?: (question: string) => Promise<string>;
   color?: boolean;
+  untilStopped?: () => Promise<void>;
 }
 
 async function askOnTerminal(question: string): Promise<string> {
@@ -105,14 +108,22 @@ function noArgs(command: string, rest: string[]): void {
 
 /** Run one CLI command and return the process exit code. */
 export async function main(argv: string[], partial: Io = defaultIo): Promise<number> {
-  const io: Required<Io> = {
+  const io: Required<Omit<Io, "untilStopped">> = {
     env: process.env,
     interactive: false,
     ask: async () => "",
     color: false,
     ...partial,
   };
-  const cmdIo: commands.CommandIo = { out: io.out, cwd: io.cwd, env: io.env, interactive: io.interactive, ask: io.ask, color: io.color };
+  const cmdIo: commands.CommandIo = {
+    out: io.out,
+    cwd: io.cwd,
+    env: io.env,
+    interactive: io.interactive,
+    ask: io.ask,
+    color: io.color,
+    ...(partial.untilStopped ? { untilStopped: partial.untilStopped } : {}),
+  };
   const [command, ...rest] = argv;
   try {
     switch (command) {
@@ -156,6 +167,12 @@ export async function main(argv: string[], partial: Io = defaultIo): Promise<num
         const { positionals, values } = parse(rest, { status: { type: "string" }, agent: { type: "string" }, limit: { type: "string" } });
         noArgs("log", positionals);
         commands.log(cmdIo, values);
+        return 0;
+      }
+      case "dashboard": {
+        const { positionals, values } = parse(rest, { port: { type: "string" } });
+        noArgs("dashboard", positionals);
+        await commands.dashboard(cmdIo, values);
         return 0;
       }
       default:

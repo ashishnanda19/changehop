@@ -159,3 +159,36 @@ Small technical decisions, made without asking, with the reason. Newest at the b
 
 64. **Agents are told to trust an approved update.** The rule (step 2), the `get_updates` header and the tool description now say the update is complete and human-approved: do not re-read the other agent's code to double-check it, and open the listed files only if something needed is missing. The files line is now "Files, only if you need more than the shapes above". Measured before adopting (EVAL.md): separate branch −39% tokens / −23% cost against no bridge (was −30% / −16%); shared checkout +21% / +11% (was +32% / +11%); 10 of 10 runs passed. prompt.md's step 4 says items list "files to read"; they still list the files, under the new label. To undo: revert this commit's changes to `src/core/guidance.ts` and `src/mcp/format.ts`, then run `bridge init` again.
 
+
+## Feature 1: dashboard (2026-12-22)
+
+65. **The dashboard is server-rendered HTML with no JavaScript, served by `node:http`.** It adds no runtime dependency and needs no build step. Every action is a plain form post followed by a redirect. With no scripts, the Content-Security-Policy can forbid them outright (`default-src 'none'`), which removes the usual way a malicious change summary could act on the page. Everything an agent wrote is HTML-escaped by one small template helper (`src/dashboard/html.ts`).
+
+66. **The one-time link is the login.** `bridge dashboard` makes a random 192-bit key, prints `http://127.0.0.1:PORT/?key=…` and exchanges the key once for a session cookie (`HttpOnly; SameSite=Strict`). There is one session per run. To switch browsers, restart the command. This is the "session link" the user chose. The key never touches the database or disk.
+
+67. **Layered checks on actions.** A POST needs:
+    - the session cookie;
+    - an `Origin` equal to the dashboard's own;
+    - a per-session form token (compared in constant time);
+    - `application/x-www-form-urlencoded` and at most 16 KB;
+    - for a decision, `confirm=yes` from the "I have read this change" box.
+
+    Any request whose `Host` is not `127.0.0.1:PORT` or `localhost:PORT` is refused with 421 (DNS rebinding). `back` redirects accept only paths on the dashboard. Like the CLI checks, this stops other websites and well-behaved agents, not a hostile local program (README).
+
+68. **One form, two buttons, one checkbox.** Approve and reject share the "I have read this change" box and the note field, so the page does not need two confirmation patterns. The box has the HTML `required` attribute, so the browser stops an unticked submit, and the server checks it again. The note is used only on reject.
+
+69. **Requirements are the developer's, not the agents'.** They live in two new tables (migration 5), are created and linked only from the dashboard, and no MCP tool mentions them; a test checks that. A change "is for" the requirements linked to it or to any of its drafts, so merging drafts never loses a link. Requirement text is secret-checked like a change. There is no deletion, only "met" and "reopen", so nothing is lost.
+
+70. **The look is a customs declaration with an officer's stamp** (the user picked it from three sketches). In practice:
+    - numbered boxes in reading order, ending with your decision;
+    - two type sizes, with rank shown by weight, capitals and rules;
+    - two inks plus a stamp colour: blue for Cleared, red for Refused and breaking;
+    - every state is also spelled out in words.
+
+    The stamp appears only where a person decided. Changes that bridge closed itself (merged, replaced, dropped) say so in plain words with no stamp. Public Sans and IBM Plex Mono are self-hosted (OFL, `assets/dashboard/fonts/NOTICE.md`), and IBM Plex Mono is used only inside "Show code". `assets/` is now in the package's `files`. The design record is in DESIGN.md and the brief in `.impeccable/`.
+
+71. **Code stays hidden until opened.** Every change has a closed "Show code" section with the shapes, the typed net change, the merged drafts, the files, the commit and the exact git-check notes. Outside it, the page uses `bridge pending`'s wording (`netLine` with field names only). The git check is summarised in one plain sentence per kind of note, without file names. A test strips closed `<details>` from the page and checks that no types or file names remain.
+
+72. **The page does not refresh while a change is on screen**, because a refresh would lose a ticked box or a half-written note. An empty Waiting page reloads every 20 seconds (a meta refresh, which needs no script), so the user sees new changes when glancing back.
+
+73. **The decision must be on the first screen.** Boxes 4 and 5 sit side by side, as in the sketch, so even the heaviest case shows the whole first change, including Approve, at 1280×800 and at 1440×900. That case is a change with a merged draft, git notes and a linked requirement, and it was checked with impeccable's first-viewport tool. The "link a requirement" forms stay folded until opened, so they never push the decision down. This follows the design review.

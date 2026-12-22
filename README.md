@@ -135,6 +135,7 @@ Reviewing changes (for you, not your agents):
 | `bridge approve <id>`           | Shows the change and asks `[y/N]`. Only then do other agents see it                                   |
 | `bridge reject <id> [note...]`  | Rejects it. Other agents never see it; the publishing agent sees the rejection and your note          |
 | `bridge log`                    | Every change, newest first (`merged` = a draft of a newer change, `dropped` = no net change). Filters: `--status pending\|approved\|rejected\|superseded`, `--agent cursor`, `--limit 20` |
+| `bridge dashboard [--port N]`   | The same review in your browser, on this computer only, with history, what each agent did and your requirements. See [Dashboard](#dashboard) |
 
 Setup:
 
@@ -145,6 +146,21 @@ Setup:
 | `bridge help` | Show help                                                       |
 
 Ids look like `c3`; `3` works too.
+
+## Dashboard
+
+```sh
+bridge dashboard
+```
+
+Run it in your own terminal, not through an agent. It prints a link like `http://127.0.0.1:52817/?key=…`. Open it in your browser. **The link works once, in one browser**; that browser stays signed in until you stop the dashboard with Ctrl+C. To use another browser, stop it and run `bridge dashboard` again. Do not paste the link into an agent: whoever opens it can approve changes.
+
+- **Waiting** shows each pending change as a form with numbered boxes: what changed, why, the requirement it is for, the net change for the other agents, what could break, and your decision. Tick **I have read this change**, then **Approve and send** or **Reject** (with an optional note for the agent). The page has no code on it until you open **Show code**.
+- **History** lists every change with its decision (Cleared, Refused, merged, replaced or dropped) and its requirement.
+- **Agents** shows what each agent did: what it published, which updates it applied, and which it skipped.
+- **Requirements** is where you write down what you asked the agents for. On a change, link it to one (or type a new one). Agents never see requirements.
+
+The page does not refresh while you read; reload it to check for new changes. When nothing is waiting it checks again every 20 seconds.
 
 ## When something is wrong
 
@@ -157,8 +173,9 @@ Nothing reaches another agent until you approve it. bridge enforces this in thre
 - No MCP tool can approve or reject. `publish_change` refuses unknown fields, so an agent cannot set a status either.
 - `bridge approve` and `bridge reject` refuse to run without an interactive terminal (piped input, as an agent's shell tool uses, is refused). They also refuse inside Claude Code's shell (`CLAUDECODE=1`) or any shell with `BRIDGE_AGENT` set. `approve` also asks you to confirm.
 - The rules bridge installs tell agents never to run these commands.
+- `bridge dashboard` has the same terminal checks. It listens on 127.0.0.1 only and needs the one-time link it prints. Its forms work only from its own page (same origin, a per-session form token and the "I have read this change" box), so another website cannot approve for you.
 
-**However, the agents have shell access to the same machine, so this is not a security boundary.** An agent that is trying to get around it could, for example, fake a terminal (`script`, `expect`), unset those variables, or edit `.bridge/bridge.db` directly. Treat approval as protection against mistakes and over-eager agents, not against a hostile one.
+**However, the agents have shell access to the same machine, so this is not a security boundary.** An agent that is trying to get around it could, for example, fake a terminal (`script`, `expect`), unset those variables, read the dashboard link from your terminal's scrollback or process memory, or edit `.bridge/bridge.db` directly. Treat approval as protection against mistakes and over-eager agents, not against a hostile one.
 
 bridge never stores secrets on purpose: published changes are checked for keys, tokens and `.env` values, and refused if any are found. The check is pattern-based, so it is a safety net and not a guarantee.
 

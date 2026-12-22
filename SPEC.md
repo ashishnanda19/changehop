@@ -24,7 +24,7 @@ TypeScript, Node, a stdio MCP server using the official MCP SDK, SQLite, a CLI i
 
 ## CLI
 
-`bridge init`, `pending`, `show`, `approve`, `reject`, `log`.
+`bridge init`, `pending`, `show`, `approve`, `reject`, `log`, `dashboard`.
 
 ## RULES
 
@@ -35,7 +35,7 @@ TypeScript, Node, a stdio MCP server using the official MCP SDK, SQLite, a CLI i
 
 ## NOT IN VERSION 1
 
-Dashboard, vector store, skills, file locking, cloud sync, a third agent.
+Vector store, skills, file locking, cloud sync, a third agent. (The dashboard was added as Feature 1; see below.)
 
 ## RESOLVED DECISIONS (answers to the first review, 2026-12-22)
 
@@ -80,3 +80,33 @@ Where these conflict with the sections above, these win.
 ### Package and tests
 - The package stays local and unpublished for now.
 - Tests use Vitest. Each test gets a temporary database and a temporary git repo, plus at least one end-to-end test over stdio.
+
+## FEATURE 1: DASHBOARD (2026-12-22)
+
+`bridge dashboard` serves a local web page for reviewing changes. It shows pending changes, history and what each agent did, in plain English, next to the requirement each change was meant to meet. The developer can record requirements, link changes to them, and approve or reject from the page. Done when: you can understand and approve a change without reading code.
+
+### What it shows
+- **Waiting** (the start page): every pending change as a declaration with numbered boxes, oldest first. The boxes are what changed, why, the requirement, the net change for the other agents, what could break, and your decision. The same plain-English wording as `bridge pending`: field names only, no shapes or types. A strip at the foot shows where the change is: published, drafts merged, stamped, applied by each other agent.
+- **A change** (`/c/c12`): the same declaration, for any change, including decided ones with their stamp, your note and which agents applied it.
+- **History**: every change, newest first, with its decision, requirement, publisher and time, filterable by decision.
+- **Agents**: what each agent did, newest first. That covers changes it published, updates it applied, and updates it skipped because they were undone or replaced. Each event is shown next to the linked requirement.
+- **Requirements**: record what you asked for (title up to 200 characters, optional details up to 2000), see the linked changes and their decisions, and mark requirements met or reopen them.
+- **Code stays hidden until you open it.** Shapes, files, commits and the exact git-check notes are inside a closed "Show code" section on every change. Outside it, the git check is summarised in words.
+
+### Requirements
+- Only the developer records requirements and links changes to them. No MCP tool reads or writes them, and agents never see them.
+- A change counts as meeting the requirements linked to it and to its drafts.
+- Requirement text is checked for secrets and `.env` values like every other text field, and refused if it contains one.
+- Migration 5 adds `requirements` and `change_requirements`. Existing data is unchanged.
+
+### Who can use it
+- It binds to 127.0.0.1 only. `--port N` picks a port; by default it picks a free one.
+- Like `bridge approve`, it starts only from an interactive terminal that is not a coding agent's shell.
+- It prints a one-time link with a random key. The first browser to open it gets a session cookie (HttpOnly, SameSite=Strict) and the key stops working. Every page needs that session.
+- Requests addressed to any host other than `127.0.0.1:PORT` or `localhost:PORT` are refused, which stops DNS-rebinding pages.
+- Actions need a form post with the page's own Origin, a per-session form token, and, to approve or reject, the "I have read this change" box ticked.
+- The page has no JavaScript. Its headers forbid scripts, framing, outside form targets, referrers and caching.
+- As with the CLI, this keeps other websites and well-behaved agents out. It is not a boundary against a hostile program running as the same user (README).
+
+### Not in this feature
+Notifications, editing a change before approval, remote access, and agents reading requirements.

@@ -98,6 +98,22 @@ export const MIGRATIONS: readonly string[] = [
   `ALTER TABLE changes ADD COLUMN draft_of INTEGER REFERENCES changes (seq);
    ALTER TABLE changes ADD COLUMN dropped_reason TEXT CHECK (dropped_reason IS NULL OR dropped_reason = 'no-net-change');
    CREATE INDEX changes_draft_of ON changes (draft_of);`,
+  // 5: requirements (what the developer asked for), recorded and linked to
+  // changes by the developer in the dashboard. Agents never read or write these.
+  `CREATE TABLE requirements (
+     seq         INTEGER PRIMARY KEY AUTOINCREMENT,
+     title       TEXT NOT NULL CHECK (length(title) BETWEEN 1 AND 200),
+     details     TEXT NOT NULL DEFAULT '' CHECK (length(details) <= 2000),
+     created_at  TEXT NOT NULL,
+     done_at     TEXT
+   ) STRICT;
+
+   CREATE TABLE change_requirements (
+     change_seq       INTEGER NOT NULL REFERENCES changes (seq) ON DELETE CASCADE,
+     requirement_seq  INTEGER NOT NULL REFERENCES requirements (seq) ON DELETE CASCADE,
+     linked_at        TEXT NOT NULL,
+     PRIMARY KEY (change_seq, requirement_seq)
+   ) STRICT;`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

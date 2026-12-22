@@ -39,7 +39,7 @@ describe("schema", () => {
     const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all() as Array<{ name: string }>)
       .map((t) => t.name)
       .filter((n) => !n.startsWith("sqlite_"));
-    expect(tables).toEqual(["acks", "agents", "change_endpoints", "change_files", "change_reverts", "change_warnings", "changes"]);
+    expect(tables).toEqual(["acks", "agents", "change_endpoints", "change_files", "change_requirements", "change_reverts", "change_warnings", "changes", "requirements"]);
     db.close();
   });
 

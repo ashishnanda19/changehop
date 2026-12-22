@@ -1,0 +1,471 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-22T06:22:14+00:00",
+  "title": "Design System: bridge",
+  "extensions": {
+    "colorMeta": {
+      "ground": {
+        "role": "neutral",
+        "displayName": "Ground",
+        "canonical": "#e9eee6",
+        "cssVar": "--ground",
+        "tonalRamp": [
+          "#0b0b0a",
+          "#252725",
+          "#444642",
+          "#646763",
+          "#878a85",
+          "#abafa9",
+          "#ced3cb",
+          "#ebf0e8"
+        ]
+      },
+      "form": {
+        "role": "neutral",
+        "displayName": "Form Stock",
+        "canonical": "#f6f8f3",
+        "cssVar": "--form",
+        "tonalRamp": [
+          "#0b0b0a",
+          "#252725",
+          "#444642",
+          "#646763",
+          "#878a85",
+          "#abafa9",
+          "#ced3cb",
+          "#ebf0e8"
+        ]
+      },
+      "field": {
+        "role": "neutral",
+        "displayName": "Field White",
+        "canonical": "#ffffff",
+        "cssVar": "--field",
+        "tonalRamp": [
+          "#0b0b0a",
+          "#252725",
+          "#444642",
+          "#646763",
+          "#878a85",
+          "#abafa9",
+          "#ced3cb",
+          "#ebf0e8"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#1b2420",
+        "cssVar": "--ink",
+        "tonalRamp": [
+          "#060d0a",
+          "#202925",
+          "#3f4743",
+          "#606865",
+          "#848b88",
+          "#a9b0ad",
+          "#cdd2d0",
+          "#ebf0ee"
+        ]
+      },
+      "ink-2": {
+        "role": "neutral",
+        "displayName": "Ink 2",
+        "canonical": "#3d4a44",
+        "cssVar": "--ink-2",
+        "tonalRamp": [
+          "#060d0a",
+          "#202925",
+          "#3f4743",
+          "#606865",
+          "#848b88",
+          "#a9b0ad",
+          "#cdd2d0",
+          "#ebf0ee"
+        ]
+      },
+      "ink-3": {
+        "role": "neutral",
+        "displayName": "Ink 3",
+        "canonical": "#56625c",
+        "cssVar": "--ink-3",
+        "tonalRamp": [
+          "#060d0a",
+          "#202925",
+          "#3f4743",
+          "#606865",
+          "#848b88",
+          "#a9b0ad",
+          "#cdd2d0",
+          "#ebf0ee"
+        ]
+      },
+      "rule-soft": {
+        "role": "neutral",
+        "displayName": "Rule Soft",
+        "canonical": "#b9c4bc",
+        "cssVar": "--rule-soft",
+        "tonalRamp": [
+          "#060d0a",
+          "#202925",
+          "#3f4743",
+          "#606865",
+          "#848b88",
+          "#a9b0ad",
+          "#cdd2d0",
+          "#ebf0ee"
+        ]
+      },
+      "rule-faint": {
+        "role": "neutral",
+        "displayName": "Rule Faint",
+        "canonical": "#9aa79f",
+        "cssVar": "--rule-faint",
+        "tonalRamp": [
+          "#060d0a",
+          "#202925",
+          "#3f4743",
+          "#606865",
+          "#848b88",
+          "#a9b0ad",
+          "#cdd2d0",
+          "#ebf0ee"
+        ]
+      },
+      "customs-green": {
+        "role": "primary",
+        "displayName": "Customs Green",
+        "canonical": "#1f4b3f",
+        "cssVar": "--bar",
+        "tonalRamp": [
+          "#001009",
+          "#042e24",
+          "#234e42",
+          "#496f63",
+          "#709287",
+          "#98b6ac",
+          "#bed8cf",
+          "#def5ed"
+        ]
+      },
+      "customs-green-deep": {
+        "role": "primary",
+        "displayName": "Customs Green Deep",
+        "canonical": "#163a30",
+        "cssVar": "--bar-deep",
+        "tonalRamp": [
+          "#001009",
+          "#042e24",
+          "#234e42",
+          "#496f63",
+          "#709287",
+          "#98b6ac",
+          "#bed8cf",
+          "#def5ed"
+        ]
+      },
+      "bar-ink": {
+        "role": "neutral",
+        "displayName": "Bar Ink",
+        "canonical": "#f1f6ef",
+        "cssVar": "--bar-ink",
+        "tonalRamp": [
+          "#001009",
+          "#042e24",
+          "#234e42",
+          "#496f63",
+          "#709287",
+          "#98b6ac",
+          "#bed8cf",
+          "#def5ed"
+        ]
+      },
+      "bar-ink-2": {
+        "role": "neutral",
+        "displayName": "Bar Ink 2",
+        "canonical": "#d3e3d9",
+        "cssVar": "--bar-ink-2",
+        "tonalRamp": [
+          "#001009",
+          "#042e24",
+          "#234e42",
+          "#496f63",
+          "#709287",
+          "#98b6ac",
+          "#bed8cf",
+          "#def5ed"
+        ]
+      },
+      "stamp-blue": {
+        "role": "tertiary",
+        "displayName": "Stamp Blue",
+        "canonical": "#2b3f9e",
+        "cssVar": "--stamp",
+        "tonalRamp": [
+          "#04003c",
+          "#101867",
+          "#263995",
+          "#465eb7",
+          "#6b84d5",
+          "#92abf3",
+          "#b8cfff",
+          "#d8edff"
+        ]
+      },
+      "stamp-red": {
+        "role": "tertiary",
+        "displayName": "Stamp Red",
+        "canonical": "#b3261e",
+        "cssVar": "--refuse",
+        "tonalRamp": [
+          "#2e0000",
+          "#590000",
+          "#860002",
+          "#b62b22",
+          "#d85d4f",
+          "#f9897b",
+          "#ffb2a4",
+          "#ffd4c6"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "heading": {
+        "displayName": "Heading",
+        "purpose": "Page title, uppercase; declaration headings at the same size without capitals."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Box content and all reading text; 600 for What changed."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Small capital box labels, rail labels, ledger heads, stamp word."
+      },
+      "small": {
+        "displayName": "Small",
+        "purpose": "Times, hints, field labels, lifecycle strip, rail events."
+      },
+      "code": {
+        "displayName": "Code",
+        "purpose": "Shapes, files and commits inside Show code only."
+      }
+    },
+    "shadows": [],
+    "borders": [
+      {
+        "name": "rule",
+        "value": "1.5px solid #1b2420",
+        "purpose": "Outside of forms, heads, buttons, fields, flashes."
+      },
+      {
+        "name": "hair",
+        "value": "1px solid #1b2420",
+        "purpose": "Lines between boxes."
+      },
+      {
+        "name": "soft",
+        "value": "1px solid #b9c4bc",
+        "purpose": "List row dividers, code blocks."
+      },
+      {
+        "name": "step",
+        "value": "3px solid (Rule Soft or Customs Green), top only",
+        "purpose": "Lifecycle steps."
+      },
+      {
+        "name": "ring",
+        "value": "1.5px dashed #9aa79f",
+        "purpose": "Empty stamp slot."
+      },
+      {
+        "name": "stamp",
+        "value": "2px solid currentColor",
+        "purpose": "Stamps."
+      }
+    ],
+    "focus": [
+      {
+        "name": "focus-ring",
+        "value": "3px solid #2b3f9e, offset 2px (0 on fields; Bar Ink on the bar)",
+        "purpose": "Every focusable element."
+      }
+    ],
+    "motion": [
+      {
+        "name": "press",
+        "value": "transform: translateY(1px) on :active, no transition",
+        "purpose": "Button press; removed under prefers-reduced-motion."
+      },
+      {
+        "name": "stamp-tilt",
+        "value": "rotate(-3deg | -1.5deg | -4deg | 2deg) via classes tilt-0..3 from change number mod 4",
+        "purpose": "Static stamp angle, stable across visits."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "stack-rail",
+        "value": "64rem"
+      },
+      {
+        "name": "stack-boxes",
+        "value": "40rem"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Approve Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one primary action: approve and send the change.",
+      "html": "<button class=\"ds-btn ds-btn-primary\">Approve and send to Cursor</button>",
+      "css": ":root{--ground:#e9eee6;--form:#f6f8f3;--field:#fff;--ink:#1b2420;--ink-2:#3d4a44;--ink-3:#56625c;--rule-soft:#b9c4bc;--rule-faint:#9aa79f;--bar:#1f4b3f;--bar-deep:#163a30;--bar-ink:#f1f6ef;--bar-ink-2:#d3e3d9;--stamp:#2b3f9e;--refuse:#b3261e;--sans:'Public Sans','Helvetica Neue',Arial,sans-serif;--mono:'IBM Plex Mono',ui-monospace,Menlo,monospace} .ds-btn{font:700 1rem/1.2 var(--sans);cursor:pointer;padding:.625rem 1rem;border:1.5px solid var(--ink);border-radius:0;background:var(--field);color:var(--ink)} .ds-btn:hover{background:var(--ground)} .ds-btn:focus-visible{outline:3px solid var(--stamp);outline-offset:2px} .ds-btn:active{transform:translateY(1px)} .ds-btn-primary{background:var(--bar);border-color:var(--bar);color:var(--bar-ink)} .ds-btn-primary:hover{background:var(--bar-deep);border-color:var(--bar-deep)}"
+    },
+    {
+      "name": "Reject Button",
+      "kind": "button",
+      "refersTo": "button-refuse",
+      "description": "Reject and return to the sending agent with the note.",
+      "html": "<button class=\"ds-btn ds-btn-refuse\">Reject and return to Claude Code</button>",
+      "css": ":root{--ground:#e9eee6;--form:#f6f8f3;--field:#fff;--ink:#1b2420;--ink-2:#3d4a44;--ink-3:#56625c;--rule-soft:#b9c4bc;--rule-faint:#9aa79f;--bar:#1f4b3f;--bar-deep:#163a30;--bar-ink:#f1f6ef;--bar-ink-2:#d3e3d9;--stamp:#2b3f9e;--refuse:#b3261e;--sans:'Public Sans','Helvetica Neue',Arial,sans-serif;--mono:'IBM Plex Mono',ui-monospace,Menlo,monospace} .ds-btn{font:700 1rem/1.2 var(--sans);cursor:pointer;padding:.625rem 1rem;border:1.5px solid var(--ink);border-radius:0;background:var(--field);color:var(--ink)} .ds-btn:hover{background:var(--ground)} .ds-btn:focus-visible{outline:3px solid var(--stamp);outline-offset:2px} .ds-btn:active{transform:translateY(1px)} .ds-btn-refuse{background:transparent;border-color:var(--refuse);color:var(--refuse)} .ds-btn-refuse:hover{background:var(--refuse);color:var(--field)}"
+    },
+    {
+      "name": "Plain Small Button",
+      "kind": "button",
+      "refersTo": "button-small",
+      "description": "Secondary actions inside boxes, such as Link.",
+      "html": "<button class=\"ds-btn ds-btn-small\">Link</button>",
+      "css": ":root{--ground:#e9eee6;--form:#f6f8f3;--field:#fff;--ink:#1b2420;--ink-2:#3d4a44;--ink-3:#56625c;--rule-soft:#b9c4bc;--rule-faint:#9aa79f;--bar:#1f4b3f;--bar-deep:#163a30;--bar-ink:#f1f6ef;--bar-ink-2:#d3e3d9;--stamp:#2b3f9e;--refuse:#b3261e;--sans:'Public Sans','Helvetica Neue',Arial,sans-serif;--mono:'IBM Plex Mono',ui-monospace,Menlo,monospace} .ds-btn{font:700 1rem/1.2 var(--sans);cursor:pointer;padding:.625rem 1rem;border:1.5px solid var(--ink);border-radius:0;background:var(--field);color:var(--ink)} .ds-btn:hover{background:var(--ground)} .ds-btn:focus-visible{outline:3px solid var(--stamp);outline-offset:2px} .ds-btn:active{transform:translateY(1px)} .ds-btn-small{font-size:.8125rem;padding:.375rem .75rem}"
+    },
+    {
+      "name": "Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Text inputs, selects and the note field.",
+      "html": "<label class=\"ds-fl\" for=\"ds-n\">Note for Claude Code, sent only if you reject</label><textarea class=\"ds-input\" id=\"ds-n\" rows=\"1\" placeholder=\"What should Claude Code change?\"></textarea>",
+      "css": ":root{--ground:#e9eee6;--form:#f6f8f3;--field:#fff;--ink:#1b2420;--ink-2:#3d4a44;--ink-3:#56625c;--rule-soft:#b9c4bc;--rule-faint:#9aa79f;--bar:#1f4b3f;--bar-deep:#163a30;--bar-ink:#f1f6ef;--bar-ink-2:#d3e3d9;--stamp:#2b3f9e;--refuse:#b3261e;--sans:'Public Sans','Helvetica Neue',Arial,sans-serif;--mono:'IBM Plex Mono',ui-monospace,Menlo,monospace} .ds-fl{display:block;font:400 .8125rem/1.5 var(--sans);color:var(--ink-2)} .ds-input{display:block;width:100%;margin-top:.25rem;font:400 1rem/1.4 var(--sans);color:var(--ink);background:var(--field);border:1.5px solid var(--ink);border-radius:0;padding:.375rem .5rem;resize:vertical} .ds-input::placeholder{color:var(--ink-3)} .ds-input:focus-visible{outline:3px solid var(--stamp);outline-offset:0}"
+    },
+    {
+      "name": "Top Bar",
+      "kind": "nav",
+      "refersTo": "top-bar",
+      "description": "Customs green band with bridge, the four pages, and the repo and branch.",
+      "html": "<header class=\"ds-bar\"><a class=\"ds-brand\" href=\"#\">bridge</a><nav><a href=\"#\" aria-current=\"page\">Waiting (2)</a><a href=\"#\">History</a><a href=\"#\">Agents</a><a href=\"#\">Requirements</a></nav><span class=\"ds-where\">shop · main</span></header>",
+      "css": ":root{--ground:#e9eee6;--form:#f6f8f3;--field:#fff;--ink:#1b2420;--ink-2:#3d4a44;--ink-3:#56625c;--rule-soft:#b9c4bc;--rule-faint:#9aa79f;--bar:#1f4b3f;--bar-deep:#163a30;--bar-ink:#f1f6ef;--bar-ink-2:#d3e3d9;--stamp:#2b3f9e;--refuse:#b3261e;--sans:'Public Sans','Helvetica Neue',Arial,sans-serif;--mono:'IBM Plex Mono',ui-monospace,Menlo,monospace} .ds-bar{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem 1.75rem;min-height:3.5rem;padding:.5rem 2rem;background:var(--bar);color:var(--bar-ink);font:400 1rem/1.5 var(--sans)} .ds-brand{color:var(--bar-ink);font-weight:800;letter-spacing:.02em;text-decoration:none} .ds-bar nav{display:flex;gap:.25rem 1.5rem} .ds-bar nav a{color:var(--bar-ink-2);text-decoration:none;padding:.25rem 0;border-bottom:2px solid transparent} .ds-bar nav a:hover{color:var(--bar-ink);border-bottom-color:var(--bar-ink-2)} .ds-bar nav a[aria-current=page]{color:var(--bar-ink);font-weight:700;border-bottom-color:var(--bar-ink)} .ds-bar a:focus-visible{outline:3px solid var(--bar-ink);outline-offset:2px} .ds-where{margin-left:auto;color:var(--bar-ink-2);font-size:.8125rem}"
+    },
+    {
+      "name": "Declaration",
+      "kind": "card",
+      "refersTo": "declaration",
+      "description": "A change as a ruled customs form with numbered plain-English boxes.",
+      "html": "<article class=\"ds-decl\"><header class=\"ds-head\"><strong>c4</strong> <span class=\"ds-meta\">from Claude Code to Cursor · just now</span> <span class=\"ds-breaking\"><b>Breaking</b> Cursor's code will stop working until it is updated.</span></header><div class=\"ds-boxes\"><section class=\"ds-box ds-wide\"><h3><span class=\"ds-n\">1</span> What changed</h3><p class=\"ds-say\">Users have fullName instead of name.</p></section><section class=\"ds-box ds-left\"><h3><span class=\"ds-n\">2</span> Why</h3><p>Product settled on fullName.</p></section><section class=\"ds-box\"><h3><span class=\"ds-n\">3</span> For requirement</h3><p><b>r1</b> Profile page shows each user's full name</p></section></div></article>",
+      "css": ":root{--ground:#e9eee6;--form:#f6f8f3;--field:#fff;--ink:#1b2420;--ink-2:#3d4a44;--ink-3:#56625c;--rule-soft:#b9c4bc;--rule-faint:#9aa79f;--bar:#1f4b3f;--bar-deep:#163a30;--bar-ink:#f1f6ef;--bar-ink-2:#d3e3d9;--stamp:#2b3f9e;--refuse:#b3261e;--sans:'Public Sans','Helvetica Neue',Arial,sans-serif;--mono:'IBM Plex Mono',ui-monospace,Menlo,monospace} .ds-decl{background:var(--form);border:1.5px solid var(--ink);color:var(--ink);font:400 1rem/1.5 var(--sans)} .ds-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:.25rem 1rem;padding:.75rem 1rem;border-bottom:1.5px solid var(--ink)} .ds-meta{color:var(--ink-3)} .ds-breaking{color:var(--refuse)} .ds-breaking b{text-transform:uppercase;letter-spacing:.06em;font-weight:800} .ds-boxes{display:grid;grid-template-columns:1fr 1fr} .ds-box{padding:.5rem 1rem .75rem;border-bottom:1px solid var(--ink);min-width:0} .ds-box p{margin:.25rem 0 0} .ds-left{border-right:1px solid var(--ink)} .ds-wide{grid-column:1/-1} .ds-box h3{margin:0;font-size:.8125rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-2)} .ds-n{display:inline-block;min-width:1.25rem;color:var(--ink);font-weight:800} .ds-say{font-weight:600}"
+    },
+    {
+      "name": "Stamp",
+      "kind": "custom",
+      "refersTo": "stamp-cleared",
+      "description": "The officer's stamp; only where a person approved or rejected.",
+      "html": "<span class=\"ds-stamp ds-cleared\"><span class=\"ds-word\">Cleared</span><span class=\"ds-date\">2026-12-22 11:49</span></span> <span class=\"ds-stamp ds-refused ds-tilt-2\"><span class=\"ds-word\">Refused</span><span class=\"ds-date\">2026-12-22 11:49</span></span>",
+      "css": ":root{--ground:#e9eee6;--form:#f6f8f3;--field:#fff;--ink:#1b2420;--ink-2:#3d4a44;--ink-3:#56625c;--rule-soft:#b9c4bc;--rule-faint:#9aa79f;--bar:#1f4b3f;--bar-deep:#163a30;--bar-ink:#f1f6ef;--bar-ink-2:#d3e3d9;--stamp:#2b3f9e;--refuse:#b3261e;--sans:'Public Sans','Helvetica Neue',Arial,sans-serif;--mono:'IBM Plex Mono',ui-monospace,Menlo,monospace} .ds-stamp{display:inline-grid;justify-items:center;transform:rotate(-3deg);border:2px solid currentColor;padding:.125rem .5rem;line-height:1.25;font-family:var(--sans);margin:.5rem} .ds-tilt-2{transform:rotate(-4deg)} .ds-cleared{color:var(--stamp)} .ds-refused{color:var(--refuse)} .ds-word{font-size:.8125rem;font-weight:800;text-transform:uppercase;letter-spacing:.1em} .ds-date{font-size:.8125rem;font-variant-numeric:tabular-nums}"
+    },
+    {
+      "name": "Stamp Slot",
+      "kind": "custom",
+      "refersTo": "declaration",
+      "description": "Empty slot beside box 6, waiting for the stamp.",
+      "html": "<div class=\"ds-slot\"><span class=\"ds-sl\">For your stamp</span><span class=\"ds-ring\">Not yet stamped</span></div>",
+      "css": ":root{--ground:#e9eee6;--form:#f6f8f3;--field:#fff;--ink:#1b2420;--ink-2:#3d4a44;--ink-3:#56625c;--rule-soft:#b9c4bc;--rule-faint:#9aa79f;--bar:#1f4b3f;--bar-deep:#163a30;--bar-ink:#f1f6ef;--bar-ink-2:#d3e3d9;--stamp:#2b3f9e;--refuse:#b3261e;--sans:'Public Sans','Helvetica Neue',Arial,sans-serif;--mono:'IBM Plex Mono',ui-monospace,Menlo,monospace} .ds-slot{display:grid;gap:.5rem;padding:.625rem 1rem 1rem;width:17rem;color:var(--ink-3);background:var(--form);font:400 .8125rem/1.5 var(--sans)} .ds-ring{display:grid;place-items:center;height:5.5rem;border:1.5px dashed var(--rule-faint)}"
+    },
+    {
+      "name": "Lifecycle Strip",
+      "kind": "custom",
+      "refersTo": "declaration",
+      "description": "Four fixed steps at the foot of every declaration.",
+      "html": "<ol class=\"ds-life\"><li class=\"ds-done\"><b>Published</b><span>2026-12-22 11:49</span></li><li class=\"ds-done\"><b>Drafts merged</b><span>c3</span></li><li><b>Stamped</b><span>waiting for you</span></li><li><b>Applied by Cursor</b><span>not yet</span></li></ol>",
+      "css": ":root{--ground:#e9eee6;--form:#f6f8f3;--field:#fff;--ink:#1b2420;--ink-2:#3d4a44;--ink-3:#56625c;--rule-soft:#b9c4bc;--rule-faint:#9aa79f;--bar:#1f4b3f;--bar-deep:#163a30;--bar-ink:#f1f6ef;--bar-ink-2:#d3e3d9;--stamp:#2b3f9e;--refuse:#b3261e;--sans:'Public Sans','Helvetica Neue',Arial,sans-serif;--mono:'IBM Plex Mono',ui-monospace,Menlo,monospace} .ds-life{list-style:none;margin:0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:0 .75rem;padding:.625rem 1rem .75rem;background:var(--form);font:400 .8125rem/1.5 var(--sans);color:var(--ink-3)} .ds-life li{border-top:3px solid var(--rule-soft);padding-top:.375rem} .ds-life li.ds-done{border-top-color:var(--bar);color:var(--ink)} .ds-life b,.ds-life span{display:block} .ds-life b{font-weight:700}"
+    },
+    {
+      "name": "Mark",
+      "kind": "chip",
+      "refersTo": "stamp-cleared",
+      "description": "Inline state words in lists and the ledger.",
+      "html": "<span class=\"ds-mark ds-mc\">Approved</span> · <span class=\"ds-mark ds-mr\">Rejected</span> · <span class=\"ds-mark ds-mw\">Waiting</span> · <span class=\"ds-mark ds-mq\">Draft, merged into c4</span>",
+      "css": ":root{--ground:#e9eee6;--form:#f6f8f3;--field:#fff;--ink:#1b2420;--ink-2:#3d4a44;--ink-3:#56625c;--rule-soft:#b9c4bc;--rule-faint:#9aa79f;--bar:#1f4b3f;--bar-deep:#163a30;--bar-ink:#f1f6ef;--bar-ink-2:#d3e3d9;--stamp:#2b3f9e;--refuse:#b3261e;--sans:'Public Sans','Helvetica Neue',Arial,sans-serif;--mono:'IBM Plex Mono',ui-monospace,Menlo,monospace} .ds-mark{font:700 1rem/1.5 var(--sans)} .ds-mc{color:var(--stamp)} .ds-mr{color:var(--refuse)} .ds-mw{color:var(--ink);text-decoration:underline dashed var(--ink-3);text-underline-offset:.25em} .ds-mq{color:var(--ink-3);font-weight:400}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Customs Declaration",
+    "overview": "Each change is a declaration that crosses from one agent to another. The developer is the officer who reads it and stamps it. The page is a printed form, not a dashboard. It has no cards, tiles or charts.\n\nThe form's ruled lines are the structure. Dark ink rules on pale green form stock make numbered boxes with small capital labels. A customs green bar runs across the top. The only colour beyond the two inks is the stamp: blue when a change is cleared, red when it is refused or breaking. The page has no JavaScript, so nothing moves except a button pressed by one pixel.\n\nPlain English comes first. Code stays inside a closed \"Show code\" section until the developer opens it. The stamp is the signature mark. It appears only where a person made the decision.",
+    "keyCharacteristics": [
+      "A ruled form with two inks, on pale green stock.",
+      "Numbered boxes 1 to 6, written in plain English.",
+      "A tilted stamp, only where a person decided.",
+      "Square corners and flat paper. No shadows.",
+      "Two type sizes. Rank comes from weight, capitals and rules.",
+      "Change codes (c12) are the address everywhere."
+    ],
+    "rules": [
+      {
+        "name": "The Two Inks Rule",
+        "body": "Text and rules are Ink on Form Stock. Blue and red are stamp colours and mean cleared and refused or breaking. Never use them for decoration.",
+        "section": "colors"
+      },
+      {
+        "name": "The Words Carry Meaning Rule",
+        "body": "Colour never carries meaning alone. \"Breaking\", \"Breaks:\", \"Cleared\" and \"Refused\" are written. A waiting mark has a dashed underline. A done lifecycle step also has a hidden \"(done)\" for screen readers.",
+        "section": "colors"
+      },
+      {
+        "name": "The Two Sizes Rule",
+        "body": "There are two sizes: 1rem and 0.8125rem. Rank comes from weight, capitals and rules, never from a third size.",
+        "section": "typography"
+      },
+      {
+        "name": "The Mono Stays Inside Rule",
+        "body": "Monospace appears only inside Show code.",
+        "section": "typography"
+      },
+      {
+        "name": "The Decision First Rule",
+        "body": "Nothing about requirements or code is open above box 6. Linking a requirement is a closed disclosure in box 3. Code is a closed disclosure below the strip.",
+        "section": "layout"
+      },
+      {
+        "name": "The Fixed Strip Rule",
+        "body": "The lifecycle strip always shows the same steps in the same place: Published, Drafts merged, Stamped, Applied.",
+        "section": "layout"
+      },
+      {
+        "name": "The Flat Paper Rule",
+        "body": "No box-shadow, no blur, no gradients. If something needs to stand apart, give it a rule.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Stamp Means a Person Rule",
+        "body": "A stamp appears only where a person approved or rejected. Changes bridge closed itself (drafts, dropped) get a plain grey mark and the line \"No stamp: bridge closed this, not you\".",
+        "section": "shapes"
+      }
+    ],
+    "dos": [
+      "Do build every surface as ruled form stock: Form Stock (#f6f8f3) with a 1.5px Ink (#1b2420) rule, hairlines between parts.",
+      "Do number the boxes and write their contents in plain English, in short sentences.",
+      "Do write state words out: \"Breaking\", \"Cleared\", \"Refused\", \"Not yet stamped\".",
+      "Do use change codes (c12) as links to the change everywhere they appear.",
+      "Do keep box 6 and its stamp slot in the first viewport, with nothing about requirements or code open above it.",
+      "Do keep Approve behind \"I have read this change\"."
+    ],
+    "donts": [
+      "Don't round any corner. Radius is 0.",
+      "Don't add shadows, blur or gradients.",
+      "Don't add a third type size. Use 1rem and 0.8125rem only.",
+      "Don't use monospace outside Show code.",
+      "Don't show a stamp where bridge closed a change by itself.",
+      "Don't use Stamp Blue or Stamp Red for decoration, or let colour carry meaning alone.",
+      "Don't add cards, tiles, charts or anything that looks like SaaS analytics.",
+      "Don't add JavaScript or inline styles. The CSP forbids them; variation such as stamp tilt is done with classes."
+    ]
+  }
+}
