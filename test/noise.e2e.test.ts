@@ -1,0 +1,168 @@
+// Step 4 end to end: Claude Code iterates on an endpoint over MCP, the human
+// approves in the CLI, and Cursor receives only the final shape.
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { afterEach, describe, expect, it } from "vitest";
+import { main, type Io } from "../src/cli/main.js";
+import { init } from "../src/core/init.js";
+import { git, makeRepo, writeFile } from "./helpers.js";
+
+const BIN = fileURLToPath(new URL("../bin/bridge.js", import.meta.url));
+const clients: Client[] = [];
+afterEach(async () => {
+  await Promise.all(clients.splice(0).map((c) => c.close()));
+});
+
+async function agent(name: string, repo: string) {
+  const client = new Client({ name, version: "0" });
+  await client.connect(
+    new StdioClientTransport({
+      command: process.execPath,
+      args: [BIN, "mcp"],
+      env: { ...(process.env as Record<string, string>), BRIDGE_AGENT: name, BRIDGE_WORKTREE: repo },
+    }),
+  );
+  clients.push(client);
+  return async (tool: string, args: Record<string, unknown> = {}) => {
+    const r = await client.callTool({ name: tool, arguments: args });
+    return { text: (r.content as Array<{ text: string }>)[0]!.text, isError: r.isError === true };
+  };
+}
+
+async function bridge(repo: string, args: string[]) {
+  let out = "";
+  const io: Io = { cwd: repo, env: {}, interactive: true, color: false, out: (t) => (out += t), err: (t) => (out += t), ask: async () => "y" };
+  await main(args, io);
+  return out;
+}
+
+const APP = `import express from "express";
+const app = express();
+app.get("/api/users/:id", (req, res) => {
+  res.json({ id: 1, name: "Ada", email: "ada@example.com" });
+});
+app.post("/api/users", (req, res) => {
+  res.status(201).json(req.body);
+});
+`;
+
+function setup() {
+  const repo = makeRepo();
+  writeFile(join(repo, "backend", "app.js"), APP);
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "app");
+  init({ cwd: repo, env: {}, launch: { command: process.execPath, args: [BIN, "mcp"] } });
+  const edit = (from: string, to: string) => {
+    const path = join(repo, "backend", "app.js");
+    writeFileSync(path, readFileSync(path, "utf8").replace(from, to));
+  };
+  return { repo, edit };
+}
+
+const endpoint = (response_shape: string, breaking: boolean) => ({
+  method: "GET",
+  path: "/api/users/:id",
+  request_shape: "none",
+  response_shape,
+  breaking,
+});
+
+describe("done when: only the final shape arrives", () => {
+  it("three iterations reach Cursor as one update with the last shape", async () => {
+    const { repo, edit } = setup();
+    const claude = await agent("claude-code", repo);
+    const cursor = await agent("cursor", repo);
+
+    edit('name: "Ada"', 'fullName: "Ada"');
+    await claude("publish_change", {
+      summary: "GET /api/users/:id returns fullName instead of name.",
+      reason: "Product wants full names.",
+      endpoints: [endpoint("{ id: number; fullName: string; email: string }", true)],
+      files: ["backend/app.js"],
+    });
+    git(repo, "commit", "-qam", "rename");
+    edit('email: "ada@example.com"', 'email: "ada@example.com", avatarUrl: ""');
+    await claude("publish_change", {
+      summary: "GET /api/users/:id also returns avatarUrl.",
+      reason: "Profile pictures.",
+      endpoints: [endpoint("{ id: number; fullName: string; email: string; avatarUrl: string }", false)],
+      files: ["backend/app.js"],
+    });
+    git(repo, "commit", "-qam", "avatar");
+    edit('avatarUrl: ""', 'avatarUrl: "", createdAt: ""');
+    await claude("publish_change", {
+      summary: "GET /api/users/:id also returns createdAt.",
+      reason: "Show join dates.",
+      endpoints: [endpoint("{ id: number; fullName: string; email: string; avatarUrl: string; createdAt: string }", false)],
+      files: ["backend/app.js"],
+    });
+
+    for (const id of ["c1", "c2", "c3"]) expect(await bridge(repo, ["approve", id])).toContain(`Approved ${id}.`);
+
+    const updates = await cursor("get_updates");
+    expect(updates.text).toContain("1 update to handle");
+    expect(updates.text).toContain("c1+c2+c3  BREAKING  from claude-code");
+
+    const details = await cursor("get_details", { id: "c1+c2+c3" });
+    expect(details.text).toContain("Response: { id: number; fullName: string; email: string; avatarUrl: string; createdAt: string }");
+    expect(details.text).not.toContain("Response: { id: number; fullName: string; email: string }\n");
+    expect(details.text.match(/Response:/g)).toHaveLength(1);
+    expect(details.text).toContain("BREAKING: callers of the old version stop working");
+
+    expect((await cursor("ack_update", { id: "c1+c2+c3" })).text).toContain("No updates left.");
+    expect((await cursor("get_updates")).text).toContain("No new updates");
+  });
+
+  it("a change and its undo never reach Cursor, and the human sees why", async () => {
+    const { repo, edit } = setup();
+    const claude = await agent("claude-code", repo);
+    const cursor = await agent("cursor", repo);
+
+    edit('name: "Ada"', 'fullName: "Ada"');
+    await claude("publish_change", {
+      summary: "Renamed name to fullName.",
+      reason: "Try it out.",
+      endpoints: [endpoint("{ id: number; fullName: string; email: string }", true)],
+      files: ["backend/app.js"],
+    });
+    await bridge(repo, ["approve", "c1"]);
+    git(repo, "commit", "-qam", "rename");
+    edit('fullName: "Ada"', 'name: "Ada"');
+    const undo = await claude("publish_change", {
+      summary: "Back to name.",
+      reason: "The mobile app still reads name.",
+      endpoints: [endpoint("{ id: number; name: string; email: string }", true)],
+      files: ["backend/app.js"],
+      reverts: ["c1"],
+    });
+    expect(undo.text).toContain("It undoes c1. Agents that never applied those will get neither.");
+    expect(await bridge(repo, ["pending"])).toContain("Undoes: c1. Agents that never applied it will get neither.");
+    await bridge(repo, ["approve", "c2"]);
+
+    const updates = await cursor("get_updates");
+    expect(updates.text).toContain("No new updates.");
+    expect(updates.text).toContain("- c2 undid c1, which you never applied, so nothing changed for you.");
+    expect(await bridge(repo, ["show", "c1"])).toContain("Handled by: Cursor (skipped: undone before they applied it)");
+  });
+
+  it("the agent and the human are told about a route that changed but was not published", async () => {
+    const { repo, edit } = setup();
+    const claude = await agent("claude-code", repo);
+    edit('name: "Ada"', 'fullName: "Ada"');
+    edit("res.status(201).json(req.body);", "res.status(201).json({ ...req.body, fullName: req.body.name });");
+    const published = await claude("publish_change", {
+      summary: "Renamed name to fullName.",
+      reason: "Product wants full names.",
+      endpoints: [endpoint("{ id: number; fullName: string; email: string }", true)],
+      files: ["backend/app.js"],
+    });
+    expect(published.text).toContain("Check against git (the user will see these too):");
+    expect(published.text).toContain("- POST /api/users changed in backend/app.js (line 6) but is not in endpoints.");
+    const pending = await bridge(repo, ["pending"]);
+    expect(pending).toContain("Check against git:");
+    expect(pending).toContain("? POST /api/users changed in backend/app.js (line 6) but is not in endpoints.");
+  });
+});

@@ -63,6 +63,34 @@ export const MIGRATIONS: readonly string[] = [
      acked_at    TEXT NOT NULL,
      PRIMARY KEY (agent_id, change_seq)
    ) STRICT;`,
+
+  // 3: less noise. approved_at marks changes that were ever approved (a
+  // superseded change may or may not have been). acks.auto_reason is set
+  // when bridge, not the agent, marked a change as handled (it was reverted
+  // or replaced). Reverts and git-diff warnings are stored per change.
+  // git_snapshot is a commit of the publisher's working tree at publish time
+  // (`git stash create`), so the next diff starts exactly where this one ended.
+  `ALTER TABLE changes ADD COLUMN approved_at TEXT;
+   ALTER TABLE changes ADD COLUMN git_snapshot TEXT;
+   UPDATE changes SET approved_at = decided_at
+     WHERE status = 'approved' OR (status = 'superseded' AND decided_at IS NOT NULL);
+
+   ALTER TABLE acks ADD COLUMN auto_reason TEXT CHECK (auto_reason IN ('reverted', 'replaced'));
+
+   CREATE TABLE change_reverts (
+     change_seq   INTEGER NOT NULL REFERENCES changes (seq) ON DELETE CASCADE,
+     reverts_seq  INTEGER NOT NULL REFERENCES changes (seq) ON DELETE CASCADE,
+     PRIMARY KEY (change_seq, reverts_seq),
+     CHECK (reverts_seq < change_seq)
+   ) STRICT;
+
+   CREATE TABLE change_warnings (
+     change_seq  INTEGER NOT NULL REFERENCES changes (seq) ON DELETE CASCADE,
+     position    INTEGER NOT NULL,
+     kind        TEXT NOT NULL CHECK (kind IN ('file-unchanged', 'unpublished-route', 'no-diff')),
+     message     TEXT NOT NULL,
+     PRIMARY KEY (change_seq, position)
+   ) STRICT;`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

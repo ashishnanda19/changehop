@@ -4,7 +4,7 @@ bridge lets one developer run several coding agents on one git repo. When one ag
 
 Version 1 covers API changes made by **Claude Code** (backend) and used by **Cursor** (frontend). Everything runs locally: no accounts, no telemetry.
 
-> **Status: step 3 of 5 (human approval).** Agents publish API changes, you review them with `bridge pending`, and only the ones you approve reach the other agent. See [PROGRESS.md](PROGRESS.md). Publishing and reading updates arrive in step 2, and approval in step 3. See [PROGRESS.md](PROGRESS.md).
+> **Status: step 4 of 5 (less noise).** Agents publish API changes, you review them with `bridge pending`, and only the ones you approve reach the other agent, merged so that only the final shape arrives. See [PROGRESS.md](PROGRESS.md). Publishing and reading updates arrive in step 2, and approval in step 3. See [PROGRESS.md](PROGRESS.md).
 
 ## Requirements
 
@@ -100,12 +100,26 @@ If your agents work in separate git worktrees, run `bridge init` once in each wo
 | Tool             | What it does                                                                                                   |
 | ---------------- | -------------------------------------------------------------------------------------------------------------- |
 | `ping`           | Shows which agent you are, the repo root, your branch and the other agents                                     |
-| `publish_change` | Stores an API change: `summary`, `reason`, `endpoints` (`method`, `path`, `request_shape`, `response_shape`, `breaking`) and `files`. Branch and commit are recorded automatically |
-| `get_updates`    | Lists approved changes from other agents that you have not acknowledged, breaking first. Never shows your own changes, except your rejected ones |
-| `get_details`    | Shows one change in full, including the complete shapes                                                        |
-| `ack_update`     | Marks a change as handled, so it leaves `get_updates`                                                          |
+| `publish_change` | Stores an API change: `summary`, `reason`, `endpoints` (`method`, `path`, `request_shape`, `response_shape`, `breaking`), `files`, and optionally `reverts` (ids of the agent's own earlier changes that this one undoes). Branch and commit are recorded automatically, and the change is checked against git |
+| `get_updates`    | Lists approved changes from other agents that you have not acknowledged, breaking first, with the noise taken out (see below). Never shows your own changes, except your rejected ones |
+| `get_details`    | Shows one update in full, with the complete final shapes. Accepts `c3` or a merged id such as `c1+c3`           |
+| `ack_update`     | Marks an update as handled, so it leaves `get_updates`. Accepts `c3` or `c1+c3`                                  |
 
 Incomplete input is refused with a message that names each missing field, for example `Missing field: endpoints[0].response_shape`. A change that contains a secret (an API key, a token, a password, or a value from your `.env`) is refused and nothing is stored.
+
+## Less noise
+
+What an agent receives is cut down to what it still needs:
+
+- **Merged:** several approved changes from one agent to the same endpoints arrive as one update, for example `c1+c2+c3`, showing **only the final shapes**. Each change's one-line summary is kept as history.
+- **Never cut a breaking change:** an endpoint in a merged update counts as breaking if *any* change in it was breaking. When a long history is shortened, every breaking change stays listed.
+- **Reverted:** a change and the change that undoes it cancel out for an agent that never applied the first one. The publisher can say so (`reverts: ["c4"]`), and bridge also notices on its own when an endpoint ends up exactly where it was before.
+- **Replaced:** if an agent handled a newer change to the same endpoints, older ones it never got are settled automatically.
+- **Checked against git:** when an agent publishes, bridge compares the change with the git diff since that agent's previous publish. It warns about **routes that changed but were not published**, and about listed files that did not change. The warnings go to the agent straight away and to you in `bridge pending`. They are advice only; nothing is blocked.
+
+Anything bridge skips is listed under "Skipped, nothing for you to do", and `bridge show` records it (for example "Cursor (skipped: undone before they applied it)").
+
+Route detection understands one-line `app.get("/path", ...)`-style routes (Express, Fastify shorthand, Hono, Koa router) in server files. It does not yet understand file-based routing such as Next.js, or routes defined across several lines.
 
 ## Commands
 

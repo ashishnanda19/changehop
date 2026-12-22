@@ -91,3 +91,32 @@ Small technical decisions, made without asking, with the reason. Newest at the b
 40. **No MCP tool can change a status.** There are no approve or reject tools, `publish_change` refuses unknown fields such as `status`, and the server returns "There is no bridge tool called ..." for anything else. Tests check all three.
 
 41. **The rejection note is stored as `reject_reason` and is not checked for secrets.** It is the human's own text. It is shown only to the publishing agent.
+
+## Step 4: Less noise (2026-12-22)
+
+42. **Merging happens when an agent reads, per agent, and is never stored.** What counts as noise depends on what each agent has already handled, so `get_updates` builds the view for the caller. Approved changes from one publisher that share an endpoint are grouped (transitively: c1 touches A and B, c2 touches B and C, so both are one group). The group gets an id like `c1+c2`, the latest shape of each endpoint wins, and files are combined. Changes from different publishers are never merged. `get_details` on any member returns the whole group, saying so. `ack_update` acknowledges exactly the ids it is given.
+
+43. **Never cut a breaking change.** In a merged update, an endpoint is breaking if any member broke it. When a history has more than 5 changes, every breaking change and the latest are kept, and the rest become "(+N smaller non-breaking changes; the shapes include them)".
+
+44. **Changes that were superseded after approval are now delivered as part of a merged update.** Before, they were hidden. Hiding them lost the story (for example, "name became fullName became displayName" read as only "fullName became displayName" to someone who still had `name`). The final shapes are the same either way. Superseding still matters to the human (`pending`, `show`, `log`). A new `approved_at` column tells "approved, then superseded" apart from "withdrawn while pending", and withdrawn changes are never shown to anyone else.
+
+45. **Reverts are both declared and detected.**
+    - **Declared:** a new optional `reverts` field on `publish_change`. It accepts only the publisher's own changes that were not rejected.
+    - **Detected:** a group whose every endpoint ends with exactly the request and response shape it had before the group (ignoring spacing and trailing semicolons) is a no-op.
+
+    An agent that never applied the undone change gets neither change. An agent that applied it gets the undo. An undo that also changes other endpoints is still delivered; only the undone change is dropped. Approving an undo withdraws an undone change that is still pending. In a real run, Claude Code used `reverts` without being told to, because of the rule.
+
+46. **Replaced.** If an agent acknowledged a newer change that covers every endpoint of an older change it never handled, the older one is settled.
+
+47. **Dropped changes are recorded as automatic acknowledgements**, with `acks.auto_reason` set to `reverted` or `replaced`, so they never come back. This is why `get_updates` now writes (its `readOnlyHint` is false); `get_details` still only reads. The agent is told what was skipped and why, and `bridge show` says it too.
+
+48. **The git check is advice, never a gate.**
+    - **What it diffs against:** normally the working-tree snapshot taken at the agent's previous publish on this branch (`git stash create`, which changes nothing). This gives exactly "what changed since you last published", committed or not. If git has garbage-collected the snapshot, it falls back to that publish's commit. Without an earlier publish, it uses HEAD (if the listed files have uncommitted edits) or HEAD~1.
+    - **Warnings:** `unpublished-route` (a route changed but is not in `endpoints`, noting if its file is missing from `files`), `file-unchanged` (a listed file has no changes), and `no-diff` (nothing changed at all).
+    - **Where they go:** stored with the change, returned to the agent, and shown in `bridge pending` and `show`. Any failure inside the check returns no warnings. `.bridge/` is never counted as a change.
+
+49. **Route detection is a heuristic, kept small on purpose.** It matches one-line `<name>.<method>("/path"` definitions, only in files that look like server code (they mention express, fastify, hono, koa-router or `Router(`), so frontend `axios.get("/api/...")` calls are ignored. A route "owns" the lines up to the next route. It counts as changed if a changed line falls inside it on either side of the diff, or if it was added or removed. Published paths match routes after normalizing parameters (`:id`, `{id}`), and a route mounted under a prefix matches by suffix. Known gaps: multi-line definitions, `app.route()` chains, file-based routing (Next.js), and changes in data files such as `store.js`, which cannot be attributed to a route. Those simply produce no warning.
+
+50. **A real run found a false warning, and it is now fixed.** When a change was published *before* being committed, the next diff started from the commit before it. Undoing the change then looked like "no changes". Snapshotting the working tree at each publish (#48) fixed it, and a regression test covers it.
+
+51. **Migration 3** adds `changes.approved_at` (filled in from `decided_at` for approved changes and changes superseded after approval), `changes.git_snapshot`, `acks.auto_reason`, `change_reverts` and `change_warnings`.

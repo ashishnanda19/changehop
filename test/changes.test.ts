@@ -2,12 +2,10 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { registerAgent } from "../src/core/agents.js";
+import { ackUpdate, getDetails, listUpdates } from "../src/core/updates.js";
 import {
-  ackUpdate,
   approveChange,
   AUTO_APPROVE,
-  getDetails,
-  listUpdates,
   loadChange,
   parseId,
   publishChange,
@@ -207,7 +205,7 @@ describe("get_updates", () => {
     publishChange(as("claude-code"), input());
     rejectChange(db, 1, "Use camelCase");
     expect(ids(db, "claude-code")).toEqual(["c1"]);
-    expect(listUpdates(db, "claude-code")[0]!.rejectReason).toBe("Use camelCase");
+    expect(listUpdates(db, "claude-code")[0]!.latest.rejectReason).toBe("Use camelCase");
     ackUpdate(db, "claude-code", "c1");
     expect(ids(db, "claude-code")).toEqual([]);
   });
@@ -238,7 +236,7 @@ describe("approval: nothing unapproved reaches another agent", () => {
     publishChange(as("claude-code"), input());
     approveChange(db, 1);
     expect(ids(db, "cursor")).toEqual(["c1"]);
-    expect(getDetails(db, "cursor", "c1").status).toBe("approved");
+    expect(getDetails(db, "cursor", "c1").item.latest.status).toBe("approved");
   });
 
   it("approve and reject only work on pending changes, with a next step", () => {
@@ -257,31 +255,36 @@ describe("approval: nothing unapproved reaches another agent", () => {
   });
 });
 
-describe("superseding", () => {
-  it("a newer approved change on the same endpoint replaces the older one", () => {
+describe("superseding (for the human) and merging (for the reader)", () => {
+  it("a newer approved change on the same endpoint supersedes the older one; the reader gets one merged update", () => {
     const { db, as } = setup();
     publishApproved(as("claude-code"), input());
-    const second = publishApproved(as("claude-code"), input({ summary: "Now also returns avatarUrl." }));
+    const second = publishApproved(as("claude-code"), input({ summary: "Now also returns avatarUrl." }, { response_shape: "{ id: number; fullName: string; email: string; avatarUrl: string }" }));
     expect(second.superseded).toEqual(["c1"]);
     expect(loadChange(db, 1)!.status).toBe("superseded");
     expect(loadChange(db, 1)!.supersededBy).toBe(2);
-    expect(ids(db, "cursor")).toEqual(["c2"]);
+    const [update] = listUpdates(db, "cursor");
+    expect(update!.id).toBe("c1+c2");
+    expect(update!.endpoints.map((e) => e.responseShape)).toEqual(["{ id: number; fullName: string; email: string; avatarUrl: string }"]);
   });
 
-  it("keeps an older change that the newer one only partly covers", () => {
+  it("does not supersede an older change that the newer one only partly covers, but still merges them", () => {
     const { db, as } = setup();
     const both = input();
     both.endpoints.push({ ...both.endpoints[0]!, path: "/api/users" });
     publishApproved(as("claude-code"), both);
     expect(publishApproved(as("claude-code"), input()).superseded).toEqual([]);
-    expect(ids(db, "cursor")).toEqual(["c1", "c2"]);
+    expect(loadChange(db, 1)!.status).toBe("approved");
+    expect(ids(db, "cursor")).toEqual(["c1+c2"]);
   });
 
-  it("never lets a non-breaking change hide a breaking one", () => {
+  it("does not supersede a breaking change with a non-breaking one; the merged update stays breaking", () => {
     const { db, as } = setup();
     publishApproved(as("claude-code"), input({}, { breaking: true }));
     expect(publishApproved(as("claude-code"), input({}, { breaking: false })).superseded).toEqual([]);
-    expect(ids(db, "cursor")).toEqual(["c1", "c2"]);
+    const [update] = listUpdates(db, "cursor");
+    expect(update!.id).toBe("c1+c2");
+    expect(update!.breaking).toBe(true);
   });
 
   it("does not supersede another agent's change", () => {
@@ -291,14 +294,14 @@ describe("superseding", () => {
     expect(loadChange(db, 1)!.status).toBe("approved");
   });
 
-  it("a pending change never hides an approved one; the newer one replaces it only once approved", () => {
+  it("a pending change never hides an approved one; the newer one joins only once approved", () => {
     const { db, as } = setup();
     publishApproved(as("claude-code"), input());
     publishChange(as("claude-code"), input({ summary: "Second version." }));
     expect(ids(db, "cursor")).toEqual(["c1"]);
     expect(loadChange(db, 1)!.status).toBe("approved");
     expect(approveChange(db, 2)).toEqual(["c1"]);
-    expect(ids(db, "cursor")).toEqual(["c2"]);
+    expect(ids(db, "cursor")).toEqual(["c1+c2"]);
   });
 
   it("a rejected newer change leaves the approved one in place", () => {
@@ -328,14 +331,14 @@ describe("get_details and ack_update", () => {
     const { db, as } = setup();
     publishApproved(as("claude-code"), input());
     db.exec("UPDATE changes SET status = 'pending'");
-    expect(getDetails(db, "claude-code", "c1").status).toBe("pending");
+    expect(getDetails(db, "claude-code", "c1").item.latest.status).toBe("pending");
   });
 
   it("acknowledging twice is harmless", () => {
     const { db, as } = setup();
     publishApproved(as("claude-code"), input());
-    expect(ackUpdate(db, "cursor", "c1").alreadyAt).toBeNull();
-    expect(ackUpdate(db, "cursor", "c1").alreadyAt).toMatch(/^\d{4}-/);
+    expect(ackUpdate(db, "cursor", "c1").newlyAcked).toEqual(["c1"]);
+    expect(ackUpdate(db, "cursor", "c1").newlyAcked).toEqual([]);
   });
 
   it("refuses to acknowledge your own approved change", () => {
@@ -348,6 +351,7 @@ describe("get_details and ack_update", () => {
     const { db, as } = setup();
     publishApproved(as("claude-code"), input());
     publishApproved(as("claude-code"), input());
-    expect(ackUpdate(db, "cursor", "c1").change.status).toBe("superseded");
+    expect(ackUpdate(db, "cursor", "c1").ids).toEqual(["c1"]);
+    expect(loadChange(db, 1)!.status).toBe("superseded");
   });
 });

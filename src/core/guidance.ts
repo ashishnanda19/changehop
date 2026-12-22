@@ -15,10 +15,13 @@ export const GUIDANCE_BODY = `This project uses bridge (the "bridge" MCP server)
 2. For each update, call \`get_details\` with its id. Then change the code that uses those endpoints so it matches the new request and response shapes exactly.
 3. When your code matches, call \`ack_update\` with that id. Do not acknowledge an update you have not applied.
 
+Updates to the same endpoints may arrive merged, with an id like \`c1+c3\`: apply the final shapes it shows and acknowledge it with that same id.
+
 **After you change any API route, request shape or response shape:**
 - Call \`publish_change\` before you finish. List every changed endpoint with its complete request and response shape after the change, not just the difference: the other agent may not have your files.
 - Set \`breaking: true\` if code using the old version stops working (renamed or removed fields, changed types, removed routes).
-- Publish once per logical change.
+- Publish once per logical change. If you undo an earlier change of yours, publish the undo with \`reverts: ["c4"]\` (its id).
+- If the reply lists routes that changed in git but are not in your change, publish those too.
 - A published change waits for the user's approval before other agents see it. Tell the user its id so they can review it with \`bridge pending\`.
 
 **Never:**

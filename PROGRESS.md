@@ -6,8 +6,8 @@
 | ---- | ---- | ------ |
 | 1 | Foundation: setup, database, ping, `bridge init`, demo app, README | Done |
 | 2 | Tools: publish_change, get_updates, get_details, ack_update, agent rules | Done |
-| 3 | Approval CLI: pending, approve, reject, log | **Done, waiting for your check** |
-| 4 | Less noise: diff checks, merging, reverts | Not started |
+| 3 | Approval CLI: pending, approve, reject, log | Done |
+| 4 | Less noise: diff checks, merging, reverts | **Done, waiting for your check** |
 | 5 | EVAL.md | Guide written (2026-12-22); runs not done yet |
 
 ## Step 1: Foundation (2026-12-22)
@@ -81,9 +81,33 @@ Verified for real (2026-12-22, fresh demo, real terminal through a pty): `bridge
 5. Optional: ask Claude Code *Check bridge for updates.* It sees the rejection and your note.
 6. Optional control: have Claude Code publish another change, run `bridge approve c2`, and check that Cursor picks that one up.
 
+## Step 4: Less noise (2026-12-22)
+
+**Done when:** only the final shape arrives.
+
+Built:
+- **Merged updates:** approved changes from one agent that share endpoints arrive as one update (`c1+c2+c3`) with only the final shapes. Each change's one-line summary stays as history.
+- **Breaking changes never cut:** a merged endpoint is breaking if any change in it was, and shortened histories keep every breaking change.
+- **Reverted changes dropped:** through a new optional `reverts` field, or detected when an endpoint ends exactly where it started. The reader is told what was skipped.
+- **Replaced changes dropped:** older changes covered by a newer one the reader already handled.
+- **Claims checked against git:** at publish, against a snapshot of the previous publish. Routes that changed but were not published, listed files that did not change, and "no changes at all" are reported to the agent and in `bridge pending` and `show`. These are advice, not errors.
+- Rules and tool descriptions now explain merged ids and `reverts`.
+
+Tests: 182 passing. New tests cover route detection, the git check (matching claims, unpublished, new and removed routes, unchanged files, no diff, committed changes, "since the previous publish", undoing an uncommitted change, frontend code ignored), merging (chains, publishers kept apart, pending excluded, merged ids for details and acks), never cutting a breaking change, declared and detected reverts, replaced changes, refused `reverts`, the database upgrade, and end to end over MCP: three iterations reach Cursor as one update with only the last shape; a change and its undo never reach Cursor; an unpublished route is reported to the agent and in `bridge pending`.
+
+Verified for real (2026-12-22, fresh demo): Claude Code's rename produced no warnings, so there were no false alarms on a real edit. Asked to undo it, Claude Code published `reverts: ["c1"]` without being told to. After both were approved, Cursor's `get_updates` returned nothing, with "c2 undid c1, which you never applied". That run also exposed a false "no changes" warning, which is now fixed (DECISIONS #50).
+
+### How to try step 4
+1. `cd ~/Desktop/Bridge && npm run build`, then `npm run demo -- ~/bridge-demo-4`.
+2. Claude Code, as three separate requests: *Rename the user field `name` to `fullName` in the backend API.*, then *Add an `avatarUrl` string to users in the backend API.*, then *Add a `createdAt` ISO date to users in the backend API.* (each time: "Only edit files in backend/").
+3. Your terminal: `bridge pending`, then approve each change (`bridge approve c1`, and so on).
+4. Cursor, new Agent chat: *Show each user's avatar next to their name.* It should get **one** update, `c1+c2+c3`, with the final shape only, and use `fullName`.
+5. Undo: ask Claude Code *Undo the createdAt change in the backend.* Approve it, then ask Cursor to check for updates. If Cursor had not handled the createdAt change yet, it gets nothing; otherwise it gets the undo.
+6. Unpublished route: change a route in `backend/app.js` by hand, then ask Claude Code to publish a change that doesn't list it. `bridge pending` shows "Check against git".
+
 ## Step 5: Evaluation guide (2026-12-22)
 
-[EVAL.md](EVAL.md) describes 5 frontend tasks on the demo app: a renamed field, a new field plus an unrelated change, a new endpoint with a changed request, pagination, and a new error format. Each task is run once with Cursor reading the backend itself (through a matching "explore the backend" rule) and once with bridge, recording Cursor tokens, whether it worked, hand corrections, and publish quality. Step 4 (less noise) has not been built yet, so these runs measure bridge as of step 3.
+[EVAL.md](EVAL.md) describes 5 frontend tasks on the demo app: a renamed field, a new field plus an unrelated change, a new endpoint with a changed request, pagination, and a new error format. Each task is run once with Cursor reading the backend itself (through a matching "explore the backend" rule) and once with bridge, recording Cursor tokens, whether it worked, hand corrections, and publish quality. Run it now that step 4 is built; record the bridge commit in the guide.
 
 ### Open items
 - DECISIONS #3 (the server starts on setup errors) and #23 (stricter superseding) are still flagged for your review.

@@ -1,0 +1,309 @@
+/**
+ * What one agent (the reader) still has to handle, with the noise taken
+ * out. Rules, in order:
+ *
+ * 1. Only changes that a human approved reach another agent. A publisher
+ *    also sees its own rejected changes until it acknowledges them.
+ * 2. Reverted: a change and the change that undoes it (declared with
+ *    `reverts`, or detected because an endpoint ended up exactly where it
+ *    was) cancel out for a reader who never applied the first one.
+ * 3. Replaced: a change whose every endpoint has a newer change from the
+ *    same publisher that the reader already handled needs nothing more.
+ * 4. Merged: the rest, from one publisher, that share an endpoint become
+ *    one update ("c1+c3") showing only the final shapes. An endpoint is
+ *    breaking if any change in the update broke it, so merging never
+ *    hides a breaking change.
+ *
+ * Steps 2 and 3 are recorded as automatic acknowledgements (acks with an
+ * auto_reason), so dropped changes never come back as noise.
+ */
+import { isBreaking, formatId, hydrate, loadChange, parseIds, type Change, type ChangeRow, type Endpoint } from "./changes.js";
+import { now, transaction, type Db } from "./db.js";
+import { BridgeError } from "./errors.js";
+
+export interface MergedEndpoint extends Endpoint {
+  /** Id of the change the final shape comes from. */
+  from: string;
+}
+
+export interface UpdateItem {
+  /** "c3", or "c1+c3" when several changes were merged. */
+  id: string;
+  kind: "update" | "rejected";
+  /** Oldest first. */
+  members: Change[];
+  latest: Change;
+  fromAgent: string;
+  breaking: boolean;
+  endpoints: MergedEndpoint[];
+  files: string[];
+}
+
+export interface Dropped {
+  ids: string[];
+  reason: "reverted" | "replaced";
+  note: string;
+}
+
+export interface ReaderView {
+  items: UpdateItem[];
+  dropped: Dropped[];
+}
+
+const key = (e: { method: string; path: string }) => `${e.method} ${e.path}`;
+
+/** Shapes compare equal if they differ only in spacing or a trailing semicolon. */
+export function sameShape(a: string, b: string): boolean {
+  const norm = (s: string) =>
+    s
+      .replace(/\s+/g, " ")
+      .replace(/\s*([{}[\]();:,|<>?])\s*/g, "$1")
+      .replace(/;([}\]])/g, "$1")
+      .replace(/;$/, "")
+      .trim();
+  return norm(a) === norm(b);
+}
+
+/** Combine changes (any order) into one update; the latest shape of each endpoint wins. */
+export function merge(changes: Change[], kind: UpdateItem["kind"] = "update"): UpdateItem {
+  const members = [...changes].sort((a, b) => a.seq - b.seq);
+  const latest = members[members.length - 1]!;
+  const endpoints = new Map<string, MergedEndpoint>();
+  for (const c of members) {
+    for (const e of c.endpoints) {
+      const wasBreaking = endpoints.get(key(e))?.breaking ?? false;
+      endpoints.set(key(e), { ...e, breaking: e.breaking || wasBreaking, from: c.id });
+    }
+  }
+  const list = [...endpoints.values()];
+  return {
+    id: members.map((c) => c.id).join("+"),
+    kind,
+    members,
+    latest,
+    fromAgent: latest.fromAgent,
+    breaking: list.some((e) => e.breaking),
+    endpoints: list,
+    files: [...new Set(members.flatMap((c) => c.files))].sort(),
+  };
+}
+
+function rows(db: Db, sql: string, params: Record<string, string | number>): Change[] {
+  return (db.prepare(sql).all(params) as unknown as ChangeRow[]).map((r) => hydrate(db, r));
+}
+
+/** Approved (now or before being superseded), from someone else. */
+const EVER_APPROVED = "c.approved_at IS NOT NULL AND c.status IN ('approved', 'superseded')";
+
+function ackState(db: Db, me: string): Map<number, string | null> {
+  const list = db.prepare("SELECT change_seq, auto_reason FROM acks WHERE agent_id = ?").all(me) as Array<{
+    change_seq: number;
+    auto_reason: string | null;
+  }>;
+  return new Map(list.map((a) => [a.change_seq, a.auto_reason]));
+}
+
+/**
+ * Build the reader's view. With `record`, dropped changes are acknowledged
+ * automatically so they never return; get_updates and ack_update record,
+ * get_details only looks.
+ */
+export function readerView(db: Db, me: string, record: boolean): ReaderView {
+  const acks = ackState(db, me);
+  // "Applied" = the reader acknowledged it, or bridge marked it replaced by something the reader acknowledged.
+  const applied = (seq: number) => acks.has(seq) && acks.get(seq) !== "reverted";
+
+  let open = rows(
+    db,
+    `SELECT c.* FROM changes c WHERE c.from_agent != :me AND ${EVER_APPROVED}
+       AND NOT EXISTS (SELECT 1 FROM acks a WHERE a.agent_id = :me AND a.change_seq = c.seq)
+     ORDER BY c.seq`,
+    { me },
+  );
+  const dropped: Dropped[] = [];
+  const drop = (changes: Change[], reason: Dropped["reason"], note: string) => {
+    if (changes.length === 0) return;
+    const seqs = new Set(changes.map((c) => c.seq));
+    open = open.filter((c) => !seqs.has(c.seq));
+    dropped.push({ ids: changes.map((c) => c.id), reason, note });
+    if (record) {
+      const insert = db.prepare("INSERT OR IGNORE INTO acks (agent_id, change_seq, acked_at, auto_reason) VALUES (?, ?, ?, ?)");
+      for (const c of changes) {
+        insert.run(me, c.seq, now(), reason);
+        acks.set(c.seq, reason);
+      }
+    }
+  };
+
+  // 2a. Declared reverts.
+  for (const undo of [...open].reverse()) {
+    if (!undo.reverts.length || !open.some((c) => c.seq === undo.seq)) continue;
+    const undone = open.filter((c) => undo.reverts.includes(c.seq));
+    const ids = undo.reverts.map(formatId).join(", ");
+    if (undo.reverts.some(applied)) {
+      // The reader applied what is being undone, so it needs the undo; the undone changes themselves are moot.
+      drop(undone, "reverted", `${undone.map((c) => c.id).join(", ")} ${undone.length === 1 ? "was" : "were"} undone by ${undo.id}, which you still need to apply.`);
+      continue;
+    }
+    const undoneEndpoints = new Set(
+      undo.reverts.flatMap((seq) => loadChange(db, seq)?.endpoints.map(key) ?? []),
+    );
+    const onlyUndoes = undo.endpoints.every((e) => undoneEndpoints.has(key(e)));
+    drop(
+      onlyUndoes ? [...undone, undo] : undone,
+      "reverted",
+      onlyUndoes
+        ? `${undo.id} undid ${ids}, which you never applied, so nothing changed for you.`
+        : `${ids} ${undo.reverts.length === 1 ? "was" : "were"} undone by ${undo.id}; only ${undo.id} matters for you.`,
+    );
+  }
+
+  // 3. Replaced by a newer change the reader already handled.
+  const later = rows(db, `SELECT c.* FROM changes c WHERE c.from_agent != :me AND ${EVER_APPROVED} ORDER BY c.seq`, { me });
+  for (const c of [...open]) {
+    const covered = c.endpoints.every((e) =>
+      later.some((n) => n.seq > c.seq && n.fromAgent === c.fromAgent && applied(n.seq) && n.endpoints.some((x) => key(x) === key(e))),
+    );
+    if (c.endpoints.length && covered) drop([c], "replaced", `${c.id} was replaced by a newer change you already handled.`);
+  }
+
+  // 4. Group by publisher and shared endpoints (union-find).
+  const parent = new Map<number, number>(open.map((c) => [c.seq, c.seq]));
+  const find = (x: number): number => (parent.get(x) === x ? x : find(parent.get(x)!));
+  const owner = new Map<string, number>();
+  for (const c of open) {
+    for (const e of c.endpoints) {
+      const k = `${c.fromAgent} ${key(e)}`;
+      if (owner.has(k)) parent.set(find(c.seq), find(owner.get(k)!));
+      else owner.set(k, c.seq);
+    }
+  }
+  const groups = new Map<number, Change[]>();
+  for (const c of open) groups.set(find(c.seq), [...(groups.get(find(c.seq)) ?? []), c]);
+
+  // 2b. Detected reverts: every endpoint ended exactly where it was before the group.
+  const items: UpdateItem[] = [];
+  for (const members of groups.values()) {
+    const item = merge(members);
+    const first = item.members[0]!.seq;
+    const backToStart = item.endpoints.every((e) => {
+      const before = [...later].reverse().find((n) => n.seq < first && n.fromAgent === item.fromAgent && n.endpoints.some((x) => key(x) === key(e)));
+      const shape = before?.endpoints.find((x) => key(x) === key(e));
+      return shape !== undefined && sameShape(shape.requestShape, e.requestShape) && sameShape(shape.responseShape, e.responseShape);
+    });
+    if (backToStart) {
+      drop(item.members, "reverted", `${item.id} ended exactly where the API was before, so nothing changed for you.`);
+    } else {
+      items.push(item);
+    }
+  }
+
+  // 1b. Own rejected changes, one by one.
+  const rejected = rows(
+    db,
+    `SELECT c.* FROM changes c WHERE c.from_agent = :me AND c.status = 'rejected'
+       AND NOT EXISTS (SELECT 1 FROM acks a WHERE a.agent_id = :me AND a.change_seq = c.seq)
+     ORDER BY c.seq`,
+    { me },
+  ).map((c) => merge([c], "rejected"));
+
+  const order = (a: UpdateItem, b: UpdateItem) => Number(b.breaking) - Number(a.breaking) || a.members[0]!.seq - b.members[0]!.seq;
+  return { items: [...items.sort(order), ...rejected], dropped };
+}
+
+/** get_updates: the reader's view, recording any changes it dropped. */
+export function listUpdates(db: Db, me: string): UpdateItem[] {
+  return getUpdates(db, me).items;
+}
+
+export function getUpdates(db: Db, me: string): ReaderView {
+  return transaction(db, () => readerView(db, me, true));
+}
+
+// ---------------------------------------------------------------------------
+// One update in full, and acknowledging it
+// ---------------------------------------------------------------------------
+
+/** Can this agent see this change? Nothing unapproved reaches another agent. */
+function hiddenReason(change: Change, me: string): string | null {
+  if (change.fromAgent === me) return null;
+  if (change.approvedAt && (change.status === "approved" || change.status === "superseded")) return null;
+  if (change.status === "rejected") return `${change.id} was rejected by the human, so it is not available to you.`;
+  if (change.status === "superseded") return `${change.id} was withdrawn before it was approved, so it is not available to you.`;
+  return `${change.id} is waiting for human approval, so it is not available to you yet.`;
+}
+
+function visibleChanges(db: Db, me: string, rawId: unknown, tool: string): Change[] {
+  return parseIds(rawId, tool).map((seq) => {
+    const change = loadChange(db, seq);
+    const hidden = change ? hiddenReason(change, me) : `There is no change ${formatId(seq)}.`;
+    if (!change || hidden) throw new BridgeError(hidden!, "Call get_updates to see the updates you can work on.");
+    return change;
+  });
+}
+
+export function isAcked(db: Db, me: string, seq: number): { ackedAt: string; autoReason: string | null } | null {
+  const row = db.prepare("SELECT acked_at, auto_reason FROM acks WHERE agent_id = ? AND change_seq = ?").get(me, seq) as
+    | { acked_at: string; auto_reason: string | null }
+    | undefined;
+  return row ? { ackedAt: row.acked_at, autoReason: row.auto_reason } : null;
+}
+
+export interface Details {
+  item: UpdateItem;
+  /** The id asked for, when the reader's current update for it is larger (merged). */
+  askedFor: string | null;
+  acked: Array<{ id: string; ackedAt: string; autoReason: string | null }>;
+}
+
+/**
+ * The update as the reader should apply it. Asking for any change that is
+ * part of a merged update returns the whole merged update.
+ */
+export function getDetails(db: Db, me: string, rawId: unknown): Details {
+  const asked = visibleChanges(db, me, rawId, "get_details");
+  const askedIds = new Set(asked.map((c) => c.seq));
+  const current = readerView(db, me, false).items.find((i) => i.members.some((m) => askedIds.has(m.seq)));
+  const own = asked.every((c) => c.fromAgent === me);
+  const item = current && !own ? current : merge(asked, asked.every((c) => c.status === "rejected" && c.fromAgent === me) ? "rejected" : "update");
+  const askedId = asked.map((c) => c.id).join("+");
+  const acked = item.members.flatMap((m) => {
+    const a = isAcked(db, me, m.seq);
+    return a ? [{ id: m.id, ...a }] : [];
+  });
+  return { item, askedFor: askedId === item.id ? null : askedId, acked };
+}
+
+export interface AckResult {
+  ids: string[];
+  newlyAcked: string[];
+  remaining: number;
+  dropped: Dropped[];
+}
+
+/** Mark the given change(s) handled ("c3" or "c1+c3"). */
+export function ackUpdate(db: Db, me: string, rawId: unknown): AckResult {
+  return transaction(db, () => {
+    const changes = visibleChanges(db, me, rawId, "ack_update");
+    for (const c of changes) {
+      if (c.fromAgent === me && c.status !== "rejected") {
+        throw new BridgeError(
+          `${c.id} is your own change; only the other agents acknowledge it.`,
+          "Nothing to do. Call get_updates to see the updates meant for you.",
+        );
+      }
+    }
+    const newlyAcked: string[] = [];
+    const insert = db.prepare("INSERT INTO acks (agent_id, change_seq, acked_at) VALUES (?, ?, ?)");
+    for (const c of changes) {
+      if (!isAcked(db, me, c.seq)) {
+        insert.run(me, c.seq, now());
+        newlyAcked.push(c.id);
+      }
+    }
+    const view = readerView(db, me, true);
+    return { ids: changes.map((c) => c.id), newlyAcked, remaining: view.items.length, dropped: view.dropped };
+  });
+}
+
+export { isBreaking };

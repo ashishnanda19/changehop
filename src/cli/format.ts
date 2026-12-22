@@ -78,9 +78,21 @@ export function formatPendingOne(c: Change, ctx: PendingContext, s: Style): stri
   lines.push(`  ${s.bold("Why:")} ${c.reason}`);
   lines.push(`  ${s.bold("What could break:")}`);
   lines.push(...whatCouldBreak(c, s).map((l) => `  ${l}`));
+  if (c.reverts.length) {
+    lines.push(`  ${s.bold("Undoes:")} ${c.reverts.map((x) => `c${x}`).join(", ")}. Agents that never applied ${c.reverts.length === 1 ? "it" : "them"} will get neither.`);
+  }
+  if (c.warnings.length) {
+    lines.push(`  ${s.yellow(s.bold("Check against git:"))}`);
+    lines.push(...c.warnings.map((w) => `    ${s.yellow("?")} ${w.message}`));
+  }
   const replaced = ctx.replaces.get(c.seq) ?? [];
   if (replaced.length) {
-    lines.push(`  ${s.bold("Approving also replaces:")} ${replaced.map((r) => `${r.id} (${r.status})`).join(", ")}, an earlier version of the same change.`);
+    const undone = replaced.filter((r) => c.reverts.includes(r.seq));
+    const older = replaced.filter((r) => !c.reverts.includes(r.seq));
+    if (older.length) lines.push(`  ${s.bold("Approving also replaces:")} ${older.map((r) => `${r.id} (${r.status})`).join(", ")}, an earlier version of the same change.`);
+    if (undone.some((r) => r.status === "pending")) {
+      lines.push(`  ${s.bold("Approving also withdraws:")} ${undone.filter((r) => r.status === "pending").map((r) => r.id).join(", ")} (still pending), since this undoes it.`);
+    }
   }
   lines.push(`  ${s.bold("Files:")} ${c.files.join(", ")}`);
   lines.push(s.dim(`  Details: bridge show ${c.id}   Approve: bridge approve ${c.id}   Reject: bridge reject ${c.id} "why"`));
@@ -99,7 +111,7 @@ export function formatPending(changes: Change[], ctx: PendingContext, s: Style):
 
 export interface ShowContext {
   names: Names;
-  acks: Array<{ agentId: string; ackedAt: string }>;
+  acks: Array<{ agentId: string; ackedAt: string; autoReason: string | null }>;
 }
 
 export function formatShow(c: Change, ctx: ShowContext, s: Style): string {
@@ -123,10 +135,18 @@ export function formatShow(c: Change, ctx: ShowContext, s: Style): string {
     lines.push(`     Response: ${e.responseShape}`);
   });
   lines.push("", `${s.bold("Files:")} ${c.files.join(", ")}`);
-  if (c.status === "approved" || c.status === "superseded" || ctx.acks.length) {
-    lines.push(
-      `${s.bold("Handled by:")} ${ctx.acks.length ? ctx.acks.map((a) => `${ctx.names(a.agentId)} (${localTime(a.ackedAt)})`).join(", ") : "nobody yet"}`,
-    );
+  if (c.reverts.length) lines.push(`${s.bold("Undoes:")} ${c.reverts.map((x) => `c${x}`).join(", ")}`);
+  if (c.warnings.length) {
+    lines.push("", s.yellow(s.bold("Check against git (when it was published):")), ...c.warnings.map((w) => `  ${s.yellow("?")} ${w.message}`));
+  }
+  if (c.approvedAt || ctx.acks.length) {
+    const how = (a: ShowContext["acks"][number]) =>
+      a.autoReason === "reverted"
+        ? `${ctx.names(a.agentId)} (skipped: undone before they applied it)`
+        : a.autoReason === "replaced"
+          ? `${ctx.names(a.agentId)} (skipped: a newer change covered it)`
+          : `${ctx.names(a.agentId)} (${localTime(a.ackedAt)})`;
+    lines.push(`${s.bold("Handled by:")} ${ctx.acks.length ? ctx.acks.map(how).join(", ") : "nobody yet"}`);
   }
   if (c.status === "pending") lines.push("", s.dim(`Approve: bridge approve ${c.id}   Reject: bridge reject ${c.id} "why"`));
   return lines.join("\n") + "\n";

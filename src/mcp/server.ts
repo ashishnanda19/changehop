@@ -3,7 +3,8 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult, type Tool } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { listAgents, markSeen, resolveAgent, type AgentRecord } from "../core/agents.js";
-import { ackUpdate, getDetails, isAcked, listUpdates, publishChange, publishInputSchema } from "../core/changes.js";
+import { publishChange, publishInputSchema } from "../core/changes.js";
+import { ackUpdate, getDetails, getUpdates } from "../core/updates.js";
 import { openDatabase, type Db } from "../core/db.js";
 import { describeError } from "../core/errors.js";
 import { currentBranch } from "../core/git.js";
@@ -77,7 +78,7 @@ function jsonSchema(schema: z.ZodType): Tool["inputSchema"] {
 
 const idSchema = z
   .object({
-    id: z.union([z.string(), z.number()]).describe('The change id from get_updates, e.g. "c12".'),
+    id: z.union([z.string(), z.number()]).describe('The update id from get_updates, e.g. "c12" or "c3+c5".'),
   })
   .strict();
 
@@ -115,32 +116,30 @@ export const TOOLS: ToolDef[] = [
       title: "Get updates from other agents",
       description:
         "List approved changes from other agents that you have not acknowledged yet, in short form, breaking changes first. " +
-        "Call it before starting a task, and always before frontend work. For each update: call get_details, update your code, then ack_update.",
+        "Repeated changes to the same endpoints are merged into one update with an id like c1+c3; changes that were undone are skipped. " +
+        "Call it before starting a task, and always before frontend work. For each update: call get_details, update your code, then ack_update with the same id.",
       inputSchema: { type: "object", properties: {} },
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: false, idempotentHint: true, openWorldHint: false },
     },
-    run: (ctx) => formatUpdates(listUpdates(ctx.db, ctx.agent.id), ctx.agent.id),
+    run: (ctx) => formatUpdates(getUpdates(ctx.db, ctx.agent.id), ctx.agent.id),
   },
   {
     tool: {
       name: "get_details",
       title: "Get one change in full",
       description:
-        "Return one change in full: summary, reason, every endpoint with its complete request and response shape, files, branch and commit.",
+        "Return one update in full: what changed and why, every endpoint with its complete final request and response shape, files, branch and commit. Accepts an id like c3 or c1+c3.",
       inputSchema: jsonSchema(idSchema),
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    run: (ctx, args) => {
-      const change = getDetails(ctx.db, ctx.agent.id, args.id);
-      return formatDetails(change, ctx.agent.id, isAcked(ctx.db, ctx.agent.id, change.seq));
-    },
+    run: (ctx, args) => formatDetails(getDetails(ctx.db, ctx.agent.id, args.id), ctx.agent.id),
   },
   {
     tool: {
       name: "ack_update",
       title: "Mark an update as handled",
       description:
-        "Mark an update as handled after your code matches it. It then no longer appears in get_updates. Do not acknowledge an update you have not applied.",
+        "Mark an update as handled after your code matches it, using the id from get_updates (e.g. c3 or c1+c3). It then no longer appears in get_updates. Do not acknowledge an update you have not applied.",
       inputSchema: jsonSchema(idSchema),
       annotations: { readOnlyHint: false, idempotentHint: true, openWorldHint: false },
     },
@@ -151,7 +150,7 @@ export const TOOLS: ToolDef[] = [
 const INSTRUCTIONS =
   "bridge passes short, human-approved updates between the coding agents on this repo. " +
   "Before a task (always before frontend work), call get_updates; for each update call get_details, apply it, then ack_update. " +
-  "After changing any API route, request or response, call publish_change with the complete new shapes. " +
+  "After changing any API route, request or response, call publish_change with the complete new shapes (if it undoes an earlier change of yours, list that id in reverts). " +
   "Never run `bridge approve` or `bridge reject`; approval is the human's job.";
 
 function text(body: string, isError = false): CallToolResult {

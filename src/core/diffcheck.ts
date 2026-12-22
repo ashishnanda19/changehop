@@ -1,0 +1,205 @@
+/**
+ * Compare what an agent says it changed with what git says it changed.
+ * The result is a list of warnings, never an error: the check is heuristic,
+ * and a wrong warning must not stop an agent from publishing. Warnings are
+ * shown to the agent at once and to the human in `bridge pending`.
+ */
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import type { Db } from "./db.js";
+import { currentBranch, tryGit } from "./git.js";
+import { CODE_FILE, extractRoutes, looksLikeServerCode, sameRoute, type RouteDef } from "./routes.js";
+
+export type WarningKind = "file-unchanged" | "unpublished-route" | "no-diff";
+
+export interface Warning {
+  kind: WarningKind;
+  message: string;
+}
+
+export interface ClaimedEndpoint {
+  method: string;
+  path: string;
+}
+
+/** git's well-known id for the empty tree: "diff against nothing". */
+const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+
+interface Base {
+  commit: string;
+  label: string;
+  /** Endpoints this agent already published at this base; not "unpublished". */
+  alreadyPublished: ClaimedEndpoint[];
+}
+
+function isAncestor(worktree: string, maybeAncestor: string, commit: string): boolean {
+  try {
+    execFileSync("git", ["merge-base", "--is-ancestor", maybeAncestor, commit], { cwd: worktree, stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function short(commit: string): string {
+  return commit.slice(0, 7);
+}
+
+/**
+ * A commit holding the working tree as it is now, without touching it:
+ * `git stash create` when there are uncommitted edits, else HEAD.
+ */
+export function snapshot(worktree: string): string | null {
+  const head = tryGit(worktree, ["rev-parse", "--verify", "--quiet", "HEAD"]);
+  if (!head) return null;
+  return tryGit(worktree, ["stash", "create"]) || head;
+}
+
+function exists(worktree: string, commit: string): boolean {
+  return tryGit(worktree, ["cat-file", "-e", `${commit}^{commit}`]) !== null;
+}
+
+/**
+ * What to diff against. Normally the snapshot taken at this agent's
+ * previous publish on this branch, so the diff is exactly "everything since
+ * you last published", committed or not. Without one: the last commit when
+ * the listed files have uncommitted edits, otherwise the commit before HEAD.
+ */
+export function pickBase(db: Db, agentId: string, worktree: string, files: string[]): Base {
+  const head = tryGit(worktree, ["rev-parse", "--verify", "--quiet", "HEAD"]);
+  if (!head) return { commit: EMPTY_TREE, label: "the start of the repository", alreadyPublished: [] };
+
+  const branch = currentBranch(worktree);
+  const earlier = db
+    .prepare(
+      `SELECT seq, git_commit, git_snapshot FROM changes
+       WHERE from_agent = ? AND git_branch = ? AND git_commit IS NOT NULL ORDER BY seq DESC LIMIT 20`,
+    )
+    .all(agentId, branch) as Array<{ seq: number; git_commit: string; git_snapshot: string | null }>;
+  for (const prev of earlier) {
+    if (prev.git_commit !== head && !isAncestor(worktree, prev.git_commit, head)) continue;
+    // Snapshots are unreferenced commits; git may garbage-collect old ones.
+    const precise = prev.git_snapshot && exists(worktree, prev.git_snapshot) ? prev.git_snapshot : null;
+    const commit = precise ?? prev.git_commit;
+    const alreadyPublished = db
+      .prepare(
+        `SELECT e.method, e.path FROM change_endpoints e JOIN changes c ON c.seq = e.change_seq
+         WHERE c.from_agent = ? AND (c.seq = ? OR c.git_snapshot = ? OR (? IS NULL AND c.git_commit = ?))`,
+      )
+      .all(agentId, prev.seq, commit, precise, commit) as unknown as ClaimedEndpoint[];
+    return { commit, label: `your previous publish (c${prev.seq})`, alreadyPublished };
+  }
+
+  const dirty = tryGit(worktree, ["status", "--porcelain", "--untracked-files=all", "--", ...files]);
+  if (dirty) return { commit: head, label: `commit ${short(head)} (your uncommitted edits)`, alreadyPublished: [] };
+  const parent = tryGit(worktree, ["rev-parse", "--verify", "--quiet", "HEAD~1"]);
+  return parent
+    ? { commit: parent, label: `commit ${short(parent)} (the commit before your latest)`, alreadyPublished: [] }
+    : { commit: EMPTY_TREE, label: "the start of the repository", alreadyPublished: [] };
+}
+
+function lines(text: string | null): string[] {
+  return text ? text.split("\n").filter((l) => l !== "") : [];
+}
+
+/** Changed line numbers on each side of a file's diff. */
+function changedLines(worktree: string, base: string, file: string, untracked: boolean): { old: Set<number>; now: Set<number> } {
+  const old = new Set<number>();
+  const now = new Set<number>();
+  if (untracked) {
+    const count = readFileSync(join(worktree, file), "utf8").split("\n").length;
+    for (let i = 1; i <= count; i++) now.add(i);
+    return { old, now };
+  }
+  const diff = tryGit(worktree, ["diff", "-U0", "--no-renames", "--no-color", base, "--", file]) ?? "";
+  for (const m of diff.matchAll(/^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/gm)) {
+    const [oldStart, oldCount, newStart, newCount] = [Number(m[1]), m[2] === undefined ? 1 : Number(m[2]), Number(m[3]), m[4] === undefined ? 1 : Number(m[4])];
+    for (let i = 0; i < oldCount; i++) old.add(oldStart + i);
+    for (let i = 0; i < newCount; i++) now.add(newStart + i);
+  }
+  return { old, now };
+}
+
+function touched(routes: RouteDef[], changed: Set<number>): RouteDef[] {
+  return routes.filter((r) => [...changed].some((n) => n >= r.start && n <= r.end));
+}
+
+function key(r: { method: string; path: string }): string {
+  return `${r.method} ${r.path}`;
+}
+
+/** Routes whose definition or handler changed in one file, on either side of the diff. */
+function changedRoutes(worktree: string, base: string, file: string, untracked: boolean): RouteDef[] | null {
+  const path = join(worktree, file);
+  const nowText = existsSync(path) ? readFileSync(path, "utf8") : null;
+  const oldText = base === EMPTY_TREE ? null : tryGit(worktree, ["show", `${base}:${file}`]);
+  if (!looksLikeServerCode(`${nowText ?? ""}\n${oldText ?? ""}`)) return null;
+
+  const oldRoutes = oldText ? extractRoutes(oldText) : [];
+  const nowRoutes = nowText ? extractRoutes(nowText) : [];
+  const { old, now } = changedLines(worktree, base, file, untracked);
+  const result = new Map<string, RouteDef>();
+  for (const r of [...touched(oldRoutes, old), ...touched(nowRoutes, now)]) result.set(key(r), r);
+  // Added or removed routes count even if the line numbers say otherwise.
+  const oldKeys = new Set(oldRoutes.map(key));
+  const nowKeys = new Set(nowRoutes.map(key));
+  for (const r of nowRoutes) if (!oldKeys.has(key(r))) result.set(key(r), r);
+  for (const r of oldRoutes) if (!nowKeys.has(key(r))) result.set(key(r), r);
+  return [...result.values()];
+}
+
+export interface CheckInput {
+  db: Db;
+  agentId: string;
+  worktree: string;
+  files: string[];
+  endpoints: ClaimedEndpoint[];
+}
+
+export function checkAgainstGit(input: CheckInput): Warning[] {
+  try {
+    return check(input);
+  } catch {
+    return []; // The check is advisory; never let it break publishing.
+  }
+}
+
+function check({ db, agentId, worktree, files, endpoints }: CheckInput): Warning[] {
+  const base = pickBase(db, agentId, worktree, files);
+  const ours = (f: string) => !f.startsWith(".bridge/");
+  const tracked = lines(tryGit(worktree, ["diff", "--name-only", "--no-renames", base.commit])).filter(ours);
+  const untracked = new Set(lines(tryGit(worktree, ["ls-files", "--others", "--exclude-standard"])).filter(ours));
+  const changed = new Set([...tracked, ...untracked]);
+
+  if (changed.size === 0) {
+    return [
+      {
+        kind: "no-diff",
+        message: `git shows no changes since ${base.label}. If the change is on another branch or not saved yet, readers may not find it in the code.`,
+      },
+    ];
+  }
+
+  const warnings: Warning[] = [];
+  files.forEach((file, i) => {
+    if (!changed.has(file)) {
+      warnings.push({ kind: "file-unchanged", message: `files[${i}] "${file}" has no changes in git since ${base.label}.` });
+    }
+  });
+
+  const claimed = [...endpoints, ...base.alreadyPublished];
+  for (const file of [...changed].sort()) {
+    if (!CODE_FILE.test(file)) continue;
+    const routes = changedRoutes(worktree, base.commit, file, untracked.has(file));
+    for (const route of routes ?? []) {
+      if (claimed.some((e) => sameRoute(e, route))) continue;
+      const unlisted = files.includes(file) ? "" : `, and ${file} is not in files`;
+      warnings.push({
+        kind: "unpublished-route",
+        message: `${route.method} ${route.path} changed in ${file} (line ${route.start}) but is not in endpoints${unlisted}.`,
+      });
+    }
+  }
+  return warnings;
+}
