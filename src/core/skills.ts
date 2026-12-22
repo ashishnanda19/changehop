@@ -359,24 +359,89 @@ const EXT: Record<string, [string, string]> = {
   scss: ["css", "CSS"],
   html: ["html", "HTML"],
   sql: ["sql", "SQL"],
+  tf: ["terraform", "Terraform"],
   vue: ["vue", "Vue"],
   svelte: ["svelte", "Svelte"],
 };
 
-/** Words in a skill's text that count as a mention of a signal. */
+/**
+ * Words in a skill's text that count as a mention of a signal. A word also
+ * matches its plural ("endpoint" matches "endpoints").
+ */
 const ALIASES: Record<string, string[]> = {
   typescript: ["typescript", "ts"],
   javascript: ["javascript", "js", "node.js", "nodejs"],
   node: ["node", "node.js", "nodejs", "npm"],
-  api: ["api", "apis", "rest", "endpoint", "endpoints", "openapi", "http api"],
-  docker: ["docker", "dockerfile", "container", "containers"],
-  "github-actions": ["github actions", "github-actions", "github workflow", "github workflows"],
+  api: ["api", "rest", "endpoint", "openapi", "http api", "route", "http", "request body", "request bodies"],
+  docker: ["docker", "dockerfile", "container"],
+  "github-actions": ["github actions", "github-actions", "github workflow"],
   csharp: ["c#", "csharp", ".net"],
-  frontend: ["frontend", "front-end", "web ui", "web app", "web page"],
+  frontend: ["frontend", "front-end", "web ui", "web app", "web page", "website", "browser"],
   go: ["golang", "go module", "go code"],
+  terraform: ["terraform"],
 };
 
-const DEP_STOP = new Set(["core", "parser", "client", "server", "types", "utils", "util", "cli", "sdk", "node", "test", "tests", "app", "api", "dom", "lib", "plugin"]);
+/**
+ * Stacks a skill can be about. A skill that names one the project does not
+ * use is left out, even if it mentions something the project has: "Scaffold a
+ * REST API in Python with FastAPI" says API, but it is no use to an Express
+ * app. `uses` are the signal terms that mean the project has this stack.
+ */
+interface Stack {
+  label: string;
+  /** Names that are not everyday words, matched in any case. */
+  words?: string[];
+  /** Names that are also everyday words ("React", "Go", "Express"): matched capitalised in the description, or as a part of the skill's name. */
+  names?: string[];
+  uses: string[];
+}
+const STACKS: Stack[] = [
+  // Languages and runtimes.
+  { label: "Python", words: ["python"], uses: ["python"] },
+  { label: "TypeScript", words: ["typescript"], uses: ["typescript"] },
+  { label: "JavaScript", words: ["javascript"], uses: ["javascript", "typescript"] },
+  { label: "Node.js", words: ["node.js", "nodejs"], uses: ["node", "javascript", "typescript"] },
+  { label: "Go", words: ["golang"], names: ["Go"], uses: ["go"] },
+  { label: "Java", words: ["java", "spring boot", "jpa"], names: ["Spring"], uses: ["java", "kotlin"] },
+  { label: "Kotlin", words: ["kotlin"], uses: ["kotlin"] },
+  { label: "Android", words: ["android", "jetpack compose"], uses: ["kotlin", "java"] },
+  { label: "Swift", words: ["swiftui", "ios"], names: ["Swift"], uses: ["swift"] },
+  { label: "Rust", names: ["Rust"], uses: ["rust"] },
+  { label: "Ruby", words: ["ruby", "rails"], uses: ["ruby"] },
+  { label: "PHP", words: ["php", "laravel", "symfony", "wordpress"], uses: ["php"] },
+  { label: "C#", words: ["c#", ".net", "asp.net"], names: ["Unity"], uses: ["csharp"] },
+  { label: "Dart", words: ["flutter"], names: ["Dart"], uses: ["dart"] },
+  { label: "Elixir", words: ["elixir"], names: ["Phoenix"], uses: ["elixir"] },
+  // Frameworks and libraries, used when the project lists them as dependencies.
+  { label: "React", words: ["reactjs", "react.js"], names: ["React"], uses: ["react"] },
+  { label: "React Native", words: ["react native"], uses: ["react-native"] },
+  { label: "Next.js", words: ["next.js", "nextjs"], uses: ["next"] },
+  { label: "Vue", words: ["vue", "vue.js", "nuxt", "pinia"], uses: ["vue", "nuxt"] },
+  { label: "Angular", words: ["angular"], uses: ["angular"] },
+  { label: "Svelte", words: ["svelte", "sveltekit"], uses: ["svelte", "kit"] },
+  { label: "Express", words: ["express.js", "expressjs"], names: ["Express"], uses: ["express"] },
+  { label: "Fastify", words: ["fastify"], uses: ["fastify"] },
+  { label: "Koa", words: ["koa"], uses: ["koa"] },
+  { label: "NestJS", words: ["nestjs"], uses: ["nestjs"] },
+  { label: "Electron", words: ["electron"], uses: ["electron"] },
+  { label: "Django", words: ["django"], uses: ["django", "djangorestframework"] },
+  { label: "Flask", names: ["Flask"], uses: ["flask"] },
+  { label: "FastAPI", words: ["fastapi"], uses: ["fastapi"] },
+  { label: "pandas", words: ["pandas", "jupyter"], uses: ["pandas", "jupyter", "notebook"] },
+  { label: "PyTorch", words: ["pytorch"], uses: ["torch"] },
+  { label: "TensorFlow", words: ["tensorflow"], uses: ["tensorflow"] },
+  { label: "GraphQL", words: ["graphql"], names: ["Apollo"], uses: ["graphql", "apollo"] },
+  { label: "gRPC", words: ["grpc", "protocol buffers", "protobuf"], uses: ["grpc", "grpc-js", "grpcio", "protobufjs"] },
+  { label: "Kafka", words: ["kafka"], uses: ["kafkajs", "kafka-python", "confluent-kafka"] },
+  // Platforms.
+  { label: "AWS", words: ["aws", "aws lambda"], uses: ["aws-sdk", "aws-cdk-lib", "boto3", "aws"] },
+  { label: "Google Cloud", words: ["gcp", "google cloud"], uses: ["google-cloud"] },
+  { label: "Azure", words: ["azure"], uses: ["azure"] },
+  { label: "Kubernetes", words: ["kubernetes", "k8s"], names: ["Helm"], uses: ["kubernetes"] },
+  { label: "Terraform", words: ["terraform"], uses: ["terraform"] },
+];
+
+const DEP_STOP = new Set(["core", "parser", "client", "server", "types", "utils", "util", "cli", "sdk", "node", "test", "tests", "app", "api", "dom", "lib", "plugin", "standard", "web", "ui", "shared", "common", "config"]);
 
 /** What bridge can see about the project: languages, frameworks and libraries, and its API. */
 export function projectSignals(db: Db, worktree: string): Signal[] {
@@ -408,12 +473,21 @@ export function projectSignals(db: Db, worktree: string): Signal[] {
       continue;
     }
     add("node", "Node.js", f);
-    for (const dep of Object.keys({ ...pkg.dependencies, ...pkg.devDependencies })) {
-      if (dep.startsWith("@types/")) continue;
+    for (const [dep, version] of Object.entries({ ...pkg.dependencies, ...pkg.devDependencies })) {
+      if (dep.startsWith("@types/") || /^(workspace|file|link):/.test(String(version))) continue; // the project's own packages
+      const scope = dep.match(/^@([^/]+)\//)?.[1]?.toLowerCase();
       const bare = dep.replace(/^@[^/]+\//, "").toLowerCase();
-      if (bare.length < 3 || DEP_STOP.has(bare)) continue;
-      add(bare, dep, f);
+      for (const term of [bare, scope]) if (term && term.length >= 3 && !DEP_STOP.has(term)) add(term, dep, f);
     }
+  }
+  for (const f of files.filter((x) => /^requirements[^/]*\.txt$/.test(x.split("/").at(-1)!) || x.split("/").at(-1) === "pyproject.toml")) {
+    let text: string;
+    try {
+      text = readFileSync(join(worktree, f), "utf8");
+    } catch {
+      continue;
+    }
+    for (const dep of pythonDependencies(text, f.endsWith(".toml"))) if (!DEP_STOP.has(dep)) add(dep, dep, f);
   }
   const api = (db.prepare("SELECT count(DISTINCT change_seq) AS n FROM change_endpoints").get() as { n: number }).n;
   if (api) add("api", "API", `${api} API change${api === 1 ? "" : "s"} published through bridge`);
@@ -439,9 +513,38 @@ export function projectSignals(db: Db, worktree: string): Signal[] {
   return [...signals.values()];
 }
 
+/** Package names from requirements.txt lines, or from a pyproject.toml's dependency lists. */
+export function pythonDependencies(text: string, toml: boolean): string[] {
+  const names: string[] = [];
+  const add = (spec: string) => {
+    const m = spec.trim().match(/^([A-Za-z0-9][A-Za-z0-9._-]*)/);
+    if (m && m[1]!.toLowerCase() !== "python") names.push(m[1]!.toLowerCase().replace(/[._]/g, "-"));
+  };
+  if (!toml) {
+    for (const line of text.split("\n")) if (!/^\s*(#|-)/.test(line)) add(line);
+    return names;
+  }
+  // PEP 621: dependencies = ["fastapi>=0.1", ...] (and optional-dependencies lists).
+  for (const m of text.matchAll(/^\s*[\w-]*dependencies\s*=\s*\[([\s\S]*?)\]/gm)) for (const q of m[1]!.matchAll(/["']([^"']+)["']/g)) add(q[1]!);
+  // Poetry: [tool.poetry.dependencies] / [tool.poetry.group.dev.dependencies] tables.
+  for (const m of text.matchAll(/^\[tool\.poetry\.(?:group\.[\w-]+\.)?(?:dev-)?dependencies\]\s*\n([\s\S]*?)(?=^\[|(?![\s\S]))/gm)) {
+    for (const line of m[1]!.split("\n")) if (/^\s*[A-Za-z0-9]/.test(line) && line.includes("=")) add(line.split("=")[0]!);
+  }
+  return names;
+}
+
 function mentions(text: string, word: string): boolean {
   const esc = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`(^|[^a-z0-9#.])${esc}($|[^a-z0-9#])`).test(text);
+  return new RegExp(`(^|[^a-z0-9#.])${esc}(s|es)?($|[^a-z0-9#])`).test(text);
+}
+
+/** The stacks a skill names that this project does not use. */
+function foreignStacks(skill: Skill, terms: Set<string>): string[] {
+  const nameParts = skill.name.split("-");
+  const named = (n: string) => nameParts.includes(n.toLowerCase()) || new RegExp(`(^|[^A-Za-z0-9])${n}($|[^A-Za-z0-9])`).test(skill.description);
+  return STACKS.filter((st) => !st.uses.some((u) => terms.has(u)))
+    .filter((st) => (st.words ?? []).some((w) => mentions(skill.text, w)) || (st.names ?? []).some(named))
+    .map((st) => st.label);
 }
 
 export interface Suggestion {
@@ -450,17 +553,33 @@ export interface Suggestion {
   reasons: Signal[];
 }
 
-/** Skills that mention something about this project, best first. */
-export function suggest(skills: Skill[], signals: Signal[]): { fits: Suggestion[]; others: Skill[] } {
+export interface LeftOut extends Suggestion {
+  /** Stacks the skill is about that bridge does not see in this project. */
+  foreign: string[];
+}
+
+/**
+ * Skills that mention something about this project, best first. Skills that
+ * mention it but are about a stack the project does not use are left out,
+ * with the reason.
+ */
+export function suggest(skills: Skill[], signals: Signal[]): { fits: Suggestion[]; leftOut: LeftOut[]; others: Skill[] } {
+  const terms = new Set(signals.map((s) => s.term));
   const fits: Suggestion[] = [];
+  const leftOut: LeftOut[] = [];
   const others: Skill[] = [];
   for (const skill of skills) {
     const reasons = signals.filter((s) => (ALIASES[s.term] ?? [s.term]).some((w) => mentions(skill.text, w)));
-    if (reasons.length) fits.push({ skill, reasons });
-    else others.push(skill);
+    if (!reasons.length) {
+      others.push(skill);
+      continue;
+    }
+    const foreign = foreignStacks(skill, terms);
+    if (foreign.length) leftOut.push({ skill, reasons, foreign });
+    else fits.push({ skill, reasons });
   }
   fits.sort((a, b) => b.reasons.length - a.reasons.length || a.skill.name.localeCompare(b.skill.name));
-  return { fits, others };
+  return { fits, leftOut, others };
 }
 
 // ---------------------------------------------------------------- agents' skill folders

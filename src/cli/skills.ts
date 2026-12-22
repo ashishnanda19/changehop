@@ -102,7 +102,7 @@ function suggestions(io: CommandIo, options: SkillsOptions): number {
     const onDisk = skillsOnDisk(db, location.worktree, dirs);
     const haveIt = (name: string) => ids.filter((id) => onDisk.get(id)!.some((k) => k.name === name));
     const signals = projectSignals(db, location.worktree);
-    const { fits, others } = suggest(catalog.skills, signals);
+    const { fits, leftOut, others } = suggest(catalog.skills, signals);
     const fresh = fits.filter((f) => haveIt(f.skill.name).length < ids.length);
     const lines: string[] = [];
     lines.push(
@@ -113,6 +113,16 @@ function suggestions(io: CommandIo, options: SkillsOptions): number {
     );
     if (!fresh.length) lines.push(fits.length ? "Every skill that fits is already installed for every agent." : "No skill in your sources fits this project.", "");
     for (const f of fresh) lines.push(...suggestionBlock(f, dirs, haveIt(f.skill.name), location.worktree, ids, names, s), "");
+    if (options.all && leftOut.length) {
+      lines.push(s.bold("Left out because they are about something bridge does not see in this project:"));
+      for (const k of leftOut) lines.push(`  ${k.skill.name}  ${s.dim(`(${where(k.skill.source)})`)}  about ${andList(k.foreign)}; mentions ${andList(k.reasons.map((r) => r.label))}`);
+      lines.push("");
+    } else if (leftOut.length) {
+      lines.push(
+        s.dim(`${plural(leftOut.length, "skill")} ${leftOut.length === 1 ? "mentions" : "mention"} this project but ${leftOut.length === 1 ? "is" : "are"} about another stack (${andList([...new Set(leftOut.flatMap((k) => k.foreign))].slice(0, 4))}): \`bridge skills --all\` lists ${leftOut.length === 1 ? "it" : "them"}.`),
+        "",
+      );
+    }
     if (options.all && others.length) {
       lines.push(s.bold("Other skills in your sources (they mention nothing bridge sees in this project):"));
       for (const k of others) lines.push(`  ${k.name}  ${s.dim(`(${where(k.source)})`)}  ${firstSentence(k.description)}`);
