@@ -331,6 +331,18 @@ Measured, nothing built. `eval/bench/bench.mjs` times bridge's real code and che
 - **Tests:** 309 passing. New: one in `test/skills.test.ts`, covering products left out, names mentioned in passing kept, and both bugs.
 - **Decision:** skill matching stops here (DECISIONS #116). Embeddings are not built.
 
+### Fresh-install check before handing bridge to other developers (2026-12-22)
+- **Fresh clone:** cloned the repo into an empty folder, as another developer would get it, and ran `npm ci`, `npm run build`, `npm test` (309 passed), `npm run typecheck` and `npm run demo`. All passed with no other setup.
+- **Demo flow, run as an agent through the demo's own `.mcp.json`:**
+  - `ping` reported the right agent and paths.
+  - A real rename (`name` to `fullName`) was published as c1.
+  - `bridge pending` showed it as breaking, in plain English.
+  - Cursor's `get_updates` returned nothing before approval.
+  - `bridge check` ran.
+  - `bridge approve` and `bridge dashboard` both refused to run from the agent's shell and said to run them yourself.
+- **Fixed:** the README setup used this machine's path (`~/Desktop/Bridge`); it now says `path/to/bridge`.
+- **Needs you:** approving in your own terminal, real Cursor and Antigravity runs (EVAL.md), and giving bridge to other developers.
+
 ### How to check Feature 6
 1. `cd ~/Desktop/Bridge && npm run build && node eval/bench/bench.mjs`. It takes about 45 s and prints the tables. `BENCH_SIZES=500,5000` changes the sizes.
 2. Spelling: in a scratch repo, approve a change to `GET /api/users/:id`, then publish one to `GET /api/users/{id}`. `bridge pending` says "compared with c1", not "new to the other agents".

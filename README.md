@@ -15,13 +15,13 @@ It supports **Claude Code**, **Cursor** and **Antigravity**. Any of them can pub
 ## Setup (exact steps)
 
 ```sh
-cd ~/Desktop/Bridge
+cd path/to/bridge    # the folder you cloned or copied bridge into
 npm install          # installs the MCP SDK, zod, TypeScript, Vitest, Express (for the demo tests)
 npm run build        # compiles src/ to dist/
 npm link             # optional: puts `bridge` on your PATH
 ```
 
-Without `npm link`, run `node ~/Desktop/Bridge/bin/bridge.js` wherever this README says `bridge`.
+Without `npm link`, run `node path/to/bridge/bin/bridge.js` wherever this README says `bridge`.
 
 ## Test (exact steps)
 
