@@ -490,3 +490,53 @@ Migration 14:
 - The `unlisted` warning is skipped when git can only compare with an empty repository.
 - There is no `record_decision` tool: agents send decisions with `publish_change`, so a person approves them with the change.
 
+
+## PHASE 4: DELIVERY AND CONTROL (2026-12-23)
+
+Goal: the person hears about a waiting change without watching a terminal, and an approved update reaches the other agent at its next task without anyone asking.
+
+### Desktop notification when a change is waiting
+- **When:** each publish that leaves a change waiting for approval sends one notification. A dropped change sends none. A change that absorbed earlier drafts sends one, for the newer change.
+- **Text:**
+  - title: "bridge: a change is waiting";
+  - body: "c3 from Claude Code (breaking): <summary, cut at 120 characters>. Review it with bridge pending or the dashboard."
+
+  Summaries already passed the secret check.
+- **How:** on this computer only, with no service.
+  - macOS: `osascript` (`display notification`), with the text passed as arguments, never pasted into the script.
+  - Linux: `notify-send`.
+  - Windows: not yet. `bridge notify` says so.
+  - `BRIDGE_NOTIFY_COMMAND`: a program run with the title and the body as its two arguments, without a shell. This is for tests and other systems.
+- **The run:** synchronous, with a 3-second limit. The result is kept in `settings` (`notify_last`: time, ok or the error).
+- **Control:** `bridge notify` shows whether it is on, how it notifies here, and the last result. `bridge notify on|off`. `bridge notify test` sends one. It is on by default.
+  - The publish reply never claims the person was notified.
+  - When the last notification failed, `bridge pending` says so.
+- **Tests:** the runs never notify for real. test/setup.ts sets `BRIDGE_NOTIFY_COMMAND` to `true`.
+
+### The dashboard refreshes by itself (no JavaScript)
+- **Pages with nothing to type in:** a page whose HTML has no text or password field and no textarea gets `<meta http-equiv="refresh" content="5">`. Examples: Waiting with nothing waiting, History, Agents, and one change's page once it is decided.
+- **Pages with a form:** a full reload would lose what the person typed, so these get a small live strip instead. It is an `<iframe>` of `/live?since=<state>&page=<path>`, which refreshes itself every 5 s.
+  - Its text is "Up to date (checked 14:02:10)", or "New since this page loaded: 1 change waiting. Reload" (a link with `target="_top"`).
+  - The state token covers the newest change, the pending count, the newest decision on a change, the acks, the newest request, report and decision. Code-only differences (unpublished backend changes) are not in it; a reload shows them.
+- **Headers:** only `/live` may be framed, by this origin (`frame-ancestors 'self'`, `X-Frame-Options: SAMEORIGIN`). Pages allow `frame-src 'self'`. `script-src` stays absent. `page` must be a dashboard path starting with "/".
+
+### Updates delivered by hooks at session and task start
+- **The hook:** a new neutral command, `bridge hook deliver --agent A --worktree W`.
+- **What it delivers:** exactly what `get_updates` would give the agent now (approved updates only), headed "Approved updates from other agents are waiting for you (delivered by bridge's hook, so you did not need to ask)…", and ending "apply each, then call ack_update with its id". It also says when a handoff is waiting.
+- **Limits:** at most 8,000 characters. Past that it lists the ids and says to call get_updates.
+- **Once:** delivered once per agent, session and set of update ids (the `hook_prompts` fingerprint). The same updates are not repeated in the same session, and a new session gets them again until they are acknowledged.
+- **What is recorded:** each delivery goes in `deliveries` (agent, change, time). "Approved but not picked up" then says "its hook delivered it at 14:02; not acknowledged yet". Delivery never acknowledges.
+- **Where each agent gets it** (docs checked 2026-12-23):
+  - **Claude Code:** `SessionStart` (every source) and `UserPromptSubmit`. It answers with `hookSpecificOutput {hookEventName, additionalContext}`. The prompt text in the input is ignored, never stored.
+  - **Cursor:** `sessionStart` answers `{additional_context}`; the docs call it fire-and-forget. `postToolUse` answers `{additional_context}` after the first tool call of a task. `beforeSubmitPrompt` cannot add context, so delivery mid-session waits for the agent's first tool call. Said in the README.
+  - **Antigravity:** `SessionStart` and `PreInvocation` answer `injectSteps [{systemMessage}]`, under the hook name `bridge-deliver`. `PreInvocation` fires before each model call, so the once rule keeps it to one delivery per conversation.
+- **Control:** `bridge delivery on|off` (on by default). Off removes the hooks, and hooks left behind print nothing. `bridge init` installs them while delivery is on. The delivery hook is separate from capture: it never records the prompt.
+
+### The contract check uses lanes
+- **When it applies:** `bridge check` without `--frontend` or `--backend`, with lanes in `bridge.config.json`.
+- **Which lanes are backend:** a lane with server code in it (`looksLikeServerCode`) is backend, and every code file in it is backend. Code files in other lanes are frontend. Files in no lane are sorted as before.
+- **When it does not apply:** if no lane has server code, or no other lane has code, the lanes do not decide.
+- **The report says how files were sorted:** "Backend and frontend from lanes in bridge.config.json: backend = claude-code (backend), frontend = cursor (frontend)."
+
+### Storage
+Migration 15: `deliveries (agent_id, change_seq, delivered_at)`.
