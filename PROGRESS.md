@@ -278,11 +278,144 @@ Antigravity is the third agent. Its adapter writes `.agents/mcp_config.json` and
 | ----- | ---- | ------ |
 | 1 | No silent misses | Done |
 | 2 | What the person asked against what the agent did | Done |
-| 3 | Handoff and `get_context` | **Done, waiting for your check and "continue"** |
-| 4 | Delivery: notifications, auto-refresh, hook delivery, lanes in check | Not started |
-| 5 | Any agent, and a Codex adapter | Not started |
-| 6 | Any language, agents that run by themselves, manual and automatic modes | Not started |
+| 3 | Handoff and `get_context` | Done |
+| 4 | Delivery: notifications, auto-refresh, hook delivery, lanes in check | Done |
+| 5 | Any agent, and a Codex adapter | Done |
+| 6 | Any language, agents that run by themselves, manual and automatic modes | **Done, waiting for your check and "continue"** |
 | 7 | Ready to ship | Not started |
+
+## Phase 6: Any language, and agents that run by themselves (2026-12-24)
+
+**Built:**
+- **A. Any language** (c347ad4; DECISIONS #130):
+  - git finds changed files in any language. A changed file that looks like API code in a language bridge cannot read (Python, Go, Java, Ruby, PHP, Rust, C#, Elixir…) is flagged in the stop hook, `pending` and `check`.
+  - **Your own test, build and type-check commands:** `bridge commands detect` suggests them; `bridge commands set` saves only the ones you choose. Agents cannot set them.
+  - `bridge verify` runs them and says **"could not verify"** for changed files that no command covers.
+- **B. Run the other agent** (fdca65f; DECISIONS #131):
+  - `bridge run <agent> [<change>]` starts that agent's own CLI, non-interactively, on an approved change. It uses its own branch (`bridge/<agent>-c<N>`) and a worktree under `~/.bridge/worktrees`.
+  - Then it commits what the agent changed, runs your commands there and reports.
+  - **The plan and the cost show before anything starts.** The first run of each agent needs you to type `yes`.
+  - bridge never merges or pushes, and never reads, copies or stores a login.
+  - `bridge runs` lists every run; `bridge run --clean r1` removes one.
+- **C. Manual and automatic modes** (c24954d; DECISIONS #132):
+  - **`bridge mode`:** manual is the default. `bridge mode automatic` shows the rules, limits and costs and needs `yes`.
+  - **In automatic mode,** fixed rules in code (`src/core/auto.ts`) send risky changes to you: deleting data, the schema, auth, payments, secrets, dependencies, anything that cannot be verified, changes from inside a run, past 6 runs an hour, or a passphrase set.
+  - **Ordinary changes** are approved, and each receiving agent bridge can start runs once, in the background.
+  - **The first run whose tests fail switches the project back to manual** and tells you.
+  - **The rest:**
+    - `bridge auto` logs every decision;
+    - `bridge stop` works from any shell;
+    - `bridge undo c3` takes back an automatic approval;
+    - `bridge pending` and the dashboard show the mode and why a change waits.
+
+**Vendor terms, checked 2026-12-23. What you decided:**
+
+| Agent | Can bridge start it? | Why |
+| ----- | -------------------- | --- |
+| Claude Code | **Only with an API key** (your choice) | Scripting `claude -p` is documented. Anthropic's terms bar third-party tools from routing work through Pro, Max or Ultra logins. With your subscription login, bridge refuses and says why. |
+| Cursor | **No** (your choice) | Its CLI docs now redirect to "Grok Build", and the command and its headless flags could not be confirmed. I'll add it when you can show me its `--help`. |
+| Antigravity | Yes, **untested** | Its terms explicitly allow `agy -p` headless from another tool. It needs `--dangerously-skip-permissions` to edit without asking, and the plan shows that. |
+| Codex | Yes, **untested** | `codex exec --sandbox workspace-write`. Its docs describe it for scripts. |
+
+**The cost shows before the first run:**
+- Claude Code: billed to your API key, capped at $2.00 a run with `--max-budget-usd` (an estimate; a run can go a little over).
+- Antigravity: your Google plan's quota.
+- Codex: your ChatGPT plan, or API pricing with a key.
+
+**"Done when", checked by tests with a stand-in CLI** (a fake `claude` on PATH that reports an API-key login and edits the frontend as told):
+- `test/auto.test.ts`: in automatic mode, Cursor renames `name` to `fullName` and publishes. bridge approves it by itself. Claude Code updates `frontend/app.js` on `bridge/claude-code-c1` and the test command passes. Nothing is merged.
+- When the test fails, bridge switches to manual, logs "bridge stopped automatic mode: r1 … your commands failed", notifies, and keeps the branch.
+
+**Also checked, on the real path:**
+- A real MCP server, started as Cursor, received `publish_change` for the rename.
+  - It approved the change by itself and started `bridge auto-run` in the background. The stand-in Claude Code updated the frontend on its branch, and the test passed.
+  - `main` kept one commit and the old frontend.
+  - Antigravity was logged as "could not start: `agy` is not on your PATH".
+- With your real `claude` (a subscription login), the same publish **waited for you**: "it cannot be verified: bridge can start none of the agents that receive it". bridge read only the login kind, never the email.
+- Part A, on a Python project:
+  - the stop hook and `check` flagged `backend/app.py`;
+  - `verify` showed the failing unittest, then passed after the fix;
+  - `pending` showed "Your commands … passed".
+
+**Not checked:**
+- **A real paid run.** It needs an API key and costs money. It is your step below.
+- **Antigravity and Codex runs:** neither is installed here.
+- **Cursor:** cannot be started at all.
+
+**Limits, said plainly:**
+- **The API key must reach bridge.** Automatic runs start from the MCP server of the agent that published, with that agent's environment:
+  - if Cursor or Antigravity was opened from the Dock, `ANTHROPIC_API_KEY` from your terminal is not there;
+  - quit the app, then start it from a terminal where the key is set;
+  - if it still cannot see the key, bridge says "bridge can start none of the agents" and the change waits.
+- **If Claude Code publishes with your subscription login,** nothing can be started for it unless Antigravity or Codex is installed. Its changes wait for you.
+- **The rules lean towards asking.** Words such as "token", "session" or "role" anywhere in a change make it wait, even when harmless.
+- **When a run is stopped at its time limit,** a background process started by one of your commands may live on.
+- **Windows:** no desktop notifications. Use `bridge auto`.
+
+**Tests:** 492 passing (was 458). Type check clean. New:
+- `test/languages.test.ts` (6);
+- `test/verify.test.ts` (10);
+- `test/runs.test.ts` (6);
+- `test/auto.test.ts` (11);
+- 1 in `test/dashboard.test.ts`.
+
+One slow test (`noise.test.ts`, about 14 s alone) got its own 90 s limit, because the full suite is heavier now.
+
+### How to try Phase 6
+
+**What you need:** a fresh demo, and an Anthropic API key for the paid steps. Each Claude Code run costs real money, at most about $2.
+
+1. **Setup:**
+
+   ```sh
+   cd ~/Desktop/Bridge && npm run demo -- ~/bridge-p6 && cd ~/bridge-p6 && alias bridge="node ~/Desktop/Bridge/bin/bridge.js"
+   ```
+
+   Ping in Claude Code, Cursor and Antigravity as before.
+2. **A: any language (free).**
+   1. Ask Cursor: "add `backend/report.py` with a FastAPI route `GET /api/report` that returns `{ total: 0 }`".
+   2. Run `bridge check`. It should say "bridge reads JavaScript and TypeScript only. Not read: 1 Python file (backend/)" and exit 2.
+   3. Run `bridge commands detect`, then set a test yourself. The demo has no tests, so use this check for the rename in step 4:
+
+      ```sh
+      bridge commands set test "grep -q user.fullName frontend/app.js && ! grep -q 'user\.name' frontend/app.js"
+      ```
+
+   4. Run `bridge verify`. It should fail now, and list `backend/report.py` as "could not verify".
+   5. Delete `report.py` again.
+3. **B: one manual run** (costs money).
+   1. In this terminal, run `export ANTHROPIC_API_KEY=...`. `claude auth status` should now show an API key.
+   2. First, the refusal: in a terminal without the key, `bridge run claude-code` should refuse and say why.
+   3. In Cursor, ask: "rename the user field `name` to `fullName` in the backend only, then publish it". Then run `bridge approve c1`.
+   4. Run `bridge run claude-code`. Check the plan: the branch, the worktree, the command, "billed as API usage, capped at $2.00". Type `yes`.
+   5. The report should show the cost, "Changed on the branch: frontend/app.js" and "test: passed".
+   6. Run `git diff main..bridge/claude-code-c1`, then `bridge run --clean r1`.
+4. **C: automatic mode** (costs money). This is the "done when".
+   1. Quit Cursor completely. From the terminal that has the key, run `cursor ~/bridge-p6` (Cursor's shell command), so its MCP server sees the key.
+   2. Run `bridge mode automatic` and read what it shows. It should list Claude Code as startable and Cursor as not. Type `yes`.
+   3. Reset the test for this rename:
+
+      ```sh
+      bridge commands set test "grep -q user.emailAddress frontend/app.js && ! grep -qw 'user\.email' frontend/app.js"
+      ```
+
+      Then ask Cursor: "rename `email` to `emailAddress` for users in the backend only, and publish it".
+   4. Cursor's publish reply should say bridge approved it automatically. A notification follows when the run ends.
+   5. `bridge auto` should show `approved`, then `ran … Your commands passed on bridge/claude-code-c2`.
+   6. Check `git diff main..bridge/claude-code-c2`. `main` is untouched.
+5. **C: when a test fails, it stops.**
+   1. Run `bridge commands set test "exit 1"`.
+   2. Ask Cursor for another plain rename and to publish it.
+   3. You should get "bridge stopped automatic mode: r… your commands failed". `bridge mode` should say Manual.
+   4. Turn automatic mode on again with `bridge mode automatic`.
+6. **C: risky changes wait.**
+   1. Ask Cursor to add `DELETE /api/users/:id` and publish it.
+   2. Cursor's reply should say it waits for you. `bridge pending` should show "Automatic mode left it for you: It may delete data (DELETE /api/users/:id)".
+7. **C: stop and undo.**
+   1. While a run is going, `bridge stop` from any terminal (even an agent's) ends it.
+   2. `bridge undo c2` asks first. Then it rejects c2, removes its branch and worktree, and names any agent that already applied it.
+8. **Antigravity as the publisher:** repeat step 4 with Antigravity instead of Cursor, started from the terminal that has the key. If you have `agy` installed, `bridge mode automatic` also lists Antigravity as startable (untested): tell me what its run does.
+9. **Claude Code as the publisher:** publish a change from Claude Code (your subscription login) in automatic mode. Unless Antigravity or Codex is installed, it should wait with "bridge can start none of the agents that receive it".
 
 ## Phase 5: Any agent (2026-12-23)
 
