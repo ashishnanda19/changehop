@@ -813,3 +813,69 @@ Otherwise the change is **ordinary**: bridge approves it (`auto_approved = 1`), 
 - **`bridge undo`** also clears the approval time of the change and of its drafts. A taken-back approval then never counts as "what the other agents last received".
 - **`bridge auto-run`** is not in the help and works from any shell. It acts only on a change bridge approved automatically, in automatic mode, once per agent, so calling it gains an agent nothing.
 - **The dashboard** shows a line on every page while automatic mode is on.
+
+## PHASE 7: READY TO SHIP (detailed 2026-12-24, before building)
+
+### The name
+**changehop.** The person chose it from five that were free on npm, as a GitHub user or organisation, and as .com and .dev domains (checked 2026-12-24; trademarks not checked). The other four were apiherald, contracthop, handoffwire and shapeherald.
+
+**changehop is the name of:**
+- the CLI and its `bin` (`bin/changehop.js`);
+- the MCP server, so its tools appear as `mcp__changehop__*`;
+- the data folder (`.changehop/changehop.db`);
+- the environment variables (`CHANGEHOP_*`);
+- the marker lines (`changehop:start` and `changehop:end`);
+- the run branches (`changehop/<agent>-c<N>`);
+- `~/.changehop/worktrees`;
+- `~/.config/changehop`.
+
+### Existing data keeps working
+- **A project set up by bridge keeps its data where it is.** When `.bridge/bridge.db` exists and `.changehop/` does not, every command and the MCP server use `.bridge/`. Nothing is moved: agents' MCP servers may have the database open, and moving an open SQLite database (with its WAL files) can corrupt it.
+- **Old environment variables are read:** `CHANGEHOP_X` first, then `BRIDGE_X`. A run's child environment drops both.
+- **Old agent configs keep starting the server.** `bin/bridge.js` stays as a two-line shim that runs `bin/changehop.js`, so the configs bridge wrote work until `changehop init` rewrites them.
+- **`changehop init` replaces what bridge wrote,** without leaving duplicates:
+  - the `"bridge"` MCP server entry, only when its command runs `bin/bridge.js`;
+  - bridge's hooks;
+  - rules sections and TOML blocks between `bridge:start` and `bridge:end`.
+- **Approval keys:** `~/.config/changehop/approval-keys.json`, or `~/.config/bridge/` when only that exists. An approval made under bridge still holds: what a signature covers has no product name in it.
+- **Run worktrees:** runs recorded with paths under `~/.bridge/worktrees` keep those paths. The rule for changes made inside a run checks both homes.
+- **Names kept inside the database:** the SQL function `bridge_route_key` keeps its name, because migration 9 calls it.
+
+### Install and remove
+- **Install, one command:** `npm install -g changehop` (Node 22.13 or later). Then `changehop init` in each repository, as before. Until the package is published, the same command takes the packed file: `npm install -g ./changehop-0.1.0.tgz`.
+- **`changehop init` remembers each repository it set up,** in `~/.changehop/projects.json` (paths only).
+- **Remove from one repository:** `changehop remove`. Each adapter gets a `remove(worktree)` that takes out exactly what its `install` and the capture and delivery hooks wrote:
+  - the MCP entries (under both names);
+  - every changehop and bridge hook;
+  - the rules sections and owned rule files;
+  - the TOML block.
+
+  Files left empty are deleted only if changehop made them. Then it **asks** before deleting the repository's data folder (change history), and says what it keeps: skills you installed, which are your choice, and the `.gitignore` line if the data stays.
+- **Remove everything, one command:** `changehop uninstall`.
+  1. It shows every repository it set up, what it will remove, and which run worktrees and branches exist. It asks once.
+  2. It removes the setup from each repository.
+  3. It asks separately about deleting data: the repositories' data folders, run worktrees with unmerged branches, and the approval keys.
+  4. Last, if changehop was installed with `npm install -g`, it runs `npm uninstall -g changehop` itself.
+- **Windows is not supported, and says so:**
+  - `package.json` has `"os": ["darwin", "linux"]`, so npm refuses to install it on Windows;
+  - `bin/changehop.js` exits with the same message if started there;
+  - WSL is Linux to npm and may work, but it is untested.
+- **The package:**
+  - name `changehop`, version 0.1.0, the MIT license (the person's choice) with a `LICENSE` file;
+  - `files`: bin, dist, assets, demo and LICENSE;
+  - `prepack` builds;
+  - `engines` and `os` are set.
+
+  `"private": true` stays until the person says to publish: it makes an accidental `npm publish` fail.
+- **`prompt.md`** is the person's own file. It goes into `.gitignore`, not the repository (the person's choice).
+
+### Tested from a fresh clone
+1. Clone the repository into an empty folder; `npm ci`; `npm test`; `npm pack`.
+2. **A clean Linux machine in Docker** (`node:22`, nothing else):
+   1. `npm install -g` the packed file;
+   2. `changehop init` in a demo repository;
+   3. ping through each of the three agents' written configs (the server started exactly as each config says);
+   4. `changehop uninstall`, then check that nothing is left.
+3. **The same on macOS** with an empty HOME and npm prefix.
+
+**The person's step:** real Claude Code, Cursor and Antigravity pinging after the one-command install.
