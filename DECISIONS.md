@@ -417,3 +417,21 @@ Small technical decisions, made without asking, with the reason. Newest at the b
     - **No frontend code:** finding no frontend code is "could not verify". Before, it printed "No problems found".
     - **Exit codes:** 0 only with no problems and nothing unverified; 1 for problems; 2 when the only issue is something unverified. Calls to paths no backend route starts with (static files, other servers) also count as unverified. The CLI prints which exit code it used and why.
     - **A slow test:** the two-process e2e test takes about 25 s with or without these changes. It got a 60 s limit, because under the full parallel suite it could pass 30 s.
+
+120. **Unpublished changes are found by comparing the code with API snapshots (migration 9, `api_snapshots`).**
+    - **What a snapshot holds:** every endpoint with the shapes read from the code (#118), the files each shape came from, and a SHA-1 of every backend file. It is taken at three moments:
+      - at `bridge init`, only when the branch has no full snapshot yet, because re-running init must never hide changes made since;
+      - at each publish;
+      - at `bridge accept`, by a person at a terminal.
+      - With no snapshot that applies, the first look takes one and says so once.
+    - **Which snapshots apply to a worktree:** those from its branch, or whose commit is in its history. A worktree branched from main uses main's.
+    - **What an endpoint is compared with:** the newest snapshot that covers it. That is a later publish whose change lists it, or else the newest full snapshot.
+      - A change that is later rejected covers nothing. A pending change does cover its endpoints, because its details are already waiting for the person.
+    - **What is reported:**
+      - a route added or gone (a rename shows as both);
+      - response and request fields added or removed, in plain words;
+      - "cannot tell": a file changed that feeds a route whose response bridge cannot read. A changed backend file that feeds no route bridge followed is also "cannot tell", but only if some route was unreadable or the file has routes bridge could not read. If every route was read, such a file cannot be changing a response.
+    - **Where it shows:**
+      - `bridge check` shows its own worktree. Unpublished changes make the exit code 1; "cannot tell" makes it at least 2.
+      - `bridge pending` and `bridge log` show every worktree, before their usual output.
+    - **`bridge accept`:** a person at a terminal, not in an agent's shell, confirms with `[y/N]`. It records a new full snapshot of that worktree and sends nothing to any agent.

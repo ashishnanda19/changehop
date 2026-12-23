@@ -9,6 +9,7 @@ import { BridgeError } from "./errors.js";
 import { currentBranch, currentCommit } from "./git.js";
 import { findSecret, readEnvValues, type TextField } from "./secrets.js";
 import { routeKey } from "./routes.js";
+import { takeSnapshot } from "./unpublished.js";
 
 /**
  * Nothing reaches another agent without human approval: publish_change
@@ -505,7 +506,7 @@ export function publishChange(ctx: PublishContext, raw: unknown): PublishResult 
   const warnings = [...git.warnings, ...checkLanes(ctx, branch, input.files, git)];
   const gitSnapshot = snapshot(ctx.worktree);
 
-  return transaction(ctx.db, () => {
+  const published = transaction(ctx.db, () => {
     const result = ctx.db
       .prepare(
         `INSERT INTO changes (from_agent, created_at, summary, reason, git_branch, git_commit, git_dirty, git_snapshot)
@@ -533,6 +534,9 @@ export function publishChange(ctx: PublishContext, raw: unknown): PublishResult 
     const superseded = AUTO_APPROVE && !dropped ? approveWithin(ctx.db, seq) : [];
     return { change: loadChange(ctx.db, seq)!, superseded, drafts: drafts.map((d) => d.id), dropped };
   });
+  // The API as the code has it at this publish: its endpoints count as published from here on.
+  takeSnapshot(ctx.db, ctx.worktree, "publish", published.change.seq);
+  return published;
 }
 
 /** Endpoint identity: method plus normalized path (see routeKey). */

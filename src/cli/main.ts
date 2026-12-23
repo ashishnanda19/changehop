@@ -23,6 +23,8 @@ Review changes (you, not your agents):
                            methods and field names, with file and line
   dashboard [--port N]     The same review in your browser, on this computer only,
                            with history, each agent's activity and your requirements
+  accept                   Say the backend code as it is now needs no publishing, so bridge
+                           stops warning about changes nobody published (asks to confirm)
   lanes                    Which folders belong to which agent (bridge.config.json),
                            and uncommitted edits in each agent's folders
 
@@ -197,6 +199,10 @@ export async function main(argv: string[], partial: Io = defaultIo): Promise<num
         noArgs("check", positionals);
         return commands.check(cmdIo, values);
       }
+      case "accept":
+        noArgs("accept", rest);
+        await commands.accept(cmdIo);
+        return 0;
       case "lanes":
         noArgs("lanes", rest);
         commands.lanes(cmdIo);

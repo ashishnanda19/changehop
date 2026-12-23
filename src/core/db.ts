@@ -159,6 +159,20 @@ export const MIGRATIONS: readonly string[] = [
   `ALTER TABLE change_endpoints ADD COLUMN route_key TEXT;
    UPDATE change_endpoints SET route_key = bridge_route_key(method, path);
    CREATE INDEX change_endpoints_by_key ON change_endpoints (route_key, change_seq);`,
+  // 9: what the API looked like in the code at set-up, at each publish and
+  // when the person accepts the code as it is, so changes nobody published
+  // can be found (Phase 1). `api` is JSON: endpoints with the shapes read
+  // from the code, and a hash of every backend file.
+  `CREATE TABLE api_snapshots (
+     id         INTEGER PRIMARY KEY,
+     branch     TEXT NOT NULL,
+     git_commit TEXT,
+     taken_at   TEXT NOT NULL,
+     reason     TEXT NOT NULL CHECK (reason IN ('init', 'publish', 'accept', 'first-look')),
+     change_seq INTEGER REFERENCES changes (seq),
+     api        TEXT NOT NULL
+   ) STRICT;
+   CREATE INDEX api_snapshots_by_branch ON api_snapshots (branch, id);`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

@@ -22,7 +22,8 @@ import { resolveLocation } from "../core/location.js";
 import { checkExitCode, runCheck } from "../core/contract/check.js";
 import { loadLanes, uncommittedByWorktree } from "../core/lanes.js";
 import { andList } from "../core/words.js";
-import { formatCheck, formatLanes, formatLog, formatPending, formatPendingOne, formatShow, makeStyle, namesFrom, type Style } from "./format.js";
+import { formatCheck, formatLanes, formatLog, formatPending, formatPendingOne, formatShow, formatUnpublished, makeStyle, namesFrom, type Style } from "./format.js";
+import { findUnpublished, findUnpublishedAll, takeSnapshot } from "../core/unpublished.js";
 
 export interface CommandIo {
   out: (text: string) => void;
@@ -93,10 +94,42 @@ function pendingContext(db: Db) {
 export function pending(io: CommandIo): void {
   const { root } = resolveLocation(io.cwd, io.env);
   withDb(io, (db) => {
+    const s = makeStyle(io.color);
+    io.out(formatUnpublished(findUnpublishedAll(db, root), s));
     const { pending: changes, ctx } = pendingContext(db);
     const lanesError = loadLanes(root, inAdapterOrder(listAgents(db).map((a) => a.id))).error;
-    io.out(formatPending(changes, { ...ctx, lanesError }, makeStyle(io.color)));
+    io.out(formatPending(changes, { ...ctx, lanesError }, s));
   });
+}
+
+/**
+ * The person says the backend code as it is now needs no publishing, so
+ * bridge compares with it from here on. Only a person at a terminal.
+ */
+export async function accept(io: CommandIo): Promise<void> {
+  requirePerson(io, "accept", "accept unpublished changes");
+  const location = resolveLocation(io.cwd, io.env);
+  const s = makeStyle(io.color);
+  const db = openDatabase(location.dbPath);
+  try {
+    const found = findUnpublished(db, location.root, location.worktree);
+    if (found.error) throw new BridgeError(found.error, "Fix the problem above, then run `bridge accept` again.");
+    if (!found.items.length) {
+      io.out(`Nothing to accept: the backend code in ${location.worktree} (branch ${found.branch}) matches what was published.\n`);
+      return;
+    }
+    io.out(formatUnpublished([found], s) + "\n");
+    const n = found.items.length;
+    const answer = await io.ask(`Accept ${n === 1 ? "this difference" : `these ${n} differences`} as they are, so bridge stops warning about ${n === 1 ? "it" : "them"}? Nothing is sent to any agent. [y/N] `);
+    if (!/^\s*y(es)?\s*$/i.test(answer)) {
+      io.out("Nothing accepted. bridge will keep warning about these until they are published or accepted.\n");
+      return;
+    }
+    if (!takeSnapshot(db, location.worktree, "accept")) throw new BridgeError("bridge could not read the backend code to record it.", "Run `bridge check` to see what it cannot read, then try again.");
+    io.out(`${s.green("Accepted")} ${n === 1 ? "1 difference" : `${n} differences`} in ${location.worktree} (branch ${found.branch}). From now on bridge compares with the code as it is now.\n`);
+  } finally {
+    db.close();
+  }
 }
 
 export function lanes(io: CommandIo): void {
@@ -196,7 +229,9 @@ export function log(io: CommandIo, options: LogOptions): void {
       }
     }
     const changes = listChanges(db, { status: options.status as Status | undefined, agent: options.agent, limit });
-    io.out(formatLog(changes, namesFrom(agents), makeStyle(io.color)));
+    const s = makeStyle(io.color);
+    io.out(formatUnpublished(findUnpublishedAll(db, resolveLocation(io.cwd, io.env).root), s));
+    io.out(formatLog(changes, namesFrom(agents), s));
   });
 }
 
@@ -264,8 +299,16 @@ export interface CheckCommandOptions {
 export function check(io: CommandIo, options: CheckCommandOptions): number {
   const location = resolveLocation(io.cwd, io.env);
   return withDb(io, (db) => {
+    const s = makeStyle(io.color);
+    const unpublished = findUnpublished(db, location.root, location.worktree);
+    io.out(formatUnpublished([unpublished], s));
     const report = runCheck(db, location.worktree, options);
-    io.out(formatCheck(report, makeStyle(io.color)));
-    return checkExitCode(report);
+    io.out(formatCheck(report, s));
+    const changed = unpublished.items.some((i) => i.kind !== "unknown");
+    const unsure = unpublished.error !== null || unpublished.items.some((i) => i.kind === "unknown");
+    const code = Math.max(checkExitCode(report), changed ? 1 : unsure ? 2 : 0) as 0 | 1 | 2;
+    const why = code === 1 ? (report.problems.length ? "problems" : "backend changes that were not published") : code === 2 ? "something could not be verified" : "everything verified, no problems";
+    io.out(s.dim(`Exit code: ${code} (${why}).`) + "\n");
+    return code;
   });
 }

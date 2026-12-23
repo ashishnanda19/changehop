@@ -3,6 +3,7 @@
 import type { AgentRecord } from "../core/agents.js";
 import { isBreaking, type Change, type NetEndpoint } from "../core/changes.js";
 import type { ContractReport } from "../core/contract/check.js";
+import type { WorktreeUnpublished } from "../core/unpublished.js";
 import { LIMITS_NOTE } from "../core/contract/check.js";
 import { lanesExample, LANES_FILE, type LoadedLanes, type WorktreeEdits } from "../core/lanes.js";
 import { describeDiff, describeDiffPlain, diffShapes, isEmptyDiff, type ShapeDiff } from "../core/shapes.js";
@@ -254,6 +255,24 @@ export function formatLog(changes: Change[], names: Names, s: Style): string {
   );
 }
 
+/** Backend changes nobody published, per worktree. Empty when there are none to show. */
+export function formatUnpublished(list: WorktreeUnpublished[], s: Style): string {
+  const lines: string[] = [];
+  for (const w of list) {
+    const where = `${w.worktree}, branch ${w.branch}`;
+    if (w.error) {
+      lines.push(s.yellow(s.bold(`Could not check for unpublished changes (${where}):`)), `  ${s.yellow("?")} ${w.error}`, "");
+      continue;
+    }
+    if (w.note) lines.push(s.dim(`Unpublished changes (${where}): ${w.note}`), "");
+    if (!w.items.length) continue;
+    lines.push(s.red(s.bold(`Changed in the backend code but not published (${where}):`)));
+    for (const i of w.items) lines.push(`  ${i.kind === "unknown" ? s.yellow("?") : s.red("!")} ${i.message}`);
+    lines.push(s.dim(`  Compared with ${w.base}. Ask the agent that made it to publish it, or run \`bridge accept\` if it does not need publishing.`), "");
+  }
+  return lines.length ? lines.join("\n") + "\n" : "";
+}
+
 export function formatCheck(r: ContractReport, s: Style): string {
   const lines: string[] = [];
   const files = (n: number) => plural(n, "file");
@@ -273,7 +292,6 @@ export function formatCheck(r: ContractReport, s: Style): string {
     for (const n of r.notChecked) lines.push(`  ${s.yellow("?")} ${n.reason}`);
   }
   lines.push("", s.dim(LIMITS_NOTE));
-  lines.push(s.dim(`Exit code: ${r.problems.length ? "1 (problems)" : r.notChecked.length ? "2 (could not verify everything)" : "0 (everything verified, no problems)"}.`));
   return lines.join("\n") + "\n";
 }
 

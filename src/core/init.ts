@@ -6,6 +6,7 @@ import { registerAgent } from "./agents.js";
 import { openDatabase } from "./db.js";
 import { findMainRoot, findWorktree, BRIDGE_DIR, DB_FILE, type LocationEnv } from "./location.js";
 import { defaultLaunch, type LaunchCommand } from "./self.js";
+import { hasFullSnapshot, takeSnapshot } from "./unpublished.js";
 
 export interface InitOptions {
   cwd: string;
@@ -64,6 +65,9 @@ export function init(options: InitOptions): InitResult {
   const db = openDatabase(dbPath, { create: true });
   try {
     for (const adapter of adapters) registerAgent(db, adapter.id, adapter.displayName);
+    // The API as the code has it now, to find changes nobody publishes later.
+    // Only once per branch: running init again must not hide those changes.
+    if (!hasFullSnapshot(db, worktree)) takeSnapshot(db, worktree, "init");
   } finally {
     db.close();
   }
