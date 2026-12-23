@@ -678,3 +678,67 @@ Manual is the default. Automatic mode approves ordinary changes by rules in code
 - **Coverage in `pending` counts test files too.** They are code bridge cannot read, so whether a command covers them still matters.
 - **`bridge check`** exits with 2 when code bridge cannot read is not covered by any command.
 - **A command that runs past its time limit** is killed with SIGKILL. Processes it started in the background may outlive it.
+
+### B. Run the other agent (detailed 2026-12-24, before building)
+
+**Docs and terms checked 2026-12-23:**
+
+| Agent | Command-line tool and mode | Terms | What bridge does |
+| ----- | -------------------------- | ----- | ---------------- |
+| Claude Code | `claude -p` (`--output-format json`, `--permission-mode acceptEdits`, `--mcp-config`, `--strict-mcp-config`, `--max-budget-usd`), checked against `claude --help` 2.1.350 | Scripting your own CLI is allowed. Third-party products may not route work through Pro/Max/Ultra logins on their users' behalf, and bridge may count as one once shipped. | **Runs only when `claude auth status` reports an API key** (`api_key` or `api_key_helper`), the person's choice on 2026-12-24. With a subscription login it refuses and says why. |
+| Cursor | Docs now redirect to "Grok Build". The CLI name and headless flags could not be confirmed, and it is not installed here. | Silent on automation. | **Not run**, the person's choice on 2026-12-24. bridge says it cannot start Cursor yet. |
+| Antigravity | `agy -p` (`--output-format json`, `--print-timeout`, `--dangerously-skip-permissions`) | Explicitly allows "using the Antigravity CLI in headless mode" from another harness. | Runs. **Untested** (not installed here). |
+| Codex | `codex exec` (`--sandbox workspace-write`, `-C`, `--json`, `-o`) | The docs encourage scripted use. The terms do not address a local tool. | Runs. **Untested**. |
+
+**Adapter interface:** an optional `runner`, which gives:
+- the program name;
+- an `auth(env)` check. It runs the CLI's own status command and returns only the login kind, never the account;
+- `command(brief, ctx)`, which builds the argument list;
+- `parse(stdout)`, which returns `{ok, summary, costUsd?}`;
+- a cost note and a terms note.
+
+The core stays neutral.
+
+**`bridge run <agent> [<change id>]`:** for the person only. The change defaults to the newest approved change that agent has not acknowledged.
+1. **Refusals, each with the reason:**
+   - the agent has no runner;
+   - its program is not on PATH;
+   - its login is not allowed (Claude Code: an API key is needed);
+   - the change is not approved, or is the agent's own.
+2. **The plan, before anything starts:**
+   - the branch `bridge/<agent>-<id>` (with `-2`, `-3`… if it is taken), and the worktree path;
+   - the exact command line;
+   - the brief;
+   - the time limit (`run_timeout_sec`, default 1,200 s);
+   - Claude Code's budget (`run_budget_usd`, default 2.00, passed as `--max-budget-usd`);
+   - the cost note, which says whose credits or plan limits it uses.
+
+   The first run of each agent in a project also shows the terms note and asks for `yes`. Every run asks `[y/N]`.
+3. **The worktree:**
+   - It goes under `~/.bridge/worktrees/<repo>-<hash>/<branch>`, outside the repository, so the person's own test tools never pick it up.
+   - The branch starts at the code the change was published from: its commit, or, when the publish had uncommitted edits, a new commit with that tree and the publish commit as parent ("bridge: c1 as published").
+   - bridge runs its own `init` there for that agent, so the agent gets bridge's MCP server and rules for that worktree.
+4. **The run:**
+   - The agent's CLI starts in that worktree, in its own process group, without `BRIDGE_*`, `CLAUDECODE` or `ANTHROPIC_*` variables. The exception is `ANTHROPIC_API_KEY`, which is passed through untouched for Claude Code, because its CLI needs it.
+   - It is killed when the time limit is reached.
+5. **The brief,** at most 8,000 characters. It covers:
+   - "The person approved this change from <agent> and asked bridge to have you apply it";
+   - the update in the same format as `get_updates`;
+   - "Work only in this folder, on this branch. Do not merge, push or switch branches";
+   - "Change your code to match, then call ack_update with <id>".
+6. **After the agent exits:**
+   - bridge commits everything left in the worktree to the branch (`bridge run r3: <agent> applied c1`). The person's git hooks run. If the commit fails, the changes stay uncommitted and the report says so.
+   - It runs the person's commands there, with `runVerify` measured from the branch start.
+7. **The report:**
+   - the agent's result and its cost, when the CLI reports one;
+   - the files changed on the branch;
+   - each command's result, and "could not verify";
+   - the next step: `git diff <base>..bridge/<branch>`, merging yourself, or `bridge run --clean <run>`.
+
+   bridge never merges or pushes.
+8. **The record:** an `agent_runs` row for every run (migration 17), with:
+   - id `r<n>`, the change, the agent, the branch, the worktree, the base commit and the start and end times;
+   - the status: `done`, `failed`, `timeout` or `refused`;
+   - the agent's exit code, its cost, a summary, the verify run and the commit.
+
+   `bridge runs` lists them. `bridge run --clean r3` asks, then removes that worktree and, if it was never merged, the branch.

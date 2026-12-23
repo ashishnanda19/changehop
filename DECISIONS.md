@@ -564,3 +564,8 @@ Small technical decisions, made without asking, with the reason. Newest at the b
     - **Coverage is by folder.** That is the one rule a person can predict ("no command runs in frontend/"). Anything finer would be a guess.
     - **A run matches a change by tree:** the tree of the stash-style snapshot taken at publish and at verify. That way "passed on this code" means the same bytes.
     - **Output is redacted before it is stored.** Test output can print environment values, and the database never holds secrets.
+131. **Phase 6 B: which agents bridge may start, decided by the person on 2026-12-24 after the terms check.**
+    - **Claude Code runs only with an API key.** Anthropic's terms allow scripting your own CLI, but bar third-party products from routing work through subscription logins on their users' behalf. A shipped bridge may count as such a product. bridge checks only `authMethod` from `claude auth status --json`. That output also holds the account email, which is never kept or shown.
+    - **Cursor is not started.** Its CLI docs now redirect to "Grok Build", and the command name and headless flags could not be confirmed. It will be added once the person can show its `--help`.
+    - **Antigravity and Codex are started, marked untested.** Antigravity's terms explicitly allow its headless CLI to be called from another tool. Codex's docs encourage `codex exec` in scripts.
+    - **Worktrees go under `~/.bridge/worktrees`, outside the repository.** A worktree inside the repository, even an ignored one, would be found by the person's own test runners in the main checkout.
