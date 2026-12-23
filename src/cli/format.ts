@@ -4,6 +4,7 @@ import type { AgentRecord } from "../core/agents.js";
 import { isBreaking, type Change, type NetEndpoint } from "../core/changes.js";
 import type { ContractReport } from "../core/contract/check.js";
 import type { WorktreeUnpublished } from "../core/unpublished.js";
+import type { NotPickedUp } from "../core/updates.js";
 import { LIMITS_NOTE } from "../core/contract/check.js";
 import { lanesExample, LANES_FILE, type LoadedLanes, type WorktreeEdits } from "../core/lanes.js";
 import { describeDiff, describeDiffPlain, diffShapes, isEmptyDiff, type ShapeDiff } from "../core/shapes.js";
@@ -32,16 +33,8 @@ export function namesFrom(agents: AgentRecord[]): Names {
   return (id) => map.get(id) ?? id;
 }
 
-export function ago(iso: string, now = Date.now()): string {
-  const seconds = Math.max(0, Math.round((now - Date.parse(iso)) / 1000));
-  if (seconds < 60) return "just now";
-  const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return `${minutes} minute${minutes === 1 ? "" : "s"} ago`;
-  const hours = Math.round(minutes / 60);
-  if (hours < 48) return `${hours} hour${hours === 1 ? "" : "s"} ago`;
-  const days = Math.round(hours / 24);
-  return `${days} days ago`;
-}
+export { ago } from "../core/words.js";
+import { ago } from "../core/words.js";
 
 function localTime(iso: string): string {
   const d = new Date(iso);
@@ -253,6 +246,19 @@ export function formatLog(changes: Change[], names: Names, s: Style): string {
       )
       .join("\n") + "\n"
   );
+}
+
+/** Approved updates an agent has not picked up, and how long they have waited. Empty when there are none. */
+export function formatNotPickedUp(list: NotPickedUp[], names: Names, s: Style, now = Date.now()): string {
+  if (!list.length) return "";
+  const lines = [s.yellow(s.bold("Approved but not picked up yet:"))];
+  for (const w of list) {
+    const what = w.items.map((i) => `${i.id} (${i.breaking ? "breaking, " : ""}approved ${ago(i.approvedAt, now)})`).join(", ");
+    const seen = w.lastSeenAt ? `It last connected ${ago(w.lastSeenAt, now)}.` : "It has never connected to bridge.";
+    lines.push(`  ${names(w.agentId)} has not picked up ${what}. ${seen}`);
+  }
+  lines.push(s.dim("  An agent picks updates up when it calls get_updates, which its rules say to do before each task."), "");
+  return lines.join("\n") + "\n";
 }
 
 /** Backend changes nobody published, per worktree. Empty when there are none to show. */

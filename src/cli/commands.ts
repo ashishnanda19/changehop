@@ -22,8 +22,9 @@ import { resolveLocation } from "../core/location.js";
 import { checkExitCode, runCheck } from "../core/contract/check.js";
 import { loadLanes, uncommittedByWorktree } from "../core/lanes.js";
 import { andList } from "../core/words.js";
-import { formatCheck, formatLanes, formatLog, formatPending, formatPendingOne, formatShow, formatUnpublished, makeStyle, namesFrom, type Style } from "./format.js";
+import { formatCheck, formatLanes, formatLog, formatPending, formatPendingOne, formatNotPickedUp, formatShow, formatUnpublished, makeStyle, namesFrom, type Style } from "./format.js";
 import { findUnpublished, findUnpublishedAll, takeSnapshot } from "../core/unpublished.js";
+import { notPickedUp } from "../core/updates.js";
 
 export interface CommandIo {
   out: (text: string) => void;
@@ -96,6 +97,7 @@ export function pending(io: CommandIo): void {
   withDb(io, (db) => {
     const s = makeStyle(io.color);
     io.out(formatUnpublished(findUnpublishedAll(db, root), s));
+    io.out(formatNotPickedUp(notPickedUp(db), namesFrom(listAgents(db)), s));
     const { pending: changes, ctx } = pendingContext(db);
     const lanesError = loadLanes(root, inAdapterOrder(listAgents(db).map((a) => a.id))).error;
     io.out(formatPending(changes, { ...ctx, lanesError }, s));
@@ -231,6 +233,7 @@ export function log(io: CommandIo, options: LogOptions): void {
     const changes = listChanges(db, { status: options.status as Status | undefined, agent: options.agent, limit });
     const s = makeStyle(io.color);
     io.out(formatUnpublished(findUnpublishedAll(db, resolveLocation(io.cwd, io.env).root), s));
+    io.out(formatNotPickedUp(notPickedUp(db), namesFrom(agents), s));
     io.out(formatLog(changes, namesFrom(agents), s));
   });
 }

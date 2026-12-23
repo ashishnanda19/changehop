@@ -12,6 +12,7 @@
  * a boundary against a hostile program running as you (see README).
  */
 import { findUnpublished, findUnpublishedAll } from "../core/unpublished.js";
+import { notPickedUp } from "../core/updates.js";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
@@ -252,7 +253,7 @@ export function startDashboard(opts: DashboardOptions): Promise<Dashboard> {
     if (path === "/") {
       const items = model.waiting(db);
       ctx.breaks = breaksFor(items);
-      const body = waitingBody(items, ctx, open, findUnpublishedAll(db, opts.root));
+      const body = waitingBody(items, ctx, open, findUnpublishedAll(db, opts.root), notPickedUp(db));
       return send(res, 200, page(ctx, { title: items.length ? `${items.length} waiting` : "Nothing waiting", section: "waiting", body, rail: sideRail(ctx), ...(items.length ? {} : { refreshSeconds: 20 }) }));
     }
     const m = path.match(/^\/c\/([A-Za-z]?\d+)$/);
@@ -269,7 +270,7 @@ export function startDashboard(opts: DashboardOptions): Promise<Dashboard> {
     }
     if (path === "/agents") {
       const reqOf = (id: string) => requirementsFor(db, [parseId(id, "dashboard")]);
-      return send(res, 200, page(ctx, { title: "Agents", section: "agents", body: agentsBody(model.activity(db, 50), reqOf, ctx, lanesInfo(ctx), skillsInfo()) }));
+      return send(res, 200, page(ctx, { title: "Agents", section: "agents", body: agentsBody(model.activity(db, 50), reqOf, ctx, lanesInfo(ctx), skillsInfo(), notPickedUp(db)) }));
     }
     if (path === "/check") {
       const { scan, error } = scanned();

@@ -435,3 +435,10 @@ Small technical decisions, made without asking, with the reason. Newest at the b
       - `bridge check` shows its own worktree. Unpublished changes make the exit code 1; "cannot tell" makes it at least 2.
       - `bridge pending` and `bridge log` show every worktree, before their usual output.
     - **`bridge accept`:** a person at a terminal, not in an agent's shell, confirms with `[y/N]`. It records a new full snapshot of that worktree and sends nothing to any agent.
+
+121. **"Approved but not picked up" is what `get_updates` would hand each agent now, computed without recording anything.**
+    - **What it counts:** updates are merged and dropped exactly as the agent will receive them. An undone or replaced change therefore does not count as waiting, and agents with nothing waiting are left out.
+    - **How long it has waited:** taken from the oldest approval in each merged update.
+    - **Last connected:** the time of the agent's last bridge tool call (`last_seen_at`), or "never connected".
+    - **Where it shows:** `bridge pending` and `bridge log`, and the dashboard's Waiting and Agents pages.
+    - **`ago()`:** moved to `core/words.ts`.

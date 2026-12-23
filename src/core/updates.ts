@@ -235,6 +235,32 @@ export function readerView(db: Db, me: string, record: boolean): ReaderView {
   return { items: [...items.sort(order), ...rejected], dropped };
 }
 
+export interface NotPickedUp {
+  agentId: string;
+  /** When the agent last called a bridge tool; null if it never has. */
+  lastSeenAt: string | null;
+  /** Approved updates it has not acknowledged, oldest approval first. */
+  items: Array<{ id: string; approvedAt: string; breaking: boolean }>;
+}
+
+/**
+ * Per agent, the approved updates waiting for it: exactly what get_updates
+ * would hand it now (merged and dropped the same way), without recording
+ * anything. Agents with nothing waiting are left out.
+ */
+export function notPickedUp(db: Db): NotPickedUp[] {
+  const agents = db.prepare("SELECT id, last_seen_at FROM agents ORDER BY rowid").all() as Array<{ id: string; last_seen_at: string | null }>;
+  const out: NotPickedUp[] = [];
+  for (const a of agents) {
+    const items = readerView(db, a.id, false)
+      .items.filter((i) => i.kind === "update")
+      .map((i) => ({ id: i.id, approvedAt: i.members.map((m) => m.approvedAt ?? m.decidedAt ?? m.createdAt).sort()[0]!, breaking: i.breaking }))
+      .sort((x, y) => x.approvedAt.localeCompare(y.approvedAt));
+    if (items.length) out.push({ agentId: a.id, lastSeenAt: a.last_seen_at, items });
+  }
+  return out;
+}
+
 /** get_updates: the reader's view, recording any changes it dropped. */
 export function listUpdates(db: Db, me: string): UpdateItem[] {
   return getUpdates(db, me).items;

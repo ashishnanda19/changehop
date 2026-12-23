@@ -326,6 +326,18 @@ describe("bridge dashboard: the contract check", () => {
     files: ["backend/app.js"],
   });
 
+  it("shows approved changes an agent has not picked up, on the Waiting and Agents pages", async () => {
+    const { browser, publish } = await setup();
+    const b = await browser();
+    const c = publish();
+    await b.post(`/c/${c.id}/decide`, { decision: "approve", confirm: "yes" });
+    for (const path of ["/", "/agents"]) {
+      const t = text((await b.get(path)).body);
+      expect(t).toContain("Approved but not picked up yet");
+      expect(t).toContain(`Cursor has not picked up ${c.id} (breaking, approved just now). It has never connected to bridge.`);
+    }
+  });
+
   it("shows backend changes nobody published on the Waiting and Check pages", async () => {
     const { repo, browser } = await setup();
     writeFile(join(repo, "backend/app.js"), 'import express from "express";\nconst app = express();\napp.get("/api/users", (req, res) => res.json([{ id: 1 }]));\n');

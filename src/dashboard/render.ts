@@ -5,6 +5,7 @@
  * "Show code" disclosure. The stamp appears only where a person decided.
  */
 import type { WorktreeUnpublished } from "../core/unpublished.js";
+import type { NotPickedUp } from "../core/updates.js";
 import type { Change } from "../core/changes.js";
 import { ago, netLine } from "../cli/format.js";
 import type { Requirement } from "../core/requirements.js";
@@ -384,6 +385,17 @@ function eventItem(e: ActivityEvent, ctx: PageContext): Html {
 
 // ---------------------------------------------------------------- pages
 
+/** Approved updates an agent has not picked up. Shown on the Waiting and Agents pages. */
+export function notPickedUpSection(list: NotPickedUp[], ctx: PageContext): Html {
+  if (!list.length) return html``;
+  const now = Date.now();
+  return html`<section class="unpublished waiting-pickup" aria-label="Approved but not picked up yet">
+<h2 class="label">Approved but not picked up yet</h2>
+<ul class="reqlist">${list.map((w) => html`<li class="req"><p>${ctx.names(w.agentId)} has not picked up ${w.items.map((i) => `${i.id} (${i.breaking ? "breaking, " : ""}approved ${ago(i.approvedAt, now)})`).join(", ")}. ${w.lastSeenAt ? `It last connected ${ago(w.lastSeenAt, now)}.` : "It has never connected to bridge."}</p></li>`)}</ul>
+<p class="meta">An agent picks updates up when it calls get_updates, which its rules say to do before each task.</p>
+</section>`;
+}
+
 /** Backend changes nobody published, per worktree. Shown on the Waiting and Check pages. */
 export function unpublishedSection(list: WorktreeUnpublished[]): Html {
   return html`${list.map((w) =>
@@ -402,8 +414,8 @@ export function unpublishedSection(list: WorktreeUnpublished[]): Html {
   )}`;
 }
 
-export function waitingBody(items: Declaration[], ctx: PageContext, open: Requirement[], unpublished: WorktreeUnpublished[] = []): Html {
-  const extra = unpublishedSection(unpublished);
+export function waitingBody(items: Declaration[], ctx: PageContext, open: Requirement[], unpublished: WorktreeUnpublished[] = [], waitingFor: NotPickedUp[] = []): Html {
+  const extra = html`${unpublishedSection(unpublished)}${notPickedUpSection(waitingFor, ctx)}`;
   if (items.length === 0) {
     return html`${extra}<h1>Nothing is waiting for you</h1>
 <div class="empty">
@@ -504,8 +516,9 @@ function agentSkills(id: string, info: AgentSkillsInfo | undefined): Html {
   }.</p>`;
 }
 
-export function agentsBody(activity: AgentActivity[], reqOf: (id: string) => Requirement[], ctx: PageContext, lanes?: LanesInfo, skills?: AgentSkillsInfo): Html {
+export function agentsBody(activity: AgentActivity[], reqOf: (id: string) => Requirement[], ctx: PageContext, lanes?: LanesInfo, skills?: AgentSkillsInfo, waitingFor: NotPickedUp[] = []): Html {
   return html`<h1>What each agent did</h1>
+${notPickedUpSection(waitingFor, ctx)}
 ${lanes ? lanesSection(lanes, ctx) : ""}
 ${
   activity.length
