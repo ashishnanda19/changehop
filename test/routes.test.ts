@@ -22,6 +22,22 @@ describe("route detection", () => {
     ]);
   });
 
+  it("finds routes written across several lines, and route() chains", () => {
+    const text = `import express from "express";
+const app = express();
+app.get(
+  "/api/users",
+  (req, res) => res.json([]),
+);
+app.route("/api/items").get(list).post(add);
+`;
+    expect(extractRoutes(text, "server.js")).toEqual([
+      { method: "GET", path: "/api/users", start: 3, end: 6 },
+      { method: "GET", path: "/api/items", start: 7, end: 7 },
+      { method: "POST", path: "/api/items", start: 7, end: 8 },
+    ]);
+  });
+
   it("only treats server code as having routes", () => {
     expect(looksLikeServerCode(app)).toBe(true);
     expect(looksLikeServerCode('const r = await axios.get("/api/users");')).toBe(false);

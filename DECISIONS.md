@@ -378,3 +378,28 @@ Small technical decisions, made without asking, with the reason. Newest at the b
     - **#3, the server starts on a setup error:** every tool still refuses to work, so nothing can reach another agent. The only difference is where the error shows. In the agent's chat, with what to do next, it gets fixed. In an MCP log people rarely open, it doesn't. This follows the rule "Errors must say what to do next".
     - **#23, stricter superseding:** each of its three conditions stops a change from disappearing without a human seeing it. Without them, a partly covered change, a breaking flag, or another agent's change could be hidden. Being stricter costs only an extra line in `bridge pending`, and the reader gets one merged update either way. SPEC.md "Superseding" now describes it.
     - Both are already covered by tests (`test/changes.test.ts` superseding cases; the setup-error cases in the MCP tests). No code changed.
+
+## Phase 1: no silent misses (2026-12-23)
+
+118. **The backend reader (`src/core/backend.ts`) reads routes and shapes from the syntax tree.**
+    - **Routes:** routes are found as calls of the form `x.get("/path", handler)`, `x.route("/path").get(...)` and Fastify `x.route({ method, url, handler })`, wherever they are written.
+      - Calls on objects named like HTTP clients (`axios`, `api`, `client`, `http`, ...) are not routes, nor are calls without a handler argument.
+    - **Mounts:** `use("/prefix", r)`, Hono `route("/prefix", r)`, Fastify `register(plugin, { prefix })` and `f(app)`, where `f` adds routes to its parameter, are edges from one object to another.
+      - An object is identified by its declaration, followed through imports, `require` and `module.exports`.
+      - A route's full path is every chain of prefixes from an object nothing mounts.
+      - An Express or Koa router that nothing mounts, a computed prefix, and a parameter whose caller cannot be found are listed under "unread".
+    - **Names:** shadowing of a name within one block is not modelled, which is rare in route files.
+    - **Next.js:** `app/**/route.*` routes come from exported `GET`/`POST`/... functions. Group folders `(x)` and slots `@x` are dropped, `_private` folders are not routes, and `[id]` and `[...slug]` become parameters.
+      - `pages/api/**` routes take their methods from `req.method === "X"` checks. With none, the route is "ANY" and listed as unread.
+    - **Responses:**
+      - Express, Fastify and Next pages send through the second parameter, Hono and Koa through the first: `json`, `send`, `status(n).json`, `sendStatus`, `ctx.body =`.
+      - A value the handler returns counts too, unless it is a call on one of the handler's parameters (`return res.json(...)`, `return next()`).
+      - Only success sends make the shape: 2xx, or no status.
+    - **Types:** values are followed through literals, variables, destructuring, function and method calls (with the arguments bound), closures, imports, array methods (`find`, `filter`, `map`, ...) and string methods.
+      - For a list declared with `const list = [...]`, items added by `list.push(x)` in the same file are merged in.
+    - **Two kinds of "cannot read":**
+      - "weak": request input or a parameter no caller passed. It adds nothing when branches merge, so an echoed `req.body.email` does not hide the `email: string` the seed data shows.
+      - "opaque": a library call, `new X()` or `this`. It wins a merge, so a route that might return a database row is "could not verify", not a guess.
+      - A spread of something unknown, or a computed key, makes the object "open". At the top level, that is "could not verify".
+    - **Request fields:** the fields the handler reads from `req.body` (also `request.body`, `ctx.request.body`, `await req.json()` and `await c.req.json()`). If the body is used whole (passed on, spread or `...rest`), the request is "could not tell". Whether a field is required is never inferred.
+    - **Old route finder:** `extractRoutes` (used by the publish-time git check and skills) now uses the same route finder, and keeps the one-line regex only for files that do not parse.

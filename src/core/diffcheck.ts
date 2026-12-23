@@ -166,8 +166,8 @@ function changedRoutes(worktree: string, base: string, file: string, untracked: 
   const oldText = base === EMPTY_TREE ? null : tryGit(worktree, ["show", `${base}:${file}`]);
   if (!looksLikeServerCode(`${nowText ?? ""}\n${oldText ?? ""}`)) return null;
 
-  const oldRoutes = oldText ? extractRoutes(oldText) : [];
-  const nowRoutes = nowText ? extractRoutes(nowText) : [];
+  const oldRoutes = oldText ? extractRoutes(oldText, file) : [];
+  const nowRoutes = nowText ? extractRoutes(nowText, file) : [];
   const { old, now } = changedLines(worktree, base, file, untracked);
   const result = new Map<string, RouteDef>();
   for (const r of [...touched(oldRoutes, old), ...touched(nowRoutes, now)]) result.set(key(r), r);

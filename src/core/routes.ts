@@ -1,11 +1,12 @@
 /**
  * Find HTTP route definitions in server code, so bridge can tell which
- * routes a git diff touched. Deliberately simple: it understands the common
- * `app.get("/path", ...)` / `router.post('/path', ...)` style (Express,
- * Fastify shorthand, Hono, Koa router) written on one line. It only looks
- * at files that look like server code, so a frontend `axios.get("/api")`
- * is not mistaken for a route.
+ * routes a git diff touched. Routes are read from the syntax tree
+ * (src/core/backend.ts), so a definition written across several lines
+ * counts. Paths are as written in the file, without mount prefixes. It
+ * only looks at files that look like server code, so a frontend
+ * `axios.get("/api")` is not mistaken for a route.
  */
+import { routesInFile } from "./backend.js";
 import type { Method } from "./changes.js";
 
 export interface RouteDef {
@@ -25,8 +26,15 @@ export function looksLikeServerCode(text: string): boolean {
   return SERVER_HINT.test(text);
 }
 
-export function extractRoutes(text: string): RouteDef[] {
+export function extractRoutes(text: string, file = "server.ts"): RouteDef[] {
   const lines = text.split("\n");
+  const parsed = routesInFile(file, text);
+  if (parsed) {
+    // "ANY" (app.all, Next pages) has no single method; the git check works per method.
+    const found = parsed.filter((r) => r.method !== "ANY").map((r) => ({ method: r.method as Method, path: r.path, start: r.line }));
+    return withEnds(found, lines.length);
+  }
+  // The file does not parse: fall back to one-line definitions.
   const found: Array<Omit<RouteDef, "end">> = [];
   lines.forEach((line, i) => {
     if (/^\s*(\/\/|\*|\/\*)/.test(line)) return; // comments
@@ -34,7 +42,11 @@ export function extractRoutes(text: string): RouteDef[] {
       found.push({ method: m[1]!.toUpperCase() as Method, path: m[3]!, start: i + 1 });
     }
   });
-  return found.map((r, i) => ({ ...r, end: i + 1 < found.length ? Math.max(r.start, found[i + 1]!.start - 1) : lines.length }));
+  return withEnds(found, lines.length);
+}
+
+function withEnds(found: Array<Omit<RouteDef, "end">>, lineCount: number): RouteDef[] {
+  return found.map((r, i) => ({ ...r, end: i + 1 < found.length ? Math.max(r.start, found[i + 1]!.start - 1) : lineCount }));
 }
 
 /** "/api/users/{id}" and "/api/users/:userId" both become "/api/users/:". */

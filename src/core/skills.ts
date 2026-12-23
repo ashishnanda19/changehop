@@ -680,7 +680,7 @@ export function projectSignals(db: Db, worktree: string): Signal[] {
         continue;
       }
       if (!looksLikeServerCode(text)) continue;
-      const n = extractRoutes(text).length;
+      const n = extractRoutes(text, f).length;
       if (n) {
         add("api", "API", `${n} API route${n === 1 ? "" : "s"} in ${f}`);
         break;
