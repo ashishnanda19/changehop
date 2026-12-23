@@ -8,7 +8,7 @@ Skip the developer trial and the evaluation gate for now. Build the whole produc
 Do one phase at a time, in order. For every fix, first write a test that fails, then fix it. Run all tests and the type check, commit, update PROGRESS.md, give me exact steps to try the phase in real Claude Code, Cursor and Antigravity, then stop and wait for "continue". Check current official docs before using any agent's hooks, rules or config. If an agent cannot do something, say so instead of pretending. Do not add paid API calls, cloud services or telemetry. Ask me before anything that deletes data, adds cost or is hard to undo.
 
 ## RULES THAT DO NOT CHANGE
-Nothing reaches another agent without my approval. Never store secrets or .env values. Never report success for something that was not checked.
+Nothing reaches another agent without my approval, unless I have turned on automatic mode (Phase 6). Never store secrets or .env values. Never report success for something that was not checked.
 
 ## PHASE 1: NO SILENT MISSES
 Do not start Phase 2 until every item passes.
@@ -44,7 +44,18 @@ Document the neutral format and the adapter interface. Add a generic setup for a
 
 Done when: a new agent can be added with one adapter file and no core changes.
 
-## PHASE 6: READY TO SHIP
+## PHASE 6: ANY LANGUAGE, AND AGENTS THAT RUN BY THEMSELVES
+Build these three parts in order. Do not start one until the one before it passes.
+
+A. Any language. Find changed files with git, whatever the language. Let me set my project's test, build and type-check commands; you may detect them, but run only the ones I confirm. Where bridge cannot read the code, rely on these commands, and say "could not verify" when they do not cover a change.
+
+B. Run the other agent. After an approved change, bridge starts the affected agent through its official command-line tool in non-interactive mode, with a short brief, on a separate git branch and worktree. It then runs my commands and reports the result. Check current docs for Claude Code, Cursor, Antigravity and Codex (mark Codex untested). Check each vendor's current terms allow another tool to do this, and tell me if not. Use only the CLI I have already signed in to, and never read, copy or store its login. This uses my plan's limits or API credits, so show that before the first run.
+
+C. Two modes, chosen per project. Manual is the default: nothing is sent or run without my approval. Automatic: bridge approves and runs ordinary changes itself, but still asks me before anything that deletes data, changes the database schema, touches authentication, payments, secrets or dependencies, or cannot be verified. Decide this with rules in code, not only the model's judgement. Limit agent runs per change and time per run so agents cannot keep waking each other. Keep a log of every automatic decision, give me a stop command and an undo, and never merge into my main branch without me.
+
+Done when: I rename a field through one agent in automatic mode, the other updates the frontend on a new branch and my tests pass. When a test fails, it stops and tells me.
+
+## PHASE 7: READY TO SHIP
 Suggest five new product names, check npm, GitHub and domains, and let me choose. Rename the product, keeping existing data working. Make it install with one command and remove cleanly with one command. Support Windows or state clearly that it does not. Update README, SPEC.md and TRYING.md. Commit untracked files. Test from a fresh clone. Prepare the package but do not publish it until I say yes.
 
 Done when: on a clean machine, one command installs it and all three agents pass ping.
