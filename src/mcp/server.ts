@@ -14,6 +14,7 @@ import { BRIDGE_VERSION } from "../core/version.js";
 import { readerHasFiles } from "../core/diffcheck.js";
 import { formatAck, formatDetails, formatOpenRequests, formatPublished, formatReport, formatUpdates } from "./format.js";
 import { openRequests, reportInputSchema, reportWork } from "../core/work.js";
+import { contextInputSchema, getContext, handoffWaiting } from "../core/context.js";
 
 /** Everything a tool needs: who is calling and where the shared data is. */
 export interface ToolContext {
@@ -127,8 +128,23 @@ export const TOOLS: ToolDef[] = [
       annotations: { readOnlyHint: false, idempotentHint: true, openWorldHint: false },
     },
     run: (ctx) =>
+      (handoffWaiting(ctx.db, ctx.agent.id) ? "The person handed work to you: call get_context first.\n\n" : "") +
       formatUpdates(getUpdates(ctx.db, ctx.agent.id), ctx.agent.id, (change) => readerHasFiles(ctx.location.worktree, change)) +
       formatOpenRequests(openRequests(ctx.db, ctx.agent.id, ctx.location.worktree)),
+  },
+  {
+    tool: {
+      name: "get_context",
+      title: "Get the project brief",
+      description:
+        "A short brief to start work from: branch and commit, what is built, the API map from the code (method, path, file:line, response shape), key files with line counts, decisions to keep and why, and your unfinished work. " +
+        "It points to files and lines instead of pasting code: open only the files you need. " +
+        "Call it at the start of a fresh chat (if the person handed work to you, the first call returns their handoff). " +
+        "Ask for more with endpoint (e.g. \"POST /api/orders\": where it is, its shapes, who calls it), file (e.g. \"backend/store.js\"), or section (api, files, decisions, work, changes). Give task to put the matching routes and files first.",
+      inputSchema: jsonSchema(contextInputSchema),
+      annotations: { readOnlyHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    run: (ctx, args) => getContext({ db: ctx.db, root: ctx.location.root, worktree: ctx.location.worktree, agentId: ctx.agent.id }, args),
   },
   {
     tool: {
@@ -171,6 +187,7 @@ const INSTRUCTIONS =
   "bridge passes short, human-approved updates between the coding agents on this repo. " +
   "Before a task (always before frontend work), call get_updates; apply each update (it has the new shapes and files; get_details has the reasons), then ack_update. " +
   "After changing any API route, request or response, call publish_change with the complete new shapes (if it undoes an earlier change of yours, list that id in reverts). " +
+  "At the start of a fresh chat, call get_context for a short brief of the project (it points to files; open only those you need). " +
   "When you finish a task, call report_work: what you did, the files, and the request each change serves. " +
   "Never run `bridge approve` or `bridge reject`; approval is the human's job.";
 

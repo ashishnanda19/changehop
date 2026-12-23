@@ -18,7 +18,7 @@
  * auto_reason), so dropped changes never come back as noise.
  */
 import { trustFilter } from "./approval.js";
-import { endpointKey, isBreaking, formatId, hydrateMany, loadChange, parseIds, type Change, type ChangeRow, type Endpoint } from "./changes.js";
+import { endpointKey, isBreaking, formatId, hydrateMany, loadChange, parseIds, type Change, type ChangeItem, type ChangeRow, type Decision, type Endpoint } from "./changes.js";
 import { now, transaction, type Db } from "./db.js";
 import { BridgeError } from "./errors.js";
 import { sameShape } from "./shapes.js";
@@ -45,6 +45,10 @@ export interface UpdateItem {
   breaking: boolean;
   endpoints: MergedEndpoint[];
   files: string[];
+  /** Database, type, dependency and environment-variable items of every member, oldest first. */
+  items: Array<ChangeItem & { from: string }>;
+  /** Decisions recorded with the members, oldest first. */
+  decisions: Array<Decision & { from: string }>;
 }
 
 export interface Dropped {
@@ -81,9 +85,11 @@ export function merge(changes: Change[], kind: UpdateItem["kind"] = "update"): U
     members,
     latest,
     fromAgent: latest.fromAgent,
-    breaking: list.some((e) => e.breaking),
+    breaking: list.some((e) => e.breaking) || members.some((c) => c.items.some((i) => i.breaking)),
     endpoints: list,
     files: [...new Set(members.flatMap((c) => c.files))].sort(),
+    items: members.flatMap((c) => c.items.map((i) => ({ ...i, from: c.id }))),
+    decisions: members.flatMap((c) => c.decisions.map((d) => ({ ...d, from: c.id }))),
   };
 }
 
@@ -149,7 +155,7 @@ export function readerView(db: Db, me: string, record: boolean): ReaderView {
     const undoneEndpoints = new Set(
       undo.reverts.flatMap((seq) => loadChange(db, seq)?.endpoints.map(key) ?? []),
     );
-    const onlyUndoes = undo.endpoints.every((e) => undoneEndpoints.has(key(e)));
+    const onlyUndoes = undo.items.length === 0 && undo.endpoints.every((e) => undoneEndpoints.has(key(e)));
     drop(
       onlyUndoes ? [...undone, undo] : undone,
       "reverted",
@@ -188,7 +194,7 @@ export function readerView(db: Db, me: string, record: boolean): ReaderView {
   const on = (agent: string, e: { method: string; path: string }) => history.get(`${agent} ${key(e)}`) ?? [];
   for (const c of [...open]) {
     const covered = c.endpoints.every((e) => on(c.fromAgent, e).some((n) => n.seq > c.seq && applied(n.seq)));
-    if (c.endpoints.length && covered) drop([c], "replaced", `${c.id} was replaced by a newer change you already handled.`);
+    if (c.endpoints.length && !c.items.length && covered) drop([c], "replaced", `${c.id} was replaced by a newer change you already handled.`);
   }
 
   // 4. Group by publisher and shared endpoints (union-find).
@@ -215,7 +221,7 @@ export function readerView(db: Db, me: string, record: boolean): ReaderView {
       const shape = before?.endpoints.find((x) => key(x) === key(e));
       e.before = before && shape ? { id: before.id, requestShape: shape.requestShape, responseShape: shape.responseShape } : null;
     }
-    const backToStart = item.endpoints.every(
+    const backToStart = item.endpoints.length > 0 && item.items.length === 0 && item.endpoints.every(
       (e) => e.before && sameShape(e.before.requestShape, e.requestShape) && sameShape(e.before.responseShape, e.responseShape),
     );
     if (backToStart) {

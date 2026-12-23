@@ -126,11 +126,11 @@ describe("the four tools over stdio", () => {
     await client.connect(transport);
     clients.push(client);
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name)).toEqual(["ping", "publish_change", "get_updates", "get_details", "ack_update", "report_work"]);
+    expect(tools.map((t) => t.name)).toEqual(["ping", "publish_change", "get_updates", "get_context", "get_details", "ack_update", "report_work"]);
     const report = tools.find((t) => t.name === "report_work")!;
     expect(JSON.stringify(report.inputSchema)).toContain('"required":["did","files","request"]');
     const publish = tools.find((t) => t.name === "publish_change")!;
-    expect(publish.inputSchema.required).toEqual(["summary", "reason", "endpoints", "files"]);
+    expect(publish.inputSchema.required).toEqual(["summary", "reason", "files"]); // endpoints may be left out when the change lists schema, types, dependencies or env items
     expect(JSON.stringify(publish.inputSchema)).toContain('"required":["method","path","request_shape","response_shape","breaking"]');
     expect(client.getInstructions()).toContain("Never run `bridge approve`");
   });

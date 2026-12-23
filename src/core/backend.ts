@@ -1190,6 +1190,8 @@ class Reader {
       case "LogicalExpression": {
         const a = this.infer(mod, n.left, env);
         const b = this.infer(mod, n.right, env);
+        // \`req.body ?? {}\`: the empty fallback says nothing about the input's fields, so they stay unknown, not undefined.
+        if (n.operator !== "&&" && a.k === "unk" && a.weak && b.k === "obj" && b.fields.size === 0) return a;
         return n.operator === "&&" ? b : merge(a, b);
       }
       case "ConditionalExpression":

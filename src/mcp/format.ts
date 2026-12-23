@@ -1,7 +1,8 @@
 // Plain text the agents read. Each update must make sense on its own: the
 // reader may be on another branch without the publisher's files.
 import { quoteRequest, type ReportResult, type Request } from "../core/work.js";
-import { AUTO_APPROVE, type Change, type PublishResult } from "../core/changes.js";
+import { AUTO_APPROVE, isBreaking, type Change, type PublishResult } from "../core/changes.js";
+import { itemLine } from "../core/itemtext.js";
 import { describeDiff, diffShapes, isEmptyDiff } from "../core/shapes.js";
 import type { AckResult, Details, Dropped, MergedEndpoint, ReaderView, UpdateItem } from "../core/updates.js";
 
@@ -11,7 +12,16 @@ function where(c: Change): string {
 }
 
 function endpointList(item: UpdateItem): string {
-  return item.endpoints.map((e) => `${e.method} ${e.path}${e.breaking ? " (breaking)" : ""}`).join(", ");
+  return [...item.endpoints.map((e) => `${e.method} ${e.path}${e.breaking ? " (breaking)" : ""}`), ...item.items.map((i) => `${i.kind} ${i.name}${i.breaking ? " (breaking)" : ""}`)].join(", ");
+}
+
+/** Database, type, dependency and environment-variable lines, then decisions. */
+function itemLines(item: UpdateItem, indent: string): string[] {
+  const lines = item.items.map((i) => `${indent}${itemLine(i)}`);
+  if (item.decisions.length) {
+    lines.push(`${indent}Decisions to keep:`, ...item.decisions.map((d) => `${indent}  - ${d.decision}${d.why ? ` (why: ${d.why})` : ""}`));
+  }
+  return lines;
 }
 
 /**
@@ -19,9 +29,9 @@ function endpointList(item: UpdateItem): string {
  * the latest, and count the rest: shortening must never hide a break.
  */
 export function history(item: UpdateItem, max = 5): string[] {
-  const line = (c: Change) => `${c.id}${c.endpoints.some((e) => e.breaking) ? " (breaking)" : ""}: ${c.summary}`;
+  const line = (c: Change) => `${c.id}${isBreaking(c) ? " (breaking)" : ""}: ${c.summary}`;
   if (item.members.length <= max) return item.members.map(line);
-  const keep = item.members.filter((c, i) => c.endpoints.some((e) => e.breaking) || i === item.members.length - 1);
+  const keep = item.members.filter((c, i) => isBreaking(c) || i === item.members.length - 1);
   const skipped = item.members.length - keep.length;
   return [...keep.map(line), `(+${skipped} smaller non-breaking change${skipped === 1 ? "" : "s"}; the shapes include them)`];
 }
@@ -78,7 +88,8 @@ function shortItem(item: UpdateItem, has: HasFiles): string[] {
   const c = item.latest;
   const merged = item.members.length > 1 ? ` (${item.members.length} changes merged)` : "";
   const lines = [`${item.id}  ${item.breaking ? "BREAKING  " : ""}from ${item.fromAgent}, ${where(c)}${merged}`];
-  let explained = true;
+  // With no endpoints, the item lines and the publisher's summary say what changed.
+  let explained = item.endpoints.length > 0;
   for (const e of item.endpoints) {
     lines.push(`    ${e.method} ${e.path}${e.breaking ? "  BREAKING" : ""}`);
     const changes = fieldChanges(e);
@@ -88,6 +99,7 @@ function shortItem(item: UpdateItem, has: HasFiles): string[] {
     if (requestChanged) lines.push(`      New request:  ${e.requestShape}`);
     lines.push(`      New response: ${e.responseShape}`);
   }
+  lines.push(...itemLines(item, "    "));
   // Without a field-by-field comparison, the publisher's own words say what changed.
   if (!explained) {
     if (item.members.length === 1) lines.push(`    What changed: ${c.summary}`);
@@ -149,14 +161,14 @@ export function formatDetails(details: Details, agentId: string): string {
   if (merged) {
     lines.push("", "What happened, oldest first:");
     for (const m of item.members) {
-      lines.push(`  - ${m.id}${m.endpoints.some((e) => e.breaking) ? " (breaking)" : ""}: ${m.summary} Why: ${m.reason}`);
+      lines.push(`  - ${m.id}${isBreaking(m) ? " (breaking)" : ""}: ${m.summary} Why: ${m.reason}`);
     }
   } else {
     lines.push("", `Summary: ${c.summary}`, `Reason: ${c.reason}`);
     if (c.reverts.length) lines.push(`This undoes: ${c.reverts.map((s) => `c${s}`).join(", ")}`);
   }
 
-  lines.push("", `Endpoints (shapes are complete, after ${merged ? "all of these changes" : "the change"}):`);
+  if (item.endpoints.length) lines.push("", `Endpoints (shapes are complete, after ${merged ? "all of these changes" : "the change"}):`);
   item.endpoints.forEach((e, i) => {
     lines.push(`  ${i + 1}. ${e.method} ${e.path}${e.breaking ? "  BREAKING: callers of the old version stop working" : ""}`);
     lines.push(`     Request:  ${e.requestShape}`);
@@ -164,6 +176,7 @@ export function formatDetails(details: Details, agentId: string): string {
     const changes = fieldChanges(e);
     if (changes) lines.push(`     Changed since ${e.before!.id}: ${changes}`);
   });
+  if (item.items.length || item.decisions.length) lines.push("", "Beyond the API:", ...itemLines(item, "  "));
   lines.push("", `Files changed by ${item.fromAgent} (may not be in your checkout): ${item.files.join(", ")}`, "");
 
   if (item.fromAgent === agentId && item.kind !== "rejected") {
@@ -190,7 +203,7 @@ export function formatPublished(result: PublishResult): string {
     AUTO_APPROVE
       ? `Published ${c.id}. It was approved automatically, so other agents now see it in get_updates.`
       : `Published ${c.id}. It is waiting for human approval; other agents see it only after it is approved. Tell the user: "Published ${c.id}; review it with \`bridge pending\`."`,
-    `Recorded: ${where(c)}; ${c.endpoints.length} endpoint${c.endpoints.length === 1 ? "" : "s"}; ${c.files.length} file${c.files.length === 1 ? "" : "s"}.`,
+    `Recorded: ${where(c)}; ${c.endpoints.length} endpoint${c.endpoints.length === 1 ? "" : "s"}; ${c.items.length ? `${c.items.length} other item${c.items.length === 1 ? "" : "s"}; ` : ""}${c.files.length} file${c.files.length === 1 ? "" : "s"}.`,
   ];
   if (c.gitDirty) lines.push("Some listed files are not committed yet. That is fine; readers are told the commit may not contain them.");
   if (result.drafts.length) {

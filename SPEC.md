@@ -482,3 +482,11 @@ each when the change does not list them.
 Migration 14:
 - `change_items`, `decisions` and `handoffs`;
 - `change_warnings` rebuilt to allow kind `unlisted`.
+
+### As built (differences from the plan above)
+- `endpoints` is optional in the tool schema and defaults to an empty list. Leaving it out with no other items gives "Missing field: endpoints (…; for a change with no API endpoints, list schema, types, dependencies or env items instead)".
+- `get_context` takes one of `section`, `endpoint` or `file` at a time.
+- In the brief, uncommitted files that only hold bridge's setup (agent configs, rules, hooks, the `.gitignore` line) are counted apart, not listed as unfinished work.
+- The `unlisted` warning is skipped when git can only compare with an empty repository.
+- There is no `record_decision` tool: agents send decisions with `publish_change`, so a person approves them with the change.
+

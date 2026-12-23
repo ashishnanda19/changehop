@@ -1,5 +1,6 @@
 // What the human reads. `pending` is plain English with no code; `show`
 // has the full detail, including request and response shapes.
+import { itemLine } from "../core/itemtext.js";
 import type { Untrusted } from "../core/approval.js";
 import type { AgentRecord } from "../core/agents.js";
 import { isBreaking, type Change, type NetEndpoint } from "../core/changes.js";
@@ -102,7 +103,9 @@ function draftLine(d: Change): string {
 export function formatPendingOne(c: Change, ctx: PendingContext, s: Style): string {
   const drafts = ctx.drafts.get(c.seq) ?? [];
   const net = ctx.net.get(c.seq) ?? c.endpoints.map((e) => ({ ...e, base: null, same: false }));
-  const breaking = net.some((e) => e.breaking);
+  const items = [...drafts, c].flatMap((m) => m.items);
+  const decisions = [...drafts, c].flatMap((m) => m.decisions);
+  const breaking = net.some((e) => e.breaking) || items.some((i) => i.breaking);
   const header = `${s.bold(c.id)}  from ${ctx.names(c.fromAgent)}, ${ago(c.createdAt, ctx.now)}, ${commitText(c)}`;
   const lines = [header];
   if (breaking) lines.push(s.red(s.bold("  ⚠ BREAKING: other agents' code will stop working until they update it.")));
@@ -112,10 +115,22 @@ export function formatPendingOne(c: Change, ctx: PendingContext, s: Style): stri
     lines.push(`  ${s.bold(`Includes ${plural(drafts.length, "earlier pending change")}`)} to the same endpoints, merged into this one (nothing to review separately):`);
     lines.push(...drafts.map((d) => `    ${draftLine(d)}`));
   }
-  lines.push(`  ${s.bold("Net change for the other agents:")}`);
-  lines.push(...net.map((e) => `    ${netLine(e, true)}`));
-  lines.push(`  ${s.bold("What could break:")}`);
-  lines.push(...whatCouldBreak(net, s).map((l) => `  ${l}`));
+  if (net.length) {
+    lines.push(`  ${s.bold("Net change for the other agents:")}`);
+    lines.push(...net.map((e) => `    ${netLine(e, true)}`));
+  }
+  if (items.length) {
+    lines.push(`  ${s.bold("Beyond the API:")}`);
+    lines.push(...items.map((i) => `    ${i.breaking ? s.red(itemLine(i)) : itemLine(i)}`));
+  }
+  if (decisions.length) {
+    lines.push(`  ${s.bold("Decisions:")}`);
+    lines.push(...decisions.map((d) => `    ${d.decision}${d.why ? ` (why: ${d.why})` : ""}`));
+  }
+  if (net.length) {
+    lines.push(`  ${s.bold("What could break:")}`);
+    lines.push(...whatCouldBreak(net, s).map((l) => `  ${l}`));
+  }
   if (c.reverts.length) {
     lines.push(`  ${s.bold("Undoes:")} ${c.reverts.map((x) => `c${x}`).join(", ")}. Agents that never applied ${c.reverts.length === 1 ? "it" : "them"} will get neither.`);
   }
@@ -150,7 +165,7 @@ export function formatPendingOne(c: Change, ctx: PendingContext, s: Style): stri
 export function formatPending(changes: Change[], ctx: PendingContext, s: Style): string {
   const lanesNote = ctx.lanesError ? `${s.yellow(s.bold("Lanes are not checked:"))} ${ctx.lanesError}\n\n` : "";
   if (changes.length === 0) return `${lanesNote}Nothing is waiting for approval.\n`;
-  const breaking = changes.filter((c) => (ctx.net.get(c.seq) ?? c.endpoints).some((e) => e.breaking)).length;
+  const breaking = changes.filter((c) => (ctx.net.get(c.seq) ?? c.endpoints).some((e) => e.breaking) || isBreaking(c)).length;
   const head =
     `${plural(changes.length, "change")} waiting for your approval` +
     (breaking ? `, ${s.red(s.bold(`${breaking} breaking`))}` : "") +
@@ -186,12 +201,15 @@ export function formatShow(c: Change, ctx: ShowContext, s: Style): string {
     `Where:     ${commitText(c)}`,
   ];
   if (c.rejectReason) lines.push(`Your note: ${c.rejectReason}`);
-  lines.push("", `${s.bold("What changed:")} ${c.summary}`, `${s.bold("Why:")} ${c.reason}`, "", s.bold("Endpoints:"));
+  lines.push("", `${s.bold("What changed:")} ${c.summary}`, `${s.bold("Why:")} ${c.reason}`);
+  if (c.endpoints.length) lines.push("", s.bold("Endpoints:"));
   c.endpoints.forEach((e, i) => {
     lines.push(`  ${i + 1}. ${e.method} ${e.path}${e.breaking ? `  ${s.red("BREAKING")}` : ""}`);
     lines.push(`     Request:  ${e.requestShape}`);
     lines.push(`     Response: ${e.responseShape}`);
   });
+  if (c.items.length) lines.push("", s.bold("Beyond the API:"), ...c.items.map((i) => `  ${i.breaking ? s.red(itemLine(i)) : itemLine(i)}`));
+  if (c.decisions.length) lines.push("", s.bold("Decisions:"), ...c.decisions.map((d) => `  ${d.decision}${d.why ? ` (why: ${d.why})` : ""}`));
   if (ctx.drafts.length) {
     lines.push("", s.bold(`Includes ${plural(ctx.drafts.length, "earlier pending change")}, merged into this one:`));
     for (const d of ctx.drafts) lines.push(`  ${draftLine(d)} Why: ${d.reason}`);

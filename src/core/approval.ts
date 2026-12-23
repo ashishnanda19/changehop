@@ -110,7 +110,13 @@ export function signedContent(db: Db, seq: number): Buffer | null {
   const endpoints = db.prepare("SELECT method, path, request_shape, response_shape, breaking FROM change_endpoints WHERE change_seq = ? ORDER BY position").all(seq);
   const files = (db.prepare("SELECT path FROM change_files WHERE change_seq = ? ORDER BY path").all(seq) as Array<{ path: string }>).map((r) => r.path);
   const reverts = (db.prepare("SELECT reverts_seq FROM change_reverts WHERE change_seq = ? ORDER BY reverts_seq").all(seq) as Array<{ reverts_seq: number }>).map((r) => r.reverts_seq);
-  return Buffer.from(JSON.stringify({ v: 1, seq: c.seq, from: c.from_agent, summary: c.summary, reason: c.reason, approvedAt: c.approved_at, draftOf: c.draft_of, endpoints, files, reverts }));
+  const signed: Record<string, unknown> = { v: 1, seq: c.seq, from: c.from_agent, summary: c.summary, reason: c.reason, approvedAt: c.approved_at, draftOf: c.draft_of, endpoints, files, reverts };
+  // Phase 3 additions are covered only when present, so approvals signed before them still hold.
+  const items = db.prepare("SELECT kind, name, action, detail, file, version, renamed_from, why, breaking FROM change_items WHERE change_seq = ? ORDER BY position").all(seq);
+  if (items.length) signed.items = items;
+  const decisions = db.prepare("SELECT decision, why FROM decisions WHERE change_seq = ? ORDER BY seq").all(seq);
+  if (decisions.length) signed.decisions = decisions;
+  return Buffer.from(JSON.stringify(signed));
 }
 
 export function signChange(db: Db, seq: number, signer: Signer): void {

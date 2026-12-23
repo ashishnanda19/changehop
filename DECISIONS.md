@@ -505,3 +505,32 @@ Small technical decisions, made without asking, with the reason. Newest at the b
     - **Hooks never block a prompt:** errors exit 1 (Claude Code blocks only on 2; Cursor and Antigravity fail open). Cursor's prompt hook always answers `{"continue": true}`.
     - **`bridge requests` in an agent's shell** shows counts and flags, not the prompts. What the person asked one agent is not for the others; the same test as #122.
     - **The dashboard page is called "Asked"**, to keep it apart from "Requirements".
+127. **Phase 3: the brief, `get_context`, handoffs and the decision log (`src/core/context.ts`, migration 14).**
+    - **What a brief may contain** follows the approval rule:
+      - facts read from the code and git;
+      - approved changes whose approval holds (with a passphrase, only signed ones);
+      - the person's decisions;
+      - the calling agent's own requests.
+
+      Other agents' pending changes appear only as a count. Their prompts and reports appear only in `bridge handoff --from`, which a person reads and confirms first.
+    - **A handoff is stored text, given once.** The first `get_context` call with no arguments returns it and marks it picked up. A newer handoff to the same agent replaces one not picked up. The stored text goes through `redactSecrets` first.
+    - **Not pasting code:** the brief has line counts and `file:line` pointers, shapes cut at 100 characters, and at most 40 routes and 12 files. Everything else is behind `get_context` with `endpoint`, `file` or `section`. The test checks that the demo brief is shorter than the demo backend and contains no handler code.
+    - **Task matching is by name:** words of 3 or more letters, minus a short stop list, simply stemmed, against route paths, call URLs and file paths. No embeddings (see #105).
+    - **Decisions:** a `decisions` table holds the person's (`change_seq` NULL, ids `d<n>`) and those sent with a change (shown with the change id, once approved and trusted). The person adds them only from a terminal (`requirePerson`). The plan's "decision log" is this table plus the reasons of approved changes, which `section: "changes"` shows.
+    - **Items beyond APIs** go in `change_items`, one table with a `kind` (`schema`, `type`, `dependency`, `env`), not four tables. Environment items take a name matching `^[A-Za-z_][A-Za-z0-9_]*$`. Anything with `=` or a value fails that pattern, and every free-text field goes through `findSecret`.
+    - **Endpoints are optional in the schema** (`default([])`), but a change must list at least one endpoint or item. That check runs even when other fields are wrong, so every problem is still listed at once. A change with items is never:
+      - absorbed as a draft;
+      - dropped as "no net change";
+      - replaced by a newer change on the same endpoints;
+      - skipped for a reader as "back to start" or "replaced".
+
+      Endpoint shapes say nothing about a table or a variable.
+    - **Signatures:** `signedContent` adds `items` and `decisions` only when a change has them. Approvals signed before Phase 3 keep the same bytes and still hold.
+    - **The `unlisted` publish warning** compares the files git shows changed with the agent's previous publish base:
+      - dependencies in each changed `package.json`;
+      - environment variable names newly read in changed code, or newly declared in `.env.example`, `.sample` and `.template` files (common names such as `NODE_ENV` and `PORT` are left out);
+      - changed `*.sql`, `schema.prisma`, `migrations/` and `schema/` files.
+
+      It is skipped when the base is the empty tree: against an empty repository everything looks new.
+    - **Bridge setup files are not unfinished work.** An uncommitted file counts as setup when its text names `BRIDGE_AGENT`, a `bridge … hook`/`mcp` command or the bridge MCP server, or when it is a `.gitignore` whose only change is `.bridge/`. It is read by content, so the core names no agent.
+    - **Fixed while checking:** `tryGit` trims its output, so the first `git status --porcelain` line lost a character. Lines are now parsed by pattern. The backend reader turned fields of `req.body ?? {}` into `undefined`. An empty-object fallback after request input now keeps it `unknown` (test in `backend.test.ts`).

@@ -65,7 +65,7 @@ export function declaration(db: Db, change: Change): Declaration {
     change,
     drafts,
     net,
-    breaking: net ? net.some((e) => e.breaking) : members.some(isBreaking),
+    breaking: (net ? net.some((e) => e.breaking) : false) || members.some(isBreaking),
     replaces: pending ? wouldSupersede(db, change) : [],
     requirements: requirementsFor(db, members.map((m) => m.seq)),
     warnings,

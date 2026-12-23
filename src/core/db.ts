@@ -242,6 +242,50 @@ export const MIGRATIONS: readonly string[] = [
      key   TEXT PRIMARY KEY,
      value TEXT NOT NULL
    ) STRICT;`,
+  // 14: handoff and project map (Phase 3): items beyond APIs, the decision
+  // log, handoff briefs, and an "unlisted" publish warning.
+  `CREATE TABLE change_items (
+     change_seq   INTEGER NOT NULL REFERENCES changes (seq) ON DELETE CASCADE,
+     position     INTEGER NOT NULL,
+     kind         TEXT NOT NULL CHECK (kind IN ('schema', 'type', 'dependency', 'env')),
+     name         TEXT NOT NULL,
+     action       TEXT,
+     detail       TEXT,
+     file         TEXT,
+     version      TEXT,
+     renamed_from TEXT,
+     why          TEXT,
+     breaking     INTEGER NOT NULL DEFAULT 0 CHECK (breaking IN (0, 1)),
+     PRIMARY KEY (change_seq, position)
+   ) STRICT;
+   CREATE TABLE decisions (
+     seq        INTEGER PRIMARY KEY,
+     change_seq INTEGER REFERENCES changes (seq) ON DELETE CASCADE,
+     decision   TEXT NOT NULL,
+     why        TEXT,
+     files      TEXT NOT NULL DEFAULT '[]',
+     created_at TEXT NOT NULL
+   ) STRICT;
+   CREATE INDEX decisions_by_change ON decisions (change_seq);
+   CREATE TABLE handoffs (
+     seq          INTEGER PRIMARY KEY,
+     to_agent     TEXT NOT NULL,
+     from_agent   TEXT,
+     task         TEXT,
+     brief        TEXT NOT NULL,
+     created_at   TEXT NOT NULL,
+     picked_up_at TEXT
+   ) STRICT;
+   CREATE TABLE change_warnings_v14 (
+     change_seq  INTEGER NOT NULL REFERENCES changes (seq) ON DELETE CASCADE,
+     position    INTEGER NOT NULL,
+     kind        TEXT NOT NULL CHECK (kind IN ('file-unchanged', 'unpublished-route', 'no-diff', 'lane-listed', 'lane-git', 'not-checked', 'unlisted')),
+     message     TEXT NOT NULL,
+     PRIMARY KEY (change_seq, position)
+   ) STRICT;
+   INSERT INTO change_warnings_v14 SELECT change_seq, position, kind, message FROM change_warnings;
+   DROP TABLE change_warnings;
+   ALTER TABLE change_warnings_v14 RENAME TO change_warnings;`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

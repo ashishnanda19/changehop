@@ -11,7 +11,7 @@ import type { Db } from "./db.js";
 import { currentBranch, tryGit, git } from "./git.js";
 import { CODE_FILE, extractRoutes, looksLikeServerCode, sameRoute, type RouteDef } from "./routes.js";
 
-export type WarningKind = "file-unchanged" | "unpublished-route" | "no-diff" | "lane-listed" | "lane-git" | "not-checked";
+export type WarningKind = "file-unchanged" | "unpublished-route" | "no-diff" | "lane-listed" | "lane-git" | "not-checked" | "unlisted";
 
 export interface Warning {
   kind: WarningKind;
@@ -24,7 +24,7 @@ export interface ClaimedEndpoint {
 }
 
 /** git's well-known id for the empty tree: "diff against nothing". */
-const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+export const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
 interface Base {
   commit: string;
@@ -193,6 +193,10 @@ export interface GitCheck {
   changed: string[];
   baseLabel: string;
   baseSeq: number | null;
+  /** The commit the diff starts from; null when the check could not run. */
+  baseCommit: string | null;
+  /** Files git does not track yet (a subset of changed). */
+  untracked: string[];
 }
 
 export function checkAgainstGit(input: CheckInput): Warning[] {
@@ -210,6 +214,8 @@ export function checkGit(input: CheckInput): GitCheck {
       changed: [],
       baseLabel: "",
       baseSeq: null,
+      baseCommit: null,
+      untracked: [],
     };
   }
 }
@@ -221,7 +227,7 @@ function check({ db, agentId, worktree, files, endpoints }: CheckInput): GitChec
   const tracked = lines(git(worktree, ["diff", "--name-only", "--no-renames", base.commit])).filter(ours);
   const untracked = new Set(lines(git(worktree, ["ls-files", "--others", "--exclude-standard"])).filter(ours));
   const changed = new Set([...tracked, ...untracked]);
-  const found = { changed: [...changed].sort(), baseLabel: base.label, baseSeq: base.seq ?? null };
+  const found = { changed: [...changed].sort(), baseLabel: base.label, baseSeq: base.seq ?? null, baseCommit: base.commit, untracked: [...untracked].sort() };
 
   if (changed.size === 0) {
     return {

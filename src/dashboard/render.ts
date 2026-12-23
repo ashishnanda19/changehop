@@ -10,6 +10,7 @@ import type { WorktreeUnpublished } from "../core/unpublished.js";
 import type { NotPickedUp } from "../core/updates.js";
 import type { Change } from "../core/changes.js";
 import { ago, netLine } from "../cli/format.js";
+import { itemLine } from "../core/itemtext.js";
 import type { Requirement } from "../core/requirements.js";
 import type { LoadedLanes, WorktreeEdits } from "../core/lanes.js";
 import { andList } from "../core/words.js";
@@ -172,9 +173,12 @@ function boxNet(d: Declaration, ctx: PageContext): Html {
     : c.endpoints.map((e) => html`<li>${e.method} ${e.path}${e.breaking ? " (breaking)" : ""}</li>`);
   const replaced = d.replaces.filter((r) => !c.reverts.includes(r.seq));
   const withdrawn = d.replaces.filter((r) => c.reverts.includes(r.seq) && r.status === "pending");
+  const items = [...d.drafts, c].flatMap((m) => m.items);
+  const title = c.endpoints.length ? (d.net ? `Net change for ${to}` : "Endpoints") : `What ${to} will get`;
   return html`<section class="box left">
-  <h3><span class="n">4</span> ${d.net ? `Net change for ${to}` : "Endpoints"}</h3>
-  <ul class="plain">${lines}</ul>
+  <h3><span class="n">4</span> ${title}</h3>
+  ${lines.length ? html`<ul class="plain">${lines}</ul>` : ""}
+  ${items.length ? html`<p class="check"><strong>Beyond the API:</strong></p><ul class="plain">${items.map((i) => html`<li class="${i.breaking ? "risk" : ""}">${itemLine(i)}</li>`)}</ul>` : ""}
   ${c.reverts.length ? html`<p>Undoes ${c.reverts.map((x, i) => html`${i ? ", " : ""}${code(`c${x}`)}`)}. An agent that never applied ${c.reverts.length === 1 ? "it" : "them"} gets neither.</p>` : ""}
   ${replaced.length ? html`<p>Approving also replaces ${replaced.map((r, i) => html`${i ? ", " : ""}${code(r.id)}`)}, an earlier version of the same change.</p>` : ""}
   ${withdrawn.length ? html`<p>Approving also withdraws ${withdrawn.map((r, i) => html`${i ? ", " : ""}${code(r.id)}`)}, still waiting, since this undoes it.</p>` : ""}
@@ -186,10 +190,13 @@ function boxBreak(d: Declaration, ctx: PageContext): Html {
   const breaking = endpoints.filter((e) => e.breaking);
   const safe = endpoints.filter((e) => !e.breaking);
   const to = receiversOf(d, ctx.names);
+  const items = [...d.drafts, d.change].flatMap((m) => m.items);
   return html`<section class="box">
   <h3><span class="n">5</span> What could break</h3>
   <ul class="plain">
     ${breaking.map((e) => html`<li class="risk"><strong>Breaks:</strong> ${e.method} ${e.path}. ${to}'s code that calls it the old way stops working until it is updated.</li>`)}
+    ${items.filter((i) => i.breaking).map((i) => html`<li class="risk"><strong>Breaks:</strong> ${i.kind === "schema" ? `the ${i.name} table` : `${i.kind} ${i.name}`}. ${to}'s code that uses it the old way stops working until it is updated.</li>`)}
+    ${items.some((i) => i.kind === "env" && i.action !== "removed") ? html`<li>New environment variable names: ${to} will need the values from you; bridge never carries them.</li>` : ""}
     ${safe.length ? html`<li><strong>Safe:</strong> ${safe.map((e) => `${e.method} ${e.path}`).join(", ")}. Existing callers should keep working.</li>` : ""}
   </ul>
   ${frontendBreaks(ctx.breaks?.get(d.change.seq) ?? [])}
@@ -330,9 +337,10 @@ function codeDetails(d: Declaration): Html {
       (e) => html`<h4>${e.method} ${e.path}${e.breaking ? " (breaking)" : ""}</h4>
       <dl><dt>Request</dt><dd><pre>${e.requestShape}</pre></dd><dt>Response</dt><dd><pre>${e.responseShape}</pre></dd></dl>`,
     )}
-    ${d.net ? html`<h4>Changed since the last version the other agents got</h4><ul class="plain">${d.net.map((e) => html`<li><pre>${netLine(e, false)}</pre></li>`)}</ul>` : ""}
+    ${d.net?.length ? html`<h4>Changed since the last version the other agents got</h4><ul class="plain">${d.net.map((e) => html`<li><pre>${netLine(e, false)}</pre></li>`)}</ul>` : ""}
     ${d.drafts.length ? html`<h4>Merged drafts</h4><ul class="plain">${d.drafts.map((x) => html`<li>${code(x.id)}: ${x.summary} Why: ${x.reason}</li>`)}</ul>` : ""}
     ${d.warnings.length ? html`<h4>What the git and lane checks found</h4><ul class="plain">${d.warnings.map((w) => html`<li>${w.message}${d.drafts.length ? ` (${w.changeId})` : ""}</li>`)}</ul>` : ""}
+    ${c.decisions.length ? html`<h4>Decisions recorded with it</h4><ul class="plain">${c.decisions.map((x) => html`<li>${x.decision}${x.why ? ` (why: ${x.why})` : ""}</li>`)}</ul>` : ""}
     ${d.skillsUsed.length ? html`<h4>Skills the agent used</h4><p>${d.skillsUsed.join(", ")}</p>` : ""}
     <h4>Files</h4><ul class="plain files">${d.files.map((f) => html`<li><pre>${f}</pre></li>`)}</ul>
     <h4>Where</h4><p>Branch ${c.gitBranch}${c.gitCommit ? html`, commit <span class="mono">${c.gitCommit.slice(0, 12)}</span>${c.gitDirty ? " with uncommitted edits" : ""}` : ", no commit yet"}.</p>

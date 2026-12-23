@@ -11,6 +11,7 @@ import { findSecret, readEnvFiles, type TextField } from "./secrets.js";
 import { routeKey } from "./routes.js";
 import { takeSnapshot } from "./unpublished.js";
 import { approvalKey, signChange, trustFilter, type Signer } from "./approval.js";
+import { unlistedWarnings } from "./unlisted.js";
 
 /**
  * Nothing reaches another agent without human approval: publish_change
@@ -31,7 +32,7 @@ export type Status = (typeof STATUSES)[number];
 const FIELD_HELP: Record<string, string> = {
   summary: "one or two plain-English sentences saying what changed",
   reason: "why the change was made",
-  endpoints: "the API endpoints this change touches",
+  endpoints: "the API endpoints this change touches; for a change with no API endpoints, list schema, types, dependencies or env items instead",
   files: "the files you changed, relative to the repo root",
   method: "the HTTP method, e.g. GET",
   path: "the route path, e.g. /api/users/:id",
@@ -40,6 +41,15 @@ const FIELD_HELP: Record<string, string> = {
   breaking: "true if existing callers stop working (renamed or removed fields, changed types, removed routes)",
   reverts: "ids of your own earlier changes that this change undoes",
   skills_used: "names of the Agent Skills you used for this change",
+  table: "the database table",
+  change: "what changed, in plain English",
+  name: "the name",
+  file: "the file that defines it, relative to the repo root",
+  shape: "the full type after the change",
+  action: "what happened to it",
+  decision: "the decision, in a sentence",
+  why: "why",
+  renamed_from: "the old name",
 };
 
 const LIKELY_MEANT: Record<string, string> = {
@@ -92,6 +102,55 @@ const endpointSchema = z
   })
   .strict();
 
+const text = (max: number) => z.string().trim().min(1, "must not be empty").max(max, `must be at most ${max} characters`);
+
+/** An environment variable name. Never a value. */
+export const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
+const envName = z.string().trim().regex(ENV_NAME, "must be a variable name like STRIPE_SECRET_KEY (letters, digits and underscores), never its value");
+
+const schemaItemSchema = z
+  .object({
+    table: text(200).describe("The table (or collection) that changed, e.g. payments."),
+    change: text(1000).describe('What changed, in plain English, e.g. "New table: id, order_id, amount_cents, paid_at."'),
+    breaking: z.boolean().describe("true if code that uses the old schema stops working (renamed or removed columns, changed types)."),
+  })
+  .strict();
+
+const typeItemSchema = z
+  .object({
+    name: text(200).describe("The shared type, e.g. Payment."),
+    file: text(500).describe("The file that defines it, relative to the repo root."),
+    shape: text(2000).describe('The full type AFTER the change, e.g. "{ id: number; amountCents: number }".'),
+    breaking: z.boolean().describe("true if code that uses the old type stops working."),
+  })
+  .strict();
+
+const dependencySchema = z
+  .object({
+    name: z.string().trim().regex(/^[A-Za-z0-9@][A-Za-z0-9@._/~:+-]{0,213}$/, 'must be a package name like "stripe" or "@scope/name"').describe("The package name."),
+    action: z.enum(["added", "removed", "changed"], { error: "must be added, removed or changed" }),
+    version: text(100).optional().describe('Optional. The version range, e.g. "^14.0.0".'),
+    why: text(500).optional().describe("Optional. Why it is needed."),
+  })
+  .strict();
+
+const envItemSchema = z
+  .object({
+    name: envName.describe("The variable NAME only, e.g. STRIPE_SECRET_KEY. Never its value: bridge refuses values."),
+    action: z.enum(["added", "removed", "renamed"], { error: "must be added, removed or renamed" }),
+    renamed_from: envName.optional().describe("For renamed: the old name."),
+    why: text(500).optional().describe("Optional. What it is for (never its value)."),
+  })
+  .strict()
+  .refine((e) => e.action !== "renamed" || e.renamed_from !== undefined, { message: "must be given when action is renamed", path: ["renamed_from"] });
+
+const decisionSchema = z
+  .object({
+    decision: text(300).describe('The decision, e.g. "Money is stored as integer cents".'),
+    why: text(500).describe("Why it was decided."),
+  })
+  .strict();
+
 /** An Agent Skill name, per the open standard: lowercase letters, digits and single hyphens, at most 64 characters. */
 export const SKILL_NAME = /^(?=.{1,64}$)[a-z0-9]+(-[a-z0-9]+)*$/;
 
@@ -111,9 +170,9 @@ export const publishInputSchema = z
       .describe("Why the change was made, in a sentence or two."),
     endpoints: z
       .array(endpointSchema)
-      .min(1, "must list at least one endpoint")
       .max(20, "must list at most 20 endpoints; publish separate changes instead")
-      .describe("Every API endpoint this change touches."),
+      .default([])
+      .describe("Every API endpoint this change touches. May be left out (or empty) only when the change lists schema, types, dependencies or env items."),
     files: z
       .array(z.string().trim().min(1, "must not be empty").max(500))
       .min(1, "must list at least one file")
@@ -131,8 +190,34 @@ export const publishInputSchema = z
       .max(20, "must list at most 20 skills")
       .optional()
       .describe('Optional. Names of the Agent Skills you used for this change (the "name" in their SKILL.md), e.g. ["api-design"]. Leave it out if you used none.'),
+    schema: z.array(schemaItemSchema).max(20, "must list at most 20 items").optional().describe("Optional. Database schema changes: tables or columns added, renamed or removed, and migrations."),
+    types: z.array(typeItemSchema).max(20, "must list at most 20 items").optional().describe("Optional. Shared types other agents use (for example in a shared/ folder) that this change added or changed."),
+    dependencies: z.array(dependencySchema).max(30, "must list at most 30 items").optional().describe("Optional. Packages this change added, removed or changed."),
+    env: z
+      .array(envItemSchema)
+      .max(30, "must list at most 30 items")
+      .optional()
+      .describe("Optional. Environment variables this change added, removed or renamed: NAMES only. Never put a value here; bridge refuses values."),
+    decisions: z
+      .array(decisionSchema)
+      .max(10, "must list at most 10 decisions")
+      .optional()
+      .describe("Optional. Decisions you made in this change that the next agent should keep, each with its reason. Other agents see them together with the change."),
   })
   .strict();
+
+const NO_ENDPOINTS = "must list at least one endpoint, or at least one schema, types, dependencies or env item";
+
+/** endpoints may be empty only when the change lists other items. Checked even when other fields are wrong, so every problem is listed at once. */
+function endpointsIssue(raw: unknown): z.core.$ZodIssue | null {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const count = (k: string) => (Array.isArray(r[k]) ? (r[k] as unknown[]).length : 0);
+  if (count("endpoints") > 0 || count("schema") + count("types") + count("dependencies") + count("env") > 0) return null;
+  if (r.endpoints !== undefined && !Array.isArray(r.endpoints)) return null; // zod already says it must be a list
+  return { code: "custom", path: ["endpoints"], message: NO_ENDPOINTS, input: r.endpoints } as z.core.$ZodIssue;
+}
+
+const FIELD_ORDER = Object.keys(publishInputSchema.shape);
 
 export type PublishInput = z.infer<typeof publishInputSchema>;
 
@@ -197,12 +282,14 @@ function refuse(tool: string, problems: string[], next: string): BridgeError {
 /** Validate publish_change input. Throws a BridgeError naming every bad field. */
 export function validatePublishInput(raw: unknown, worktree: string): PublishInput {
   const parsed = publishInputSchema.safeParse(raw ?? {});
-  if (!parsed.success) {
-    throw refuse(
-      "publish_change",
-      describeIssues(raw ?? {}, parsed.error.issues),
-      "call publish_change again with these fields fixed. Nothing was stored.",
-    );
+  const missing = endpointsIssue(raw ?? {});
+  if (!parsed.success || missing) {
+    const at = (i: z.core.$ZodIssue) => {
+      const n = FIELD_ORDER.indexOf(String(i.path[0]));
+      return n === -1 ? FIELD_ORDER.length : n;
+    };
+    const issues = [...(parsed.success ? [] : parsed.error.issues), ...(missing ? [missing] : [])].sort((a, b) => at(a) - at(b));
+    throw refuse("publish_change", describeIssues(raw ?? {}, issues), "call publish_change again with these fields fixed. Nothing was stored.");
   }
   const input = parsed.data;
   const problems: string[] = [];
@@ -212,6 +299,12 @@ export function validatePublishInput(raw: unknown, worktree: string): PublishInp
     const normalized = normalizeFile(file, worktree);
     if (normalized === null) problems.push(`Invalid field files[${i}]: "${file}" is outside the repository; use a path relative to the repo root.`);
     else if (!files.includes(normalized)) files.push(normalized);
+  });
+
+  const types = (input.types ?? []).map((t, i) => {
+    const file = normalizeFile(t.file, worktree);
+    if (file === null) problems.push(`Invalid field types[${i}].file: "${t.file}" is outside the repository; use a path relative to the repo root.`);
+    return { ...t, file: file ?? t.file };
   });
 
   const seen = new Map<string, string>();
@@ -232,7 +325,7 @@ export function validatePublishInput(raw: unknown, worktree: string): PublishInp
   if (problems.length) {
     throw refuse("publish_change", problems, "call publish_change again with these fields fixed. Nothing was stored.");
   }
-  return { ...input, files };
+  return { ...input, files, ...(input.types ? { types } : {}) };
 }
 
 function textFields(input: PublishInput): TextField[] {
@@ -245,6 +338,25 @@ function textFields(input: PublishInput): TextField[] {
       { field: `endpoints[${i}].response_shape`, value: e.response_shape },
     ]),
     ...input.files.map((f, i) => ({ field: `files[${i}]`, value: f })),
+    ...(input.schema ?? []).flatMap((x, i) => [
+      { field: `schema[${i}].table`, value: x.table },
+      { field: `schema[${i}].change`, value: x.change },
+    ]),
+    ...(input.types ?? []).flatMap((x, i) => [
+      { field: `types[${i}].name`, value: x.name },
+      { field: `types[${i}].file`, value: x.file },
+      { field: `types[${i}].shape`, value: x.shape },
+    ]),
+    ...(input.dependencies ?? []).flatMap((x, i) => [
+      { field: `dependencies[${i}].name`, value: x.name },
+      ...(x.version ? [{ field: `dependencies[${i}].version`, value: x.version }] : []),
+      ...(x.why ? [{ field: `dependencies[${i}].why`, value: x.why }] : []),
+    ]),
+    ...(input.env ?? []).flatMap((x, i) => (x.why ? [{ field: `env[${i}].why`, value: x.why }] : [])),
+    ...(input.decisions ?? []).flatMap((x, i) => [
+      { field: `decisions[${i}].decision`, value: x.decision },
+      { field: `decisions[${i}].why`, value: x.why },
+    ]),
   ];
 }
 
@@ -258,6 +370,34 @@ export interface Endpoint {
   requestShape: string;
   responseShape: string;
   breaking: boolean;
+}
+
+export type ItemKind = "schema" | "type" | "dependency" | "env";
+export const ITEM_KINDS: readonly ItemKind[] = ["schema", "type", "dependency", "env"];
+
+/** Something beyond an API endpoint that a change tells other agents about. */
+export interface ChangeItem {
+  kind: ItemKind;
+  /** The table, type, package or variable name. */
+  name: string;
+  /** dependency: added|removed|changed; env: added|removed|renamed; null otherwise. */
+  action: string | null;
+  /** schema: what changed; type: the shape. */
+  detail: string | null;
+  /** type: the file that defines it. */
+  file: string | null;
+  /** dependency: the version range. */
+  version: string | null;
+  /** env: the old name when renamed. */
+  renamedFrom: string | null;
+  why: string | null;
+  breaking: boolean;
+}
+
+/** A decision and its reason. */
+export interface Decision {
+  decision: string;
+  why: string | null;
 }
 
 export interface Change {
@@ -290,6 +430,10 @@ export interface Change {
   warnings: Warning[];
   /** Agent Skills the publisher said it used. */
   skillsUsed: string[];
+  /** Database, type, dependency and environment-variable items (names only). */
+  items: ChangeItem[];
+  /** Decisions the publisher recorded with the change. */
+  decisions: Decision[];
   /** False when it is marked approved but the approval does not hold under the approval passphrase (approval.ts). */
   approvalHolds?: boolean;
 }
@@ -318,6 +462,18 @@ interface EndpointRow {
   path: string;
   request_shape: string | null;
   response_shape: string | null;
+  breaking: number;
+}
+
+interface ItemRow {
+  kind: ItemKind;
+  name: string;
+  action: string | null;
+  detail: string | null;
+  file: string | null;
+  version: string | null;
+  renamed_from: string | null;
+  why: string | null;
   breaking: number;
 }
 
@@ -381,6 +537,10 @@ export function hydrateMany(db: Db, rows: ChangeRow[]): Change[] {
     db.prepare(`SELECT change_seq, kind, message FROM change_warnings WHERE ${IN} ORDER BY change_seq, position`).all(seqs) as unknown as Array<Warning & { change_seq: number }>,
   );
   const skills = byChange(db.prepare(`SELECT change_seq, skill FROM change_skills WHERE ${IN} ORDER BY change_seq, skill`).all(seqs) as Array<{ change_seq: number; skill: string }>);
+  const items = byChange(db.prepare(`SELECT * FROM change_items WHERE ${IN} ORDER BY change_seq, position`).all(seqs) as unknown as Array<ItemRow & { change_seq: number }>);
+  const decisions = byChange(
+    db.prepare(`SELECT change_seq, decision, why FROM decisions WHERE ${IN} ORDER BY change_seq, seq`).all(seqs) as Array<{ change_seq: number; decision: string; why: string | null }>,
+  );
   const trusted = rows.some((r) => r.approved_at !== null) ? trustFilter(db) : () => true;
   return rows.map((row) => ({
     seq: row.seq,
@@ -411,6 +571,18 @@ export function hydrateMany(db: Db, rows: ChangeRow[]): Change[] {
     reverts: (reverts.get(row.seq) ?? []).map((r) => r.reverts_seq),
     warnings: (warnings.get(row.seq) ?? []).map((w) => ({ kind: w.kind, message: w.message })),
     skillsUsed: (skills.get(row.seq) ?? []).map((k) => k.skill),
+    items: (items.get(row.seq) ?? []).map((x) => ({
+      kind: x.kind,
+      name: x.name,
+      action: x.action,
+      detail: x.detail,
+      file: x.file,
+      version: x.version,
+      renamedFrom: x.renamed_from,
+      why: x.why,
+      breaking: x.breaking === 1,
+    })),
+    decisions: (decisions.get(row.seq) ?? []).map((d) => ({ decision: d.decision, why: d.why })),
     ...(row.approved_at !== null && !trusted(row.seq) ? { approvalHolds: false } : {}),
   }));
 }
@@ -425,7 +597,18 @@ export function loadChange(db: Db, seq: number): Change | null {
 }
 
 export function isBreaking(change: Change): boolean {
-  return change.endpoints.some((e) => e.breaking);
+  return change.endpoints.some((e) => e.breaking) || change.items.some((i) => i.breaking);
+}
+
+/** The items of a publish input, in the order they are stored and shown. */
+export function inputItems(input: PublishInput): ChangeItem[] {
+  const base = { action: null, detail: null, file: null, version: null, renamedFrom: null, why: null, breaking: false };
+  return [
+    ...(input.schema ?? []).map((x) => ({ ...base, kind: "schema" as const, name: x.table, detail: x.change, breaking: x.breaking })),
+    ...(input.types ?? []).map((x) => ({ ...base, kind: "type" as const, name: x.name, file: x.file, detail: x.shape, breaking: x.breaking })),
+    ...(input.dependencies ?? []).map((x) => ({ ...base, kind: "dependency" as const, name: x.name, action: x.action, version: x.version ?? null, why: x.why ?? null })),
+    ...(input.env ?? []).map((x) => ({ ...base, kind: "env" as const, name: x.name, action: x.action, renamedFrom: x.renamed_from ?? null, why: x.why ?? null })),
+  ];
 }
 
 // ---------------------------------------------------------------------------
@@ -515,7 +698,7 @@ export function publishChange(ctx: PublishContext, raw: unknown): PublishResult 
   const commit = currentCommit(ctx.worktree);
   const dirty = hasUncommitted(ctx.worktree, input.files);
   const git = checkGit({ db: ctx.db, agentId: ctx.agentId, worktree: ctx.worktree, files: input.files, endpoints: input.endpoints });
-  const warnings = [...git.warnings, ...checkLanes(ctx, branch, input.files, git)];
+  const warnings = [...git.warnings, ...unlistedWarnings(ctx.worktree, git, input), ...checkLanes(ctx, branch, input.files, git)];
   if (env.unreadable.length) {
     const names = env.unreadable.join(", ");
     warnings.push({ kind: "not-checked", message: `bridge could not read ${names}, so this change was not checked against the values in ${env.unreadable.length === 1 ? "it" : "them"}.` });
@@ -544,6 +727,13 @@ export function publishChange(ctx: PublishContext, raw: unknown): PublishResult 
     warnings.forEach((w, i) => addWarning.run(seq, i, w.kind, w.message));
     const addSkill = ctx.db.prepare("INSERT OR IGNORE INTO change_skills (change_seq, skill) VALUES (?, ?)");
     for (const skill of input.skills_used ?? []) addSkill.run(seq, skill);
+    const addItem = ctx.db.prepare(
+      `INSERT INTO change_items (change_seq, position, kind, name, action, detail, file, version, renamed_from, why, breaking)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+    inputItems(input).forEach((x, i) => addItem.run(seq, i, x.kind, x.name, x.action, x.detail, x.file, x.version, x.renamedFrom, x.why, x.breaking ? 1 : 0));
+    const addDecision = ctx.db.prepare("INSERT INTO decisions (change_seq, decision, why, files, created_at) VALUES (?, ?, ?, ?, ?)");
+    for (const d of input.decisions ?? []) addDecision.run(seq, d.decision, d.why, JSON.stringify(input.files), now());
 
     const drafts = absorbDrafts(ctx.db, seq);
     const dropped = dropIfNoNetChange(ctx.db, seq);
@@ -583,7 +773,7 @@ function absorbDrafts(db: Db, seq: number): Change[] {
   const change = loadChange(db, seq)!;
   const covered = new Set(change.endpoints.map(endpointKey));
   const drafts = rowsOf(db, "SELECT * FROM changes WHERE seq < ? AND from_agent = ? AND status = 'pending' ORDER BY seq", seq, change.fromAgent).filter(
-    (old) => change.reverts.includes(old.seq) || (old.endpoints.length > 0 && old.endpoints.every((e) => covered.has(endpointKey(e)))),
+    (old) => change.reverts.includes(old.seq) || (old.endpoints.length > 0 && old.items.length === 0 && old.endpoints.every((e) => covered.has(endpointKey(e)))),
   );
   const mark = db.prepare("UPDATE changes SET status = 'superseded', superseded_by = ?, draft_of = ? WHERE seq = ?");
   for (const d of drafts) mark.run(seq, seq, d.seq);
@@ -650,6 +840,8 @@ function dropIfNoNetChange(db: Db, seq: number): PublishResult["dropped"] {
   const change = loadChange(db, seq)!;
   const drafts = draftsOf(db, seq);
   if (drafts.length === 0 && change.reverts.length === 0) return null;
+  // Endpoint shapes say nothing about database, type, dependency or env items: never drop those.
+  if (change.endpoints.length === 0 || change.items.length > 0 || drafts.some((d) => d.items.length > 0)) return null;
   const net = netEndpoints(db, change);
   // An endpoint nobody ever received that the change undoes counts as unchanged too.
   const undoneOnly = new Set(drafts.filter((d) => change.reverts.includes(d.seq)).flatMap((d) => d.endpoints.map(endpointKey)));
@@ -685,6 +877,7 @@ export function wouldSupersede(db: Db, change: Change): Change[] {
         // A change it undoes is replaced too (a pending one is withdrawn).
         change.reverts.includes(old.seq) ||
         (old.endpoints.length > 0 &&
+          old.items.length === 0 &&
           old.endpoints.every((e) => {
             const key = endpointKey(e);
             return newer.has(key) && !(e.breaking && !newer.get(key));

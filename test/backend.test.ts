@@ -121,4 +121,12 @@ describe("reading response and request shapes from backend code", () => {
     expect(endpoint(opaque, "GET /api/me").why).toMatch(/spread/);
     expect(endpoint(opaque, "GET /api/ok").response).toBe("none");
   });
+
+  it("a field read from `req.body ?? {}` is request input, not undefined (Phase 3 check on the demo)", () => {
+    const api = readBackend([demo("app.js"), demo("store.js")]);
+    const shape = endpoint(api, "POST /api/orders").response!;
+    expect(shape).not.toContain("undefined");
+    expect(shape).toMatch(/^\{ id: number; userId: unknown; items: unknown; total: number; status: string \}$/);
+    expect(endpoint(api, "POST /api/users").response).toBe("{ id: number; name: unknown; email: unknown }");
+  });
 });

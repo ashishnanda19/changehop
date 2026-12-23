@@ -32,6 +32,12 @@ Review changes (you, not your agents):
   request add --agent A "text"
                            Record something you asked an agent, when no hook captured it
   capture [on | off]       Capture what you ask each agent through its hooks (asks you first)
+  handoff <agent> [--from A] [--task "..."]
+                           A short brief for the next agent: what is built, the API map,
+                           key files, decisions, unfinished work. Shown to you first
+  decision add "text" [--why "..."] [--files a,b]
+                           Record a decision the agents should keep, with its reason
+  decisions                The decision log: yours, and those in approved changes
   lanes                    Which folders belong to which agent (bridge.config.json),
                            and uncommitted edits in each agent's folders
 
@@ -289,6 +295,24 @@ export async function main(argv: string[], partial: Io = defaultIo): Promise<num
         noArgs("requests", positionals);
         const { requests } = await import("./work.js");
         requests(cmdIo, values.agent);
+        return 0;
+      }
+      case "handoff": {
+        const { positionals, values } = parse(rest, { from: { type: "string" }, task: { type: "string" } });
+        const { handoff } = await import("./context.js");
+        await handoff(cmdIo, positionals, values);
+        return 0;
+      }
+      case "decision": {
+        const { positionals, values } = parse(rest, { why: { type: "string" }, files: { type: "string" } });
+        const { decisionAdd } = await import("./context.js");
+        decisionAdd(cmdIo, positionals, values);
+        return 0;
+      }
+      case "decisions": {
+        noArgs("decisions", rest);
+        const { decisions } = await import("./context.js");
+        decisions(cmdIo);
         return 0;
       }
       case "passphrase": {

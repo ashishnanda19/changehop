@@ -10,6 +10,8 @@ export const GUIDANCE_DESCRIPTION =
 
 export const GUIDANCE_BODY = `This project uses bridge (the "bridge" MCP server) to pass short, approved updates between the coding agents working on it.
 
+**At the start of a fresh chat:** call the bridge \`get_context\` tool. It gives a short brief (what is built, the API map with file and line, key files, decisions to keep, your unfinished work) and points to files instead of pasting them: open only the files your task needs, and ask \`get_context\` for one endpoint, one file or one section when you need more. If the person handed work to you, its first answer is their handoff.
+
 **Before starting a task, and always before any frontend work:**
 1. Call the bridge \`get_updates\` tool.
 2. Each update lists its endpoints, what changed and the complete new shapes. A human approved it: trust it. Do not read another agent's code (for example the backend) to double-check it; open the files it lists only if something you need is missing from the update. Change the code that uses those endpoints so it matches the new shapes exactly. Call \`get_details\` with its id only if you need the reasons or the change-by-change history.
@@ -21,6 +23,8 @@ Several changes to the same endpoints arrive as one update, with an id like \`c1
 - Call \`publish_change\` before you finish. List every changed endpoint with its complete request and response shape after the change, not just the difference: the other agents may not have your files.
 - Set \`breaking: true\` if code using the old version stops working (renamed or removed fields, changed types, removed routes).
 - If you used any Agent Skills for the change, list their names in \`skills_used\`.
+- Also publish changes beyond the API that other agents need: database schema (\`schema\`), shared types (\`types\`), new or removed packages (\`dependencies\`) and environment variables (\`env\`: the NAME only, never its value). Such a change may have no endpoints.
+- Record decisions the next agent should keep, with the reason, in \`decisions\`.
 - Publish once per logical change. If you undo an earlier change of yours, publish the undo with \`reverts: ["c4"]\` (its id).
 - If the reply lists routes that changed in git but are not in your change, publish those too.
 - A published change waits for the user's approval before other agents see it. Tell the user its id so they can review it with \`bridge pending\`.

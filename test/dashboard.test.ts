@@ -513,4 +513,20 @@ describe("bridge dashboard: done when you can understand and approve a change wi
     expect(update.map((u) => u.id)).toEqual([`${c2.id}+${c3.id}`]); // the draft goes out with it, as one update
     expect(text(shownByDefault((await b.get(`/c/${c3.id}`)).body))).toMatch(/Stamped cleared.*Applied by Cursor not yet/);
   });
+
+  it("shows database, type, dependency and environment items, and a breaking item as a risk (Phase 3)", async () => {
+    const { publish, browser } = await setup();
+    const c = publish({
+      summary: "Order totals are stored in cents.",
+      reason: "No float rounding.",
+      files: ["backend/app.js"],
+      schema: [{ table: "orders", change: "Column total renamed to total_cents.", breaking: true }],
+      env: [{ name: "STRIPE_SECRET_KEY", action: "added" }],
+    });
+    const page = text((await (await browser()).get(`/c/${c.id}`)).body);
+    expect(page).toContain("Beyond the API:");
+    expect(page).toContain("BREAKING. Database: orders: Column total renamed to total_cents.");
+    expect(page).toContain("Breaks: the orders table.");
+    expect(page).toContain("New environment variable names: Cursor and Antigravity will need the values from you; bridge never carries them.");
+  });
 });

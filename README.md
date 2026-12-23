@@ -113,10 +113,12 @@ If your agents work in separate git worktrees, run `bridge init` once in each wo
 | Tool             | What it does                                                                                                   |
 | ---------------- | -------------------------------------------------------------------------------------------------------------- |
 | `ping`           | Shows which agent you are, the repo root, your branch and the other agents                                     |
-| `publish_change` | Stores an API change: `summary`, `reason`, `endpoints` (`method`, `path`, `request_shape`, `response_shape`, `breaking`), `files`, and optionally `reverts` (ids of the agent's own earlier changes that this one undoes). Branch and commit are recorded automatically, and the change is checked against git |
+| `publish_change` | Stores an API change: `summary`, `reason`, `endpoints` (`method`, `path`, `request_shape`, `response_shape`, `breaking`), `files`, and optionally `reverts` (ids of the agent's own earlier changes that this one undoes), `schema`, `types`, `dependencies`, `env` (variable names only) and `decisions`. `endpoints` may be left out when one of `schema`, `types`, `dependencies` or `env` is given. Branch and commit are recorded automatically, and the change is checked against git |
 | `get_updates`    | Lists approved changes from other agents that you have not acknowledged, breaking first, with the noise taken out (see below). Never shows your own changes, except your rejected ones |
 | `get_details`    | Shows one update in full, with the complete final shapes. Accepts `c3` or a merged id such as `c1+c3`           |
 | `ack_update`     | Marks an update as handled, so it leaves `get_updates`. Accepts `c3` or `c1+c3`                                  |
+| `report_work`    | Says what the agent did, the files, and which of your requests each change serves. See [What you asked](#what-you-asked-and-what-the-agent-did) |
+| `get_context`    | A short brief of the project for a fresh chat, or one endpoint, one file or one section in full. See [Handoff and project map](#handoff-and-project-map) |
 
 Incomplete input is refused with a message that names each missing field, for example `Missing field: endpoints[0].response_shape`. A change that contains a secret (an API key, a token, a password, or a value from your `.env`) is refused and nothing is stored.
 
@@ -157,6 +159,9 @@ Reviewing changes (for you, not your agents):
 | `bridge requests [--agent A]`   | What you asked each agent, what it says it did, what git confirms, and work that matches no request. See [What you asked](#what-you-asked-and-what-the-agent-did) |
 | `bridge request add --agent A "text"` | Record something you asked an agent, when no hook captured it |
 | `bridge capture [on\|off]`      | Capture what you ask each agent through its hooks. Asks `[y/N]` first |
+| `bridge handoff <agent> [--from A] [--task "..."]` | Shows a short brief for the next agent and asks `[y/N]`; on yes the agent gets it from `get_context`. See [Handoff and project map](#handoff-and-project-map) |
+| `bridge decision add "text" [--why "..."] [--files a,b]` | Record a decision the agents should keep, with its reason |
+| `bridge decisions`              | The decision log: yours, and those in approved changes |
 | `bridge lanes`                  | Which folders belong to which agent, and the uncommitted edits in each agent's folders. See [Lanes](#lanes) |
 | `bridge dashboard [--port N]`   | The same review in your browser, on this computer only, with history, what each agent did and your requirements. See [Dashboard](#dashboard) |
 
@@ -195,6 +200,35 @@ bridge request add --agent cursor "Show the nickname on the profile"   # if no h
   - When several agents work in the same checkout, a file counts as an agent's only if its edit hook saw the edit. Edits made through shell commands are not seen by those hooks, so such files are listed as "bridge cannot tell by whom".
   - In a checkout with one agent, a file you changed yourself also counts as the agent's.
   - An agent can still describe an extra change as part of your request. You see its sentence next to your request, and git's list of files next to both.
+
+## Handoff and project map
+
+A fresh chat does not have to read the whole project. bridge gives it a short brief that points to files and lines, and the agent asks for more when it needs it.
+
+```sh
+bridge decision add "Money is stored as integer cents" --why "No float rounding in totals"
+bridge handoff cursor --from claude-code --task "Add a Pay button to each order"
+# read the brief, answer y, then in a fresh Cursor chat:
+#   "Call the bridge get_context tool and continue from the handoff."
+```
+
+- **The brief** (`get_context` with no arguments; about 40 lines for the demo) has:
+  - branch and commit, and uncommitted work (bridge's own setup files are counted apart);
+  - what is built: routes, frontend API calls, packages, the last approved changes;
+  - with a `task`: the routes, calls and files whose names match it, first;
+  - the API map from the code: method, path, `file:line`, the response shape (cut at 100 characters);
+  - key files with line counts and why each matters (routes, data the handlers use, API calls, pages, `package.json`, schema files, `.env.example`);
+  - decisions to keep and why;
+  - approved database, type, package and environment-variable items;
+  - the agent's own unfinished work: open requests, updates not applied, its pending and rejected changes, backend changes not published, uncommitted files.
+- **Asking for more:** `get_context` with `endpoint: "POST /api/orders"` (where it is, its shapes, the version other agents last got, the frontend lines that call it, the files it uses), `file: "backend/store.js"`, or `section: "api" | "files" | "decisions" | "work" | "changes"`.
+- **What a brief may contain:** facts bridge reads from the code and git, approved changes, your decisions, and the calling agent's own requests. Another agent's pending changes, prompts and reports are added only by `bridge handoff --from`, which shows you the whole brief and asks before anything is stored. The agent gets a handoff once; later calls return the brief as the project is then. `get_updates` says when a handoff is waiting.
+- **The decision log:** your decisions (`bridge decision add`), and decisions agents put in `publish_change`, which count once you approve the change. `bridge decisions` lists them.
+- **Updates beyond APIs:** `publish_change` also takes database schema changes, shared types, packages added or removed, and environment variable names. A value is refused, and secrets are refused anywhere. They are shown in `bridge pending`, `show`, the dashboard and `get_updates`, and a breaking item makes the change breaking. At publish, bridge warns about a package added to `package.json`, a new `process.env.X` (or `import.meta.env.X`, `os.getenv("X")`…) or `.env.example` name, and a changed schema or migration file, when the change does not list them.
+- **Limits:**
+  - Task matching is by words in route paths and file names. A feature with no code yet ("payments") matches nothing by name, so the brief says so and the agent starts from the API map.
+  - The API map comes from the same reader as `bridge check`: JavaScript and TypeScript backends.
+  - Only a person can hand off or record a decision. Both commands refuse to run from an agent's shell.
 
 ## Stop hooks: a reminder to publish
 
