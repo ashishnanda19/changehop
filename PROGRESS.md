@@ -369,6 +369,9 @@ Antigravity is the third agent. Its adapter writes `.agents/mcp_config.json` and
   - GitHub's push protection flagged two made-up Stripe keys in old test commits. You allowed them as "used in tests".
   - The tests now build those keys from two pieces, so new commits don't trip the scanner.
   - package.json now links the repository. npm shows that link from the next version published.
+- **0.1.1** (2026-12-24) changes nothing but the repository link npm shows.
+  - A new test, `test/version.test.ts`, checks that the version `ping` reports matches package.json.
+  - Dry run: shasum db026c5…, 147 files. The clean-machine check passed on the packed file.
 - **Your installed npm (10.9.2)** has no `npm stage` commands. `npx npm@11 stage …` works with your Node 22.16; npm 12 needs a newer Node.
 
 ### How to try Phase 7

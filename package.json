@@ -1,6 +1,6 @@
 {
   "name": "changehop",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Short, human-approved updates between the coding agents working on one repo (Claude Code, Cursor, Antigravity, Codex), over MCP.",
   "license": "MIT",
   "repository": {

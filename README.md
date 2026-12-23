@@ -4,7 +4,7 @@ changehop lets one developer run several coding agents on one git repo. When one
 
 It supports **Claude Code**, **Cursor** and **Antigravity**, plus **Codex** (untested; see [Codex](#codex-untested)) and any other MCP agent through [`changehop connect`](#any-other-mcp-agent). Any of them can publish an API change, and every other one receives it once you approve it. changehop tracks each agent separately. Everything runs locally: no accounts, no telemetry.
 
-> **Status:** version 0.1.0, [on npm](https://www.npmjs.com/package/changehop) since 2026-12-23. Agents publish API changes, and you review them with `changehop pending` or `changehop dashboard`. Only the ones you approve reach the other agents, merged so that only the final shape arrives. Optionally, changehop starts the other agent for you, or runs in [automatic mode](#manual-and-automatic-modes). See [PROGRESS.md](PROGRESS.md).
+> **Status:** version 0.1.1, [on npm](https://www.npmjs.com/package/changehop) since 2026-12-23. Agents publish API changes, and you review them with `changehop pending` or `changehop dashboard`. Only the ones you approve reach the other agents, merged so that only the final shape arrives. Optionally, changehop starts the other agent for you, or runs in [automatic mode](#manual-and-automatic-modes). See [PROGRESS.md](PROGRESS.md).
 >
 > **changehop was called bridge.** A project set up by bridge keeps working as it is: see [Renamed from bridge](#renamed-from-bridge).
 >
@@ -26,7 +26,7 @@ npm install -g changehop
 
 That puts `changehop` on your PATH. Then run `changehop init` once in each repository you want it in (see [Use it in your own project](#use-it-in-your-own-project)), and restart your agents.
 
-> **From a clone instead:** run `npm ci && npm pack`, then install the packed file the same way: `npm install -g ./changehop-0.1.0.tgz`.
+> **From a clone instead:** run `npm ci && npm pack`, then install the packed file the same way: `npm install -g ./changehop-0.1.1.tgz`.
 
 **From a clone, for development:**
 
@@ -86,7 +86,7 @@ claude               # approve the "changehop" server when asked
 In the session, say: **call the changehop ping tool**. Expected reply:
 
 ```
-pong: changehop 0.1.0 is connected.
+pong: changehop 0.1.1 is connected.
 You are: claude-code (Claude Code)
 Repo root: /Users/you/changehop-demo
 ...
@@ -627,9 +627,9 @@ npm run typecheck # type-checks src and tests
 
 ```sh
 npm pack
-scripts/clean-machine.sh "$PWD/changehop-0.1.0.tgz" "$PWD/scripts/ping-configs.mjs" "$(mktemp -d)/w"
+scripts/clean-machine.sh "$PWD/changehop-0.1.1.tgz" "$PWD/scripts/ping-configs.mjs" "$(mktemp -d)/w"
 # Linux, in Docker:
-docker run --rm -v "$PWD":/src:ro node:22 /src/scripts/clean-machine.sh /src/changehop-0.1.0.tgz /src/scripts/ping-configs.mjs /tmp/w
+docker run --rm -v "$PWD":/src:ro node:22 /src/scripts/clean-machine.sh /src/changehop-0.1.1.tgz /src/scripts/ping-configs.mjs /tmp/w
 ```
 
 Layout:
