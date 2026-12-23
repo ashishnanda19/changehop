@@ -4,6 +4,7 @@
  * plain English; code (shapes, files, commits) stays inside a closed
  * "Show code" disclosure. The stamp appears only where a person decided.
  */
+import type { Untrusted } from "../core/approval.js";
 import type { WorktreeUnpublished } from "../core/unpublished.js";
 import type { NotPickedUp } from "../core/updates.js";
 import type { Change } from "../core/changes.js";
@@ -32,6 +33,8 @@ export interface PageContext {
   now: number;
   /** For pending changes: frontend lines the contract check says would break if approved. */
   breaks?: Map<number, Finding[]>;
+  /** An approval passphrase is set, so the approve form asks for it. */
+  passphrase?: boolean;
 }
 
 // ---------------------------------------------------------------- helpers
@@ -260,6 +263,8 @@ function boxDecision(d: Declaration, ctx: PageContext, back: string): Html {
       <p class="confirm"><input type="checkbox" id="read-${c.id}" name="confirm" value="yes" required> <label for="read-${c.id}">I have read this change</label></p>
       <label class="note-label" for="note-${c.id}">Note for ${from}, sent only if you reject</label>
       <textarea id="note-${c.id}" name="note" rows="1" maxlength="2000" placeholder="What should ${from} change?"></textarea>
+      ${ctx.passphrase ? html`<label class="note-label" for="pass-${c.id}">Approval passphrase, needed only to approve</label>
+      <input type="password" id="pass-${c.id}" name="passphrase" autocomplete="current-password" maxlength="1000">` : ""}
       <p class="buttons">
         <button type="submit" name="decision" value="approve" class="primary">Approve and send to ${to}</button>
         <button type="submit" name="decision" value="reject" class="refuse">Reject and return to ${from}</button>
@@ -414,8 +419,22 @@ export function unpublishedSection(list: WorktreeUnpublished[]): Html {
   )}`;
 }
 
-export function waitingBody(items: Declaration[], ctx: PageContext, open: Requirement[], unpublished: WorktreeUnpublished[] = [], waitingFor: NotPickedUp[] = []): Html {
-  const extra = html`${unpublishedSection(unpublished)}${notPickedUpSection(waitingFor, ctx)}`;
+/** Changes marked approved whose approval does not hold under the passphrase. */
+export function untrustedSection(list: Untrusted[]): Html {
+  if (!list.length) return html``;
+  return html`<section class="unpublished" aria-label="Approvals that do not hold">
+<h2 class="label risk-word">Approvals that do not hold</h2>
+<ul class="reqlist">${list.map((u) => html`<li class="req"><p>${
+    u.reason === "its approval is not signed with your passphrase"
+      ? `${u.id} is marked approved, but the approval is not signed with your passphrase, so no agent gets it.`
+      : `${u.id} was changed after you approved it, so the approval no longer holds and no agent gets it.`
+  }</p></li>`)}</ul>
+<p class="meta">If you did not do this, something wrote to bridge's database directly. To send one anyway, review it and run <strong>bridge approve ${list[0]!.id}</strong> in your terminal.</p>
+</section>`;
+}
+
+export function waitingBody(items: Declaration[], ctx: PageContext, open: Requirement[], unpublished: WorktreeUnpublished[] = [], waitingFor: NotPickedUp[] = [], untrusted: Untrusted[] = []): Html {
+  const extra = html`${untrustedSection(untrusted)}${unpublishedSection(unpublished)}${notPickedUpSection(waitingFor, ctx)}`;
   if (items.length === 0) {
     return html`${extra}<h1>Nothing is waiting for you</h1>
 <div class="empty">

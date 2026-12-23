@@ -258,7 +258,27 @@ Nothing reaches another agent until you approve it. bridge enforces this in thre
 - The rules bridge installs tell agents never to run these commands.
 - `bridge dashboard` has the same terminal checks. It listens on 127.0.0.1 only and needs the one-time link it prints. Its forms work only from its own page (same origin, a per-session form token and the "I have read this change" box), so another website cannot approve for you.
 
-**However, the agents have shell access to the same machine, so this is not a security boundary.** An agent that is trying to get around it could, for example, fake a terminal (`script`, `expect`), unset those variables, read the dashboard link from your terminal's scrollback or process memory, or edit `.bridge/bridge.db` directly. Treat approval as protection against mistakes and over-eager agents, not against a hostile one.
+**However, the agents have shell access to the same machine, so this is not a security boundary.** An agent that is trying to get around it could, for example, fake a terminal (`script`, `expect`), unset those variables, read the dashboard link from your terminal's scrollback or process memory, or edit `.bridge/bridge.db` directly (the optional approval passphrase, below, stops the last one from counting as approval). Treat approval as protection against mistakes and over-eager agents, not against a hostile one.
+
+### Approval passphrase (optional)
+
+Without a passphrase, anything that can write to `.bridge/bridge.db` can mark a change approved, and bridge would deliver it. With one, an edit like that no longer counts:
+
+```sh
+bridge passphrase set   # choose it (12 characters or more); asks twice, shows nothing
+bridge passphrase       # is one set, and does any approval not hold?
+bridge passphrase off   # needs the current passphrase
+```
+
+From then on `bridge approve` and the dashboard ask for it. bridge turns it into an Ed25519 key (with scrypt) and signs the change's content and approval time with it. Only the public key and the salt are stored: in the database, and again in `~/.config/bridge/approval-keys.json`, outside the project. Agents get a change, and `bridge check` uses its shapes, only if the signature holds. A change marked approved without a valid signature, or edited after it was approved, reaches no agent. `bridge pending`, `bridge show`, `bridge log` and the dashboard list it under **Approvals that do not hold**. To send it anyway, review it and run `bridge approve <id>` with the passphrase. Changes already approved when you first set it are signed then, after you confirm.
+
+What it still does **not** protect against:
+
+- **A program that runs as you and can write outside the project.** It can replace the public key in both places with one it made, then sign anything. The copy in `~/.config` helps only when the agent's sandbox lets it write inside the project and nowhere else.
+- **A program that changes bridge's own code** (or Node, or `node_modules`) so that it skips the check.
+- **Someone or something that learns the passphrase:** a keylogger, your terminal's scrollback if you typed it in the wrong place, a browser extension that reads the dashboard form, or a guess if it is short. The slow scrypt step makes guessing expensive, not impossible.
+- **An agent fooling you into approving.** The passphrase proves that you approved. It does not prove that the change is good.
+- **A forgotten passphrase.** It cannot be recovered. To start again, delete this database's entry in `~/.config/bridge/approval-keys.json` and the row in its `approval_key` table. Every approval then counts without a signature again, so check `bridge log` before you set a new one.
 
 bridge never stores secrets on purpose: published changes are checked for keys, tokens and `.env` values, and refused if any are found. The check is pattern-based, so it is a safety net and not a guarantee.
 

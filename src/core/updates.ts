@@ -17,6 +17,7 @@
  * Steps 2 and 3 are recorded as automatic acknowledgements (acks with an
  * auto_reason), so dropped changes never come back as noise.
  */
+import { trustFilter } from "./approval.js";
 import { endpointKey, isBreaking, formatId, hydrateMany, loadChange, parseIds, type Change, type ChangeRow, type Endpoint } from "./changes.js";
 import { now, transaction, type Db } from "./db.js";
 import { BridgeError } from "./errors.js";
@@ -111,13 +112,15 @@ export function readerView(db: Db, me: string, record: boolean): ReaderView {
   // "Applied" = the reader acknowledged it, or bridge marked it replaced by something the reader acknowledged.
   const applied = (seq: number) => acks.has(seq) && acks.get(seq) !== "reverted";
 
+  // With an approval passphrase, an approval counts only if its signature holds (approval.ts).
+  const trusted = trustFilter(db);
   let open = rows(
     db,
     `SELECT c.* FROM changes c WHERE c.from_agent != :me AND ${EVER_APPROVED}
        AND NOT EXISTS (SELECT 1 FROM acks a WHERE a.agent_id = :me AND a.change_seq = c.seq)
      ORDER BY c.seq`,
     { me },
-  );
+  ).filter((c) => trusted(c.seq));
   const dropped: Dropped[] = [];
   const drop = (changes: Change[], reason: Dropped["reason"], note: string) => {
     if (changes.length === 0) return;
@@ -168,7 +171,7 @@ export function readerView(db: Db, me: string, record: boolean): ReaderView {
          WHERE c.from_agent != :me AND ${EVER_APPROVED} AND ce.route_key IN (SELECT value FROM json_each(:keys)) ORDER BY c.seq`,
       )
       .all({ me, keys }) as unknown as ChangeRow[]
-  );
+  ).filter((r) => trusted(r.seq));
   const missing = hydrateMany(db, related.filter((r) => !loaded.has(r.seq)));
   for (const c of missing) loaded.set(c.seq, c);
   const later = related.map((r) => loaded.get(r.seq)!);

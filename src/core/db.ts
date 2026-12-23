@@ -173,6 +173,15 @@ export const MIGRATIONS: readonly string[] = [
      api        TEXT NOT NULL
    ) STRICT;
    CREATE INDEX api_snapshots_by_branch ON api_snapshots (branch, id);`,
+  // 10: the optional approval passphrase (Phase 1). Only the public key and
+  // the scrypt salt are stored; each approval carries a signature.
+  `CREATE TABLE approval_key (
+     id         INTEGER PRIMARY KEY CHECK (id = 1),
+     public_key TEXT NOT NULL,
+     salt       TEXT NOT NULL,
+     created_at TEXT NOT NULL
+   ) STRICT;
+   ALTER TABLE changes ADD COLUMN approval_sig TEXT;`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

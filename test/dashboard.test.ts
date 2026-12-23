@@ -4,6 +4,7 @@ import { request as httpRequest } from "node:http";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { main, type Io } from "../src/cli/main.js";
+import { setPassphrase } from "../src/core/approval.js";
 import { loadChange, publishChange } from "../src/core/changes.js";
 import { openDatabase, type Db } from "../src/core/db.js";
 import { init } from "../src/core/init.js";
@@ -207,6 +208,26 @@ describe("bridge dashboard: reviewing a change", () => {
     expect(page).toContain(`Cleared ${c.id}. Cursor and Antigravity get it the next time they call get_updates.`);
     expect(page).toMatch(/Cleared \d{4}-\d\d-\d\d \d\d:\d\d/);
     expect(page).not.toContain("I have read this change");
+  });
+
+  it("with an approval passphrase, approves only with it, and warns about approvals that do not hold", async () => {
+    const { browser, publish, db } = await setup();
+    setPassphrase(db, "correct horse battery", null);
+    const c = publish();
+    const b = await browser();
+    const form = (await b.get("/")).body;
+    expect(form).toMatch(/<input type="password"[^>]*name="passphrase"/);
+    await b.post(`/c/${c.id}/decide`, { decision: "approve", confirm: "yes", passphrase: "" });
+    expect(text((await b.get(`/c/${c.id}`)).body)).toContain("Type your approval passphrase to approve.");
+    await b.post(`/c/${c.id}/decide`, { decision: "approve", confirm: "yes", passphrase: "wrong one entirely" });
+    expect(text((await b.get(`/c/${c.id}`)).body)).toContain("That passphrase is not the approval passphrase. Nothing was approved.");
+    expect(loadChange(db, c.seq)!.status).toBe("pending");
+    await b.post(`/c/${c.id}/decide`, { decision: "approve", confirm: "yes", passphrase: "correct horse battery" });
+    expect(listUpdates(db, "cursor").map((u) => u.id)).toEqual([c.id]);
+    const forged = publish({ ...rename, summary: "Another change." });
+    const at = new Date().toISOString();
+    db.prepare("UPDATE changes SET status = 'approved', decided_at = ?, approved_at = ? WHERE seq = ?").run(at, at, forged.seq);
+    expect(text((await b.get("/")).body)).toContain(`${forged.id} is marked approved, but the approval is not signed with your passphrase, so no agent gets it.`);
   });
 
   it("rejects with a note: only the publisher sees it", async () => {

@@ -9,6 +9,12 @@ delete process.env.BRIDGE_ROOT;
 delete process.env.BRIDGE_WORKTREE;
 delete process.env.CLAUDE_PROJECT_DIR;
 
+// Approval keys go to a throwaway folder, never the developer's ~/.config/bridge.
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+process.env.BRIDGE_KEYS_DIR = mkdtempSync(join(tmpdir(), "bridge-keys-"));
+
 // Same filter as bin/bridge.js: hide node:sqlite's expected experimental warning.
 const emitWarning = process.emitWarning;
 process.emitWarning = function (warning: string | Error, ...rest: unknown[]) {

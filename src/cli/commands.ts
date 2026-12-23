@@ -22,9 +22,10 @@ import { resolveLocation } from "../core/location.js";
 import { checkExitCode, runCheck } from "../core/contract/check.js";
 import { loadLanes, uncommittedByWorktree } from "../core/lanes.js";
 import { andList } from "../core/words.js";
-import { formatCheck, formatLanes, formatLog, formatPending, formatPendingOne, formatNotPickedUp, formatShow, formatUnpublished, makeStyle, namesFrom, type Style } from "./format.js";
+import { formatCheck, formatLanes, formatLog, formatPending, formatPendingOne, formatNotPickedUp, formatShow, formatUnpublished, formatUntrusted, makeStyle, namesFrom, type Style } from "./format.js";
 import { findUnpublished, findUnpublishedAll, takeSnapshot } from "../core/unpublished.js";
 import { notPickedUp } from "../core/updates.js";
+import { approvalKey, approvedCount, MIN_PASSPHRASE, removePassphrase, setPassphrase, signChange, unlock, untrustedApprovals, type Untrusted } from "../core/approval.js";
 
 export interface CommandIo {
   out: (text: string) => void;
@@ -37,7 +38,15 @@ export interface CommandIo {
   /** stdin is a terminal; stdout may be a pipe. */
   terminalInput?: boolean;
   ask: (question: string) => Promise<string>;
+  /** Like `ask`, without echoing what is typed. */
+  askSecret?: (question: string) => Promise<string>;
   color: boolean;
+}
+
+const yes = (answer: string) => /^\s*y(es)?\s*$/i.test(answer);
+
+function askSecret(io: CommandIo, question: string): Promise<string> {
+  return (io.askSecret ?? io.ask)(question);
 }
 
 export function withDb<T>(io: CommandIo, run: (db: Db) => T): T {
@@ -112,6 +121,7 @@ export function pending(io: CommandIo): void {
     const s = makeStyle(io.color);
     io.out(formatUnpublished(findUnpublishedAll(db, root), s));
     io.out(formatNotPickedUp(notPickedUp(db), namesFrom(listAgents(db)), s));
+    io.out(formatUntrusted(untrustedApprovals(db), s));
     if (!personCanSee(io)) {
       const n = listPending(db).length;
       io.out(
@@ -174,15 +184,20 @@ export function show(io: CommandIo, args: string[]): void {
     if (change.status === "pending" && !personCanSee(io)) {
       throw new BridgeError(`${change.id} is waiting for approval, and its details are hidden here, ${HIDDEN_WHY}.`, `Run \`bridge show ${change.id}\` yourself, in a terminal. Approved changes can be shown anywhere.`);
     }
-    const ctx = {
-      names: namesFrom(listAgents(db)),
-      acks: acksFor(db, change.seq),
-      receivers: inAdapterOrder(listAgents(db).map((a) => a.id)).filter((id) => id !== change.fromAgent),
-      drafts: draftsOf(db, change.seq),
-      net: change.status === "pending" ? netEndpoints(db, change) : null,
-    };
-    io.out(formatShow(change, ctx, makeStyle(io.color)));
+    const s = makeStyle(io.color);
+    io.out(formatUntrusted(untrustedApprovals(db).filter((u) => u.seq === change.seq), s));
+    io.out(formatShow(change, showContext(db, change), s));
   });
+}
+
+function showContext(db: Db, change: Change) {
+  return {
+    names: namesFrom(listAgents(db)),
+    acks: acksFor(db, change.seq),
+    receivers: inAdapterOrder(listAgents(db).map((a) => a.id)).filter((id) => id !== change.fromAgent),
+    drafts: draftsOf(db, change.seq),
+    net: change.status === "pending" ? netEndpoints(db, change) : null,
+  };
 }
 
 function otherAgents(db: Db, change: Change, s: Style): string {
@@ -198,15 +213,30 @@ export async function approve(io: CommandIo, args: string[]): Promise<void> {
   const db = openDatabase(location.dbPath);
   try {
     const seq = idArg(args, "approve");
+    const unsigned = untrustedApprovals(db).find((u) => u.seq === seq);
+    if (unsigned) {
+      // Marked approved without the passphrase: the person can confirm it now.
+      const change = findChange(db, seq);
+      io.out(formatShow(change, showContext(db, change), s) + "\n\n");
+      io.out(`${change.id} is marked approved, but ${unsigned.reason}, so no agent gets it.\n`);
+      if (!yes(await io.ask(`Approve ${change.id} as it is now and send it to ${otherAgents(db, change, s)}? [y/N] `))) {
+        io.out(`Not approved. No agent gets ${change.id}.\n`);
+        return;
+      }
+      signChange(db, seq, unlock(db, await askSecret(io, "Approval passphrase: ")));
+      io.out(`${s.green("Approved")} ${change.id}. Agents that have not had it get it the next time they call get_updates.\n`);
+      return;
+    }
     const change = requirePending(db, seq, "approved");
     const { ctx } = pendingContext(db);
     io.out(formatPendingOne(change, ctx, s) + "\n\n");
     const answer = await io.ask(`Approve ${change.id} and send it to ${otherAgents(db, change, s)}? [y/N] `);
-    if (!/^\s*y(es)?\s*$/i.test(answer)) {
+    if (!yes(answer)) {
       io.out(`Not approved. ${change.id} is still pending.\n`);
       return;
     }
-    const replaced = approveChange(db, seq);
+    const signer = approvalKey(db) ? unlock(db, await askSecret(io, "Approval passphrase: ")) : undefined;
+    const replaced = approveChange(db, seq, signer);
     const others = otherAgents(db, change, s);
     const several = listAgents(db).filter((a) => a.id !== change.fromAgent).length > 1;
     io.out(`${s.green("Approved")} ${change.id}. ${others} will get it the next time ${several ? "they call" : "it calls"} get_updates${several ? ", and bridge tracks each of them separately" : ""}.\n`);
@@ -260,6 +290,7 @@ export function log(io: CommandIo, options: LogOptions): void {
     const s = makeStyle(io.color);
     io.out(formatUnpublished(findUnpublishedAll(db, resolveLocation(io.cwd, io.env).root), s));
     io.out(formatNotPickedUp(notPickedUp(db), namesFrom(agents), s));
+    io.out(formatUntrusted(untrustedApprovals(db), s));
     io.out(formatLog(changes, namesFrom(agents), s, !personCanSee(io)));
   });
 }
@@ -340,4 +371,79 @@ export function check(io: CommandIo, options: CheckCommandOptions): number {
     io.out(s.dim(`Exit code: ${code} (${why}).`) + "\n");
     return code;
   });
+}
+
+/**
+ * `bridge passphrase`: whether one is set. `set`: set or change it. `off`:
+ * turn it off. Setting and turning off need a person, and changing or
+ * turning it off needs the current passphrase.
+ */
+export async function passphrase(io: CommandIo, args: string[]): Promise<void> {
+  const [action, ...extra] = args;
+  if (extra.length || (action !== undefined && action !== "set" && action !== "off")) {
+    throw new BridgeError(`Unknown \`bridge passphrase\` arguments: ${args.join(" ")}.`, "Use `bridge passphrase`, `bridge passphrase set` or `bridge passphrase off`.");
+  }
+  const location = resolveLocation(io.cwd, io.env);
+  const s = makeStyle(io.color);
+  const db = openDatabase(location.dbPath);
+  try {
+    const key = approvalKey(db);
+    if (action === undefined) {
+      io.out(
+        key
+          ? `An approval passphrase is set (since ${key.createdAt}). A change reaches other agents only if it was approved with it.\n` + formatUntrusted(untrustedApprovals(db), s)
+          : "No approval passphrase is set. Anyone who can write to bridge's database can mark a change approved. Set one with `bridge passphrase set`.\n",
+      );
+      return;
+    }
+    requirePerson(io, `passphrase ${action}`, action === "set" ? "set the approval passphrase" : "turn the approval passphrase off");
+    if (action === "off") {
+      if (!key) {
+        io.out("No approval passphrase is set, so there is nothing to turn off.\n");
+        return;
+      }
+      const current = await askSecret(io, "Current approval passphrase: ");
+      unlock(db, current);
+      const bad = untrustedApprovals(db);
+      if (!yes(await io.ask(`Turn the approval passphrase off? Approvals then count without it.${bad.length ? ` ${idsText(bad)} ${bad.length === 1 ? "goes" : "go"} back to pending first, for you to review.` : ""} [y/N] `))) {
+        io.out("Nothing changed. The approval passphrase is still set.\n");
+        return;
+      }
+      const back = removePassphrase(db, current);
+      io.out(`Approval passphrase turned off.${back.length ? ` ${back.join(", ")} ${back.length === 1 ? "is" : "are"} pending again: run \`bridge pending\`.` : ""}\n`);
+      return;
+    }
+    const current = key ? await askSecret(io, "Current approval passphrase: ") : null;
+    if (current !== null) unlock(db, current);
+    const next = await askSecret(io, `New approval passphrase (at least ${MIN_PASSPHRASE} characters, not saved anywhere): `);
+    if (next.length < MIN_PASSPHRASE) {
+      throw new BridgeError(`The passphrase must be at least ${MIN_PASSPHRASE} characters long. Nothing changed.`, "Choose a longer one, such as a few unrelated words.");
+    }
+    if ((await askSecret(io, "The same passphrase again: ")) !== next) {
+      throw new BridgeError("The two passphrases are different. Nothing changed.", "Run `bridge passphrase set` again.");
+    }
+    const bad = untrustedApprovals(db);
+    const good = approvedCount(db) - bad.length;
+    if (good > 0 || bad.length > 0) {
+      const lines = [];
+      if (good > 0) lines.push(`${good === 1 ? "1 change is" : `${good} changes are`} already approved. bridge signs ${good === 1 ? "it" : "them"} with the new passphrase, so ${good === 1 ? "it keeps" : "they keep"} reaching agents.`);
+      if (bad.length > 0) lines.push(`${idsText(bad)} ${bad.length === 1 ? "is" : "are"} marked approved without a valid approval; ${bad.length === 1 ? "it stays" : "they stay"} unsigned and reach no agent.`);
+      if (!yes(await io.ask(`${lines.join(" ")} Go on? [y/N] `))) {
+        io.out("Nothing changed.\n");
+        return;
+      }
+    }
+    const result = setPassphrase(db, next, current);
+    io.out(
+      `${s.green("Approval passphrase set.")} From now on a change reaches other agents only if you approve it with this passphrase` +
+        `${result.signed ? `; ${result.signed === 1 ? "1 change" : `${result.signed} changes`} already approved ${result.signed === 1 ? "was" : "were"} signed with it` : ""}.\n` +
+        "bridge stores no copy of it. If you forget it, `bridge passphrase off` cannot help: see README, \"Approval passphrase\".\n",
+    );
+  } finally {
+    db.close();
+  }
+}
+
+function idsText(list: Untrusted[]): string {
+  return list.map((u) => u.id).join(", ");
 }

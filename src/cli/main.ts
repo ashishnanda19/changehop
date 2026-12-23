@@ -25,6 +25,8 @@ Review changes (you, not your agents):
                            with history, each agent's activity and your requirements
   accept                   Say the backend code as it is now needs no publishing, so bridge
                            stops warning about changes nobody published (asks to confirm)
+  passphrase [set | off]   An optional approval passphrase: with it, a change counts as
+                           approved only if approved with it, not by editing the database
   lanes                    Which folders belong to which agent (bridge.config.json),
                            and uncommitted edits in each agent's folders
 
@@ -56,6 +58,8 @@ export interface Io {
   /** stdin is a terminal (stdout may be a pipe). Pending changes are shown only then. Defaults to `interactive`. */
   terminalInput?: boolean;
   ask?: (question: string) => Promise<string>;
+  /** Like `ask`, without echoing what is typed (for the approval passphrase). */
+  askSecret?: (question: string) => Promise<string>;
   color?: boolean;
   untilStopped?: () => Promise<void>;
 }
@@ -69,6 +73,34 @@ async function askOnTerminal(question: string): Promise<string> {
   }
 }
 
+/** Read a line from the terminal without showing it. */
+async function askSecretOnTerminal(question: string): Promise<string> {
+  const stdin = process.stdin;
+  if (!stdin.isTTY) return askOnTerminal(question);
+  process.stdout.write(question);
+  return await new Promise<string>((resolve, reject) => {
+    let typed = "";
+    const done = (fn: () => void) => {
+      stdin.setRawMode(false);
+      stdin.pause();
+      stdin.off("data", onData);
+      process.stdout.write("\n");
+      fn();
+    };
+    const onData = (chunk: Buffer) => {
+      for (const ch of chunk.toString("utf8")) {
+        if (ch === "\r" || ch === "\n" || ch === "\u0004") return done(() => resolve(typed));
+        if (ch === "\u0003") return done(() => reject(new BridgeError("Stopped. Nothing was changed.", "Run the command again when you are ready.")));
+        if (ch === "\u007f" || ch === "\b") typed = [...typed].slice(0, -1).join("");
+        else if (ch >= " ") typed += ch;
+      }
+    };
+    stdin.setRawMode(true);
+    stdin.resume();
+    stdin.on("data", onData);
+  });
+}
+
 const defaultIo: Io = {
   out: (t) => process.stdout.write(t),
   err: (t) => process.stderr.write(t),
@@ -77,6 +109,7 @@ const defaultIo: Io = {
   interactive: Boolean(process.stdin.isTTY && process.stdout.isTTY),
   terminalInput: Boolean(process.stdin.isTTY),
   ask: askOnTerminal,
+  askSecret: askSecretOnTerminal,
   color: Boolean(process.stdout.isTTY) && !process.env.NO_COLOR,
 };
 
@@ -136,6 +169,7 @@ export async function main(argv: string[], partial: Io = defaultIo): Promise<num
     env: process.env,
     interactive: false,
     ask: async () => "",
+    askSecret: async () => "",
     color: false,
     ...partial,
     terminalInput: partial.terminalInput ?? partial.interactive ?? false,
@@ -147,6 +181,7 @@ export async function main(argv: string[], partial: Io = defaultIo): Promise<num
     interactive: io.interactive,
     terminalInput: io.terminalInput,
     ask: io.ask,
+    askSecret: io.askSecret,
     color: io.color,
     ...(partial.untilStopped ? { untilStopped: partial.untilStopped } : {}),
   };
@@ -208,6 +243,11 @@ export async function main(argv: string[], partial: Io = defaultIo): Promise<num
         noArgs("accept", rest);
         await commands.accept(cmdIo);
         return 0;
+      case "passphrase": {
+        const { positionals } = parse(rest);
+        await commands.passphrase(cmdIo, positionals);
+        return 0;
+      }
       case "lanes":
         noArgs("lanes", rest);
         commands.lanes(cmdIo);

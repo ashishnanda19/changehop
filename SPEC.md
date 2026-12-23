@@ -307,7 +307,10 @@ From ROADMAP.md. bridge must never stay quiet, or say all is well, about somethi
   - `bridge approve` and the dashboard ask for the passphrase and sign each approval. The signature covers the change's id, content and approval time.
   - Only changes with a valid signature reach other agents or count as the contract.
   - An approval written straight into the database, or a change edited after approval, is not delivered. `bridge pending` and the dashboard warn about it.
-- **When it is first set:** changes that are already approved are signed then, after you confirm.
+- **When it is first set:** changes that are already approved are signed then, after you confirm. Approvals that already did not hold stay unsigned.
+- **Where the key is kept:** in the database (table `approval_key`, migration 10) and in `~/.config/bridge/approval-keys.json`, keyed by the database's path (`BRIDGE_KEYS_DIR` overrides the folder). Either copy keeps the passphrase on; the file wins. If the file cannot be read, bridge says so instead of treating the passphrase as off.
+- **Commands:** `bridge passphrase` (status), `set` (changing needs the current one), `off` (needs the current one; approvals that did not hold go back to pending first). `bridge approve <id>` on a change marked approved whose approval does not hold shows it and signs it after you confirm.
+- **Warnings:** `bridge pending`, `show`, `log` and the dashboard's Waiting page list "Approvals that do not hold".
 - **Limits:** the README states what this does not protect against.
 
 ### Audit (item 9)

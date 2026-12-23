@@ -10,6 +10,7 @@ import { currentBranch, currentCommit } from "./git.js";
 import { findSecret, readEnvValues, type TextField } from "./secrets.js";
 import { routeKey } from "./routes.js";
 import { takeSnapshot } from "./unpublished.js";
+import { approvalKey, signChange, trustFilter, type Signer } from "./approval.js";
 
 /**
  * Nothing reaches another agent without human approval: publish_change
@@ -587,13 +588,15 @@ export interface NetEndpoint extends Endpoint {
 
 /** The last approved version of an endpoint from `agent`, published before `beforeSeq`. */
 export function baselineFor(db: Db, agent: string, e: { method: string; path: string }, beforeSeq: number): NetEndpoint["base"] {
-  const row = db
+  const rows = db
     .prepare(
       `SELECT c.seq, ce.request_shape, ce.response_shape FROM changes c JOIN change_endpoints ce ON ce.change_seq = c.seq
        WHERE c.from_agent = ? AND c.seq < ? AND c.approved_at IS NOT NULL AND ce.route_key = ?
-       ORDER BY c.seq DESC LIMIT 1`,
+       ORDER BY c.seq DESC`,
     )
-    .get(agent, beforeSeq, endpointKey(e)) as { seq: number; request_shape: string | null; response_shape: string | null } | undefined;
+    .all(agent, beforeSeq, endpointKey(e)) as Array<{ seq: number; request_shape: string | null; response_shape: string | null }>;
+  const trusted = trustFilter(db);
+  const row = rows.find((r) => trusted(r.seq));
   return row ? { id: formatId(row.seq), requestShape: row.request_shape ?? "none", responseShape: row.response_shape ?? "" } : null;
 }
 
@@ -695,22 +698,31 @@ export function requirePending(db: Db, seq: number, action: "approved" | "reject
   return change;
 }
 
-function approveWithin(db: Db, seq: number): string[] {
+function approveWithin(db: Db, seq: number, signer?: Signer): string[] {
   const change = requirePending(db, seq, "approved");
+  if (!signer && approvalKey(db)) {
+    throw new BridgeError("An approval passphrase is set, so an approval needs it.", "Approve with `bridge approve` in your terminal, or from the dashboard, and give the passphrase when asked.");
+  }
   const at = now();
   db.prepare("UPDATE changes SET status = 'approved', decided_at = ?, approved_at = ? WHERE seq = ?").run(at, at, seq);
   // Its drafts were reviewed as part of it, so they are delivered with it.
   const approveDraft = db.prepare("UPDATE changes SET approved_at = ? WHERE seq = ?");
-  for (const d of deliveredDrafts(db, seq)) approveDraft.run(at, d.seq);
+  const drafts = deliveredDrafts(db, seq);
+  for (const d of drafts) approveDraft.run(at, d.seq);
+  if (signer) for (const s of [seq, ...drafts.map((d) => d.seq)]) signChange(db, s, signer);
   const replaced = wouldSupersede(db, change);
   const mark = db.prepare("UPDATE changes SET status = 'superseded', superseded_by = ? WHERE seq = ?");
   for (const old of replaced) mark.run(seq, old.seq);
   return replaced.map((c) => c.id);
 }
 
-/** Approve a pending change; returns the ids of the changes it replaced. Only the CLI calls this. */
-export function approveChange(db: Db, seq: number): string[] {
-  return transaction(db, () => approveWithin(db, seq));
+/**
+ * Approve a pending change; returns the ids of the changes it replaced.
+ * With an approval passphrase set, `signer` (unlocked with it) is required.
+ * Only the CLI and the dashboard call this.
+ */
+export function approveChange(db: Db, seq: number, signer?: Signer): string[] {
+  return transaction(db, () => approveWithin(db, seq, signer));
 }
 
 /** Reject a pending change. Only the publisher will see it again, with the note. Only the CLI calls this. */

@@ -11,6 +11,7 @@
  * the CLI's checks, this keeps honest agents and other sites out; it is not
  * a boundary against a hostile program running as you (see README).
  */
+import { approvalKey, unlock, untrustedApprovals, type Signer } from "../core/approval.js";
 import { findUnpublished, findUnpublishedAll } from "../core/unpublished.js";
 import { notPickedUp } from "../core/updates.js";
 import { randomBytes, timingSafeEqual } from "node:crypto";
@@ -178,6 +179,7 @@ export function startDashboard(opts: DashboardOptions): Promise<Dashboard> {
       where: where(opts.root, opts.worktree),
       flash,
       now: clock(),
+      passphrase: approvalKey(db) !== null,
     };
   }
 
@@ -253,7 +255,7 @@ export function startDashboard(opts: DashboardOptions): Promise<Dashboard> {
     if (path === "/") {
       const items = model.waiting(db);
       ctx.breaks = breaksFor(items);
-      const body = waitingBody(items, ctx, open, findUnpublishedAll(db, opts.root), notPickedUp(db));
+      const body = waitingBody(items, ctx, open, findUnpublishedAll(db, opts.root), notPickedUp(db), untrustedApprovals(db));
       return send(res, 200, page(ctx, { title: items.length ? `${items.length} waiting` : "Nothing waiting", section: "waiting", body, rail: sideRail(ctx), ...(items.length ? {} : { refreshSeconds: 20 }) }));
     }
     const m = path.match(/^\/c\/([A-Za-z]?\d+)$/);
@@ -320,7 +322,13 @@ export function startDashboard(opts: DashboardOptions): Promise<Dashboard> {
           const others = model.declaration(db, change).receivers.map((a) => names(a.id));
           const to = others.length ? andList(others) : "the other agents";
           if (decision === "approve") {
-            const replaced = approveChange(db, seq);
+            let signer: Signer | undefined;
+            if (approvalKey(db)) {
+              const typed = form.get("passphrase") ?? "";
+              if (!typed) return fail(`Type your approval passphrase to approve. ${id} is still waiting; nothing was sent.`, back);
+              signer = unlock(db, typed);
+            }
+            const replaced = approveChange(db, seq, signer);
             return ok(
               `Cleared ${id}. ${to} get${others.length === 1 ? "s" : ""} it the next time ${others.length === 1 ? "it calls" : "they call"} get_updates.` +
                 (replaced.length ? ` It replaces ${replaced.join(", ")}.` : ""),

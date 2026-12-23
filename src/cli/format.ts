@@ -1,5 +1,6 @@
 // What the human reads. `pending` is plain English with no code; `show`
 // has the full detail, including request and response shapes.
+import type { Untrusted } from "../core/approval.js";
 import type { AgentRecord } from "../core/agents.js";
 import { isBreaking, type Change, type NetEndpoint } from "../core/changes.js";
 import type { ContractReport } from "../core/contract/check.js";
@@ -261,6 +262,24 @@ export function formatNotPickedUp(list: NotPickedUp[], names: Names, s: Style, n
     lines.push(`  ${names(w.agentId)} has not picked up ${what}. ${seen}`);
   }
   lines.push(s.dim("  An agent picks updates up when it calls get_updates, which its rules say to do before each task."), "");
+  return lines.join("\n") + "\n";
+}
+
+/** Changes marked approved whose approval does not hold under the passphrase. Empty when there are none. */
+export function formatUntrusted(list: Untrusted[], s: Style): string {
+  if (!list.length) return "";
+  const lines = [s.red(s.bold("Approvals that do not hold:"))];
+  for (const u of list) {
+    lines.push(
+      u.reason === "its approval is not signed with your passphrase"
+        ? `  ${s.red("!")} ${u.id} is marked approved, but the approval is not signed with your passphrase, so no agent gets it.`
+        : `  ${s.red("!")} ${u.id} was changed after you approved it, so the approval no longer holds and no agent gets it.`,
+    );
+  }
+  lines.push(
+    s.dim("  If you did not do this, something wrote to bridge's database directly. To send one anyway, review it and approve it with `bridge approve <id>`."),
+    "",
+  );
   return lines.join("\n") + "\n";
 }
 

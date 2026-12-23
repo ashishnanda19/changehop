@@ -9,6 +9,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { trustFilter } from "../approval.js";
 import { formatId } from "../changes.js";
 import type { Db } from "../db.js";
 import { BridgeError } from "../errors.js";
@@ -199,7 +200,9 @@ export function approvedShapes(db: Db): ShapeVersion[] {
        WHERE c.approved_at IS NOT NULL ORDER BY c.seq DESC, ce.position`,
     )
     .all() as Array<{ seq: number; method: string; path: string; request_shape: string | null; response_shape: string | null }>;
-  return rows.map((r) => ({
+  // With an approval passphrase, only approvals whose signature holds are the contract.
+  const trusted = trustFilter(db);
+  return rows.filter((r) => trusted(r.seq)).map((r) => ({
     id: formatId(r.seq),
     seq: r.seq,
     method: r.method,
