@@ -202,6 +202,46 @@ export const MIGRATIONS: readonly string[] = [
    INSERT INTO change_warnings_v12 SELECT change_seq, position, kind, message FROM change_warnings;
    DROP TABLE change_warnings;
    ALTER TABLE change_warnings_v12 RENAME TO change_warnings;`,
+  // 13: what the person asked each agent, and what each agent did (Phase 2).
+  `CREATE TABLE requests (
+     seq          INTEGER PRIMARY KEY,
+     agent_id     TEXT NOT NULL,
+     worktree     TEXT NOT NULL,
+     text         TEXT NOT NULL,
+     source       TEXT NOT NULL CHECK (source IN ('hook', 'typed')),
+     conversation TEXT,
+     created_at   TEXT NOT NULL,
+     git_tree     TEXT,
+     redacted     INTEGER NOT NULL DEFAULT 0 CHECK (redacted IN (0, 1))
+   ) STRICT;
+   CREATE INDEX requests_by_agent ON requests (agent_id, worktree, seq);
+   CREATE TABLE work_reports (
+     seq        INTEGER PRIMARY KEY,
+     agent_id   TEXT NOT NULL,
+     worktree   TEXT NOT NULL,
+     created_at TEXT NOT NULL,
+     git_tree   TEXT
+   ) STRICT;
+   CREATE TABLE work_items (
+     report_seq  INTEGER NOT NULL REFERENCES work_reports (seq) ON DELETE CASCADE,
+     position    INTEGER NOT NULL,
+     did         TEXT NOT NULL,
+     request_seq INTEGER REFERENCES requests (seq),
+     files       TEXT NOT NULL,
+     PRIMARY KEY (report_seq, position)
+   ) STRICT;
+   CREATE TABLE file_edits (
+     id          INTEGER PRIMARY KEY,
+     agent_id    TEXT NOT NULL,
+     worktree    TEXT NOT NULL,
+     path        TEXT NOT NULL,
+     at          TEXT NOT NULL,
+     request_seq INTEGER REFERENCES requests (seq)
+   ) STRICT;
+   CREATE TABLE settings (
+     key   TEXT PRIMARY KEY,
+     value TEXT NOT NULL
+   ) STRICT;`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

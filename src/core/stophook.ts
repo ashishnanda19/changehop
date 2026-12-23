@@ -8,22 +8,42 @@ import { createHash } from "node:crypto";
 import { now, type Db } from "./db.js";
 import { BridgeError } from "./errors.js";
 import { findUnpublished } from "./unpublished.js";
+import { quoteRequest, workToReport } from "./work.js";
+
+/** True the first time this agent is asked about this exact thing in this worktree. */
+function firstTime(db: Db, agentId: string, worktree: string, key: string): boolean {
+  const fingerprint = createHash("sha256").update(key).digest("hex");
+  return db.prepare("INSERT INTO hook_prompts (agent_id, worktree, fingerprint, asked_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING").run(agentId, worktree, fingerprint, now()).changes > 0;
+}
 
 export function stopHookMessage(db: Db, root: string, worktree: string, agentId: string): string | null {
+  const parts: string[] = [];
   const found = findUnpublished(db, root, worktree);
   if (found.error) throw new BridgeError(`bridge could not check for unpublished backend changes: ${found.error}`, "Run `bridge check` in a terminal to see the problem.");
-  if (!found.items.length) return null;
-  const lines = found.items.map((i) => i.message);
-  const fingerprint = createHash("sha256").update(lines.join("\n")).digest("hex");
-  const asked = db.prepare("INSERT INTO hook_prompts (agent_id, worktree, fingerprint, asked_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING").run(agentId, worktree, fingerprint, now());
-  if (asked.changes === 0) return null;
-  return [
-    "bridge: The backend code changed, but no published change says so:",
-    ...lines.map((l) => `- ${l}`),
-    `(Compared with ${found.base}.)`,
-    "",
-    "If you made these changes, publish them now with the bridge publish_change tool: list each endpoint with its new request and response shapes, and the files you changed. The person approves it before other agents get it.",
-    "If they need no publishing (nothing another agent uses changed), tell the person so; they can run `bridge accept`.",
-    "bridge will not ask again about these same changes.",
-  ].join("\n");
+  if (found.items.length) {
+    const lines = found.items.map((i) => i.message);
+    if (firstTime(db, agentId, worktree, lines.join("\n"))) {
+      parts.push(
+        [
+          "bridge: The backend code changed, but no published change says so:",
+          ...lines.map((l) => `- ${l}`),
+          `(Compared with ${found.base}.)`,
+          "",
+          "If you made these changes, publish them now with the bridge publish_change tool: list each endpoint with its new request and response shapes, and the files you changed. The person approves it before other agents get it.",
+          "If they need no publishing (nothing another agent uses changed), tell the person so; they can run `bridge accept`.",
+        ].join("\n"),
+      );
+    }
+  }
+  const work = workToReport(db, agentId, worktree);
+  if (work && firstTime(db, agentId, worktree, `work:${work.request.id}:${work.files.join("\n")}`)) {
+    parts.push(
+      [
+        `bridge: Files changed since the person's request ${work.request.id} ("${quoteRequest(work.request.text)}"), and you have not reported them: ${work.files.join(", ")}.`,
+        `Before you stop, call the bridge report_work tool: say in plain English what you did, list the files, and give the request each change serves (${work.request.id}, or null for anything nobody asked for).`,
+      ].join("\n"),
+    );
+  }
+  if (!parts.length) return null;
+  return [...parts, "bridge will not ask again about these same changes."].join("\n\n");
 }

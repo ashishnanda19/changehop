@@ -1,4 +1,7 @@
 import { execFileSync } from "node:child_process";
+import { copyFileSync, existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { isAbsolute, join } from "node:path";
 import { BridgeError } from "./errors.js";
 
 /** Run git in `cwd` and return trimmed stdout. Throws the raw error on failure. */
@@ -41,4 +44,34 @@ export function currentBranch(worktree: string): string {
 /** Full hash of HEAD, or null when the repo has no commits yet. */
 export function currentCommit(worktree: string): string | null {
   return tryGit(worktree, ["rev-parse", "--verify", "--quiet", "HEAD"]);
+}
+
+/**
+ * A git tree of the whole worktree as it is now, untracked files included
+ * (ignored files left out). Written with a temporary copy of the index, so
+ * the real index and the person's staging are never touched. Null when git
+ * cannot do it.
+ */
+export function worktreeTree(worktree: string): string | null {
+  const dir = mkdtempSync(join(tmpdir(), "bridge-index-"));
+  try {
+    const index = join(dir, "index");
+    const real = tryGit(worktree, ["rev-parse", "--git-path", "index"]);
+    const realPath = real ? (isAbsolute(real) ? real : join(worktree, real)) : null;
+    if (realPath && existsSync(realPath)) copyFileSync(realPath, index);
+    const env = { ...process.env, GIT_INDEX_FILE: index };
+    execFileSync("git", ["add", "-A", "--", "."], { cwd: worktree, env, stdio: ["ignore", "ignore", "pipe"] });
+    return execFileSync("git", ["write-tree"], { cwd: worktree, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  } catch {
+    return null;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** Files that differ between two trees, sorted. Null when git cannot compare them. */
+export function changedBetween(worktree: string, from: string, to: string): string[] | null {
+  if (from === to) return [];
+  const out = tryGit(worktree, ["diff-tree", "-r", "--name-only", "--no-renames", from, to]);
+  return out === null ? null : out.split("\n").filter((l) => l !== "" && !l.startsWith(".bridge/")).sort();
 }

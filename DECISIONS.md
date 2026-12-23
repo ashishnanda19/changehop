@@ -495,3 +495,13 @@ Small technical decisions, made without asking, with the reason. Newest at the b
       - **A secret check on requirements with an unreadable `.env`** still saves the requirement. The person typed it and sees it; agents never write requirements.
       - **The dashboard's 404 for a missing asset.**
       - **`isAncestor` returning false on a git error:** it picks an older base, which gives more warnings, not fewer.
+126. **Phase 2: requests, work reports and git evidence are three separate records (`src/core/work.ts`, migration 13).**
+    - **Consent:** a `settings` row (`capture = on`), set only by `bridge capture on` from a person at a terminal, after they confirm. Prompt and edit hooks are installed only then, and by `bridge init` once it is on. A hook left behind checks the row and records nothing.
+    - **Request ids are `q<n>`**, so they cannot be mixed up with changes (`c`) or requirements (`r`). Requirements stay: they are product goals the person writes. Requests are prompts.
+    - **Secrets are removed, not refused,** for requests. Refusing would lose what the person asked, and the person typed it, not an agent. `redactSecrets` uses the same patterns as `findSecret`, and the request is marked. `report_work` refuses a secret, as `publish_change` does.
+    - **Git evidence:** a tree of the whole worktree (untracked included), written with a temporary copy of the index (`GIT_INDEX_FILE`), at each request and each report. A request's window runs from its tree to the agent's next request in that worktree, or to now. `git diff-tree` between trees gives the changed files. This needs no commits and leaves the person's staging alone.
+    - **Attribution:** in a checkout where only one agent has requests in a window, every change in it is that agent's, and the page says "or by you". When windows of several agents overlap, only files the agent's edit hook recorded count; the rest are listed per checkout as "bridge cannot tell by whom".
+    - **Antigravity's PreInvocation** fires before every model call, so a prompt is recorded only when it differs from the last one for that conversation. The same prompt sent twice in one conversation is recorded once.
+    - **Hooks never block a prompt:** errors exit 1 (Claude Code blocks only on 2; Cursor and Antigravity fail open). Cursor's prompt hook always answers `{"continue": true}`.
+    - **`bridge requests` in an agent's shell** shows counts and flags, not the prompts. What the person asked one agent is not for the others; the same test as #122.
+    - **The dashboard page is called "Asked"**, to keep it apart from "Requirements".

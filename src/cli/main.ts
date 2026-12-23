@@ -27,6 +27,11 @@ Review changes (you, not your agents):
                            stops warning about changes nobody published (asks to confirm)
   passphrase [set | off]   An optional approval passphrase: with it, a change counts as
                            approved only if approved with it, not by editing the database
+  requests [--agent A]     What you asked each agent, what it says it did, what git confirms,
+                           and work that matches no request
+  request add --agent A "text"
+                           Record something you asked an agent, when no hook captured it
+  capture [on | off]       Capture what you ask each agent through its hooks (asks you first)
   lanes                    Which folders belong to which agent (bridge.config.json),
                            and uncommitted edits in each agent's folders
 
@@ -46,9 +51,9 @@ Set up:
                            (${ADAPTERS.map((a) => a.id).join(", ")}), or only those listed.
                            Safe to run again
   mcp                      Run the MCP server over stdio (your agents start this, not you)
-  hook stop --agent A --worktree DIR
-                           Run by an agent's stop hook: asks it once to publish backend
-                           changes nobody published (your agents run this, not you)
+  hook stop|prompt|edit --agent A --worktree DIR
+                           Run by an agent's hooks: asks it once to publish or report its
+                           work, records your prompts and its edits (agents run this, not you)
   help                     Show this help
 `;
 
@@ -259,11 +264,31 @@ export async function main(argv: string[], partial: Io = defaultIo): Promise<num
         return 0;
       case "hook": {
         const { positionals, values } = parse(rest, { agent: { type: "string" }, worktree: { type: "string" } });
-        if (positionals.length !== 1 || positionals[0] !== "stop" || !values.agent || !values.worktree) {
-          throw new BridgeError("Usage: bridge hook stop --agent <id> --worktree <dir>.", "Agents run this from the hook `bridge init` installs; run `bridge init` again to rewrite it.");
+        const event = positionals[0];
+        if (positionals.length !== 1 || (event !== "stop" && event !== "prompt" && event !== "edit") || !values.agent || !values.worktree) {
+          throw new BridgeError("Usage: bridge hook stop|prompt|edit --agent <id> --worktree <dir>.", "Agents run this from the hooks bridge installs; run `bridge init` again to rewrite them.");
         }
-        const { stopHook } = await import("./hook.js");
-        io.out(await stopHook({ agent: values.agent, worktree: values.worktree, input: await io.readInput(), env: io.env }));
+        const { runHook } = await import("./hook.js");
+        io.out(await runHook({ event, agent: values.agent, worktree: values.worktree, input: await io.readInput(), env: io.env }));
+        return 0;
+      }
+      case "capture": {
+        const { positionals } = parse(rest);
+        const { capture } = await import("./work.js");
+        await capture(cmdIo, positionals);
+        return 0;
+      }
+      case "request": {
+        const { positionals, values } = parse(rest, { agent: { type: "string" } });
+        const { requestAdd } = await import("./work.js");
+        requestAdd(cmdIo, positionals, values.agent);
+        return 0;
+      }
+      case "requests": {
+        const { positionals, values } = parse(rest, { agent: { type: "string" } });
+        noArgs("requests", positionals);
+        const { requests } = await import("./work.js");
+        requests(cmdIo, values.agent);
         return 0;
       }
       case "passphrase": {

@@ -37,7 +37,7 @@ export function namesFrom(agents: AgentRecord[]): Names {
 export { ago } from "../core/words.js";
 import { ago } from "../core/words.js";
 
-function localTime(iso: string): string {
+export function localTime(iso: string): string {
   const d = new Date(iso);
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;

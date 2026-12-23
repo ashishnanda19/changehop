@@ -1,35 +1,87 @@
 import { adaptersFor } from "../adapters/index.js";
-import { openDatabase } from "../core/db.js";
+import type { AgentAdapter } from "../adapters/types.js";
+import { openDatabase, type Db } from "../core/db.js";
 import { BridgeError } from "../core/errors.js";
 import { resolveLocation } from "../core/location.js";
 import { stopHookMessage } from "../core/stophook.js";
+import { captureEnabled, recordEdit, recordRequest } from "../core/work.js";
 
-/**
- * `bridge hook stop`: run by an agent's stop hook. Prints the agent's reply
- * format when it should go on and publish, nothing otherwise. A failure is
- * an error (exit 1, stderr), which every agent treats as no answer.
- */
-export async function stopHook(opts: { agent: string; worktree: string; input: string; env: NodeJS.ProcessEnv }): Promise<string> {
-  const [adapter] = adaptersFor([opts.agent]);
-  if (!adapter?.stopHook) throw new BridgeError(`${opts.agent} has no stop hook in bridge.`, "Remove the hook from that agent's config.");
+export type HookEventName = "stop" | "prompt" | "edit";
+
+interface HookOptions {
+  event: HookEventName;
+  agent: string;
+  worktree: string;
+  input: string;
+  env: NodeJS.ProcessEnv;
+}
+
+function parseInput(raw: string): Record<string, unknown> {
   let input: unknown = {};
-  if (opts.input.trim() !== "") {
+  if (raw.trim() !== "") {
     try {
-      input = JSON.parse(opts.input);
+      input = JSON.parse(raw);
     } catch {
-      throw new BridgeError("The stop hook's input is not JSON, so bridge did not check anything.", "Run `bridge check` in a terminal instead.");
+      throw new BridgeError("The hook's input is not JSON, so bridge did nothing.", "Run `bridge init` again to rewrite the hook, or tell the person.");
     }
   }
   if (typeof input !== "object" || input === null || Array.isArray(input)) {
-    throw new BridgeError("The stop hook's input is not a JSON object, so bridge did not check anything.", "Run `bridge check` in a terminal instead.");
+    throw new BridgeError("The hook's input is not a JSON object, so bridge did nothing.", "Run `bridge init` again to rewrite the hook, or tell the person.");
   }
-  if (adapter.stopHook.skip(input as Record<string, unknown>)) return "";
+  return input as Record<string, unknown>;
+}
+
+function withDb<T>(opts: HookOptions, run: (db: Db, root: string, worktree: string) => T): T {
   const location = resolveLocation(opts.worktree, { ...opts.env, BRIDGE_WORKTREE: opts.worktree });
   const db = openDatabase(location.dbPath);
   try {
-    const message = stopHookMessage(db, location.root, location.worktree, adapter.id);
-    return message ? adapter.stopHook.reply(message) + "\n" : "";
+    return run(db, location.root, location.worktree);
   } finally {
     db.close();
   }
+}
+
+/**
+ * `bridge hook <event>`: run by an agent's hooks. Prints the agent's reply
+ * format. A failure is an error (exit 1, stderr), which every agent treats
+ * as no answer: it never blocks the person's prompt or the agent.
+ */
+export async function runHook(opts: HookOptions): Promise<string> {
+  const [adapter] = adaptersFor([opts.agent]) as [AgentAdapter];
+  const input = parseInput(opts.input);
+  if (opts.event === "stop") {
+    if (!adapter.stopHook) throw new BridgeError(`${opts.agent} has no stop hook in bridge.`, "Remove the hook from that agent's config.");
+    if (adapter.stopHook.skip(input)) return "";
+    const message = withDb(opts, (db, root, worktree) => stopHookMessage(db, root, worktree, adapter.id));
+    return message ? adapter.stopHook.reply(message) + "\n" : "";
+  }
+  const capture = adapter.capture;
+  if (!capture) throw new BridgeError(`${opts.agent} has no ${opts.event} hook in bridge.`, "Run `bridge capture off` to remove it.");
+  if (opts.event === "prompt") {
+    const message = withDb(opts, (db, _root, worktree) => {
+      // Hooks left behind after `bridge capture off` record nothing.
+      if (!captureEnabled(db)) return null;
+      const prompt = capture.prompt(input);
+      if (!prompt) return null;
+      const q = recordRequest(db, { agentId: adapter.id, worktree, text: prompt.text, source: "hook", conversation: prompt.conversation, onlyIfNew: prompt.onlyIfNew });
+      if (!q) return null;
+      return (
+        `bridge recorded this request as ${q.id}${q.redacted ? " (something that looked like a secret was removed from bridge's copy)" : ""}. ` +
+        `When you finish, call the bridge report_work tool: say in plain English what you did, list the files, and give ${q.id} for each change that serves this request (request: null for anything nobody asked for).`
+      );
+    });
+    return capture.promptReply(message) + "\n";
+  }
+  withDb(opts, (db, _root, worktree) => {
+    if (!captureEnabled(db)) return;
+    const path = capture.editPath(input);
+    if (path) recordEdit(db, adapter.id, worktree, path);
+  });
+  const reply = capture.editReply();
+  return reply ? reply + "\n" : "";
+}
+
+/** Kept for the stop hook's callers. */
+export async function stopHook(opts: Omit<HookOptions, "event">): Promise<string> {
+  return runHook({ ...opts, event: "stop" });
 }

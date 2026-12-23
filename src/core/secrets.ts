@@ -124,6 +124,31 @@ export function readEnvFiles(dirs: string[]): { values: string[]; unreadable: st
   return { values: [...values], unreadable };
 }
 
+/**
+ * For text the person typed (a request), where refusing would lose it:
+ * replace each secret-looking part with "[removed: looked like …]" and say
+ * what was removed. Same patterns as findSecret.
+ */
+export function redactSecrets(text: string, envValues: string[] = []): { text: string; removed: string[] } {
+  const removed: string[] = [];
+  const mark = (kind: string) => {
+    removed.push(kind);
+    return `[removed: looked like ${kind}]`;
+  };
+  let out = text;
+  for (const envValue of [...envValues].sort((a, b) => b.length - a.length)) {
+    if (out.includes(envValue)) out = out.split(envValue).join(mark("a value from a .env file"));
+  }
+  for (const [kind, pattern] of TOKEN_PATTERNS) {
+    out = out.replace(new RegExp(pattern.source, pattern.flags.includes("g") ? pattern.flags : pattern.flags + "g"), () => mark(kind));
+  }
+  out = out.replace(new RegExp(ASSIGNMENT.source, ASSIGNMENT.flags), (whole: string, name: string, value: string) =>
+    isPlaceholder(value) ? whole : whole.slice(0, whole.length - value.length) + mark(`a value for "${name}"`),
+  );
+  out = out.replace(/[A-Za-z0-9_\-+=]{32,}/g, (token) => (looksRandom(token) ? mark("a long random string that looks like a key or token") : token));
+  return { text: out, removed: [...new Set(removed)] };
+}
+
 export function findSecret(fields: TextField[], envValues: string[] = []): SecretFinding | null {
   for (const { field, value } of fields) {
     for (const [kind, pattern] of TOKEN_PATTERNS) {

@@ -1,4 +1,5 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { captureEnabled } from "./work.js";
 import { join } from "node:path";
 import { ADAPTERS, type AgentAdapter } from "../adapters/index.js";
 import type { FileChange } from "../adapters/types.js";
@@ -62,16 +63,20 @@ export function init(options: InitOptions): InitResult {
   const gitignore = ensureGitignored(root);
 
   const databaseCreated = !existsSync(dbPath);
+  let capture = false;
   const db = openDatabase(dbPath, { create: true });
   try {
     for (const adapter of adapters) registerAgent(db, adapter.id, adapter.displayName);
     // The API as the code has it now, to find changes nobody publishes later.
     // Only once per branch: running init again must not hide those changes.
     if (!hasFullSnapshot(db, worktree)) takeSnapshot(db, worktree, "init");
+    capture = captureEnabled(db);
   } finally {
     db.close();
   }
 
   const files = adapters.flatMap((adapter) => adapter.install({ worktree, launch }));
+  // Prompt and edit hooks only once the person said yes (`bridge capture on`), for example in a new worktree.
+  if (capture) for (const adapter of adapters) files.push(...(adapter.capture?.install({ worktree, launch }) ?? []));
   return { root, worktree, dbPath, databaseCreated, gitignore, files, adapters };
 }

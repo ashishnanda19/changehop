@@ -1,9 +1,11 @@
 import { join } from "node:path";
 import { GUIDANCE_BODY, GUIDANCE_TITLE } from "../core/guidance.js";
-import { isBridgeHook, listAt, objectAt, STOP_HOOK_TIMEOUT, stopHookCommand, updateJsonFile } from "./hooks.js";
+import { CAPTURE_HOOK_TIMEOUT, hookCommand, isBridgeHook, listAt, objectAt, setKey, STOP_HOOK_TIMEOUT, stopHookCommand, str, updateJsonFile, withGroup } from "./hooks.js";
 import { upsertMcpServer } from "./json-config.js";
 import { upsertSection } from "./text-files.js";
 import type { AgentAdapter } from "./types.js";
+
+const EDIT_TOOLS = "Write|Edit|MultiEdit|NotebookEdit";
 
 export const claudeCode: AgentAdapter = {
   id: "claude-code",
@@ -41,6 +43,41 @@ export const claudeCode: AgentAdapter = {
   },
   // Stop input has stop_hook_active (true while continuing because of a
   // Stop hook); {"decision": "block", "reason"} makes Claude go on.
+  // Capture (only after `bridge capture on`): UserPromptSubmit has `prompt`
+  // and `session_id`, no matcher, and adds context with
+  // hookSpecificOutput.additionalContext. PostToolUse with a tool-name
+  // matcher; Write and Edit give tool_input.file_path (always absolute).
+  // MultiEdit and NotebookEdit are not on the page; listing them costs nothing.
+  // Source: https://code.claude.com/docs/en/hooks (checked 2026-12-23).
+  capture: {
+    install: ({ worktree, launch }) => [
+      updateJsonFile(join(worktree, ".claude", "settings.local.json"), worktree, (config, shown) => {
+        const hooks = objectAt(config.hooks, '"hooks"', shown);
+        const command = (event: "prompt" | "edit") => ({ type: "command", command: hookCommand(launch, event, "claude-code", worktree), timeout: CAPTURE_HOOK_TIMEOUT });
+        let next = setKey(hooks, "UserPromptSubmit", withGroup(listAt(hooks.UserPromptSubmit, '"hooks.UserPromptSubmit"', shown), "prompt", { hooks: [command("prompt")] }));
+        next = setKey(next, "PostToolUse", withGroup(listAt(hooks.PostToolUse, '"hooks.PostToolUse"', shown), "edit", { matcher: EDIT_TOOLS, hooks: [command("edit")] }));
+        return { ...config, hooks: next };
+      }),
+    ],
+    remove: (worktree) => [
+      updateJsonFile(join(worktree, ".claude", "settings.local.json"), worktree, (config, shown) => {
+        const hooks = objectAt(config.hooks, '"hooks"', shown);
+        let next = setKey(hooks, "UserPromptSubmit", withGroup(listAt(hooks.UserPromptSubmit, '"hooks.UserPromptSubmit"', shown), "prompt", null));
+        next = setKey(next, "PostToolUse", withGroup(listAt(hooks.PostToolUse, '"hooks.PostToolUse"', shown), "edit", null));
+        return { ...config, hooks: next };
+      }),
+    ],
+    prompt: (input) => {
+      const text = str(input.prompt);
+      return text ? { text, conversation: str(input.session_id), onlyIfNew: false } : null;
+    },
+    promptReply: (message) => (message ? JSON.stringify({ hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: message } }) : ""),
+    editPath: (input) => {
+      const toolInput = (input.tool_input ?? {}) as Record<string, unknown>;
+      return str(toolInput.file_path) ?? str(toolInput.notebook_path);
+    },
+    editReply: () => "",
+  },
   stopHook: {
     skip: (input) => input.stop_hook_active === true,
     reply: (message) => JSON.stringify({ decision: "block", reason: message }),

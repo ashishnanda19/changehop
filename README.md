@@ -154,6 +154,9 @@ Reviewing changes (for you, not your agents):
 | `bridge skills install <name>`  | Copies one skill into the agents' skill folders after you answer yes. Nothing in it is run |
 | `bridge accept`                 | Says the backend code as it is now needs no publishing, so bridge stops listing those differences as unpublished. Asks `[y/N]` |
 | `bridge passphrase [set\|off]`  | An optional approval passphrase. With it, editing the database does not count as approval. See [Approval passphrase](#approval-passphrase-optional) |
+| `bridge requests [--agent A]`   | What you asked each agent, what it says it did, what git confirms, and work that matches no request. See [What you asked](#what-you-asked-and-what-the-agent-did) |
+| `bridge request add --agent A "text"` | Record something you asked an agent, when no hook captured it |
+| `bridge capture [on\|off]`      | Capture what you ask each agent through its hooks. Asks `[y/N]` first |
 | `bridge lanes`                  | Which folders belong to which agent, and the uncommitted edits in each agent's folders. See [Lanes](#lanes) |
 | `bridge dashboard [--port N]`   | The same review in your browser, on this computer only, with history, what each agent did and your requirements. See [Dashboard](#dashboard) |
 
@@ -167,6 +170,31 @@ Setup:
 | `bridge help` | Show help                                                       |
 
 Ids look like `c3`; `3` works too.
+
+## What you asked, and what the agent did
+
+bridge can compare what you asked each agent with what it did, so extra work shows up without reading code.
+
+```sh
+bridge capture on      # asks you first; installs prompt and edit hooks for each agent
+bridge requests        # each request, what the agent says it did, what git confirms, and flags
+bridge request add --agent cursor "Show the nickname on the profile"   # if no hook captured it
+```
+
+- **Requests:** with capture on, each prompt you give an agent is stored as a request (`q1`, `q2`, …), in `.bridge/bridge.db` on this computer. Anything that looks like a secret or a `.env` value is removed first, and the request is marked. Capture is off until you turn it on, and `bridge capture off` removes the hooks. Hooks:
+  - Claude Code: `UserPromptSubmit` and `PostToolUse` in `.claude/settings.local.json`;
+  - Cursor: `beforeSubmitPrompt` and `afterFileEdit` in `.cursor/hooks.json`;
+  - Antigravity: `PreInvocation` and `PostToolUse` in `.agents/hooks.json`.
+- **What the agent says:** when it finishes, the agent calls `report_work`. For each change it gives one plain-English sentence, the files, and the request it serves, or `null` if nobody asked for it. Claude Code and Antigravity are told the request id when you send the prompt. Cursor cannot be told then, so it reads its open requests from `get_updates`. The stop hook reminds an agent once if it changed files and did not report.
+- **What git confirms:** bridge records the whole worktree, untracked files included, when each request arrives. It shows which files changed after it, apart from what the agent claims.
+- **Flags** (in `bridge requests`, on the dashboard's **Asked** page, and as "Work nobody asked for" on the Waiting page):
+  - work the agent says nobody asked for;
+  - files that changed after a request that the agent did not mention;
+  - requests with no work.
+- **Limits:**
+  - When several agents work in the same checkout, a file counts as an agent's only if its edit hook saw the edit. Edits made through shell commands are not seen by those hooks, so such files are listed as "bridge cannot tell by whom".
+  - In a checkout with one agent, a file you changed yourself also counts as the agent's.
+  - An agent can still describe an extra change as part of your request. You see its sentence next to your request, and git's list of files next to both.
 
 ## Stop hooks: a reminder to publish
 

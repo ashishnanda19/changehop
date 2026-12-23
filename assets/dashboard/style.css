@@ -371,3 +371,12 @@ textarea { resize: vertical; }
 .unpublished .label { margin-top: 0; }
 .unpublished .reqlist { margin: 0.5rem 0; }
 .unpublished .req p { margin-top: 0; }
+
+/* Asked page (Phase 2): each request, what the agent says, what git confirms. */
+.path { font-family: var(--mono, ui-monospace, monospace); font-size: 0.92em; overflow-wrap: anywhere; }
+.agent-work { margin: 2rem 0 0; max-width: 72ch; }
+.agent-work > h2 { margin-bottom: 0.75rem; }
+.agent-work .unpublished h3 { margin: 0 0 0.25rem; }
+.req.asked { border: var(--rule); background: var(--form); padding: 1rem 1.25rem; margin: 0 0 1rem; }
+.req.asked h4 { margin: 1rem 0 0.25rem; }
+.req.asked ul { margin: 0.25rem 0 0; padding-left: 1.25rem; }

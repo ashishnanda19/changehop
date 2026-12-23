@@ -25,6 +25,9 @@ Several changes to the same endpoints arrive as one update, with an id like \`c1
 - If the reply lists routes that changed in git but are not in your change, publish those too.
 - A published change waits for the user's approval before other agents see it. Tell the user its id so they can review it with \`bridge pending\`.
 
+**When you finish a task:**
+- Call \`report_work\`. For each thing you did, give one plain-English sentence, the files you changed, and the request it serves: the id bridge gave you (like \`q3\`, also listed by \`get_updates\`), or \`null\` if nobody asked for it. Report everything you changed, including small extras: the person sees what you did next to what they asked.
+
 **Never:**
 - Never run \`bridge approve\` or \`bridge reject\`, and never edit the \`.bridge/\` folder. Approving changes is the human's job.
 - Never put secrets, tokens or \`.env\` values in a published change.

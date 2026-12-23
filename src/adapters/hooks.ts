@@ -16,16 +16,61 @@ function quote(word: string): string {
   return `"${word.replace(/(["\\$`])/g, "\\$1")}"`;
 }
 
-/** The command an agent's stop hook runs: `bridge hook stop` for this agent and worktree. */
-export function stopHookCommand(launch: LaunchCommand, agentId: string, worktree: string): string {
+export type HookEvent = "stop" | "prompt" | "edit";
+
+/** The command an agent's hook runs: `bridge hook <event>` for this agent and worktree. */
+export function hookCommand(launch: LaunchCommand, event: HookEvent, agentId: string, worktree: string): string {
   const bin = launch.args.slice(0, -1); // launch ends with "mcp"
-  return [quote(launch.command), ...bin.map(quote), "hook", "stop", "--agent", agentId, "--worktree", quote(worktree)].join(" ");
+  return [quote(launch.command), ...bin.map(quote), "hook", event, "--agent", agentId, "--worktree", quote(worktree)].join(" ");
 }
 
-/** A hook command that `bridge init` wrote, so it may be replaced. */
-export function isBridgeHook(command: unknown): boolean {
-  return typeof command === "string" && /bridge\.js"? hook stop\b/.test(command);
+export function stopHookCommand(launch: LaunchCommand, agentId: string, worktree: string): string {
+  return hookCommand(launch, "stop", agentId, worktree);
 }
+
+/** A hook command that bridge wrote (for `event`, or any), so it may be replaced or removed. */
+export function isBridgeHook(command: unknown, event: HookEvent | "any" = "stop"): boolean {
+  if (typeof command !== "string") return false;
+  const m = command.match(/bridge\.js"? hook (stop|prompt|edit)\b/);
+  return m !== null && (event === "any" || m[1] === event);
+}
+
+/**
+ * Claude Code style: a list of groups `{matcher?, hooks: [{command}]}`.
+ * Drops bridge's own `event` commands, then appends `group` (if any).
+ * Returns undefined when nothing is left, so the key can be dropped.
+ */
+export function withGroup(list: unknown[], event: HookEvent, group: Record<string, unknown> | null): unknown[] | undefined {
+  const kept = list.flatMap((g) => {
+    const inner = (g as { hooks?: unknown }).hooks;
+    if (!Array.isArray(inner)) return [g];
+    const left = inner.filter((h) => !isBridgeHook((h as { command?: unknown }).command, event));
+    if (left.length === inner.length) return [g];
+    return left.length ? [{ ...(g as object), hooks: left }] : [];
+  });
+  const next = group ? [...kept, group] : kept;
+  return next.length ? next : undefined;
+}
+
+/** Cursor style: a flat list of `{command}`. Same rules as withGroup. */
+export function withEntry(list: unknown[], event: HookEvent, entry: Record<string, unknown> | null): unknown[] | undefined {
+  const kept = list.filter((h) => !isBridgeHook((h as { command?: unknown }).command, event));
+  const next = entry ? [...kept, entry] : kept;
+  return next.length ? next : undefined;
+}
+
+/** Set `key` in `obj` to `value`, or drop the key when value is undefined. */
+export function setKey(obj: Record<string, unknown>, key: string, value: unknown): Record<string, unknown> {
+  const out = { ...obj };
+  if (value === undefined) delete out[key];
+  else out[key] = value;
+  return out;
+}
+
+/** Seconds an agent waits for a prompt or edit hook. They only write a row, and must never hold up the person. */
+export const CAPTURE_HOOK_TIMEOUT = 10;
+
+export const str = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
 
 /**
  * Read a JSON object config file, change it, and write it back only if it

@@ -1,5 +1,6 @@
 // Plain text the agents read. Each update must make sense on its own: the
 // reader may be on another branch without the publisher's files.
+import { quoteRequest, type ReportResult, type Request } from "../core/work.js";
 import { AUTO_APPROVE, type Change, type PublishResult } from "../core/changes.js";
 import { describeDiff, diffShapes, isEmptyDiff } from "../core/shapes.js";
 import type { AckResult, Details, Dropped, MergedEndpoint, ReaderView, UpdateItem } from "../core/updates.js";
@@ -231,4 +232,33 @@ export function formatAck(result: AckResult): string {
     : `${result.ids.join("+")} was already acknowledged. Nothing changed.`;
   const rest = result.remaining === 0 ? "No updates left." : `${result.remaining} update${result.remaining === 1 ? "" : "s"} left; call get_updates to see them.`;
   return [first, rest, ...droppedLines(result.dropped)].join("\n");
+}
+
+/** The agent's open requests, for the end of get_updates. Empty when there are none. */
+export function formatOpenRequests(list: Request[]): string {
+  if (!list.length) return "";
+  return (
+    `\n\nYour open requests: ${list.map((q) => `${q.id} "${quoteRequest(q.text)}"`).join(", ")}\n` +
+    "When you finish one, call report_work: say in plain English what you did, list the files, and give the request id each change serves (request: null for anything nobody asked for)."
+  );
+}
+
+export function formatReport(r: ReportResult): string {
+  const lines = [`Recorded your report (${r.items.length === 1 ? "1 item" : `${r.items.length} items`}). The person sees it next to what they asked and what git shows.`];
+  for (const it of r.items) {
+    const parts: string[] = [];
+    const yes = it.files.filter((f) => f.confirmed === true).map((f) => f.path);
+    const no = it.files.filter((f) => f.confirmed === false).map((f) => f.path);
+    const unknown = it.files.filter((f) => f.confirmed === null).map((f) => f.path);
+    if (yes.length) parts.push(`git confirms ${yes.join(", ")} changed`);
+    for (const f of no) parts.push(`git shows no change to ${f} since ${it.request ?? "your latest request"}`);
+    if (unknown.length) parts.push(`bridge could not check ${unknown.join(", ")} with git`);
+    lines.push(`- "${it.did}" ${it.request ? `for ${it.request}` : "for no request: the person will see it as not part of any request"}${parts.length ? `; ${parts.join("; ")}` : ""}.`);
+  }
+  if (r.notReported.length) {
+    lines.push("");
+    for (const n of r.notReported) lines.push(`Not reported: ${n.file} changed since your request ${n.request}, but no item mentions it.`);
+    lines.push("If you changed these, call report_work again with an item for each (request: null if nobody asked for it). If you did not, tell the person.");
+  }
+  return lines.join("\n");
 }

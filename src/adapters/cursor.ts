@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { GUIDANCE_BODY, GUIDANCE_DESCRIPTION, GUIDANCE_TITLE } from "../core/guidance.js";
-import { isBridgeHook, listAt, objectAt, STOP_HOOK_TIMEOUT, stopHookCommand, updateJsonFile } from "./hooks.js";
+import { CAPTURE_HOOK_TIMEOUT, hookCommand, isBridgeHook, listAt, objectAt, setKey, STOP_HOOK_TIMEOUT, stopHookCommand, str, updateJsonFile, withEntry } from "./hooks.js";
 import { upsertMcpServer } from "./json-config.js";
 import { writeOwnedFile } from "./text-files.js";
 import type { AgentAdapter } from "./types.js";
@@ -49,6 +49,38 @@ export const cursor: AgentAdapter = {
   },
   // Stop input: status ("completed", "aborted" or "error") and loop_count
   // (follow-ups already sent); {"followup_message"} is sent as the next message.
+  // Capture (only after `bridge capture on`): beforeSubmitPrompt has `prompt`
+  // and `conversation_id` and answers {"continue", "user_message"}; it cannot
+  // add context, so Cursor learns request ids from get_updates. afterFileEdit
+  // has `file_path` (absolute); it fires for the Agent's edits, not for
+  // files changed by shell commands.
+  // Source: https://docs.grok.com/build/agents-window/hooks.md (checked 2026-12-23).
+  capture: {
+    install: ({ worktree, launch }) => [
+      updateJsonFile(join(worktree, ".cursor", "hooks.json"), worktree, (config, shown) => {
+        const hooks = objectAt(config.hooks, '"hooks"', shown);
+        const entry = (event: "prompt" | "edit") => ({ command: hookCommand(launch, event, "cursor", worktree), timeout: CAPTURE_HOOK_TIMEOUT });
+        let next = setKey(hooks, "beforeSubmitPrompt", withEntry(listAt(hooks.beforeSubmitPrompt, '"hooks.beforeSubmitPrompt"', shown), "prompt", entry("prompt")));
+        next = setKey(next, "afterFileEdit", withEntry(listAt(hooks.afterFileEdit, '"hooks.afterFileEdit"', shown), "edit", entry("edit")));
+        return { version: 1, ...config, hooks: next };
+      }),
+    ],
+    remove: (worktree) => [
+      updateJsonFile(join(worktree, ".cursor", "hooks.json"), worktree, (config, shown) => {
+        const hooks = objectAt(config.hooks, '"hooks"', shown);
+        let next = setKey(hooks, "beforeSubmitPrompt", withEntry(listAt(hooks.beforeSubmitPrompt, '"hooks.beforeSubmitPrompt"', shown), "prompt", null));
+        next = setKey(next, "afterFileEdit", withEntry(listAt(hooks.afterFileEdit, '"hooks.afterFileEdit"', shown), "edit", null));
+        return { ...config, hooks: next };
+      }),
+    ],
+    prompt: (input) => {
+      const text = str(input.prompt);
+      return text ? { text, conversation: str(input.conversation_id), onlyIfNew: false } : null;
+    },
+    promptReply: () => JSON.stringify({ continue: true }),
+    editPath: (input) => str(input.file_path),
+    editReply: () => "",
+  },
   stopHook: {
     skip: (input) => input.status !== undefined && input.status !== "completed" ? true : typeof input.loop_count === "number" && input.loop_count > 0,
     reply: (message) => JSON.stringify({ followup_message: message }),

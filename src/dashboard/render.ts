@@ -4,6 +4,7 @@
  * plain English; code (shapes, files, commits) stays inside a closed
  * "Show code" disclosure. The stamp appears only where a person decided.
  */
+import type { AgentWork, ItemFile, RequestView } from "../core/work.js";
 import type { Untrusted } from "../core/approval.js";
 import type { WorktreeUnpublished } from "../core/unpublished.js";
 import type { NotPickedUp } from "../core/updates.js";
@@ -16,7 +17,7 @@ import { LIMITS_NOTE, type ContractReport, type Finding } from "../core/contract
 import { esc, html, raw, toString, type Html } from "./html.js";
 import { statusLabel, type ActivityEvent, type AgentActivity, type Declaration, type HistoryFilter, type HistoryRow, type Names } from "./model.js";
 
-export type Section = "waiting" | "history" | "agents" | "requirements" | "check" | "change";
+export type Section = "waiting" | "history" | "agents" | "asked" | "requirements" | "check" | "change";
 
 export interface Flash {
   kind: "ok" | "error";
@@ -86,6 +87,7 @@ const NAV: Array<[Exclude<Section, "change">, string, string]> = [
   ["waiting", "/", "Waiting"],
   ["history", "/history", "History"],
   ["agents", "/agents", "Agents"],
+  ["asked", "/asked", "Asked"],
   ["requirements", "/requirements", "Requirements"],
   ["check", "/check", "Check"],
 ];
@@ -435,8 +437,8 @@ export function untrustedSection(list: Untrusted[]): Html {
 </section>`;
 }
 
-export function waitingBody(items: Declaration[], ctx: PageContext, open: Requirement[], unpublished: WorktreeUnpublished[] = [], waitingFor: NotPickedUp[] = [], untrusted: Untrusted[] = []): Html {
-  const extra = html`${untrustedSection(untrusted)}${unpublishedSection(unpublished)}${notPickedUpSection(waitingFor, ctx)}`;
+export function waitingBody(items: Declaration[], ctx: PageContext, open: Requirement[], unpublished: WorktreeUnpublished[] = [], waitingFor: NotPickedUp[] = [], untrusted: Untrusted[] = [], work: AgentWork[] = []): Html {
+  const extra = html`${untrustedSection(untrusted)}${waitingFlagsSection(work, ctx.names)}${unpublishedSection(unpublished)}${notPickedUpSection(waitingFor, ctx)}`;
   if (items.length === 0) {
     return html`${extra}<h1>Nothing is waiting for you</h1>
 <div class="empty">
@@ -563,6 +565,69 @@ ${
       )
     : html`<p class="empty">No agents are registered. Run <strong>bridge init</strong> in the repository.</p>`
 }`;
+}
+
+/** A file path: plain text, not a link. */
+function filePath(path: string): Html {
+  return html`<span class="path">${path}</span>`;
+}
+
+/** The Waiting page's short list of work nobody asked for, linking to the Asked page. */
+export function waitingFlagsSection(view: AgentWork[], names: Names): Html {
+  const flags = view.flatMap((a) => a.flags.filter((f) => f.kind !== "no-work"));
+  void names;
+  if (!flags.length) return html``;
+  return html`<section class="unpublished" aria-label="Work nobody asked for">
+<h2 class="label risk-word">Work nobody asked for</h2>
+<ul class="reqlist">${flags.map((f) => html`<li class="req"><p>${f.text}</p></li>`)}</ul>
+<p class="meta">Compared with what you asked each agent. <a href="/asked">See each request, what the agent says it did, and what git confirms</a>.</p>
+</section>`;
+}
+
+function itemFiles(files: ItemFile[]): Html {
+  return html`${files.map((f, i) => html`${i ? ", " : ""}${filePath(f.path)}${f.confirmed === false ? html` <span class="risk-word">(git shows no change)</span>` : ""}`)}`;
+}
+
+function gitConfirms(q: RequestView): Html {
+  if (q.gitChanged === null) return html`bridge could not compare this request with git.`;
+  if (!q.gitChanged.length) return html`no file changed after it.`;
+  if (q.shared) {
+    return html`${q.attributed.length ? html`${q.attributed.map((f, i) => html`${i ? ", " : ""}${filePath(f)}`)}` : "no file"} changed after it through this agent's edits. Several agents work in this checkout, so only edits its hooks saw count as its own.`;
+  }
+  return html`${q.gitChanged.map((f, i) => html`${i ? ", " : ""}${filePath(f)}`)} changed after it (by this agent, or by you).`;
+}
+
+/** The Asked page: per agent, each request, what the agent says it did, and what git confirms, apart. */
+export function requestsBody(view: AgentWork[], ctx: Pick<PageContext, "names" | "csrf">, unattributed: Map<string, string[]> = new Map(), agentIds: string[] = view.map((a) => a.agentId)): Html {
+  const shown = view.filter((a) => a.requests.length || a.unasked.length);
+  const form = html`<form method="post" action="/asked" class="record">
+  ${csrfField(ctx as PageContext)}
+  <h2 class="label">Record what you asked</h2>
+  <label for="ask-agent">Agent</label>
+  <select id="ask-agent" name="agent">${agentIds.map((id) => html`<option value="${id}">${ctx.names(id)}</option>`)}</select>
+  <label for="ask-text">What you asked it</label>
+  <textarea id="ask-text" name="text" rows="2" maxlength="4000" required placeholder="For example: add a nickname field to users"></textarea>
+  <p class="buttons"><button type="submit" class="primary">Record request</button></p>
+</form>`;
+  const agentBlock = (a: AgentWork) => html`<section class="agent-work">
+<h2>${a.name}</h2>
+${a.flags.length ? html`<div class="unpublished"><h3 class="label risk-word">Needs your attention</h3><ul class="reqlist">${a.flags.map((f) => html`<li class="req"><p>${f.text}</p></li>`)}</ul></div>` : ""}
+${a.requests.slice(0, 20).map(
+  (q) => html`<article class="req asked">
+  <h3><span class="rid">${q.id}</span> “${q.text}”</h3>
+  <p class="meta">${time(q.createdAt)} · ${q.source === "hook" ? "captured from your prompt" : "typed by you"}${q.redacted ? " · something that looked like a secret was removed" : ""}</p>
+  <h4 class="label">${a.name} says</h4>
+  ${q.items.length ? html`<ul>${q.items.map((it) => html`<li>${it.did}${it.files.length ? html` <span class="meta">(${itemFiles(it.files)})</span>` : ""}</li>`)}</ul>` : html`<p class="none">Nothing reported for it yet.</p>`}
+  <h4 class="label">Git confirms</h4>
+  <p>${gitConfirms(q)}</p>
+</article>`,
+)}
+</section>`;
+  return html`<h1>What you asked, and what was done</h1>
+<p class="lede">Each request you gave an agent, what the agent says it did, and, apart from that, what git shows changed. Work that matches no request is marked.</p>
+${shown.length ? shown.map(agentBlock) : html`<p class="none">No requests recorded yet. Turn on capture with <strong>bridge capture on</strong> in your terminal, or record one below.</p>`}
+${[...unattributed].filter(([, f]) => f.length).map(([w, files]) => html`<p class="meta">Changed in ${w}, and bridge cannot tell by whom (several agents work there, and no edit hook saw these): ${files.map((f, i) => html`${i ? ", " : ""}${filePath(f)}`)}</p>`)}
+${form}`;
 }
 
 export function requirementsBody(reqs: Array<Requirement & { linked: Change[] }>, ctx: PageContext): Html {

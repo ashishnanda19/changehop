@@ -238,6 +238,18 @@ describe("bridge dashboard: reviewing a change", () => {
     expect(text(home).match(/Recently stamped.*$/s)?.[0]).not.toContain(forged.id);
   });
 
+  it("records a request the person types on the Asked page", async () => {
+    const { browser } = await setup();
+    const b = await browser();
+    const r = await b.post("/asked", { agent: "cursor", text: "Show the nickname on the profile." });
+    expect(r.headers.location).toBe("/asked");
+    const page = text((await b.get("/asked")).body);
+    expect(page).toContain("Recorded q1 for Cursor.");
+    expect(page).toContain("q1 “Show the nickname on the profile.”");
+    await b.post("/asked", { agent: "nobody", text: "x" });
+    expect(text((await b.get("/asked")).body)).toContain("Choose an agent. Nothing was recorded.");
+  });
+
   it("rejects with a note: only the publisher sees it", async () => {
     const { browser, publish, db } = await setup();
     const c = publish();

@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { GUIDANCE_BODY, GUIDANCE_DESCRIPTION, GUIDANCE_TITLE } from "../core/guidance.js";
-import { STOP_HOOK_TIMEOUT, stopHookCommand, updateJsonFile } from "./hooks.js";
+import { CAPTURE_HOOK_TIMEOUT, hookCommand, STOP_HOOK_TIMEOUT, stopHookCommand, str, updateJsonFile } from "./hooks.js";
 import { upsertMcpServer } from "./json-config.js";
 import { writeOwnedFile } from "./text-files.js";
 import type { AgentAdapter } from "./types.js";
@@ -27,11 +27,44 @@ ${GUIDANCE_BODY}
 }
 
 const HOOK_NAME = "bridge-publish-check";
+const CAPTURE_NAME = "bridge-capture";
 
 export const antigravity: AgentAdapter = {
   // Stop input: continuationActive (true while continuing because of a Stop
   // hook) and terminationReason; {"decision": "continue", "reason"} with
   // exit 0 makes the agent go on, and the reason is added as a system message.
+  // Capture (only after `bridge capture on`): PreInvocation fires before every
+  // model call, with the common `lastUserInput` ("the most recent user
+  // prompt") and `conversationId`, so a prompt is recorded once per
+  // conversation. It can answer with injectSteps [{systemMessage:
+  // {systemMessage}}], which stay in the history, so only when a request is
+  // recorded. PostToolUse: matcher is a regex on the tool name; write_file and
+  // edit_file take the path in toolCall.args.Path. `{}` leaves things unchanged.
+  // Source: https://antigravity.google/docs/hooks (checked 2026-12-23).
+  capture: {
+    install: ({ worktree, launch }) => [
+      updateJsonFile(join(worktree, ".agents", "hooks.json"), worktree, (config) => {
+        const handler = (event: "prompt" | "edit") => ({ type: "command", command: hookCommand(launch, event, "antigravity", worktree), timeout: CAPTURE_HOOK_TIMEOUT });
+        return { ...config, [CAPTURE_NAME]: { PreInvocation: [handler("prompt")], PostToolUse: [{ matcher: "write_file|edit_file", hooks: [handler("edit")] }] } };
+      }),
+    ],
+    remove: (worktree) => [
+      updateJsonFile(join(worktree, ".agents", "hooks.json"), worktree, (config) => {
+        const { [CAPTURE_NAME]: _gone, ...rest } = config;
+        return rest;
+      }),
+    ],
+    prompt: (input) => {
+      const text = str(input.lastUserInput);
+      return text ? { text, conversation: str(input.conversationId), onlyIfNew: true } : null;
+    },
+    promptReply: (message) => JSON.stringify(message ? { injectSteps: [{ systemMessage: { systemMessage: message } }] } : {}),
+    editPath: (input) => {
+      const call = (input.toolCall ?? {}) as { args?: Record<string, unknown> };
+      return str(call.args?.Path);
+    },
+    editReply: () => "{}",
+  },
   stopHook: {
     skip: (input) => input.continuationActive === true || input.terminationReason === "USER_CANCELED" || input.terminationReason === "ERROR",
     reply: (message) => JSON.stringify({ decision: "continue", reason: message }),

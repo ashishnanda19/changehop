@@ -12,7 +12,8 @@ import { resolveLocation, type Location } from "../core/location.js";
 import { projectDirHints } from "../adapters/index.js";
 import { BRIDGE_VERSION } from "../core/version.js";
 import { readerHasFiles } from "../core/diffcheck.js";
-import { formatAck, formatDetails, formatPublished, formatUpdates } from "./format.js";
+import { formatAck, formatDetails, formatOpenRequests, formatPublished, formatReport, formatUpdates } from "./format.js";
+import { openRequests, reportInputSchema, reportWork } from "../core/work.js";
 
 /** Everything a tool needs: who is calling and where the shared data is. */
 export interface ToolContext {
@@ -126,7 +127,8 @@ export const TOOLS: ToolDef[] = [
       annotations: { readOnlyHint: false, idempotentHint: true, openWorldHint: false },
     },
     run: (ctx) =>
-      formatUpdates(getUpdates(ctx.db, ctx.agent.id), ctx.agent.id, (change) => readerHasFiles(ctx.location.worktree, change)),
+      formatUpdates(getUpdates(ctx.db, ctx.agent.id), ctx.agent.id, (change) => readerHasFiles(ctx.location.worktree, change)) +
+      formatOpenRequests(openRequests(ctx.db, ctx.agent.id, ctx.location.worktree)),
   },
   {
     tool: {
@@ -150,12 +152,26 @@ export const TOOLS: ToolDef[] = [
     },
     run: (ctx, args) => formatAck(ackUpdate(ctx.db, ctx.agent.id, args.id)),
   },
+  {
+    tool: {
+      name: "report_work",
+      title: "Report what you did",
+      description:
+        "When you finish a task, say what you did and which of the person's requests each change serves. " +
+        "Each item: one plain-English sentence (did), the files you changed for it, and the request id it serves (like q3; get_updates lists your open requests), or null if nobody asked for it. " +
+        "Report everything you changed, including small extras. The person sees it next to what they asked and what git shows changed.",
+      inputSchema: jsonSchema(reportInputSchema),
+      annotations: { readOnlyHint: false, idempotentHint: false, destructiveHint: false, openWorldHint: false },
+    },
+    run: (ctx, args) => formatReport(reportWork({ db: ctx.db, agentId: ctx.agent.id, worktree: ctx.location.worktree }, args)),
+  },
 ];
 
 const INSTRUCTIONS =
   "bridge passes short, human-approved updates between the coding agents on this repo. " +
   "Before a task (always before frontend work), call get_updates; apply each update (it has the new shapes and files; get_details has the reasons), then ack_update. " +
   "After changing any API route, request or response, call publish_change with the complete new shapes (if it undoes an earlier change of yours, list that id in reverts). " +
+  "When you finish a task, call report_work: what you did, the files, and the request each change serves. " +
   "Never run `bridge approve` or `bridge reject`; approval is the human's job.";
 
 function text(body: string, isError = false): CallToolResult {

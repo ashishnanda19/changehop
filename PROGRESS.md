@@ -276,13 +276,37 @@ Antigravity is the third agent. Its adapter writes `.agents/mcp_config.json` and
 
 | Phase | What | Status |
 | ----- | ---- | ------ |
-| 1 | No silent misses | **Done, waiting for your check and "continue"** |
-| 2 | What the person asked against what the agent did | Not started |
+| 1 | No silent misses | Done |
+| 2 | What the person asked against what the agent did | **Done, waiting for your check and "continue"** |
 | 3 | Handoff and `get_context` | Not started |
 | 4 | Delivery: notifications, auto-refresh, hook delivery, lanes in check | Not started |
 | 5 | Any agent, and a Codex adapter | Not started |
 | 6 | Any language, agents that run by themselves, manual and automatic modes | Not started |
 | 7 | Ready to ship | Not started |
+
+## Phase 2: What I asked vs what the agent did (2026-12-23)
+
+**Built:**
+- **Requests** (`q1`, `q2`…). They are captured through each agent's prompt hook, only after `bridge capture on`, or typed with `bridge request add` or the dashboard form. Secrets are removed before storing.
+- **File edits from edit hooks**, and **git evidence**: a tree of the whole worktree at each request and each report.
+- **The new MCP tool `report_work`.** The agent gives one sentence per change, the files, and the request it serves, or null. `get_updates` lists the agent's open requests. The stop hook reminds it once to report. The rules say to report.
+- **Flags:** work nobody asked for, files changed but not reported, and requests with no work. They show in `bridge requests`, on the dashboard's new **Asked** page, and as "Work nobody asked for" on the Waiting page.
+- **Agent shells:** `bridge requests` hides the person's prompts there.
+
+**Docs checked 2026-12-23:** Claude Code `UserPromptSubmit` and `PostToolUse`, Cursor `beforeSubmitPrompt` and `afterFileEdit`, Antigravity `PreInvocation` and `PostToolUse` (DECISIONS #126).
+
+**"Done when", run on a demo copy:**
+1. Capture was turned on as the person.
+2. The installed Claude Code prompt hook was run through `sh`. It recorded q1 and told the agent its id.
+3. The "agent" added `nickname` in `store.js` and also changed the page title in `frontend/index.html`, then reported only the nickname over the real MCP server.
+4. The reply said "Not reported: frontend/index.html changed since your request q1…". The stop hook asked once to report it, and to publish the API change.
+5. The dashboard's Waiting page shows "Work nobody asked for: frontend/index.html changed after q1, but Claude Code did not say why." That needs no code reading. Screenshots of the Waiting and Asked pages were checked.
+
+**Fixed while checking:** file paths on the Asked page were links to change pages that do not exist (regression test added).
+
+**Tests:** 395 passing (was 375). Type check clean. New: `test/requests.test.ts` (19), plus tests in `dashboard.test.ts`, `schema.test.ts` and `tools.e2e.test.ts`.
+
+**Not verified in the real apps:** the prompt and edit hooks, and whether each agent calls `report_work` on its own.
 
 ## Phase 1: No silent misses (2026-12-23)
 

@@ -36,6 +36,26 @@ export interface AgentAdapter {
    * adapter knows the agent's input and output format.
    */
   stopHook?: StopHook;
+  capture?: CaptureHooks;
+}
+
+/**
+ * Prompt and edit hooks, installed only with the person's consent
+ * (`bridge capture on`). The core records; the adapter knows the formats.
+ */
+export interface CaptureHooks {
+  /** Add the prompt and edit hooks to this agent's hook file, keeping every other hook. */
+  install(ctx: InstallContext): FileChange[];
+  /** Take bridge's prompt and edit hooks out again. */
+  remove(worktree: string): FileChange[];
+  /** The person's prompt from the hook input, or null. */
+  prompt(input: Record<string, unknown>): { text: string; conversation: string | null; onlyIfNew: boolean } | null;
+  /** What to print after a prompt; `message` is set when a request was recorded. */
+  promptReply(message: string | null): string;
+  /** The edited file's path from the edit hook input, or null. */
+  editPath(input: Record<string, unknown>): string | null;
+  /** What to print after an edit. */
+  editReply(): string;
 }
 
 export interface StopHook {

@@ -11,6 +11,7 @@
  * the CLI's checks, this keeps honest agents and other sites out; it is not
  * a boundary against a hostile program running as you (see README).
  */
+import { checkoutChanges, recordRequest, workView } from "../core/work.js";
 import { approvalKey, unlock, untrustedApprovals, type Signer } from "../core/approval.js";
 import { findUnpublished, findUnpublishedAll } from "../core/unpublished.js";
 import { notPickedUp } from "../core/updates.js";
@@ -31,7 +32,7 @@ import { skillDirs } from "../adapters/index.js";
 import { addRequirement, linkChange, parseRequirementId, setRequirementDone, unlinkChange, listRequirements, requirementsFor } from "../core/requirements.js";
 import * as model from "./model.js";
 import { approvedShapes, checkContract, scanWorktree, segmentsOf, type Finding, type Scanned, type ShapeVersion } from "../core/contract/check.js";
-import { agentsBody, changeBody, checkBody, errorPage, historyBody, page, rail, requirementsBody, waitingBody, type Flash, type PageContext } from "./render.js";
+import { agentsBody, changeBody, checkBody, errorPage, historyBody, page, rail, requirementsBody, requestsBody, waitingBody, type Flash, type PageContext } from "./render.js";
 
 export const SESSION_COOKIE = "bridge_session";
 const MAX_BODY = 16 * 1024;
@@ -256,7 +257,7 @@ export function startDashboard(opts: DashboardOptions): Promise<Dashboard> {
     if (path === "/") {
       const items = model.waiting(db);
       ctx.breaks = breaksFor(items);
-      const body = waitingBody(items, ctx, open, findUnpublishedAll(db, opts.root), notPickedUp(db), untrustedApprovals(db));
+      const body = waitingBody(items, ctx, open, findUnpublishedAll(db, opts.root), notPickedUp(db), untrustedApprovals(db), workView(db));
       return send(res, 200, page(ctx, { title: items.length ? `${items.length} waiting` : "Nothing waiting", section: "waiting", body, rail: sideRail(ctx), ...(items.length ? {} : { refreshSeconds: 20 }) }));
     }
     const m = path.match(/^\/c\/([A-Za-z]?\d+)$/);
@@ -279,6 +280,12 @@ export function startDashboard(opts: DashboardOptions): Promise<Dashboard> {
       const { scan, error } = scanned();
       const report = scan ? checkContract({ ...scan, shapes: approvedShapes(db) }) : null;
       return send(res, 200, page(ctx, { title: report ? (report.problems.length ? `${report.problems.length} problems` : "Contract check") : "Contract check", section: "check", body: checkBody(report, error, [findUnpublished(db, opts.root, opts.worktree)]) }));
+    }
+    if (path === "/asked") {
+      const view = workView(db);
+      const worktrees = [...new Set(view.flatMap((a) => a.requests.map((q) => q.worktree)))];
+      const unattributed = new Map(worktrees.map((w) => [w, checkoutChanges(db, w).unattributed]));
+      return send(res, 200, page(ctx, { title: "Asked", section: "asked", body: requestsBody(view, ctx, unattributed, model.agentIds(db)) }));
     }
     if (path === "/requirements") {
       return send(res, 200, page(ctx, { title: "Requirements", section: "requirements", body: requirementsBody(model.requirements(db), ctx) }));
@@ -363,6 +370,19 @@ export function startDashboard(opts: DashboardOptions): Promise<Dashboard> {
       }
     }
 
+    if (path === "/asked") {
+      try {
+        const agent = form.get("agent") ?? "";
+        if (!model.agentIds(db).includes(agent)) return fail("Choose an agent. Nothing was recorded.", "/asked");
+        const text = (form.get("text") ?? "").trim();
+        if (!text) return fail("Type what you asked. Nothing was recorded.", "/asked");
+        const q = recordRequest(db, { agentId: agent, worktree: opts.worktree, text, source: "typed" })!;
+        return ok(`Recorded ${q.id} for ${model.names(db)(agent)}${q.redacted ? " (something that looked like a secret was removed)" : ""}.`, "/asked");
+      } catch (e) {
+        if (e instanceof BridgeError) return fail(`${e.message} ${e.next}`, "/asked");
+        throw e;
+      }
+    }
     if (path === "/requirements") {
       try {
         const r = addRequirement(db, { title: form.get("title") ?? "", details: form.get("details") ?? "" }, [opts.root, opts.worktree]);

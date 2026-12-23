@@ -333,7 +333,7 @@ Goal: for each thing the person asked an agent, the person sees what the agent s
   - the agent's conversation id when a hook gives one;
   - the time;
   - a git tree of the whole worktree at that moment, untracked files included. bridge writes it with a temporary copy of the index, so the real index is never touched.
-- **Consent:** capturing prompts is off until the person runs `bridge capture on`, in a terminal, and confirms. That command installs the prompt and edit hooks for every agent and records the consent. `bridge capture off` removes the hooks and the consent. `bridge capture` says which it is. Hook commands left behind do nothing while consent is off. `bridge init` never installs them.
+- **Consent:** capturing prompts is off until the person runs `bridge capture on`, in a terminal, and confirms. That command installs the prompt and edit hooks for every agent and records the consent. `bridge capture off` removes the hooks and the consent. `bridge capture` says which it is. Hook commands left behind do nothing while consent is off. `bridge init` installs them only once capture is on, for example in a new worktree.
 - **Captured through hooks** (each checked against the agent's docs on 2026-12-23):
   - **Claude Code:** `UserPromptSubmit` (`prompt`, `session_id`). It answers with `hookSpecificOutput.additionalContext`, which tells the agent the request id.
   - **Cursor:** `beforeSubmitPrompt` (`prompt`, `conversation_id`). It always answers `{"continue": true}`. Cursor has no way to add context to a prompt, so Cursor learns the id from `get_updates`.
@@ -362,7 +362,7 @@ Goal: for each thing the person asked an agent, the person sees what the agent s
 - **`get_updates`** ends with the agent's open requests and their ids (asked, and no work reported yet), and asks it to call `report_work` when it finishes. The rules installed by `bridge init` say the same.
 - **The stop hook** also asks once, per set of files: when files changed since the agent's latest request and it has not reported since, it asks for `report_work`.
 
-### What the person sees (CLI `bridge requests`, dashboard Requests page)
+### What the person sees (CLI `bridge requests`, dashboard "Asked" page)
 - **Per agent, newest request first:** the request text, then:
   - **The agent says:** each item, with its files;
   - **Git confirms:** which of those files changed after the request; a file the agent named that git shows unchanged is marked "git shows no change".
@@ -372,7 +372,8 @@ Goal: for each thing the person asked an agent, the person sees what the agent s
     - Attribution: when only one agent has requests in a worktree, its window's changes are its own; the person may also have edited them, and the page says so.
     - When several agents share a worktree, a file is the agent's only if its edit hook recorded the edit. Other changed files are listed as "changed in this checkout; bridge cannot tell by whom".
   - **No work reported:** a request with no item and no change in git, once a newer request exists or the agent reported since.
-- **The Waiting page** shows a short "Work nobody asked for" section with the first two flags, linking to Requests. That is the "done when": the extra change shows without reading code.
+- **In an agent's shell** (the same test as for pending changes), `bridge requests` shows how many requests there are and the flags, but not what the person asked. What the person asked one agent is not for the others.
+- **The Waiting page** shows a short "Work nobody asked for" section with the first two flags, linking to the Asked page. The Asked page also has a form to type a request in. That is the "done when": the extra change shows without reading code.
 - What the agent claims (its items) and what git confirms are always shown apart, never merged.
 
 ### Storage
