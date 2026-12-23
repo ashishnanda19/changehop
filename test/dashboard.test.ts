@@ -306,7 +306,7 @@ describe("bridge dashboard: reviewing a change", () => {
     const { browser } = await setup();
     const html = (await (await browser()).get("/")).body;
     expect(text(html)).toContain("Nothing is waiting for you");
-    expect(html).toContain('<meta http-equiv="refresh" content="20">');
+    expect(html).toContain('<meta http-equiv="refresh" content="5">');
   });
 });
 
@@ -528,5 +528,64 @@ describe("bridge dashboard: done when you can understand and approve a change wi
     expect(page).toContain("BREAKING. Database: orders: Column total renamed to total_cents.");
     expect(page).toContain("Breaks: the orders table.");
     expect(page).toContain("New environment variable names: Cursor and Antigravity will need the values from you; bridge never carries them.");
+  });
+});
+
+describe("bridge dashboard: refreshes by itself (Phase 4)", () => {
+  it("reloads a page with nothing to type in, and never one with a form", async () => {
+    const { browser, publish } = await setup();
+    const b = await browser();
+    for (const path of ["/", "/history", "/agents"]) {
+      const html = (await b.get(path)).body;
+      expect(html, path).toContain('<meta http-equiv="refresh" content="5">');
+      expect(html, path).not.toContain('<iframe class="live"');
+    }
+    publish();
+    const waiting = await b.get("/");
+    expect(waiting.body).not.toContain('http-equiv="refresh"');
+    expect(waiting.body).toMatch(/<iframe class="live" src="\/live\?since=[\w.-]+&amp;page=%2F" title="Live updates"><\/iframe>/);
+    const csp = String(waiting.headers["content-security-policy"]);
+    expect(csp).toContain("frame-src 'self'");
+    expect(csp).not.toContain("script-src");
+  });
+
+  it("the live strip says when something changed, with a link that reloads the whole page", async () => {
+    const { browser, publish } = await setup();
+    const b = await browser();
+    publish();
+    const since = (await b.get("/")).body.match(/\/live\?since=([\w.-]+)/)![1]!;
+    const quiet = await b.get(`/live?since=${since}&page=%2F`);
+    expect(quiet.status).toBe(200);
+    expect(text(quiet.body)).toMatch(/Up to date \(checked \d\d:\d\d:\d\d\)/);
+    expect(quiet.body).toContain('<meta http-equiv="refresh" content="5">');
+    expect(String(quiet.headers["content-security-policy"])).toContain("frame-ancestors 'self'");
+    expect(quiet.headers["x-frame-options"]).toBe("SAMEORIGIN");
+    publish({ ...rename, summary: "Another one.", endpoints: [{ ...rename.endpoints[0]!, path: "/api/orders/:id" }] });
+    const news = await b.get(`/live?since=${since}&page=%2Fc%2Fc1`);
+    expect(text(news.body)).toContain("New since this page loaded: 1 more change waiting.");
+    expect(news.body).toContain('<a href="/c/c1" target="_top">Reload</a>');
+    // Only a dashboard path is followed.
+    expect((await b.get(`/live?since=x&page=${encodeURIComponent("//evil.example")}`)).body).toContain('<a href="/" target="_top">');
+  });
+
+  it("other pages still refuse to be framed", async () => {
+    const { browser } = await setup();
+    const r = await (await browser()).get("/history");
+    expect(r.headers["x-frame-options"]).toBe("DENY");
+    expect(String(r.headers["content-security-policy"])).toContain("frame-ancestors 'none'");
+  });
+});
+
+
+describe("the Check page uses lanes (Phase 4)", () => {
+  it("sorts backend from frontend by bridge.config.json and says so", async () => {
+    const { repo, browser } = await setup();
+    writeFile(join(repo, "backend/app.js"), 'import express from "express";\nconst app = express();\napp.get("/api/users", (req, res) => res.json([]));\napp.listen(3000);\n');
+    writeFile(join(repo, "frontend/mock.js"), 'import express from "express";\nconst app = express();\napp.get("/api/legacy", (req, res) => res.json({}));\napp.listen(4000);\n');
+    writeFile(join(repo, "frontend/app.js"), 'const old = await (await fetch("/api/legacy")).json();\n');
+    writeFile(join(repo, "bridge.config.json"), JSON.stringify({ lanes: { "claude-code": ["backend"], cursor: ["frontend"] } }));
+    const t = text((await (await browser()).get("/check")).body);
+    expect(t).toContain("Backend and frontend from the lanes in bridge.config.json: backend = claude-code (backend), frontend = cursor (frontend).");
+    expect(t).toContain("/api/legacy");
   });
 });

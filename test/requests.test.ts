@@ -64,7 +64,8 @@ describe("capturing what the person asked, only with consent", () => {
   it("bridge init installs no prompt hooks, and capture is off", () => {
     const { repo, db } = setup({ capture: false });
     expect(captureEnabled(db)).toBe(false);
-    expect(json(repo, ".claude/settings.local.json").hooks.UserPromptSubmit).toBeUndefined();
+    // Only the delivery hook runs at prompt time; it never records the prompt (Phase 4).
+    expect(JSON.stringify(json(repo, ".claude/settings.local.json").hooks.UserPromptSubmit)).not.toContain("hook prompt");
     expect(json(repo, ".cursor/hooks.json").hooks.beforeSubmitPrompt).toBeUndefined();
     expect(json(repo, ".agents/hooks.json")["bridge-capture"]).toBeUndefined();
   });
@@ -81,7 +82,7 @@ describe("capturing what the person asked, only with consent", () => {
 
     const claude = json(repo, ".claude/settings.local.json").hooks;
     // `bridge capture on` uses this copy of bridge, like `bridge init` does by default.
-    expect(claude.UserPromptSubmit[0].hooks[0].command).toBe(`"${process.execPath}" "${bridgeBinPath()}" hook prompt --agent claude-code --worktree "${repo}"`);
+    expect(claude.UserPromptSubmit.at(-1).hooks[0].command).toBe(`"${process.execPath}" "${bridgeBinPath()}" hook prompt --agent claude-code --worktree "${repo}"`);
     expect(claude.PostToolUse[0]).toMatchObject({ matcher: "Write|Edit|MultiEdit|NotebookEdit" });
     expect(claude.PostToolUse[0].hooks[0].command).toContain("hook edit --agent claude-code");
     expect(claude.Stop).toHaveLength(1);
@@ -95,7 +96,7 @@ describe("capturing what the person asked, only with consent", () => {
     const off = await cli(repo, ["capture", "off"], { ask: answers("y") });
     expect(off.out).toContain("Capture is off.");
     expect(captureEnabled(db)).toBe(false);
-    expect(json(repo, ".claude/settings.local.json").hooks.UserPromptSubmit).toBeUndefined();
+    expect(JSON.stringify(json(repo, ".claude/settings.local.json").hooks.UserPromptSubmit)).not.toContain("hook prompt");
     expect(json(repo, ".cursor/hooks.json").hooks.afterFileEdit).toEqual([{ command: "./fmt.sh" }]);
     expect(json(repo, ".agents/hooks.json")["bridge-capture"]).toBeUndefined();
     expect(json(repo, ".agents/hooks.json")["bridge-publish-check"]).toBeDefined();

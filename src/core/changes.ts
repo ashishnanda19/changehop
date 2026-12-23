@@ -12,6 +12,7 @@ import { routeKey } from "./routes.js";
 import { takeSnapshot } from "./unpublished.js";
 import { approvalKey, signChange, trustFilter, type Signer } from "./approval.js";
 import { unlistedWarnings } from "./unlisted.js";
+import { notifyWaiting } from "./notify.js";
 
 /**
  * Nothing reaches another agent without human approval: publish_change
@@ -682,6 +683,12 @@ function checkLanes(ctx: PublishContext, branch: string, listed: string[], git: 
 }
 
 export function publishChange(ctx: PublishContext, raw: unknown): PublishResult {
+  const result = publishOnly(ctx, raw);
+  if (!result.dropped && result.change.status === "pending") notifyWaiting(ctx.db, result.change);
+  return result;
+}
+
+function publishOnly(ctx: PublishContext, raw: unknown): PublishResult {
   const input = validatePublishInput(raw, ctx.worktree);
 
   const env = readEnvFiles([ctx.worktree, ctx.root]);

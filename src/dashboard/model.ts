@@ -180,3 +180,40 @@ export function activity(db: Db, perAgent = 12): AgentActivity[] {
 export function requirements(db: Db): Array<Requirement & { linked: Change[] }> {
   return listRequirements(db).map((r) => ({ ...r, linked: r.changes.map((seq) => loadChange(db, seq)!).filter(Boolean) }));
 }
+
+/**
+ * What the dashboard shows, in one short token: the newest change, how many
+ * are waiting, how many were decided, acknowledgements, and the newest
+ * request, report, decision and handoff. The live strip compares tokens.
+ * Code-only differences (unpublished backend changes) are not in it.
+ */
+export function stateToken(db: Db): string {
+  const n = (sql: string) => (db.prepare(sql).get() as { n: number | null }).n ?? 0;
+  return [
+    n("SELECT max(seq) AS n FROM changes"),
+    n("SELECT count(*) AS n FROM changes WHERE status = 'pending'"),
+    n("SELECT count(*) AS n FROM changes WHERE decided_at IS NOT NULL"),
+    n("SELECT count(*) AS n FROM acks"),
+    n("SELECT max(seq) AS n FROM requests"),
+    n("SELECT max(seq) AS n FROM work_reports"),
+    n("SELECT max(seq) AS n FROM decisions"),
+    n("SELECT count(*) AS n FROM handoffs WHERE picked_up_at IS NOT NULL"),
+  ].join(".");
+}
+
+/** What is new between two tokens, in words; null when nothing is. */
+export function whatChanged(since: string, current: string): string | null {
+  if (since === current) return null;
+  const was = since.split(".").map(Number);
+  const is = current.split(".").map(Number);
+  if (was.length !== is.length || was.some((x) => !Number.isFinite(x))) return "the page may be out of date.";
+  const parts: string[] = [];
+  const more = is[1]! - was[1]!;
+  if (more > 0) parts.push(`${more} more change${more === 1 ? "" : "s"} waiting.`);
+  if (is[2]! > was[2]!) parts.push(`${is[2]! - was[2]!} decided.`);
+  if (is[3]! > was[3]!) parts.push("An agent applied an update.");
+  if (is[4]! > was[4]! || is[5]! > was[5]!) parts.push("New requests or work reports.");
+  if (is[6]! > was[6]!) parts.push("A new decision.");
+  if (is[7]! > was[7]!) parts.push("A handoff was picked up.");
+  return parts.length ? parts.join(" ") : "Something changed.";
+}

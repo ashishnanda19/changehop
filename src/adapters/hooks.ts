@@ -16,7 +16,7 @@ function quote(word: string): string {
   return `"${word.replace(/(["\\$`])/g, "\\$1")}"`;
 }
 
-export type HookEvent = "stop" | "prompt" | "edit";
+export type HookEvent = "stop" | "prompt" | "edit" | "deliver";
 
 /** The command an agent's hook runs: `bridge hook <event>` for this agent and worktree. */
 export function hookCommand(launch: LaunchCommand, event: HookEvent, agentId: string, worktree: string): string {
@@ -31,7 +31,7 @@ export function stopHookCommand(launch: LaunchCommand, agentId: string, worktree
 /** A hook command that bridge wrote (for `event`, or any), so it may be replaced or removed. */
 export function isBridgeHook(command: unknown, event: HookEvent | "any" = "stop"): boolean {
   if (typeof command !== "string") return false;
-  const m = command.match(/bridge\.js"? hook (stop|prompt|edit)\b/);
+  const m = command.match(/bridge\.js"? hook (stop|prompt|edit|deliver)\b/);
   return m !== null && (event === "any" || m[1] === event);
 }
 

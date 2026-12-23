@@ -49,15 +49,23 @@ describe("bridge init installs a Stop hook for each agent", () => {
   it("writes each agent's hook file in its documented format", () => {
     const { repo } = demo();
     const command = `"${process.execPath}" "/opt/my tools/bridge/bin/bridge.js" hook stop`;
+    const deliver = (agent: string) => `"${process.execPath}" "/opt/my tools/bridge/bin/bridge.js" hook deliver --agent ${agent} --worktree "${repo}"`;
+    const claudeDeliver = [{ hooks: [{ type: "command", command: deliver("claude-code"), timeout: 10 }] }];
     expect(json(repo, ".claude/settings.local.json")).toEqual({
-      hooks: { Stop: [{ hooks: [{ type: "command", command: `${command} --agent claude-code --worktree "${repo}"`, timeout: 30 }] }] },
+      hooks: { Stop: [{ hooks: [{ type: "command", command: `${command} --agent claude-code --worktree "${repo}"`, timeout: 30 }] }], SessionStart: claudeDeliver, UserPromptSubmit: claudeDeliver },
     });
     expect(json(repo, ".cursor/hooks.json")).toEqual({
       version: 1,
-      hooks: { stop: [{ command: `${command} --agent cursor --worktree "${repo}"`, timeout: 30, loop_limit: 1 }] },
+      hooks: {
+        stop: [{ command: `${command} --agent cursor --worktree "${repo}"`, timeout: 30, loop_limit: 1 }],
+        sessionStart: [{ command: deliver("cursor"), timeout: 10 }],
+        postToolUse: [{ command: deliver("cursor"), timeout: 10 }],
+      },
     });
+    const agDeliver = [{ type: "command", command: deliver("antigravity"), timeout: 10 }];
     expect(json(repo, ".agents/hooks.json")).toEqual({
       "bridge-publish-check": { Stop: [{ type: "command", command: `${command} --agent antigravity --worktree "${repo}"`, timeout: 30 }] },
+      "bridge-deliver": { SessionStart: agDeliver, PreInvocation: agDeliver },
     });
   });
 
@@ -77,7 +85,7 @@ describe("bridge init installs a Stop hook for each agent", () => {
     const cursor = json(repo, ".cursor/hooks.json");
     expect(cursor.hooks.afterFileEdit).toEqual([{ command: "./fmt.sh" }]);
     expect(cursor.hooks.stop.map((h: { command: string }) => h.command)).toEqual(["./mine.sh", expect.stringContaining("hook stop --agent cursor")]);
-    expect(Object.keys(json(repo, ".agents/hooks.json"))).toEqual(["lint", "bridge-publish-check"]);
+    expect(Object.keys(json(repo, ".agents/hooks.json"))).toEqual(["lint", "bridge-publish-check", "bridge-deliver"]);
 
     const again = init({ cwd: repo, env: {}, launch });
     for (const file of [".claude/settings.local.json", ".cursor/hooks.json", ".agents/hooks.json"]) {

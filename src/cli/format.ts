@@ -4,7 +4,7 @@ import { itemLine } from "../core/itemtext.js";
 import type { Untrusted } from "../core/approval.js";
 import type { AgentRecord } from "../core/agents.js";
 import { isBreaking, type Change, type NetEndpoint } from "../core/changes.js";
-import type { ContractReport } from "../core/contract/check.js";
+import type { ContractReport, LaneSort } from "../core/contract/check.js";
 import type { WorktreeUnpublished } from "../core/unpublished.js";
 import type { NotPickedUp } from "../core/updates.js";
 import { LIMITS_NOTE } from "../core/contract/check.js";
@@ -277,9 +277,10 @@ export function formatNotPickedUp(list: NotPickedUp[], names: Names, s: Style, n
   for (const w of list) {
     const what = w.items.map((i) => `${i.id} (${i.breaking ? "breaking, " : ""}approved ${ago(i.approvedAt, now)})`).join(", ");
     const seen = w.lastSeenAt ? `It last connected ${ago(w.lastSeenAt, now)}.` : "It has never connected to bridge.";
-    lines.push(`  ${names(w.agentId)} has not picked up ${what}. ${seen}`);
+    const delivered = w.deliveredAt ? ` Its hook delivered ${w.items.length === 1 ? "it" : "them"} ${ago(w.deliveredAt, now)}; not acknowledged yet.` : "";
+    lines.push(`  ${names(w.agentId)} has not picked up ${what}. ${seen}${delivered}`);
   }
-  lines.push(s.dim("  An agent picks updates up when it calls get_updates, which its rules say to do before each task."), "");
+  lines.push(s.dim("  An agent gets updates from its hook when a session or task starts (`bridge delivery`), or when it calls get_updates. It acknowledges each after applying it."), "");
   return lines.join("\n") + "\n";
 }
 
@@ -326,6 +327,7 @@ export function formatCheck(r: ContractReport, s: Style): string {
     `Checked ${plural(r.calls, "API call")} in ${files(r.frontendFiles.length)} of frontend code against ${plural(r.routes, "backend route")}` +
       ` (${files(r.backendFiles.length)}), using the shapes in the backend code and in approved bridge changes. Field names checked for ${r.callsWithShapes} of the calls.`,
   );
+  if (r.byLanes) lines.push(lanesLine(r.byLanes));
   lines.push("");
   if (r.problems.length === 0) {
     if (r.calls === 0) lines.push(s.yellow("Nothing was checked: there were no API calls to compare (below)."));
@@ -386,4 +388,12 @@ export function formatLanes(v: LanesView, s: Style): string {
   }
   lines.push("", s.dim("Lanes only warn; nothing is blocked. Changes that touch another agent's folders are marked in `bridge pending`."));
   return lines.join("\n") + "\n";
+}
+
+/** How the contract check sorted backend from frontend by lanes. */
+export function lanesLine(by: LaneSort): string {
+  if (by.unused) return "The lanes in bridge.config.json do not separate backend from frontend, so files were sorted by their code.";
+  const say = (list: LaneSort["backend"]) =>
+    [...new Set(list.map((l) => l.agent))].map((a) => `${a} (${list.filter((l) => l.agent === a).map((l) => l.folder).join(", ")})`).join(", ");
+  return `Backend and frontend from the lanes in bridge.config.json: backend = ${say(by.backend)}, frontend = ${say(by.frontend)}.`;
 }

@@ -6,6 +6,7 @@
  * changes, the contract the human signed off. Whatever cannot be checked
  * is reported as such, never guessed.
  */
+import { laneOf, type Lane, type LanesConfig } from "../lanes.js";
 import { execFileSync } from "node:child_process";
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -50,6 +51,7 @@ export interface ContractReport {
   calls: number;
   /** Calls whose field reads were compared with a published shape. */
   callsWithShapes: number;
+  byLanes?: LaneSort | null;
 }
 
 export interface Route {
@@ -88,6 +90,16 @@ export interface CheckOptions {
   frontend?: string | undefined;
   /** Only files under this folder are backend. */
   backend?: string | undefined;
+  /** Lanes from bridge.config.json: used to sort files when neither folder is given. */
+  lanes?: LanesConfig | null | undefined;
+}
+
+/** How files were sorted into backend and frontend by lanes; null when lanes did not decide. */
+export interface LaneSort {
+  backend: Lane[];
+  frontend: Lane[];
+  /** Lanes are configured but do not split backend from frontend. */
+  unused?: boolean;
 }
 
 export const LIMITS_NOTE =
@@ -109,6 +121,7 @@ export interface SourceFiles {
   frontend: string[];
   backend: string[];
   skipped: NotChecked[];
+  byLanes?: LaneSort | null;
 }
 
 /** Code files git knows about (tracked or new, not ignored), split into frontend and backend. */
@@ -150,7 +163,46 @@ export function sourceFiles(worktree: string, opts: CheckOptions = {}): SourceFi
     else frontend.push(file);
   }
   backend.sort();
+  if (!opts.frontend && !opts.backend && opts.lanes?.lanes.length) return sortByLanes(worktree, opts.lanes, { frontend, backend, skipped });
   return { frontend, backend, skipped };
+}
+
+/**
+ * With lanes: a lane is backend when more of its code files look like a
+ * server than make API calls; every code file in it is then backend, and
+ * every code file in the other lanes is frontend (a mock server in the
+ * frontend's lane stays frontend). Files in no lane keep the sorting by
+ * code. Lanes decide only when they split backend from frontend.
+ */
+function sortByLanes(worktree: string, config: LanesConfig, found: SourceFiles): SourceFiles {
+  const all = [...found.backend, ...found.frontend];
+  // Lanes belong to agents: an agent's folders are backend or frontend together.
+  const agents = new Map<string, { server: number; calls: number }>();
+  for (const file of all) {
+    const lane = laneOf(config, file);
+    if (!lane) continue;
+    const at = agents.get(lane.agent) ?? { server: 0, calls: 0 };
+    if (found.backend.includes(file) && looksLikeServerCode(readFileSync(join(worktree, file), "utf8"))) at.server++;
+    try {
+      if (scanFile(worktree, file).calls.some((c) => !c.external)) at.calls++;
+    } catch {
+      // A file that does not parse makes no calls.
+    }
+    agents.set(lane.agent, at);
+  }
+  const backendAgents = [...agents].filter(([, v]) => v.server > v.calls).map(([a]) => a);
+  const frontendAgents = [...agents.keys()].filter((a) => !backendAgents.includes(a));
+  if (!backendAgents.length || !frontendAgents.length) return { ...found, byLanes: { backend: [], frontend: [], unused: true } };
+  const isBackend = (file: string) => {
+    const lane = laneOf(config, file);
+    return lane ? backendAgents.includes(lane.agent) : found.backend.includes(file);
+  };
+  return {
+    backend: all.filter(isBackend).sort(),
+    frontend: all.filter((f) => !isBackend(f)).sort(),
+    skipped: found.skipped,
+    byLanes: { backend: config.lanes.filter((l) => backendAgents.includes(l.agent)), frontend: config.lanes.filter((l) => frontendAgents.includes(l.agent)) },
+  };
 }
 
 const scanCache = new Map<string, { stamp: string; scan: FileScan }>();
@@ -315,6 +367,7 @@ export interface CheckInput {
   frontendFiles: string[];
   backendFiles: string[];
   skipped: NotChecked[];
+  byLanes?: LaneSort | null;
 }
 
 export function checkContract(input: CheckInput): ContractReport {
@@ -508,7 +561,7 @@ export function checkContract(input: CheckInput): ContractReport {
   }
 
   problems.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
-  return { problems, notChecked, frontendFiles: input.frontendFiles, backendFiles: input.backendFiles, routes: routes.length, calls, callsWithShapes: withShapes };
+  return { problems, notChecked, frontendFiles: input.frontendFiles, backendFiles: input.backendFiles, routes: routes.length, calls, callsWithShapes: withShapes, byLanes: input.byLanes ?? null };
 }
 
 /** 0: everything verified and clean. 1: problems. 2: no problems, but something could not be verified. */
@@ -523,7 +576,7 @@ export function scanWorktree(worktree: string, opts: CheckOptions = {}): Scanned
   const files = sourceFiles(worktree, opts);
   const { routes, unread } = backendRoutes(worktree, files.backend);
   const scans = files.frontend.map((file) => ({ file, scan: scanFile(worktree, file), lines: readFileSync(join(worktree, file), "utf8").split("\n") }));
-  return { scans, routes, unread, frontendFiles: files.frontend, backendFiles: files.backend, skipped: files.skipped };
+  return { scans, routes, unread, frontendFiles: files.frontend, backendFiles: files.backend, skipped: files.skipped, byLanes: files.byLanes ?? null };
 }
 
 export function runCheck(db: Db, worktree: string, opts: CheckOptions = {}): ContractReport {

@@ -380,3 +380,10 @@ textarea { resize: vertical; }
 .req.asked { border: var(--rule); background: var(--form); padding: 1rem 1.25rem; margin: 0 0 1rem; }
 .req.asked h4 { margin: 1rem 0 0.25rem; }
 .req.asked ul { margin: 0.25rem 0 0; padding-left: 1.25rem; }
+
+/* Live strip (Phase 4): an iframe that refreshes itself on pages with a form. */
+iframe.live { display: block; width: 100%; height: 2.2rem; border: 0; margin: 0 0 0.75rem; }
+body.live-body { margin: 0; padding: 0.35rem 0; background: transparent; font-size: 0.875rem; }
+.live-quiet { margin: 0; color: var(--muted, #666); }
+.live-news { margin: 0; }
+.live-news a { margin-left: 0.5rem; font-weight: 600; }

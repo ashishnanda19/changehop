@@ -22,3 +22,6 @@ process.emitWarning = function (warning: string | Error, ...rest: unknown[]) {
   if (typeof message === "string" && message.includes("SQLite is an experimental feature")) return;
   return (emitWarning as (...args: unknown[]) => void).call(process, warning, ...rest);
 } as typeof process.emitWarning;
+
+// Tests never show real desktop notifications: `true` succeeds and does nothing.
+process.env.BRIDGE_NOTIFY_COMMAND = "true";

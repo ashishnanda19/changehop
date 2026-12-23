@@ -37,6 +37,23 @@ export interface AgentAdapter {
    */
   stopHook?: StopHook;
   capture?: CaptureHooks;
+  deliver?: DeliverHooks;
+}
+
+/**
+ * Hooks that hand the agent its approved updates when a session or task
+ * starts (`bridge hook deliver`). Installed while delivery is on. They
+ * never record the prompt.
+ */
+export interface DeliverHooks {
+  /** Add the deliver hooks to this agent's hook file, keeping every other hook. */
+  install(ctx: InstallContext): FileChange[];
+  /** Take them out again. */
+  remove(worktree: string): FileChange[];
+  /** The session or conversation id from the hook input, so the same updates are delivered once per session. */
+  session(input: Record<string, unknown>): string | null;
+  /** What to print: `text` added to the agent's context, or the "nothing to add" answer when null. */
+  reply(text: string | null, input: Record<string, unknown>): string;
 }
 
 /**

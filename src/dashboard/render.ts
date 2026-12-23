@@ -9,7 +9,7 @@ import type { Untrusted } from "../core/approval.js";
 import type { WorktreeUnpublished } from "../core/unpublished.js";
 import type { NotPickedUp } from "../core/updates.js";
 import type { Change } from "../core/changes.js";
-import { ago, netLine } from "../cli/format.js";
+import { ago, lanesLine, netLine } from "../cli/format.js";
 import { itemLine } from "../core/itemtext.js";
 import type { Requirement } from "../core/requirements.js";
 import type { LoadedLanes, WorktreeEdits } from "../core/lanes.js";
@@ -37,7 +37,15 @@ export interface PageContext {
   breaks?: Map<number, Finding[]>;
   /** An approval passphrase is set, so the approve form asks for it. */
   passphrase?: boolean;
+  /** The state this page shows, and its path: for the live strip on pages with a form. */
+  live?: { token: string; path: string };
 }
+
+/** Seconds between refreshes: a whole page with nothing to type in, or the live strip. */
+export const REFRESH_SECONDS = 5;
+
+/** A field the person types in: a reload would lose it. */
+const TYPED_FIELD = /<textarea\b|<input\b(?![^>]*\btype="(?:hidden|submit|checkbox|radio|button)")/;
 
 // ---------------------------------------------------------------- helpers
 
@@ -104,13 +112,19 @@ export function page(
   const flash = ctx.flash
     ? html`<p class="flash ${ctx.flash.kind}" role="${ctx.flash.kind === "error" ? "alert" : "status"}">${ctx.flash.text}</p>`
     : "";
+  const typed = TYPED_FIELD.test(toString(opts.body));
+  const refresh = opts.refreshSeconds ?? (typed ? 0 : REFRESH_SECONDS);
+  const live =
+    typed && ctx.live
+      ? html`<iframe class="live" src="/live?since=${ctx.live.token}&amp;page=${encodeURIComponent(ctx.live.path)}" title="Live updates"></iframe>`
+      : "";
   const doc = html`<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-${opts.refreshSeconds ? raw(`<meta http-equiv="refresh" content="${opts.refreshSeconds}">`) : ""}
+${refresh ? raw(`<meta http-equiv="refresh" content="${refresh}">`) : ""}
 <title>${opts.title} · bridge</title>
 <link rel="stylesheet" href="/assets/style.css">
 </head>
@@ -122,7 +136,7 @@ ${opts.refreshSeconds ? raw(`<meta http-equiv="refresh" content="${opts.refreshS
   <span class="where">${ctx.where}</span>
 </header>
 <div class="layout${opts.rail ? "" : " single"}">
-  <main id="main">${flash}${opts.body}</main>
+  <main id="main">${live}${flash}${opts.body}</main>
   ${opts.rail ? html`<aside class="rail" aria-label="Recent activity">${opts.rail}</aside>` : ""}
 </div>
 </body>
@@ -408,8 +422,8 @@ export function notPickedUpSection(list: NotPickedUp[], ctx: PageContext): Html 
   const now = Date.now();
   return html`<section class="unpublished waiting-pickup" aria-label="Approved but not picked up yet">
 <h2 class="label">Approved but not picked up yet</h2>
-<ul class="reqlist">${list.map((w) => html`<li class="req"><p>${ctx.names(w.agentId)} has not picked up ${w.items.map((i) => `${i.id} (${i.breaking ? "breaking, " : ""}approved ${ago(i.approvedAt, now)})`).join(", ")}. ${w.lastSeenAt ? `It last connected ${ago(w.lastSeenAt, now)}.` : "It has never connected to bridge."}</p></li>`)}</ul>
-<p class="meta">An agent picks updates up when it calls get_updates, which its rules say to do before each task.</p>
+<ul class="reqlist">${list.map((w) => html`<li class="req"><p>${ctx.names(w.agentId)} has not picked up ${w.items.map((i) => `${i.id} (${i.breaking ? "breaking, " : ""}approved ${ago(i.approvedAt, now)})`).join(", ")}. ${w.lastSeenAt ? `It last connected ${ago(w.lastSeenAt, now)}.` : "It has never connected to bridge."}${w.deliveredAt ? ` Its hook delivered ${w.items.length === 1 ? "it" : "them"} ${ago(w.deliveredAt, now)}; not acknowledged yet.` : ""}</p></li>`)}</ul>
+<p class="meta">An agent gets updates from its hook when a session or task starts, or when it calls get_updates. It acknowledges each after applying it.</p>
 </section>`;
 }
 
@@ -674,7 +688,7 @@ export function checkBody(report: ContractReport | null, error: string | null, u
   }
   const r = report;
   return html`<h1>Contract check</h1>${unpublishedSection(unpublished)}
-<p class="lede">Do the frontend's API calls match the backend? bridge compared ${r.calls === 1 ? "1 call" : `${r.calls} calls`} in ${r.frontendFiles.length === 1 ? "1 frontend file" : `${r.frontendFiles.length} frontend files`} with ${r.routes === 1 ? "1 backend route" : `${r.routes} backend routes`}, using the shapes read from the backend code and the ones you approved. Field names were checked for ${r.callsWithShapes} of the calls. It runs again each time you open this page.</p>
+<p class="lede">Do the frontend's API calls match the backend? bridge compared ${r.calls === 1 ? "1 call" : `${r.calls} calls`} in ${r.frontendFiles.length === 1 ? "1 frontend file" : `${r.frontendFiles.length} frontend files`} with ${r.routes === 1 ? "1 backend route" : `${r.routes} backend routes`}, using the shapes read from the backend code and the ones you approved. Field names were checked for ${r.callsWithShapes} of the calls. It runs again each time you open this page.</p>${r.byLanes ? `\n<p class="muted">${esc(lanesLine(r.byLanes))}</p>` : ""}
 ${
   r.problems.length
     ? html`<h2 class="label">${r.problems.length === 1 ? "1 problem" : `${r.problems.length} problems`}</h2>
@@ -691,3 +705,22 @@ ${
 ${r.notChecked.length ? html`<h2 class="label">Could not verify</h2><ul class="reqlist notchecked">${r.notChecked.map((n) => html`<li class="req"><p>${n.reason}</p></li>`)}</ul>` : ""}
 <p class="meta">${LIMITS_NOTE} The same check runs in your terminal with <strong>bridge check</strong>.</p>`;
 }
+
+/** The live strip: a tiny page inside an iframe, refreshing itself, so the page around it keeps what the person typed. */
+export function livePage(news: string | null, checkedAt: string, back: string): string {
+  const body = news
+    ? html`<p class="live-news"><strong>New since this page loaded:</strong> ${news} <a href="${back}" target="_top">Reload</a></p>`
+    : html`<p class="live-quiet">Up to date (checked ${checkedAt})</p>`;
+  return toString(html`<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="refresh" content="${String(REFRESH_SECONDS)}">
+<title>Live updates · bridge</title>
+<link rel="stylesheet" href="/assets/style.css">
+</head>
+<body class="live-body">${body}</body>
+</html>
+`);
+}
+

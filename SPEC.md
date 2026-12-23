@@ -540,3 +540,9 @@ Goal: the person hears about a waiting change without watching a terminal, and a
 
 ### Storage
 Migration 15: `deliveries (agent_id, change_seq, delivered_at)`.
+
+### As built (differences from the plan above)
+- **Lanes are sorted by agent, not by folder.** One agent's folders are all backend or all frontend. An agent counts as backend when more of its code files look like server code than make API calls to this app. A frontend lane that holds a mock server (an `app.get(...)` for tests) stays frontend, which is the case the plan was for. When the lanes do not split agents into backend and frontend, the report says: "The lanes in bridge.config.json do not separate backend from frontend, so files were sorted by their code."
+- **The line reads** "Backend and frontend from the lanes in bridge.config.json: backend = claude-code (backend), frontend = cursor (frontend)." It appears in `bridge check` and on the dashboard's Check page, which uses the lanes too. Snapshots of the backend's API (`bridge accept`, unpublished differences) are not sorted by lanes, so turning lanes on does not make old snapshots look changed.
+- **Cursor's session id** is `session_id`, or `conversation_id` when that is missing. If one Cursor task ever sends different values on different events, it can get the same updates twice. That is harmless, because delivery never acknowledges.
+- **Fixed while building:** `bridge accept` treated an error message from taking the snapshot as success. It now stops with that message. This fix has no test of its own.

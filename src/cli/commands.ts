@@ -1,3 +1,4 @@
+import { lastNotification, notifyCommand, notifyEnabled, sendNotification, setNotify } from "../core/notify.js";
 import { inAdapterOrder, inAgentShell } from "../adapters/index.js";
 import { listAgents } from "../core/agents.js";
 import {
@@ -22,7 +23,7 @@ import { resolveLocation } from "../core/location.js";
 import { checkExitCode, runCheck } from "../core/contract/check.js";
 import { loadLanes, uncommittedByWorktree } from "../core/lanes.js";
 import { andList } from "../core/words.js";
-import { formatCheck, formatLanes, formatLog, formatPending, formatPendingOne, formatNotPickedUp, formatShow, formatUnpublished, formatUntrusted, makeStyle, namesFrom, type Style } from "./format.js";
+import { formatCheck, formatLanes, formatLog, formatPending, formatPendingOne, formatNotPickedUp, formatShow, formatUnpublished, formatUntrusted, localTime, makeStyle, namesFrom, type Style } from "./format.js";
 import { findUnpublished, findUnpublishedAll, takeSnapshot } from "../core/unpublished.js";
 import { notPickedUp } from "../core/updates.js";
 import { approvalKey, approvedCount, MIN_PASSPHRASE, removePassphrase, setPassphrase, signChange, unlock, untrustedApprovals, type Untrusted } from "../core/approval.js";
@@ -122,6 +123,10 @@ export function pending(io: CommandIo): void {
     io.out(formatUnpublished(findUnpublishedAll(db, root), s));
     io.out(formatNotPickedUp(notPickedUp(db), namesFrom(listAgents(db)), s));
     io.out(formatUntrusted(untrustedApprovals(db), s));
+    const last = lastNotification(db);
+    if (last && !last.ok && notifyEnabled(db)) {
+      io.out(`${s.yellow(s.bold("The last desktop notification failed"))} (${localTime(last.at)}: ${last.error}). Run \`bridge notify test\` to try again.\n\n`);
+    }
     if (!personCanSee(io)) {
       const n = listPending(db).length;
       io.out(
@@ -160,11 +165,46 @@ export async function accept(io: CommandIo): Promise<void> {
       io.out("Nothing accepted. bridge will keep warning about these until they are published or accepted.\n");
       return;
     }
-    if (!takeSnapshot(db, location.worktree, "accept")) throw new BridgeError("bridge could not read the backend code to record it.", "Run `bridge check` to see what it cannot read, then try again.");
+    const snap = takeSnapshot(db, location.worktree, "accept");
+    if (snap !== true) throw new BridgeError(`bridge could not read the backend code to record it (${snap}). Nothing was accepted.`, "Run `bridge check` to see what it cannot read, then try again.");
     io.out(`${s.green("Accepted")} ${n === 1 ? "1 difference" : `${n} differences`} in ${location.worktree} (branch ${found.branch}). From now on bridge compares with the code as it is now.\n`);
   } finally {
     db.close();
   }
+}
+
+/** `bridge notify [on | off | test]`: desktop notifications when a change is waiting. */
+export function notify(io: CommandIo, args: string[]): void {
+  const [action, ...extra] = args;
+  if (extra.length || (action !== undefined && !["on", "off", "test"].includes(action))) {
+    throw new BridgeError(`Unknown \`bridge notify\` arguments: ${args.join(" ")}.`, "Use `bridge notify`, `bridge notify on`, `bridge notify off` or `bridge notify test`.");
+  }
+  if (action !== undefined) requirePerson(io, `notify ${action}`, action === "test" ? "send a test notification" : "change desktop notifications");
+  withDb(io, (db) => {
+    if (action === "on" || action === "off") setNotify(db, action === "on");
+    if (action === "test") {
+      const r = sendNotification(db, "bridge: test", "This is how bridge tells you a change is waiting.", io.env);
+      io.out(
+        r.ok
+          ? "bridge sent a test notification. If you do not see it, allow notifications for your terminal (macOS: System Settings > Notifications > Script Editor).\n"
+          : `The test notification failed: ${r.error}.\n`,
+      );
+      return;
+    }
+    const cmd = notifyCommand(io.env);
+    const on = notifyEnabled(db);
+    const last = lastNotification(db);
+    io.out(
+      [
+        on
+          ? `Desktop notifications are on: bridge shows one when a change is waiting for your approval${cmd ? `, through ${cmd.how}` : ""}.`
+          : "Desktop notifications are off. Turn them on with `bridge notify on`.",
+        ...(on && !cmd ? [`bridge has no desktop notifier for ${process.platform} yet, so none are shown. Set BRIDGE_NOTIFY_COMMAND to a program that takes a title and a message.`] : []),
+        ...(last ? [`Last one: ${localTime(last.at)}, ${last.ok ? "the notifier said it was shown" : `failed (${last.error})`}.`] : []),
+        "",
+      ].join("\n"),
+    );
+  });
 }
 
 export function lanes(io: CommandIo): void {
@@ -362,7 +402,8 @@ export function check(io: CommandIo, options: CheckCommandOptions): number {
     const s = makeStyle(io.color);
     const unpublished = findUnpublished(db, location.root, location.worktree);
     io.out(formatUnpublished([unpublished], s));
-    const report = runCheck(db, location.worktree, options);
+    const lanes = loadLanes(location.root, inAdapterOrder(listAgents(db).map((a) => a.id))).config;
+    const report = runCheck(db, location.worktree, { ...options, lanes });
     io.out(formatCheck(report, s));
     const changed = unpublished.items.some((i) => i.kind !== "unknown");
     const unsure = unpublished.error !== null || unpublished.items.some((i) => i.kind === "unknown");

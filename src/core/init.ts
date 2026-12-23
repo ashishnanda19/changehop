@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { captureEnabled } from "./work.js";
+import { deliveryEnabled } from "./delivery.js";
 import { join } from "node:path";
 import { ADAPTERS, type AgentAdapter } from "../adapters/index.js";
 import type { FileChange } from "../adapters/types.js";
@@ -64,6 +65,7 @@ export function init(options: InitOptions): InitResult {
 
   const databaseCreated = !existsSync(dbPath);
   let capture = false;
+  let deliver = true;
   const db = openDatabase(dbPath, { create: true });
   try {
     for (const adapter of adapters) registerAgent(db, adapter.id, adapter.displayName);
@@ -71,6 +73,7 @@ export function init(options: InitOptions): InitResult {
     // Only once per branch: running init again must not hide those changes.
     if (!hasFullSnapshot(db, worktree)) takeSnapshot(db, worktree, "init");
     capture = captureEnabled(db);
+    deliver = deliveryEnabled(db);
   } finally {
     db.close();
   }
@@ -78,5 +81,19 @@ export function init(options: InitOptions): InitResult {
   const files = adapters.flatMap((adapter) => adapter.install({ worktree, launch }));
   // Prompt and edit hooks only once the person said yes (`bridge capture on`), for example in a new worktree.
   if (capture) for (const adapter of adapters) files.push(...(adapter.capture?.install({ worktree, launch }) ?? []));
-  return { root, worktree, dbPath, databaseCreated, gitignore, files, adapters };
+  // Approved updates handed to each agent at session and task start, unless the person turned delivery off.
+  if (deliver) for (const adapter of adapters) files.push(...(adapter.deliver?.install({ worktree, launch }) ?? []));
+  return { root, worktree, dbPath, databaseCreated, gitignore, files: oncePerFile(files), adapters };
 }
+
+/** One line per file: several hooks may write the same file ("created" wins, then "updated"). */
+function oncePerFile(files: FileChange[]): FileChange[] {
+  const rank = { created: 2, updated: 1, unchanged: 0 } as const;
+  const byPath = new Map<string, FileChange>();
+  for (const f of files) {
+    const at = byPath.get(f.path);
+    if (!at || rank[f.action] > rank[at.action]) byPath.set(f.path, at ? { path: f.path, action: f.action } : f);
+  }
+  return [...byPath.values()];
+}
+

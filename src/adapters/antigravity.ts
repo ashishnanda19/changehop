@@ -28,6 +28,7 @@ ${GUIDANCE_BODY}
 
 const HOOK_NAME = "bridge-publish-check";
 const CAPTURE_NAME = "bridge-capture";
+const DELIVER_NAME = "bridge-deliver";
 
 export const antigravity: AgentAdapter = {
   // Stop input: continuationActive (true while continuing because of a Stop
@@ -64,6 +65,27 @@ export const antigravity: AgentAdapter = {
       return str(call.args?.Path);
     },
     editReply: () => "{}",
+  },
+  // Delivery: SessionStart ("fires once when a new conversation session
+  // starts, before the first model invocation") and PreInvocation (before
+  // each model call) both answer injectSteps [{systemMessage: {systemMessage}}],
+  // which stay in the history: bridge sends a set of updates once per conversation.
+  // Source: https://antigravity.google/docs/hooks (checked 2026-12-23).
+  deliver: {
+    install: ({ worktree, launch }) => [
+      updateJsonFile(join(worktree, ".agents", "hooks.json"), worktree, (config) => {
+        const handler = { type: "command", command: hookCommand(launch, "deliver", "antigravity", worktree), timeout: CAPTURE_HOOK_TIMEOUT };
+        return { ...config, [DELIVER_NAME]: { SessionStart: [handler], PreInvocation: [handler] } };
+      }),
+    ],
+    remove: (worktree) => [
+      updateJsonFile(join(worktree, ".agents", "hooks.json"), worktree, (config) => {
+        const { [DELIVER_NAME]: _gone, ...rest } = config;
+        return rest;
+      }),
+    ],
+    session: (input) => str(input.conversationId),
+    reply: (text) => JSON.stringify(text ? { injectSteps: [{ systemMessage: { systemMessage: text } }] } : {}),
   },
   stopHook: {
     skip: (input) => input.continuationActive === true || input.terminationReason === "USER_CANCELED" || input.terminationReason === "ERROR",

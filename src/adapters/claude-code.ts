@@ -78,6 +78,33 @@ export const claudeCode: AgentAdapter = {
     },
     editReply: () => "",
   },
+  // Delivery: SessionStart (no matcher, so startup, resume, clear, compact
+  // and fork) and UserPromptSubmit both take
+  // hookSpecificOutput {hookEventName, additionalContext}; several hooks on
+  // one event all run, in parallel. The prompt in the input is ignored.
+  // Source: https://code.claude.com/docs/en/hooks (checked 2026-12-23).
+  deliver: {
+    install: ({ worktree, launch }) => [
+      updateJsonFile(join(worktree, ".claude", "settings.local.json"), worktree, (config, shown) => {
+        const hooks = objectAt(config.hooks, '"hooks"', shown);
+        const group = { hooks: [{ type: "command", command: hookCommand(launch, "deliver", "claude-code", worktree), timeout: CAPTURE_HOOK_TIMEOUT }] };
+        let next = setKey(hooks, "SessionStart", withGroup(listAt(hooks.SessionStart, '"hooks.SessionStart"', shown), "deliver", group));
+        next = setKey(next, "UserPromptSubmit", withGroup(listAt(hooks.UserPromptSubmit, '"hooks.UserPromptSubmit"', shown), "deliver", group));
+        return { ...config, hooks: next };
+      }),
+    ],
+    remove: (worktree) => [
+      updateJsonFile(join(worktree, ".claude", "settings.local.json"), worktree, (config, shown) => {
+        const hooks = objectAt(config.hooks, '"hooks"', shown);
+        let next = setKey(hooks, "SessionStart", withGroup(listAt(hooks.SessionStart, '"hooks.SessionStart"', shown), "deliver", null));
+        next = setKey(next, "UserPromptSubmit", withGroup(listAt(hooks.UserPromptSubmit, '"hooks.UserPromptSubmit"', shown), "deliver", null));
+        return { ...config, hooks: next };
+      }),
+    ],
+    session: (input) => str(input.session_id),
+    reply: (text, input) =>
+      text ? JSON.stringify({ hookSpecificOutput: { hookEventName: input.hook_event_name === "SessionStart" ? "SessionStart" : "UserPromptSubmit", additionalContext: text } }) : "",
+  },
   stopHook: {
     skip: (input) => input.stop_hook_active === true,
     reply: (message) => JSON.stringify({ decision: "block", reason: message }),

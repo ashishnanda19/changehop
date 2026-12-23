@@ -163,6 +163,8 @@ Reviewing changes (for you, not your agents):
 | `bridge decision add "text" [--why "..."] [--files a,b]` | Record a decision the agents should keep, with its reason |
 | `bridge decisions`              | The decision log: yours, and those in approved changes |
 | `bridge lanes`                  | Which folders belong to which agent, and the uncommitted edits in each agent's folders. See [Lanes](#lanes) |
+| `bridge notify [on\|off\|test]` | Desktop notifications when a change is waiting: whether they are on, the last result, or send a test. See [Notifications and delivery](#notifications-and-delivery) |
+| `bridge delivery [on\|off]`     | Whether approved updates are handed to each agent by its hooks when a session or task starts. Asks `[y/N]` to change it |
 | `bridge dashboard [--port N]`   | The same review in your browser, on this computer only, with history, what each agent did and your requirements. See [Dashboard](#dashboard) |
 
 Setup:
@@ -172,6 +174,7 @@ Setup:
 | `bridge init [--agents a,b]` | Set bridge up in the current git repository, for every agent or only those listed |
 | `bridge mcp`  | Run the MCP server over stdio. Your agents start this, not you. |
 | `bridge hook stop --agent A --worktree DIR` | Run by an agent's stop hook. Your agents run this, not you. See [Stop hooks](#stop-hooks-a-reminder-to-publish) |
+| `bridge hook deliver --agent A --worktree DIR` | Run by an agent's session and task hooks to hand it approved updates. Your agents run this, not you |
 | `bridge help` | Show help                                                       |
 
 Ids look like `c3`; `3` works too.
@@ -230,6 +233,31 @@ bridge handoff cursor --from claude-code --task "Add a Pay button to each order"
   - The API map comes from the same reader as `bridge check`: JavaScript and TypeScript backends.
   - Only a person can hand off or record a decision. Both commands refuse to run from an agent's shell.
 
+## Notifications and delivery
+
+**Desktop notifications.** Each time an agent publishes a change that waits for you, bridge shows one notification: "bridge: a change is waiting. c3 from Claude Code (breaking): …".
+- macOS uses `osascript`. macOS may first ask you to allow notifications, or list them under Script Editor in System Settings > Notifications.
+- Linux uses `notify-send`.
+- Windows is not supported yet.
+- To use another program, set `BRIDGE_NOTIFY_COMMAND`. It is run with the title and the text as its two arguments.
+
+`bridge notify test` sends one now. `bridge notify off` turns them off. If the last one failed, `bridge pending` says so.
+
+**Delivery at the next task.** Once you approve a change, each other agent gets it from its own hooks at its next session or task, without asking. `bridge init` installs these hooks:
+
+| Agent | Hooks | When the update arrives |
+| ----- | ----- | ----------------------- |
+| Claude Code | `SessionStart`, `UserPromptSubmit` in `.claude/settings.local.json` | When a session starts, and with your next message |
+| Cursor | `sessionStart`, `postToolUse` in `.cursor/hooks.json` | When a chat starts, or after the agent's first tool call in a running chat. Cursor's prompt hook cannot add text, so an update approved mid-chat waits for that first tool call |
+| Antigravity | `SessionStart`, `PreInvocation` in `.agents/hooks.json` (as `bridge-deliver`) | When a conversation starts, or before its next model call. Only once you trust the folder |
+
+The rules:
+- Only approved changes are delivered, and never an agent's own.
+- Each set of updates is delivered once per session. A new session gets them again until the agent acknowledges them with `ack_update`.
+- Delivery never acknowledges for the agent. `bridge pending` shows "Its hook delivered it 2 minutes ago; not acknowledged yet" until it does.
+- The hook reads the agent's input, which for Claude Code includes your message, but it stores none of it.
+- `bridge delivery off` removes the hooks. Agents then get updates only by calling `get_updates`.
+
 ## Stop hooks: a reminder to publish
 
 `bridge init` also installs a hook that runs when an agent is about to stop:
@@ -257,7 +285,7 @@ Run it in your own terminal, not through an agent. It prints a link like `http:/
 - **Agents** shows what each agent did: what it published, which updates it applied, and which it skipped.
 - **Requirements** is where you write down what you asked the agents for. On a change, link it to one (or type a new one). Agents never see requirements.
 
-The page does not refresh while you read; reload it to check for new changes. When nothing is waiting it checks again every 20 seconds.
+The dashboard refreshes by itself, without JavaScript. Pages with nothing to type in reload every 5 seconds. Pages with a form (Waiting, a pending change, Requirements) are never reloaded under you, so nothing you typed is lost. Instead, a small strip at the top checks every 5 seconds and says "New since this page loaded: 1 change waiting. Reload".
 
 ## Contract check
 
@@ -276,7 +304,7 @@ bridge check
 - the field names the **backend code** sends and reads. bridge follows each handler through variables, functions and imported files (such as `res.json(store.listUsers())` into `store.js`), until it reaches something it cannot read, such as a database call.
 - the shapes in **approved** bridge changes. A field the frontend reads that the backend no longer sends is reported, with the change that removed it.
 
-It lists separately what it could **not** verify, with the reason. For example: a route whose response it cannot read, a URL built at run time, or a router it cannot see mounted. To tell it where the code is: `--frontend web --backend server`.
+It lists separately what it could **not** verify, with the reason. For example: a route whose response it cannot read, a URL built at run time, or a router it cannot see mounted. To tell it where the code is: `--frontend web --backend server`. Without those, if `bridge.config.json` has [lanes](#lanes), the check uses them. An agent whose folders hold server code is the backend, and the other agents' folders are the frontend, so a mock server inside the frontend's folder is not mistaken for the backend. The report says which lanes it used.
 
 Exit codes, for scripts:
 - **0**: everything was verified and nothing is wrong;
@@ -327,6 +355,8 @@ Give each agent its own folders in `bridge.config.json` at the top of the reposi
 When a change touches another agent's folder, bridge warns you. In `bridge pending` it appears under **Outside its lane**, and on the dashboard in box 5. It finds this in two ways:
 - **The change lists the file.** Then the author is known: the agent that published it.
 - **git shows the file edited, but the change does not list it.** Then bridge says it **cannot tell who edited it**: the other agent, you, or the publisher.
+
+`bridge check` also uses the lanes to tell backend code from frontend code (see [Contract check](#contract-check)).
 
 Lanes only warn. Nothing is blocked, and approving is still up to you. The most specific folder wins (`backend/client` can belong to Cursor inside Claude Code's `backend`), and files in no lane are shared. If the file has a mistake, lanes are turned off and `bridge pending` says what to fix. `bridge lanes` shows the lanes and each worktree's uncommitted edits, grouped by lane.
 

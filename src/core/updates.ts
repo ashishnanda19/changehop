@@ -250,6 +250,8 @@ export interface NotPickedUp {
   lastSeenAt: string | null;
   /** Approved updates it has not acknowledged, oldest approval first. */
   items: Array<{ id: string; approvedAt: string; breaking: boolean }>;
+  /** When its hook last handed it one of these; null if never. Delivered is not applied. */
+  deliveredAt: string | null;
 }
 
 /**
@@ -261,11 +263,15 @@ export function notPickedUp(db: Db): NotPickedUp[] {
   const agents = db.prepare("SELECT id, last_seen_at FROM agents ORDER BY rowid").all() as Array<{ id: string; last_seen_at: string | null }>;
   const out: NotPickedUp[] = [];
   for (const a of agents) {
-    const items = readerView(db, a.id, false)
-      .items.filter((i) => i.kind === "update")
+    const view = readerView(db, a.id, false).items;
+    const items = view
+      .filter((i) => i.kind === "update")
       .map((i) => ({ id: i.id, approvedAt: i.members.map((m) => m.approvedAt ?? m.decidedAt ?? m.createdAt).sort()[0]!, breaking: i.breaking }))
       .sort((x, y) => x.approvedAt.localeCompare(y.approvedAt));
-    if (items.length) out.push({ agentId: a.id, lastSeenAt: a.last_seen_at, items });
+    if (!items.length) continue;
+    const seqs = JSON.stringify(view.filter((i) => i.kind === "update").flatMap((i) => i.members.map((m) => m.seq)));
+    const delivered = db.prepare("SELECT max(delivered_at) AS at FROM deliveries WHERE agent_id = ? AND change_seq IN (SELECT value FROM json_each(?))").get(a.id, seqs) as { at: string | null };
+    out.push({ agentId: a.id, lastSeenAt: a.last_seen_at, items, deliveredAt: delivered.at });
   }
   return out;
 }

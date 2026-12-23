@@ -286,6 +286,13 @@ export const MIGRATIONS: readonly string[] = [
    INSERT INTO change_warnings_v14 SELECT change_seq, position, kind, message FROM change_warnings;
    DROP TABLE change_warnings;
    ALTER TABLE change_warnings_v14 RENAME TO change_warnings;`,
+  // 15: approved updates the agents' hooks delivered (Phase 4). Delivery is not acknowledgement.
+  `CREATE TABLE deliveries (
+     agent_id     TEXT NOT NULL,
+     change_seq   INTEGER NOT NULL REFERENCES changes (seq) ON DELETE CASCADE,
+     delivered_at TEXT NOT NULL,
+     PRIMARY KEY (agent_id, change_seq, delivered_at)
+   ) STRICT;`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

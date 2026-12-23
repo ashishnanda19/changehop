@@ -5,8 +5,9 @@ import { BridgeError } from "../core/errors.js";
 import { resolveLocation } from "../core/location.js";
 import { stopHookMessage } from "../core/stophook.js";
 import { captureEnabled, recordEdit, recordRequest } from "../core/work.js";
+import { deliveryText } from "../core/delivery.js";
 
-export type HookEventName = "stop" | "prompt" | "edit";
+export type HookEventName = "stop" | "prompt" | "edit" | "deliver";
 
 interface HookOptions {
   event: HookEventName;
@@ -54,6 +55,14 @@ export async function runHook(opts: HookOptions): Promise<string> {
     if (adapter.stopHook.skip(input)) return "";
     const message = withDb(opts, (db, root, worktree) => stopHookMessage(db, root, worktree, adapter.id));
     return message ? adapter.stopHook.reply(message) + "\n" : "";
+  }
+  if (opts.event === "deliver") {
+    const deliver = adapter.deliver;
+    if (!deliver) throw new BridgeError(`${opts.agent} has no deliver hook in bridge.`, "Run `bridge delivery off` to remove it.");
+    // Only the session id is read from the input: the prompt is never looked at or stored.
+    const text = withDb(opts, (db, _root, worktree) => deliveryText(db, adapter.id, worktree, deliver.session(input)));
+    const reply = deliver.reply(text, input);
+    return reply ? reply + "\n" : "";
   }
   const capture = adapter.capture;
   if (!capture) throw new BridgeError(`${opts.agent} has no ${opts.event} hook in bridge.`, "Run `bridge capture off` to remove it.");

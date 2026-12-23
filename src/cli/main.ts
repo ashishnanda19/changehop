@@ -38,6 +38,9 @@ Review changes (you, not your agents):
   decision add "text" [--why "..."] [--files a,b]
                            Record a decision the agents should keep, with its reason
   decisions                The decision log: yours, and those in approved changes
+  delivery [on | off]      Hand approved updates to each agent through its hooks when a
+                           session or task starts (on by default)
+  notify [on | off | test] A desktop notification when a change is waiting (on by default)
   lanes                    Which folders belong to which agent (bridge.config.json),
                            and uncommitted edits in each agent's folders
 
@@ -57,7 +60,7 @@ Set up:
                            (${ADAPTERS.map((a) => a.id).join(", ")}), or only those listed.
                            Safe to run again
   mcp                      Run the MCP server over stdio (your agents start this, not you)
-  hook stop|prompt|edit --agent A --worktree DIR
+  hook stop|prompt|edit|deliver --agent A --worktree DIR
                            Run by an agent's hooks: asks it once to publish or report its
                            work, records your prompts and its edits (agents run this, not you)
   help                     Show this help
@@ -271,8 +274,8 @@ export async function main(argv: string[], partial: Io = defaultIo): Promise<num
       case "hook": {
         const { positionals, values } = parse(rest, { agent: { type: "string" }, worktree: { type: "string" } });
         const event = positionals[0];
-        if (positionals.length !== 1 || (event !== "stop" && event !== "prompt" && event !== "edit") || !values.agent || !values.worktree) {
-          throw new BridgeError("Usage: bridge hook stop|prompt|edit --agent <id> --worktree <dir>.", "Agents run this from the hooks bridge installs; run `bridge init` again to rewrite them.");
+        if (positionals.length !== 1 || (event !== "stop" && event !== "prompt" && event !== "edit" && event !== "deliver") || !values.agent || !values.worktree) {
+          throw new BridgeError("Usage: bridge hook stop|prompt|edit|deliver --agent <id> --worktree <dir>.", "Agents run this from the hooks bridge installs; run `bridge init` again to rewrite them.");
         }
         const { runHook } = await import("./hook.js");
         io.out(await runHook({ event, agent: values.agent, worktree: values.worktree, input: await io.readInput(), env: io.env }));
@@ -313,6 +316,16 @@ export async function main(argv: string[], partial: Io = defaultIo): Promise<num
         noArgs("decisions", rest);
         const { decisions } = await import("./context.js");
         decisions(cmdIo);
+        return 0;
+      }
+      case "delivery": {
+        const { positionals } = parse(rest);
+        const { delivery } = await import("./work.js");
+        await delivery(cmdIo, positionals);
+        return 0;
+      }
+      case "notify": {
+        commands.notify(cmdIo, parse(rest).positionals);
         return 0;
       }
       case "passphrase": {

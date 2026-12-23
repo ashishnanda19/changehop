@@ -1,0 +1,97 @@
+/**
+ * Desktop notifications (Phase 4): tell the person a change is waiting. On
+ * this computer only, with the system's own notifier; nothing is sent
+ * anywhere. The text goes to the notifier as arguments, never through a
+ * shell or pasted into a script.
+ */
+import { spawnSync } from "node:child_process";
+import { listAgents } from "./agents.js";
+import { isBreaking, type Change } from "./changes.js";
+import { now, type Db } from "./db.js";
+
+export interface NotifyCommand {
+  command: string;
+  args: (title: string, body: string) => string[];
+  /** How it notifies, in words, for `bridge notify`. */
+  how: string;
+}
+
+/** How this system shows a notification; null when bridge does not know one. */
+export function notifyCommand(env: NodeJS.ProcessEnv | Record<string, string | undefined> = process.env, platform: NodeJS.Platform = process.platform): NotifyCommand | null {
+  const custom = env.BRIDGE_NOTIFY_COMMAND;
+  if (custom) return { command: custom, args: (title, body) => [title, body], how: `${custom} (from BRIDGE_NOTIFY_COMMAND)` };
+  if (platform === "darwin") {
+    // AppleScript's run handler gets the arguments as a list, so the text is never part of the script.
+    return {
+      command: "osascript",
+      args: (title, body) => ["-e", "on run argv", "-e", "display notification (item 2 of argv) with title (item 1 of argv)", "-e", "end run", title, body],
+      how: "macOS notifications (osascript)",
+    };
+  }
+  if (platform === "linux") return { command: "notify-send", args: (title, body) => ["--app-name=bridge", title, body], how: "notify-send" };
+  return null;
+}
+
+export function notifyEnabled(db: Db): boolean {
+  const row = db.prepare("SELECT value FROM settings WHERE key = 'notify'").get() as { value: string } | undefined;
+  return row?.value !== "off";
+}
+
+export function setNotify(db: Db, on: boolean): void {
+  db.prepare("INSERT INTO settings (key, value) VALUES ('notify', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(on ? "on" : "off");
+}
+
+export interface NotifyResult {
+  at: string;
+  ok: boolean;
+  error: string | null;
+}
+
+export function lastNotification(db: Db): NotifyResult | null {
+  const row = db.prepare("SELECT value FROM settings WHERE key = 'notify_last'").get() as { value: string } | undefined;
+  if (!row) return null;
+  try {
+    return JSON.parse(row.value) as NotifyResult;
+  } catch {
+    return null;
+  }
+}
+
+function record(db: Db, result: NotifyResult): void {
+  db.prepare("INSERT INTO settings (key, value) VALUES ('notify_last', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(JSON.stringify(result));
+}
+
+/** Show one notification now (at most 3 s), and record whether the notifier said it worked. */
+export function sendNotification(db: Db, title: string, body: string, env: NodeJS.ProcessEnv | Record<string, string | undefined> = process.env): NotifyResult {
+  const cmd = notifyCommand(env);
+  let result: NotifyResult;
+  if (!cmd) {
+    result = { at: now(), ok: false, error: `bridge has no desktop notifier for ${process.platform} yet` };
+  } else {
+    const run = spawnSync(cmd.command, cmd.args(title, body), { stdio: ["ignore", "ignore", "pipe"], timeout: 3000, encoding: "utf8" });
+    const error = run.error
+      ? (run.error as NodeJS.ErrnoException).code === "ENOENT"
+        ? `${cmd.command} was not found`
+        : run.error.message
+      : run.status !== 0
+        ? `${cmd.command} exited with ${run.status ?? run.signal}${run.stderr?.trim() ? `: ${run.stderr.trim().split("\n")[0]}` : ""}`
+        : null;
+    result = { at: now(), ok: error === null, error };
+  }
+  record(db, result);
+  return result;
+}
+
+const cut = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+
+/** A change is waiting: tell the person, if notifications are on. Never throws: publishing must not fail because of it. */
+export function notifyWaiting(db: Db, change: Change): void {
+  try {
+    if (!notifyEnabled(db)) return;
+    const name = listAgents(db).find((a) => a.id === change.fromAgent)?.displayName ?? change.fromAgent;
+    const body = `${change.id} from ${name}${isBreaking(change) ? " (breaking)" : ""}: ${cut(change.summary, 120)} Review it with bridge pending or the dashboard.`;
+    sendNotification(db, "bridge: a change is waiting", body);
+  } catch {
+    // The result is recorded when the notifier ran; anything else must not break the publish.
+  }
+}

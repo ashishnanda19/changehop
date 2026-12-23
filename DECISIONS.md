@@ -534,3 +534,14 @@ Small technical decisions, made without asking, with the reason. Newest at the b
       It is skipped when the base is the empty tree: against an empty repository everything looks new.
     - **Bridge setup files are not unfinished work.** An uncommitted file counts as setup when its text names `BRIDGE_AGENT`, a `bridge … hook`/`mcp` command or the bridge MCP server, or when it is a `.gitignore` whose only change is `.bridge/`. It is read by content, so the core names no agent.
     - **Fixed while checking:** `tryGit` trims its output, so the first `git status --porcelain` line lost a character. Lines are now parsed by pattern. The backend reader turned fields of `req.body ?? {}` into `undefined`. An empty-object fallback after request input now keeps it `unknown` (test in `backend.test.ts`).
+128. **Phase 4: notifications, live dashboard, delivery by hooks and lanes in the check (`src/core/notify.ts`, `src/core/delivery.ts`, migration 15).**
+    - **Notifications use what the computer already has:** `osascript` on macOS and `notify-send` on Linux, with no service and no package. The text goes in as arguments: osascript gets it through `on run argv`, never pasted into the script, so a summary cannot inject AppleScript. The run takes at most 3 seconds and never fails a publish. The result is kept, and `bridge pending` reports a failure. Windows is left out instead of half-supported.
+    - **The dashboard stays free of JavaScript.** Pages without text fields reload with a meta refresh. Pages with a form get a framed `/live` strip that reloads itself and offers a link, so typed text is never lost. Only `/live` may be framed, and only by this origin.
+    - **Delivery gives an agent exactly what `get_updates` would**, in one transaction with `readerView`, so the approval rule has one implementation. It is delivered once per session and set of ids (the `hook_prompts` fingerprint) and recorded in `deliveries`. It never acknowledges, because only the agent knows whether it applied the update.
+    - **Per agent, the earliest hooks that can add text:**
+      - Claude Code: `SessionStart` and `UserPromptSubmit`.
+      - Cursor: `sessionStart` and `postToolUse`. Its `beforeSubmitPrompt` cannot add context.
+      - Antigravity: `SessionStart` and `PreInvocation`.
+
+      The delivery hook is separate from prompt capture and stores no prompt text.
+    - **Lanes in the check are decided per agent:** backend when more of its code files look like server code than make API calls. This keeps a frontend's mock server on the frontend side. Lanes decide only when they split the agents into backend and frontend. Folder flags still win. Backend snapshots ignore lanes, so turning lanes on does not create false "unpublished" differences.

@@ -81,6 +81,32 @@ export const cursor: AgentAdapter = {
     editPath: (input) => str(input.file_path),
     editReply: () => "",
   },
+  // Delivery: sessionStart ({session_id, ...}) answers {"additional_context"};
+  // the docs call it fire-and-forget. beforeSubmitPrompt cannot add context,
+  // so within a session the update arrives through postToolUse
+  // {"additional_context"}, after the agent's first tool call of the task.
+  // Source: https://docs.grok.com/build/agents-window/hooks, where cursor.com/docs/agent/hooks redirects (checked 2026-12-23).
+  deliver: {
+    install: ({ worktree, launch }) => [
+      updateJsonFile(join(worktree, ".cursor", "hooks.json"), worktree, (config, shown) => {
+        const hooks = objectAt(config.hooks, '"hooks"', shown);
+        const entry = { command: hookCommand(launch, "deliver", "cursor", worktree), timeout: CAPTURE_HOOK_TIMEOUT };
+        let next = setKey(hooks, "sessionStart", withEntry(listAt(hooks.sessionStart, '"hooks.sessionStart"', shown), "deliver", entry));
+        next = setKey(next, "postToolUse", withEntry(listAt(hooks.postToolUse, '"hooks.postToolUse"', shown), "deliver", entry));
+        return { version: 1, ...config, hooks: next };
+      }),
+    ],
+    remove: (worktree) => [
+      updateJsonFile(join(worktree, ".cursor", "hooks.json"), worktree, (config, shown) => {
+        const hooks = objectAt(config.hooks, '"hooks"', shown);
+        let next = setKey(hooks, "sessionStart", withEntry(listAt(hooks.sessionStart, '"hooks.sessionStart"', shown), "deliver", null));
+        next = setKey(next, "postToolUse", withEntry(listAt(hooks.postToolUse, '"hooks.postToolUse"', shown), "deliver", null));
+        return { ...config, hooks: next };
+      }),
+    ],
+    session: (input) => str(input.session_id) ?? str(input.conversation_id),
+    reply: (text) => JSON.stringify(text ? { additional_context: text } : {}),
+  },
   stopHook: {
     skip: (input) => input.status !== undefined && input.status !== "completed" ? true : typeof input.loop_count === "number" && input.loop_count > 0,
     reply: (message) => JSON.stringify({ followup_message: message }),

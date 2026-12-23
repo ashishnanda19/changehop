@@ -32,7 +32,7 @@ import { skillDirs } from "../adapters/index.js";
 import { addRequirement, linkChange, parseRequirementId, setRequirementDone, unlinkChange, listRequirements, requirementsFor } from "../core/requirements.js";
 import * as model from "./model.js";
 import { approvedShapes, checkContract, scanWorktree, segmentsOf, type Finding, type Scanned, type ShapeVersion } from "../core/contract/check.js";
-import { agentsBody, changeBody, checkBody, errorPage, historyBody, page, rail, requirementsBody, requestsBody, waitingBody, type Flash, type PageContext } from "./render.js";
+import { agentsBody, changeBody, checkBody, errorPage, historyBody, livePage, page, rail, requirementsBody, requestsBody, waitingBody, type Flash, type PageContext } from "./render.js";
 
 export const SESSION_COOKIE = "bridge_session";
 const MAX_BODY = 16 * 1024;
@@ -40,13 +40,19 @@ const ASSETS = fileURLToPath(new URL("../../assets/dashboard/", import.meta.url)
 
 const SECURITY_HEADERS: Record<string, string> = {
   "Content-Security-Policy":
-    "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+    "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; frame-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
   "X-Frame-Options": "DENY",
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "no-referrer",
   "Cross-Origin-Opener-Policy": "same-origin",
   "Cross-Origin-Resource-Policy": "same-origin",
   "Cache-Control": "no-store",
+};
+
+/** Only the live strip may be framed, and only by the dashboard itself. */
+const LIVE_HEADERS: Record<string, string> = {
+  "Content-Security-Policy": "default-src 'none'; style-src 'self'; font-src 'self'; form-action 'none'; frame-ancestors 'self'; base-uri 'none'",
+  "X-Frame-Options": "SAMEORIGIN",
 };
 
 const ASSET_TYPES: Record<string, string> = { ".css": "text/css; charset=utf-8", ".woff2": "font/woff2" };
@@ -217,7 +223,7 @@ export function startDashboard(opts: DashboardOptions): Promise<Dashboard> {
   /** Read the worktree for the contract check; null (with the reason) if it cannot run. */
   function scanned(): { scan: Scanned | null; error: string | null } {
     try {
-      return { scan: scanWorktree(opts.worktree), error: null };
+      return { scan: scanWorktree(opts.worktree, { lanes: loadLanes(opts.root, model.agentIds(db)).config }), error: null };
     } catch (e) {
       return { scan: null, error: e instanceof BridgeError ? `${e.message} ${e.next}` : (e as Error).message };
     }
@@ -251,14 +257,22 @@ export function startDashboard(opts: DashboardOptions): Promise<Dashboard> {
   }
 
   function getPage(req: IncomingMessage, res: ServerResponse, url: URL, s: Session) {
-    const ctx = context(s);
-    const open = listRequirements(db).filter((r) => !r.doneAt);
     const path = url.pathname;
+    if (path === "/live") {
+      const back = safeBack(url.searchParams.get("page"), "/");
+      const news = model.whatChanged(url.searchParams.get("since") ?? "", model.stateToken(db));
+      const at = new Date(clock());
+      const checked = [at.getHours(), at.getMinutes(), at.getSeconds()].map((n) => String(n).padStart(2, "0")).join(":");
+      return send(res, 200, livePage(news, checked, back), undefined, LIVE_HEADERS);
+    }
+    const ctx = context(s);
+    ctx.live = { token: model.stateToken(db), path: path + url.search };
+    const open = listRequirements(db).filter((r) => !r.doneAt);
     if (path === "/") {
       const items = model.waiting(db);
       ctx.breaks = breaksFor(items);
       const body = waitingBody(items, ctx, open, findUnpublishedAll(db, opts.root), notPickedUp(db), untrustedApprovals(db), workView(db));
-      return send(res, 200, page(ctx, { title: items.length ? `${items.length} waiting` : "Nothing waiting", section: "waiting", body, rail: sideRail(ctx), ...(items.length ? {} : { refreshSeconds: 20 }) }));
+      return send(res, 200, page(ctx, { title: items.length ? `${items.length} waiting` : "Nothing waiting", section: "waiting", body, rail: sideRail(ctx), }));
     }
     const m = path.match(/^\/c\/([A-Za-z]?\d+)$/);
     if (m) {

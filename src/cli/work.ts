@@ -6,6 +6,7 @@ import { BridgeError } from "../core/errors.js";
 import { resolveLocation } from "../core/location.js";
 import { defaultLaunch } from "../core/self.js";
 import { captureEnabled, checkoutChanges, recordRequest, setCapture, workView, type AgentWork, type RequestView } from "../core/work.js";
+import { deliveryEnabled, setDelivery } from "../core/delivery.js";
 import { personCanSee, requirePerson, withDb, type CommandIo } from "./commands.js";
 import { localTime, makeStyle, type Style } from "./format.js";
 
@@ -144,4 +145,44 @@ export function requests(io: CommandIo, agent: string | undefined): void {
     const unattributed = new Map(worktrees.map((w) => [w, checkoutChanges(db, w).unattributed]));
     io.out(formatRequests(view, unattributed, s));
   });
+}
+
+/** `bridge delivery [on|off]`: hand approved updates to the agents through their hooks. */
+export async function delivery(io: CommandIo, args: string[]): Promise<void> {
+  const [action, ...extra] = args;
+  if (extra.length || (action !== undefined && action !== "on" && action !== "off")) {
+    throw new BridgeError(`Unknown \`bridge delivery\` arguments: ${args.join(" ")}.`, "Use `bridge delivery`, `bridge delivery on` or `bridge delivery off`.");
+  }
+  const location = resolveLocation(io.cwd, io.env);
+  const db = openDatabase(location.dbPath);
+  try {
+    const on = deliveryEnabled(db);
+    if (action === undefined) {
+      io.out(
+        on
+          ? "Delivery is on: when an agent starts a session or a task, its hook hands it the approved updates it has not applied yet, so it does not have to remember to ask. The hook reads only the session id, never your prompt. Turn it off with `bridge delivery off`.\n"
+          : "Delivery is off: agents get approved updates only when they call get_updates. Turn it on with `bridge delivery on`.\n",
+      );
+      return;
+    }
+    requirePerson(io, `delivery ${action}`, action === "on" ? "turn delivery on" : "turn delivery off");
+    const agents = ADAPTERS.filter((a) => a.deliver && listAgents(db).some((r) => r.id === a.id));
+    const question =
+      action === "on"
+        ? `Add delivery hooks for ${agents.map((a) => a.displayName).join(", ")} in ${location.worktree}? [y/N] `
+        : "Turn delivery off and remove the delivery hooks here? Agents then get updates only when they call get_updates. [y/N] ";
+    if (!yes(await io.ask(question))) {
+      io.out(`Nothing changed. Delivery is ${on ? "on" : "off"}.\n`);
+      return;
+    }
+    setDelivery(db, action === "on");
+    const files = agents.flatMap((a) => (action === "on" ? a.deliver!.install({ worktree: location.worktree, launch: defaultLaunch() }) : a.deliver!.remove(location.worktree)));
+    io.out(
+      action === "on"
+        ? `Delivery is on. Updated: ${shownFiles(files, location.worktree)}. Restart the agents if they do not pick the hooks up.\n`
+        : `Delivery is off. Updated: ${shownFiles(files, location.worktree)}. Hooks left in other worktrees deliver nothing now.\n`,
+    );
+  } finally {
+    db.close();
+  }
 }
