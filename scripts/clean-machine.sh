@@ -1,7 +1,7 @@
 #!/bin/sh
 # One-command install on a clean machine, then ping through all three agents' configs,
 # then one-command uninstall. It uses only <work dir>: its own HOME and npm prefix.
-#   scripts/clean-machine.sh <changehop-0.1.0.tgz> scripts/ping-configs.mjs <new work dir>
+#   scripts/clean-machine.sh <full path to changehop-0.1.0.tgz, or changehop> <full path to scripts/ping-configs.mjs> <new work dir>
 # Linux, in Docker:
 #   npm pack && docker run --rm -v "$PWD":/src:ro node:22 /src/scripts/clean-machine.sh /src/changehop-0.1.0.tgz /src/scripts/ping-configs.mjs /tmp/w
 set -e

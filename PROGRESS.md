@@ -284,7 +284,7 @@ Antigravity is the third agent. Its adapter writes `.agents/mcp_config.json` and
 | 4 | Delivery: notifications, auto-refresh, hook delivery, lanes in check | Done |
 | 5 | Any agent, and a Codex adapter | Done |
 | 6 | Any language, agents that run by themselves, manual and automatic modes | Done |
-| 7 | Ready to ship: renamed changehop, one-command install and remove | **Done except publishing (waiting for your "yes") and your check on a clean machine** |
+| 7 | Ready to ship: renamed changehop, one-command install and remove | **Done and published (0.1.0); waiting for your check of the real agents on a clean machine** |
 
 ## Phase 7: Ready to ship, as changehop (2026-12-24)
 
@@ -353,12 +353,25 @@ Antigravity is the third agent. Its adapter writes `.agents/mcp_config.json` and
 - `test/legacy.test.ts` (4);
 - `test/install.test.ts` (4).
 
+**Published** (2026-12-23, after your "yes"): `changehop` 0.1.0 is on npm, `latest`, maintainer ashishnanda19.
+- **How it went:**
+  - My `npm publish` was refused: npm needs two-factor authentication to publish.
+  - You turned it on and published.
+  - npm first put up a placeholder, `0.0.0-stage` (its staged publishing for a new package name), then released 0.1.0 at 21:49 UTC.
+  - Your second `npm publish` was refused only because 0.1.0 was already out.
+- **Checked:**
+  - the published file's checksum is the one the dry run built (719a38a…);
+  - `scripts/clean-machine.sh changehop …` installed it from npm into an empty HOME and npm prefix;
+  - all three agents' configs answered `pong`;
+  - uninstall left nothing.
+- **The placeholder stays** in the version list, since npm does not remove it. `npm deprecate changehop@0.0.0-stage "placeholder"` marks it.
+- **Your installed npm (10.9.2)** has no `npm stage` commands. `npx npm@11 stage …` works with your Node 22.16; npm 12 needs a newer Node.
+
 ### How to try Phase 7
-1. **Make the package:** `cd ~/Desktop/Bridge && npm pack`. That gives `changehop-0.1.0.tgz`.
+1. **It is on npm now,** so no package file is needed.
 2. **A clean machine:**
    - Use another Mac or a new macOS user account (System Settings > Users & Groups), with Node 22.13+, git and the three agents.
-   - Copy the `.tgz` there.
-   - Install with one command: `npm install -g ./changehop-0.1.0.tgz`.
+   - Install with one command: `npm install -g changehop`.
    - If npm says `EACCES`, your Node's global folder needs root. Run `npm config set prefix ~/.npm-global`, add `~/.npm-global/bin` to PATH, and install again.
 3. **Set up a project:**
 

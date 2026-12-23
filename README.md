@@ -4,7 +4,7 @@ changehop lets one developer run several coding agents on one git repo. When one
 
 It supports **Claude Code**, **Cursor** and **Antigravity**, plus **Codex** (untested; see [Codex](#codex-untested)) and any other MCP agent through [`changehop connect`](#any-other-mcp-agent). Any of them can publish an API change, and every other one receives it once you approve it. changehop tracks each agent separately. Everything runs locally: no accounts, no telemetry.
 
-> **Status:** version 0.1.0, not yet published to npm. Agents publish API changes, and you review them with `changehop pending` or `changehop dashboard`. Only the ones you approve reach the other agents, merged so that only the final shape arrives. Optionally, changehop starts the other agent for you, or runs in [automatic mode](#manual-and-automatic-modes). See [PROGRESS.md](PROGRESS.md).
+> **Status:** version 0.1.0, [on npm](https://www.npmjs.com/package/changehop) since 2026-12-23. Agents publish API changes, and you review them with `changehop pending` or `changehop dashboard`. Only the ones you approve reach the other agents, merged so that only the final shape arrives. Optionally, changehop starts the other agent for you, or runs in [automatic mode](#manual-and-automatic-modes). See [PROGRESS.md](PROGRESS.md).
 >
 > **changehop was called bridge.** A project set up by bridge keeps working as it is: see [Renamed from bridge](#renamed-from-bridge).
 >
@@ -26,7 +26,7 @@ npm install -g changehop
 
 That puts `changehop` on your PATH. Then run `changehop init` once in each repository you want it in (see [Use it in your own project](#use-it-in-your-own-project)), and restart your agents.
 
-> **Until the package is published,** install the packed file the same way: `npm install -g ./changehop-0.1.0.tgz`. To make that file from a clone, run `npm ci && npm pack`.
+> **From a clone instead:** run `npm ci && npm pack`, then install the packed file the same way: `npm install -g ./changehop-0.1.0.tgz`.
 
 **From a clone, for development:**
 

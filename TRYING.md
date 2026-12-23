@@ -19,7 +19,7 @@ Everything stays on your machine. There are no accounts, no telemetry and no net
 
 ## Setup (about 15 minutes)
 
-1. **Install:** `npm install -g changehop` (one command; see the README's "Install"). Until it is published, use the packed file you were sent: `npm install -g ./changehop-0.1.0.tgz`.
+1. **Install:** `npm install -g changehop` (one command; see the README's "Install").
 2. **Optional warm-up:** run `npm run demo -- ~/changehop-demo` and do the README's "Ping" steps there. This shows each agent connecting before you touch your own repo.
 3. **Your project:** in your project, run `changehop init`. It adds a `.changehop/` folder (gitignored), a `changehop` entry in each agent's MCP config, and a short rules section for each agent. It leaves your own text and other MCP servers alone.
 4. **Connect:** restart or reload each agent and ask it to "call the changehop ping tool". Each should answer "pong" and name itself. If one doesn't, the reply says what to fix.
