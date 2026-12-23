@@ -3,8 +3,11 @@ import { captureEnabled } from "./work.js";
 import { deliveryEnabled } from "./delivery.js";
 import { join } from "node:path";
 import { ADAPTERS, type AgentAdapter } from "../adapters/index.js";
+import { upsertSection } from "../adapters/text-files.js";
 import type { FileChange } from "../adapters/types.js";
-import { registerAgent } from "./agents.js";
+import { BridgeError } from "./errors.js";
+import { GUIDANCE_BODY, GUIDANCE_TITLE } from "./guidance.js";
+import { listAgents, registerAgent } from "./agents.js";
 import { openDatabase } from "./db.js";
 import { findMainRoot, findWorktree, BRIDGE_DIR, DB_FILE, type LocationEnv } from "./location.js";
 import { defaultLaunch, type LaunchCommand } from "./self.js";
@@ -53,7 +56,6 @@ export function ensureGitignored(root: string): FileChange {
  */
 export function init(options: InitOptions): InitResult {
   const env = options.env ?? process.env;
-  const adapters = options.adapters ?? ADAPTERS;
   const launch = options.launch ?? defaultLaunch();
 
   const worktree = findWorktree(options.cwd);
@@ -67,7 +69,11 @@ export function init(options: InitOptions): InitResult {
   let capture = false;
   let deliver = true;
   const db = openDatabase(dbPath, { create: true });
+  let adapters: readonly AgentAdapter[] = options.adapters ?? [];
   try {
+    // Opt-in agents are set up once listed, and refreshed after that.
+    const registered = new Set(listAgents(db).map((a) => a.id));
+    adapters = options.adapters ?? ADAPTERS.filter((a) => !a.optIn || registered.has(a.id));
     for (const adapter of adapters) registerAgent(db, adapter.id, adapter.displayName);
     // The API as the code has it now, to find changes nobody publishes later.
     // Only once per branch: running init again must not hide those changes.
@@ -97,3 +103,54 @@ function oncePerFile(files: FileChange[]): FileChange[] {
   return [...byPath.values()];
 }
 
+
+const AGENT_ID = /^[a-z0-9][a-z0-9-]{1,31}$/;
+
+export interface ConnectOptions {
+  cwd: string;
+  env?: LocationEnv;
+  launch?: LaunchCommand;
+  id: string;
+  name?: string | undefined;
+  /** Write bridge's rules into AGENTS.md (default true). */
+  rules?: boolean;
+}
+
+export interface ConnectResult {
+  id: string;
+  name: string;
+  worktree: string;
+  launch: LaunchCommand;
+  files: FileChange[];
+  init: InitResult;
+}
+
+/**
+ * Set up an MCP agent that has no adapter: register its id and write the
+ * rules to AGENTS.md. Its MCP settings are the person's to paste, since
+ * bridge does not know where they live; the caller prints them.
+ */
+export function connectAgent(options: ConnectOptions): ConnectResult {
+  const id = options.id;
+  if (!AGENT_ID.test(id)) {
+    throw new BridgeError(
+      `"${id}" cannot be an agent id: use 2 to 32 lowercase letters, digits and dashes, starting with a letter or digit.`,
+      "For example: bridge connect my-agent --name \"My Agent\".",
+    );
+  }
+  if (ADAPTERS.some((a) => a.id === id)) {
+    throw new BridgeError(`bridge has an adapter for "${id}", which sets up more than \`bridge connect\` can (its hooks, for example).`, `Use \`bridge init --agents ${id}\`.`);
+  }
+  const name = options.name?.trim() || id;
+  if (name.length > 40 || /[\r\n]/.test(name)) throw new BridgeError("The name must be one line of at most 40 characters.", `For example: bridge connect ${id} --name "My Agent".`);
+  const launch = options.launch ?? defaultLaunch();
+  const base = init({ cwd: options.cwd, ...(options.env ? { env: options.env } : {}), launch, adapters: [] });
+  const db = openDatabase(base.dbPath);
+  try {
+    registerAgent(db, id, name);
+  } finally {
+    db.close();
+  }
+  const files = options.rules === false ? [] : [upsertSection(join(base.worktree, "AGENTS.md"), `## ${GUIDANCE_TITLE}\n\n${GUIDANCE_BODY}`, base.worktree)];
+  return { id, name, worktree: base.worktree, launch, files, init: base };
+}

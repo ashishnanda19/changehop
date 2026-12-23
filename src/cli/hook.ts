@@ -83,8 +83,8 @@ export async function runHook(opts: HookOptions): Promise<string> {
   }
   withDb(opts, (db, _root, worktree) => {
     if (!captureEnabled(db)) return;
-    const path = capture.editPath(input);
-    if (path) recordEdit(db, adapter.id, worktree, path);
+    const paths = capture.editPath(input);
+    for (const path of new Set(paths === null ? [] : Array.isArray(paths) ? paths : [paths])) recordEdit(db, adapter.id, worktree, path);
   });
   const reply = capture.editReply();
   return reply ? reply + "\n" : "";

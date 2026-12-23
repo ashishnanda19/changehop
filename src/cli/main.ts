@@ -2,8 +2,9 @@ import { relative } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { BridgeError, describeError } from "../core/errors.js";
-import { init, type InitResult } from "../core/init.js";
-import { ADAPTERS, adaptersFor } from "../adapters/index.js";
+import { connectAgent, init, type ConnectResult, type InitResult } from "../core/init.js";
+import { tomlString } from "../adapters/toml-config.js";
+import { ADAPTERS, adaptersFor, agentList } from "../adapters/index.js";
 import { BRIDGE_VERSION } from "../core/version.js";
 import * as commands from "./commands.js";
 
@@ -57,8 +58,11 @@ Skills (Agent Skills from sources you approve):
 
 Set up:
   init [--agents a,b]      Set bridge up in this git repository for every supported agent
-                           (${ADAPTERS.map((a) => a.id).join(", ")}), or only those listed.
+                           (${agentList()}), or only those listed.
                            Safe to run again
+  connect <id> [--name "Name"] [--no-rules]
+                           Set up any other MCP agent: registers it, writes bridge's rules
+                           to AGENTS.md and prints the MCP server entry to paste into it
   mcp                      Run the MCP server over stdio (your agents start this, not you)
   hook stop|prompt|edit|deliver --agent A --worktree DIR
                            Run by an agent's hooks: asks it once to publish or report its
@@ -167,12 +171,53 @@ export function formatInit(result: InitResult): string {
   lines.push("Next steps:");
   let n = 1;
   for (const adapter of result.adapters) {
+    if (adapter.untested) lines.push(`  ${n++}. ${adapter.displayName}: untested. bridge has not been tried with a real ${adapter.displayName}; tell me what fails.`);
     for (const step of adapter.afterInstall) lines.push(`  ${n++}. ${adapter.displayName}: ${step}`);
   }
   lines.push(`  ${n}. Each agent should answer "pong" and name itself. If not, the reply says what to fix.`);
   lines.push("");
   lines.push("The agent configs contain absolute paths to this copy of bridge and to Node.");
   lines.push("If you move either, or create a new git worktree, run `bridge init` again there.");
+  return lines.join("\n") + "\n";
+}
+
+/** What `bridge connect` did, and the MCP entry for the person to paste into the agent. */
+function formatConnect(r: ConnectResult): string {
+  const env = { BRIDGE_AGENT: r.id, BRIDGE_WORKTREE: r.worktree };
+  const json = JSON.stringify({ bridge: { command: r.launch.command, args: r.launch.args, env } }, null, 2);
+  const toml = [
+    "[mcp_servers.bridge]",
+    `command = ${tomlString(r.launch.command)}`,
+    `args = [${r.launch.args.map(tomlString).join(", ")}]`,
+    `env = { BRIDGE_AGENT = ${tomlString(r.id)}, BRIDGE_WORKTREE = ${tomlString(r.worktree)} }`,
+  ].join("\n");
+  const lines = [`bridge registered the agent "${r.id}" (${r.name}).`];
+  if (r.init.databaseCreated) lines.push(`  Database created at ${show(r.init.dbPath, r.worktree)}`);
+  for (const f of r.files) lines.push(`  ${show(f.path, r.worktree)} ${f.action} (bridge's rules; many agents read this file)`);
+  lines.push(
+    "",
+    `Add bridge to ${r.name}'s MCP settings. Most agents take a local (stdio) server in this JSON form, under "mcpServers":`,
+    "",
+    json,
+    "",
+    "If it takes TOML:",
+    "",
+    toml,
+    "",
+    "Or, as a command and its environment:",
+    `  ${[r.launch.command, ...r.launch.args].map((w) => (/\s/.test(w) ? JSON.stringify(w) : w)).join(" ")}`,
+    `  BRIDGE_AGENT=${r.id} BRIDGE_WORKTREE=${r.worktree}`,
+    "",
+    `Then ask it: "call the bridge ping tool". It should answer "pong" and name itself as ${r.id}.`,
+    ...(r.files.length ? [] : [`It needs bridge's rules to know when to call bridge: with --no-rules, put them where ${r.name} reads instructions (run \`bridge connect ${r.id}\` without it to see them in AGENTS.md).`]),
+    "",
+    `What ${r.name} does not get, because bridge knows none of its hooks:`,
+    "  - no reminder to publish when it stops;",
+    "  - updates only when it calls get_updates (the rules tell it to, at the start of each task), not handed over by a hook;",
+    "  - no capture of what you ask it;",
+    "  - bridge cannot tell its shell from yours, so `bridge approve` cannot refuse it. An approval passphrase (`bridge passphrase set`) still protects approvals.",
+    "To support it fully, add an adapter for it: see ADAPTERS.md.",
+  );
   return lines.join("\n") + "\n";
 }
 
@@ -232,6 +277,12 @@ export async function main(argv: string[], partial: Io = defaultIo): Promise<num
         const adapters = values.agents === undefined ? undefined : adaptersFor(values.agents.split(",").map((x) => x.trim()).filter(Boolean));
         if (adapters?.length === 0) throw new BridgeError("`--agents` needs at least one agent id.", `For example: bridge init --agents ${ADAPTERS.map((a) => a.id).join(",")}`);
         io.out(formatInit(init({ cwd: io.cwd, env: io.env, ...(adapters ? { adapters } : {}) })));
+        return 0;
+      }
+      case "connect": {
+        const { positionals, values } = parse(rest, { name: { type: "string" }, "no-rules": { type: "boolean" } });
+        if (positionals.length !== 1) throw new BridgeError("`bridge connect <id>` needs one agent id.", "For example: bridge connect my-agent --name \"My Agent\".");
+        io.out(formatConnect(connectAgent({ cwd: io.cwd, env: io.env, id: positionals[0]!, name: values.name, rules: !values["no-rules"] })));
         return 0;
       }
       case "mcp": {

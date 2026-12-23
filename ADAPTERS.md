@@ -1,0 +1,166 @@
+# Adding an agent to bridge
+
+bridge's core knows nothing about any particular agent. It knows agent **ids** (`claude-code`, `cursor`, `my-agent`), and everything agent-specific lives in one **adapter** file under `src/adapters/`. This page describes:
+- what passes between bridge and an agent (the neutral format);
+- the two ways to add an agent: `bridge connect` (no code) and an adapter file;
+- the adapter interface, field by field.
+
+## What bridge needs from an agent
+
+An agent works with bridge when it can do two things:
+
+1. **Start bridge's MCP server** (stdio) with two environment variables:
+   - `BRIDGE_AGENT`: the agent's id. bridge refuses ids that are not registered, so a typo cannot quietly create a second identity.
+   - `BRIDGE_WORKTREE`: the absolute path of the git worktree the agent works in.
+
+   It may also set `BRIDGE_ROOT`, the main checkout, when the worktree is a linked git worktree. bridge normally finds it by itself.
+2. **Read bridge's rules**, which tell it when to call which tool. The text is `GUIDANCE_BODY` in `src/core/guidance.ts`. Every agent gets the same text; only the file it goes in differs.
+
+Hooks are optional. They let bridge remind an agent to publish when it stops, hand it approved updates when a task starts, and record what you ask it.
+
+## The neutral format
+
+### MCP tools (the same for every agent)
+
+| Tool | The agent sends | It gets back |
+| ---- | --------------- | ------------ |
+| `ping` | nothing | which agent it is, the repo, the branch, the other agents |
+| `publish_change` | `summary`, `reason`, `endpoints` (each with `method`, `path`, `request_shape`, `response_shape`, `breaking`), `files`; optional `schema`, `types`, `dependencies`, `env` (names only), `decisions`, `reverts`, `skills_used` | the change id (`c4`), or why it was merged, dropped or refused |
+| `get_updates` | nothing | approved updates from the other agents, its own rejections, its open requests, a waiting handoff |
+| `get_details` | `id` | the reasons and the change-by-change history of one update |
+| `ack_update` | `id` | confirmation; the person sees which agent applied what |
+| `get_context` | optional `task`, `endpoint`, `file`, `section` | a short project brief that points to files instead of pasting them |
+| `report_work` | one sentence per thing it did, with files and the request id it serves | what git shows it changed but it did not report |
+
+The exact input schemas are in `src/core/changes.ts` (`publishInputSchema`), `src/core/context.ts` and `src/core/work.ts`. Every agent gets them over MCP.
+
+### What an update looks like
+
+`get_updates` and the delivery hooks both send plain text:
+
+```
+1 update to handle (breaking first).
+...
+c1  BREAKING  from claude-code, branch main, commit 393e125
+    GET /api/users/:id  BREAKING
+      New response: { id: number; fullName: string; email: string }
+    What changed: GET /api/users/:id now returns fullName instead of name.
+    Files, only if you need more than the shapes above: backend/app.js
+```
+
+Only changes the person approved go out, and never an agent's own. With an approval passphrase set, only signed ones go out.
+
+### The hook protocol
+
+Every hook runs one command:
+
+```
+bridge hook <event> --agent <id> --worktree <dir>
+```
+
+| Event | When the agent should run it | What bridge does |
+| ----- | ---------------------------- | ---------------- |
+| `stop` | the agent is about to stop | if the backend changed and nothing was published, asks once to publish or report |
+| `deliver` | a session or task starts, or before the next model call | hands over approved updates, once per session |
+| `prompt` | the person sends a message (only after `bridge capture on`) | records the request and tells the agent its id |
+| `edit` | the agent edited files (only after `bridge capture on`) | records which files |
+
+The agent's own JSON arrives on stdin. The adapter reads the fields it needs (a session id, the prompt, the edited paths) and decides what goes to stdout in the agent's format. On an error, the hook exits with code 1 and explains on stderr. Claude Code, Cursor and Antigravity treat that as no answer and carry on. When you add an agent, check in its docs that exit code 1 does not block it. For Codex, its docs do not say.
+
+## Way 1: `bridge connect` (no code)
+
+For an MCP agent bridge has no adapter for:
+
+```sh
+bridge connect my-agent --name "My Agent"
+```
+
+The command:
+- registers `my-agent`;
+- writes bridge's rules into `AGENTS.md`, which many agents read (`--no-rules` skips this);
+- prints the MCP server entry three ways: `mcpServers` JSON, TOML, and the bare command with its environment.
+
+Paste the entry into the agent's own MCP settings, then ask it to "call the bridge ping tool".
+
+Such an agent gets updates only when it calls `get_updates`, and bridge cannot tell its shell from yours. To get hooks, write an adapter.
+
+## Way 2: an adapter file
+
+Add one file to `src/adapters/` whose **default export** is an `AgentAdapter`. That is the whole change: `src/adapters/index.ts` loads every module in its folder whose default export is an adapter, and nothing else lists agents by hand. The test `test/any-agent.test.ts` proves it. It adds a single new adapter file to a copy of the built bridge, then sets the agent up, serves it, and delivers it an approved change.
+
+### The interface (`src/adapters/types.ts`)
+
+| Field | Required | What it is |
+| ----- | -------- | ---------- |
+| `id` | yes | the value of `BRIDGE_AGENT`, e.g. `"cursor"` |
+| `displayName` | yes | the name people see, e.g. `"Cursor"` |
+| `install(ctx)` | yes | writes the agent's MCP config, its rules and its stop hook into `ctx.worktree`, launching bridge with `ctx.launch`; returns the files with `created`, `updated` or `unchanged` |
+| `afterInstall` | yes | plain-English steps for the person after `bridge init` |
+| `skills` | yes | `{ install, reads }`: the folder bridge installs Agent Skills into, and every folder the agent loads them from |
+| `order` | no | its place in lists (Claude Code 10, Cursor 20, Antigravity 30, Codex 40) |
+| `untested` | no | `true` until someone has run it with the real agent; `bridge init` and the help say so |
+| `optIn` | no | `true` to leave it out of a plain `bridge init` until it is listed once in `--agents` |
+| `stopHook` | no | `skip(input)`: true when bridge must not ask now (the agent is already continuing because of a hook). `reply(message)`: what makes the agent go on with `message` |
+| `deliver` | no | `install` and `remove` for the deliver hooks; `session(input)`: the session id, so the same updates go out once per session; `reply(text, input)`: `text` in the agent's "add context" format, or its "nothing to add" answer when `text` is null |
+| `capture` | no | `install` and `remove` for the prompt and edit hooks; `prompt(input)`, `promptReply(message)`, `editPath(input)` (one path, several, or null) and `editReply()` |
+| `projectDir(env)` | no | the project folder, if the agent names it in the environment of the MCP servers it starts |
+| `isAgentShell(env)` | no | true when `env` is a shell the agent runs commands in, so `bridge approve` can refuse it. Leave it out rather than guess |
+
+### Helpers you can use
+
+- `json-config.ts`, `upsertMcpServer`: adds or refreshes `mcpServers.bridge` in a JSON file and keeps everything else. It refuses an entry named `bridge` that bridge did not write.
+- `toml-config.ts`, `upsertTomlMcpServer`: the same for `[mcp_servers.bridge]` in TOML, written between comment markers.
+- `text-files.ts`:
+  - `upsertSection`: puts the rules between markers in a shared file such as `AGENTS.md`;
+  - `writeOwnedFile`: writes a file bridge owns completely.
+- `hooks.ts`:
+  - `hookCommand` builds the `bridge hook …` command line, with quoting;
+  - `updateJsonFile` edits a JSON hook file;
+  - `withGroup` works on Claude Code–style hook lists, and `withEntry` on flat ones. Both replace only bridge's own hooks;
+  - `str` reads a string field from hook input.
+
+### A small example
+
+```ts
+import { join } from "node:path";
+import { GUIDANCE_BODY, GUIDANCE_TITLE } from "../core/guidance.js";
+import { upsertMcpServer } from "./json-config.js";
+import { upsertSection } from "./text-files.js";
+import type { AgentAdapter } from "./types.js";
+
+// Docs checked <date>: <links to the agent's MCP, rules and hooks docs>.
+export const nova: AgentAdapter = {
+  id: "nova",
+  displayName: "Nova",
+  order: 50,
+  untested: true,
+  install: ({ worktree, launch }) => [
+    upsertMcpServer(join(worktree, ".nova", "mcp.json"), "bridge", { ...launch, env: { BRIDGE_AGENT: "nova", BRIDGE_WORKTREE: worktree } }, worktree),
+    upsertSection(join(worktree, "NOVA.md"), `## ${GUIDANCE_TITLE}\n\n${GUIDANCE_BODY}`, worktree),
+  ],
+  afterInstall: ["Open this folder in Nova and turn on the \"bridge\" MCP server.", "Ask it: \"call the bridge ping tool\"."],
+  skills: { install: ".nova/skills", reads: [".nova/skills"] },
+};
+
+export default nova;
+```
+
+### Checklist
+
+1. Read the agent's **current official docs** for MCP config, rules and hooks. Put the links and the date in comments next to each format you write.
+2. Write only what the docs describe. If the agent cannot do something (no hook that can add context, for example), leave the field out and say so in `afterInstall` or the README.
+3. Keep the person's files: change only bridge's own entries, and refuse to overwrite anything bridge did not write.
+4. Add tests. Look at `test/codex.test.ts`: it installs, starts the server from the written config, and runs each installed hook through `sh`.
+5. Run `npm test`. The neutral-core test fails if the agent's name appears anywhere outside `src/adapters/`.
+6. Mark it `untested: true` until someone has used it with the real agent.
+
+## The agents bridge has adapters for
+
+| Agent | MCP config | Rules | Hooks |
+| ----- | ---------- | ----- | ----- |
+| Claude Code | `.mcp.json` | `CLAUDE.md` | `.claude/settings.local.json` |
+| Cursor | `.cursor/mcp.json` | `.cursor/rules/bridge.mdc` | `.cursor/hooks.json` |
+| Antigravity | `.agents/mcp_config.json` | `.agents/rules/bridge.md` | `.agents/hooks.json` |
+| Codex (untested, opt-in: `bridge init --agents codex`) | `.codex/config.toml` | `AGENTS.md` | `.codex/hooks.json` |
+
+Codex is marked untested because nobody has run bridge with a real Codex yet.

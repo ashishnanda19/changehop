@@ -93,6 +93,7 @@ export const antigravity: AgentAdapter = {
   },
   id: "antigravity",
   displayName: "Antigravity",
+  order: 30,
   install({ worktree, launch }) {
     return [
       // Workspace scope: .agents/mcp_config.json, {"mcpServers": {name: {command, args, env, cwd}}}.
@@ -126,3 +127,5 @@ export const antigravity: AgentAdapter = {
     "Ask the agent: \"call the bridge ping tool\" and allow the tool call when it asks.",
   ],
 };
+
+export default antigravity;

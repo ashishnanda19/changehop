@@ -545,3 +545,16 @@ Small technical decisions, made without asking, with the reason. Newest at the b
 
       The delivery hook is separate from prompt capture and stores no prompt text.
     - **Lanes in the check are decided per agent:** backend when more of its code files look like server code than make API calls. This keeps a frontend's mock server on the frontend side. Lanes decide only when they split the agents into backend and frontend. Folder flags still win. Backend snapshots ignore lanes, so turning lanes on does not create false "unpublished" differences.
+129. **Phase 5: adapters are found, not listed; `bridge connect`; Codex (untested, opt-in).**
+    - **Discovery:** `src/adapters/index.ts` imports every module in its own folder (top-level `await`) and keeps those whose default export has `id`, `displayName` and `install`. Order comes from `order`. A static list would make "one file" really mean two. Loading only bridge's own install folder adds nothing that the static imports did not already run. A duplicate id is an error at start-up.
+    - **Interface additions, made once now:**
+      - `order`;
+      - `untested`, which shows in `bridge init` and the help;
+      - `optIn`, left out of a plain `init` until listed once and refreshed after that;
+      - `editPath` returning several paths, because Codex reports edits as one patch.
+    - **Codex is opt-in because it is untested.** A plain `bridge init` would otherwise add `.codex/` and `AGENTS.md` to every project, built from docs nobody has tried.
+    - **Codex MCP in `.codex/config.toml`:** the docs say project layers load only when trusted, but not outright that they may hold `mcp_servers`. The README gives the user-level `codex mcp add` line as the fallback. The TOML is written between comment markers, with strings in TOML's basic form (JSON escapes plus DEL), and checked with a real TOML parser (Python's tomllib). No TOML library was added.
+    - **Codex edits:** `PostToolUse` with matcher `apply_patch`. The paths come from the patch headers (`*** Add/Update/Delete File:`, `*** Move to:`), resolved against the hook input's `cwd`.
+    - **No `isAgentShell` for Codex:** its docs name no variable for its shells. I left it out rather than guess, as for Cursor. Setting one through `shell_environment_policy.set` in the project file was rejected: it could replace the person's own `set` table, since the closest file wins per key.
+    - **`bridge connect <id>`:** for any MCP agent without an adapter. It registers the id, writes the rules to `AGENTS.md`, and prints the server entry as JSON, TOML and a bare command. It writes nothing into the agent's own settings, because bridge does not know where they are. Ids are 2–32 lowercase letters, digits and dashes. An id that has an adapter is sent to `bridge init --agents`.
+    - **Docs:** the Codex docs moved to learn.chatgpt.com/docs. developers.openai.com/codex redirects there, so it is treated as the official source.

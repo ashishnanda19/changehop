@@ -23,6 +23,7 @@ ${GUIDANCE_BODY}
 export const cursor: AgentAdapter = {
   id: "cursor",
   displayName: "Cursor",
+  order: 20,
   install({ worktree, launch }) {
     return [
       // Project scope: .cursor/mcp.json, {"mcpServers": {name: {type: "stdio", command, args, env}}}.
@@ -120,3 +121,5 @@ export const cursor: AgentAdapter = {
     "In Agent chat, ask: \"call the bridge ping tool\" and click Run tool. Logs: Output panel > MCP Logs.",
   ],
 };
+
+export default cursor;

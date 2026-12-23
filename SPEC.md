@@ -608,3 +608,8 @@ Docs checked 2026-12-23 at learn.chatgpt.com/docs, where developers.openai.com/c
 
 ### Storage
 None.
+
+### As built (differences from the plan above)
+- **`bridge connect` works in a fresh repository.** It does what `bridge init` does when no agent is listed: it creates the database, ignores `.bridge/` in git and takes the first API snapshot. Then it registers the agent.
+- **Hook errors:** a failing hook exits with code 1 and explains on stderr. Claude Code, Cursor and Antigravity treat that as no answer. Codex's docs do not say what a non-zero exit does for most events. ADAPTERS.md says so, and asks anyone adding an agent to check this.
+- **Printed help:** `init` lists "claude-code, cursor, antigravity; codex (untested) only when listed".

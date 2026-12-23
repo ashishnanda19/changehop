@@ -10,6 +10,12 @@ export interface AgentAdapter {
   id: string;
   /** Human-facing name, e.g. "Cursor". */
   displayName: string;
+  /** Where it comes in lists and examples: lower first. Without it, after those that have one. */
+  order?: number;
+  /** Nobody has tried it with the real agent yet. `bridge init` and the help say so. */
+  untested?: true;
+  /** A plain `bridge init` leaves it out until it is listed in `--agents` once; after that it is refreshed like the others. */
+  optIn?: true;
   /** Write this agent's config files into the worktree. */
   install(ctx: InstallContext): FileChange[];
   /** Plain-English steps the person must do after `bridge init`. */
@@ -69,8 +75,8 @@ export interface CaptureHooks {
   prompt(input: Record<string, unknown>): { text: string; conversation: string | null; onlyIfNew: boolean } | null;
   /** What to print after a prompt; `message` is set when a request was recorded. */
   promptReply(message: string | null): string;
-  /** The edited file's path from the edit hook input, or null. */
-  editPath(input: Record<string, unknown>): string | null;
+  /** The edited files' paths from the edit hook input (one, several for a patch, or null). */
+  editPath(input: Record<string, unknown>): string | string[] | null;
   /** What to print after an edit. */
   editReply(): string;
 }

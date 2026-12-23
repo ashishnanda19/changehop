@@ -1,15 +1,45 @@
-import { antigravity } from "./antigravity.js";
-import { claudeCode } from "./claude-code.js";
-import { cursor } from "./cursor.js";
+import { readdirSync } from "node:fs";
+import { dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 import { BridgeError } from "../core/errors.js";
 import type { AgentAdapter, AgentEnv } from "./types.js";
 
+function isAdapter(value: unknown): value is AgentAdapter {
+  const v = value as Partial<AgentAdapter> | null;
+  return typeof v === "object" && v !== null && typeof v.id === "string" && typeof v.displayName === "string" && typeof v.install === "function";
+}
+
 /**
- * Every agent bridge supports. This list is the only place that names them:
- * everything agent-specific is in the agent's own adapter file, and the rest
- * of bridge works with any agent id.
+ * Every module in this folder whose default export is an adapter. Adding an
+ * agent means adding one file here: nothing lists the agents by hand, and the
+ * rest of bridge works with any agent id. Helper modules have no default export.
  */
-export const ADAPTERS: readonly AgentAdapter[] = [claudeCode, cursor, antigravity];
+async function loadAdapters(): Promise<AgentAdapter[]> {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const files = readdirSync(here)
+    .filter((f) => /\.(js|ts)$/.test(f) && !/\.d\.ts$/.test(f) && !/^(index|types)\./.test(f))
+    .sort();
+  const found: AgentAdapter[] = [];
+  for (const file of files) {
+    const mod = (await import(new URL(file, import.meta.url).href)) as { default?: unknown };
+    const adapter = mod.default;
+    if (!isAdapter(adapter)) continue;
+    if (found.some((a) => a.id === adapter.id)) throw new Error(`Two adapters use the id "${adapter.id}" (${file}).`);
+    found.push(adapter);
+  }
+  return found.sort((a, b) => (a.order ?? 1000) - (b.order ?? 1000) || a.id.localeCompare(b.id));
+}
+
+/** Every agent bridge has an adapter for, in their `order`. */
+export const ADAPTERS: readonly AgentAdapter[] = await loadAdapters();
+
+/** The agent ids for help text: "a, b; c (untested) only when listed". */
+export function agentList(): string {
+  const label = (a: AgentAdapter) => `${a.id}${a.untested ? " (untested)" : ""}`;
+  const always = ADAPTERS.filter((a) => !a.optIn).map(label);
+  const listed = ADAPTERS.filter((a) => a.optIn).map(label);
+  return always.join(", ") + (listed.length ? `; ${listed.join(", ")} only when listed` : "");
+}
 
 /** The adapters for these ids, in the order given. Unknown ids are an error that lists the known ones. */
 export function adaptersFor(ids: string[]): AgentAdapter[] {

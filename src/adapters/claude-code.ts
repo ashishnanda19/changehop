@@ -10,6 +10,7 @@ const EDIT_TOOLS = "Write|Edit|MultiEdit|NotebookEdit";
 export const claudeCode: AgentAdapter = {
   id: "claude-code",
   displayName: "Claude Code",
+  order: 10,
   install({ worktree, launch }) {
     return [
       // Project scope: .mcp.json at the project root, {"mcpServers": {name: {type, command, args, env}}}.
@@ -122,3 +123,5 @@ export const claudeCode: AgentAdapter = {
     "Ask it: \"call the bridge ping tool\".",
   ],
 };
+
+export default claudeCode;

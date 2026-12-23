@@ -2,7 +2,7 @@
 
 bridge lets one developer run several coding agents on one git repo. When one agent changes something another depends on, the other gets a short, human-approved update instead of the whole history.
 
-It supports **Claude Code**, **Cursor** and **Antigravity**. Any of them can publish an API change, and every other one receives it once you approve it. bridge tracks each agent separately. Everything runs locally: no accounts, no telemetry.
+It supports **Claude Code**, **Cursor** and **Antigravity**, plus **Codex** (untested; see [Codex](#codex-untested)) and any other MCP agent through [`bridge connect`](#any-other-mcp-agent). Any of them can publish an API change, and every other one receives it once you approve it. bridge tracks each agent separately. Everything runs locally: no accounts, no telemetry.
 
 > **Status:** version 1 plus Features 1–6: dashboard, contract check, lanes, Antigravity and skill suggestions. Feature 6, a vector store, was measured and is not needed. Agents publish API changes, and you review them with `bridge pending` or `bridge dashboard`. Only the ones you approve reach the other agents, merged so that only the final shape arrives. See [PROGRESS.md](PROGRESS.md).
 >
@@ -104,6 +104,42 @@ The configs contain absolute paths to this copy of bridge and to the Node that r
 
 **Already set up for two agents?** Nothing changes until you run `bridge init` again. When you do, it adds Antigravity's two files and registers it, and it refreshes bridge's own section of the rules. Your MCP configs, your own text and all data stay as they are. Antigravity then gets one update per endpoint with the approved API so far, and it tracks its own acknowledgements.
 
+### Codex (untested)
+
+Nobody has run bridge with a real Codex yet. Its adapter was written from Codex's docs (checked 2026-12-23), so tell me what fails. It is not set up by a plain `bridge init`. To add it:
+
+```sh
+bridge init --agents codex
+```
+
+After that, a plain `bridge init` refreshes it too. It writes:
+- `[mcp_servers.bridge]` in `.codex/config.toml`, between `# bridge:start` and `# bridge:end`. The rest of the file is kept.
+- bridge's rules in a marked section of `AGENTS.md`. Cursor and Antigravity may read `AGENTS.md` as well, so they can see the same rules twice. That is harmless.
+- hooks in `.codex/hooks.json`: a reminder to publish (`Stop`), and delivery of approved updates (`SessionStart`, `UserPromptSubmit`). With `bridge capture on`, it also records your prompts and the files in each `apply_patch`.
+
+Then:
+1. Run `codex` in the folder and trust the project. Codex reads a project's `.codex/` files only in trusted projects.
+2. Type `/hooks` and trust bridge's hooks. Codex skips new hooks until you review them.
+3. Type `/mcp`. Codex's docs do not say outright that a project's `config.toml` may add MCP servers. If `bridge` is not listed, add it for your user instead:
+
+   ```sh
+   codex mcp add bridge --env BRIDGE_AGENT=codex --env BRIDGE_WORKTREE="$PWD" -- node /path/to/bridge/bin/bridge.js mcp
+   ```
+
+   That entry goes in your user config, `~/.codex/config.toml`, and points at this one folder for every project. Delete its `[mcp_servers.bridge]` table there when you work elsewhere.
+
+What it cannot do: bridge cannot tell Codex's shell from yours, because Codex's docs name no variable for it. So `bridge approve` cannot refuse Codex. Use an [approval passphrase](#approval-passphrase-optional) if that matters to you.
+
+### Any other MCP agent
+
+```sh
+bridge connect my-agent --name "My Agent"
+```
+
+This registers the agent and writes bridge's rules to `AGENTS.md` (`--no-rules` skips that). It then prints the MCP server entry to paste into the agent's settings, as `mcpServers` JSON, as TOML, and as a bare command with its environment. After that, ask the agent to "call the bridge ping tool".
+
+Such an agent gets updates only when it calls `get_updates`, as the rules tell it to. bridge knows none of its hooks, so it gets no reminder to publish and no delivery at task start. To give it those, write an adapter: one file, described in [ADAPTERS.md](ADAPTERS.md).
+
 ### Worktrees
 
 If your agents work in separate git worktrees, run `bridge init` once in each worktree. Each agent's config records its own worktree, so updates can name the right branch. All worktrees share one database, which lives in the main checkout.
@@ -171,7 +207,8 @@ Setup:
 
 | Command       | What it does                                                    |
 | ------------- | --------------------------------------------------------------- |
-| `bridge init [--agents a,b]` | Set bridge up in the current git repository, for every agent or only those listed |
+| `bridge init [--agents a,b]` | Set bridge up in the current git repository, for every agent or only those listed. Codex only when listed |
+| `bridge connect <id> [--name "Name"] [--no-rules]` | Set up any other MCP agent: registers it, writes the rules to `AGENTS.md`, and prints the server entry to paste into it |
 | `bridge mcp`  | Run the MCP server over stdio. Your agents start this, not you. |
 | `bridge hook stop --agent A --worktree DIR` | Run by an agent's stop hook. Your agents run this, not you. See [Stop hooks](#stop-hooks-a-reminder-to-publish) |
 | `bridge hook deliver --agent A --worktree DIR` | Run by an agent's session and task hooks to hand it approved updates. Your agents run this, not you |
