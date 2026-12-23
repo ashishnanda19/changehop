@@ -1,5 +1,5 @@
 // End-to-end over stdio: the four tools, used by two real server processes,
-// the way Claude Code and Cursor use them.
+// the way Claude Code and Grok Build use them.
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
@@ -220,10 +220,10 @@ describe("the four tools over stdio", () => {
     approveAll(repo);
 
     // Each side sees exactly the other's changes, then acknowledges them all at once.
-    const forCursor = (await cursor("get_updates")).text;
-    expect(forCursor).toContain(`${N} updates to handle`);
-    expect(forCursor).not.toContain("cursor change");
-    const updateIds = [...forCursor.matchAll(/^(c\d+) /gm)].map((m) => m[1]!);
+    const forGrok = (await cursor("get_updates")).text;
+    expect(forGrok).toContain(`${N} updates to handle`);
+    expect(forGrok).not.toContain("cursor change");
+    const updateIds = [...forGrok.matchAll(/^(c\d+) /gm)].map((m) => m[1]!);
     const acks = await Promise.all([
       ...updateIds.map((id) => cursor("ack_update", { id })),
       ...Array.from({ length: N }, () => claude("get_updates")),

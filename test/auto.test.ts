@@ -1,5 +1,5 @@
 // Phase 6 C: manual and automatic modes. A fake `claude` on PATH stands in for the
-// real CLI (see run-helpers.ts); Cursor publishes, Claude Code receives.
+// real CLI (see run-helpers.ts); Grok Build publishes, Claude Code receives.
 import { existsSync, mkdtempSync, readFileSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -249,7 +249,7 @@ describe("automatic mode", () => {
     const plan = await changehop(s.repo, ["mode", "automatic"], s.env, ["no"]);
     expect(plan.out).toContain("A change waits for you, even in automatic mode, when:");
     expect(plan.out).toContain("Claude Code: Claude Code runs on your API key");
-    expect(plan.out).toContain("Cursor: changehop cannot start it");
+    expect(plan.out).toContain("Grok Build: changehop cannot start it");
     expect(plan.out).toContain("Nothing changed: still manual.");
     expect(getMode(s.db)).toBe("manual");
     await changehop(s.repo, ["mode", "automatic"], s.env, ["yes"]);

@@ -7,8 +7,8 @@
  */
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { accessSync, constants, existsSync, mkdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
-import { homedir } from "node:os";
+import { accessSync, constants, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
 import type { AgentAdapter, AgentRunner } from "../adapters/types.js";
 import { formatUpdates } from "../mcp/format.js";
@@ -229,7 +229,7 @@ export function runnerReady(adapter: AgentAdapter, env: Readonly<Record<string, 
     const result = runner.auth((args) => {
       const r = spawnSync(program, args, { env: programEnv(env, program), encoding: "utf8", timeout: 20_000 });
       return { status: r.status, stdout: r.stdout ?? "" };
-    });
+    }, env);
     if (!result.ok) return { ok: false, why: result.why ?? `${adapter.displayName} is not signed in in a way changehop may use.`, fix: "Fix the sign-in, then run this again." };
     login = result.kind;
   }
@@ -269,7 +269,7 @@ export function planRun(db: Db, opts: PlanOptions): RunPlan {
   const brief = briefFor(formatUpdates({ items: [item], dropped: [] }, adapter.id), change, item.id, names(change.fromAgent)?.display_name ?? change.fromAgent, branch);
   const timeoutSec = opts.timeoutSec ?? DEFAULT_RUN_TIMEOUT_SEC;
   const budgetUsd = opts.budgetUsd ?? DEFAULT_RUN_BUDGET_USD;
-  const args = runner.args({ brief, worktree, timeoutSec, budgetUsd, outputFile: join(worktree, ".changehop-run-output.txt") });
+  const args = runner.args({ brief, worktree, timeoutSec, budgetUsd, outputFile: join(worktree, ".changehop-run-output.txt"), scratchDir: "(an empty folder made for the run)" });
   return { adapter, runner, program: ready.program, change, updateId: item.id, branch, worktree, startCommit: null, startNote, brief, args, timeoutSec, budgetUsd, login, firstRun: !termsAccepted(db, adapter.id) };
 }
 
@@ -330,11 +330,19 @@ export async function startRun(db: Db, plan: RunPlan, opts: StartOptions): Promi
   const seq = Number(inserted.lastInsertRowid);
 
   const outputFile = join(plan.worktree, ".changehop-run-output.txt");
-  const args = plan.runner.args({ brief: plan.brief, worktree: plan.worktree, timeoutSec: plan.timeoutSec, budgetUsd: plan.budgetUsd, outputFile });
-  const ran = await runProcess(plan.program, args, plan.worktree, programEnv(env, plan.program), plan.timeoutSec, (pid) => {
-    // So `changehop stop` can find and stop it.
-    db.prepare("UPDATE agent_runs SET pid = ? WHERE seq = ?").run(pid, seq);
-  });
+  // An empty folder outside the worktree for the CLI's own files (see RunContext.scratchDir); removed after the run.
+  const scratchDir = mkdtempSync(join(tmpdir(), "changehop-run-"));
+  const ctx = { brief: plan.brief, worktree: plan.worktree, timeoutSec: plan.timeoutSec, budgetUsd: plan.budgetUsd, outputFile, scratchDir };
+  const args = plan.runner.args(ctx);
+  let ran: ProcessResult;
+  try {
+    ran = await runProcess(plan.program, args, plan.worktree, { ...programEnv(env, plan.program), ...(plan.runner.env?.(ctx) ?? {}) }, plan.timeoutSec, (pid) => {
+      // So `changehop stop` can find and stop it.
+      db.prepare("UPDATE agent_runs SET pid = ? WHERE seq = ?").run(pid, seq);
+    });
+  } finally {
+    rmSync(scratchDir, { recursive: true, force: true });
+  }
   // Stopped meanwhile by `changehop stop` or `changehop undo`, which recorded it: leave the record and the worktree as they are.
   const after = loadRun(db, seq)!;
   if (after.finishedAt) return { run: after, agentOk: false, summary: after.summary ?? "", files: [], verify: null, stderrTail: "", stopped: true };

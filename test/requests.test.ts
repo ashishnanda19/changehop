@@ -117,7 +117,7 @@ describe("capturing what the person asked, only with consent", () => {
     expect(agent!.requests.map((q) => [q.id, q.text, q.source])).toEqual([["q1", "Add a nickname to users.", "hook"]]);
   });
 
-  it("answers Cursor with continue, and records nothing while capture is off", async () => {
+  it("answers Grok Build with continue, and records nothing while capture is off", async () => {
     const { repo, db } = setup({ capture: false });
     const r = await hook(repo, "prompt", "cursor", { conversation_id: "c1", prompt: "Show nicknames." });
     expect(JSON.parse(r.out)).toEqual({ continue: true });
@@ -152,7 +152,7 @@ describe("capturing what the person asked, only with consent", () => {
   it("lets the person type a request in", async () => {
     const { repo, db } = setup({ capture: false });
     const r = await cli(repo, ["request", "add", "--agent", "cursor", "Show", "the", "nickname."]);
-    expect(r.out).toContain("Recorded q1 for Cursor");
+    expect(r.out).toContain("Recorded q1 for Grok Build");
     expect(workView(db).flatMap((a) => a.requests.map((q) => [q.text, q.source]))).toEqual([["Show the nickname.", "typed"]]);
   });
 
@@ -199,7 +199,7 @@ describe("what the agent did, against what was asked", () => {
     const { repo, db } = await extraChange([{ did: "Added nickname to users in the store.", files: ["backend/store.js"], request: "q1" }]);
     const { waitingFlagsSection, requestsBody } = await import("../src/dashboard/render.js");
     const { toString } = await import("../src/dashboard/html.js");
-    const names = (id: string) => ({ "claude-code": "Claude Code", cursor: "Cursor", antigravity: "Antigravity" })[id] ?? id;
+    const names = (id: string) => ({ "claude-code": "Claude Code", cursor: "Grok Build", antigravity: "Antigravity" })[id] ?? id;
     const waiting = toString(waitingFlagsSection(workView(db), names)).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
     expect(waiting).toContain("Work nobody asked for");
     expect(waiting).toContain("README.md changed after q1, but Claude Code did not say why.");
@@ -227,7 +227,7 @@ describe("what the agent did, against what was asked", () => {
     recordRequest(db, { agentId: "cursor", worktree: repo, text: "Add pagination.", source: "typed" });
     expect(workView(db).find((a) => a.agentId === "cursor")!.flags).toEqual([]);
     recordRequest(db, { agentId: "cursor", worktree: repo, text: "Now something else.", source: "typed" });
-    expect(workView(db).find((a) => a.agentId === "cursor")!.flags).toEqual([{ kind: "no-work", request: "q1", text: 'Cursor reported no work for q1 ("Add pagination."), and git shows no change after it.' }]);
+    expect(workView(db).find((a) => a.agentId === "cursor")!.flags).toEqual([{ kind: "no-work", request: "q1", text: 'Grok Build reported no work for q1 ("Add pagination."), and git shows no change after it.' }]);
   });
 
   it("in a shared checkout, gives a file to an agent only if its edit hook saw it", async () => {
@@ -241,7 +241,7 @@ describe("what the agent did, against what was asked", () => {
     writeFile(join(repo, "notes.txt"), "z\n");
     const view = workView(db);
     expect(view.find((a) => a.agentId === "claude-code")!.flags.map((f) => f.text)).toEqual(["backend/store.js changed after q1, but Claude Code did not say why."]);
-    expect(view.find((a) => a.agentId === "cursor")!.flags.map((f) => f.text)).toEqual(["frontend/app.js changed after q2, but Cursor did not say why."]);
+    expect(view.find((a) => a.agentId === "cursor")!.flags.map((f) => f.text)).toEqual(["frontend/app.js changed after q2, but Grok Build did not say why."]);
     const { unattributed } = await import("../src/core/work.js").then((m) => m.checkoutChanges(db, repo));
     expect(unattributed).toEqual(["notes.txt"]);
   });
@@ -250,7 +250,7 @@ describe("what the agent did, against what was asked", () => {
     const { repo, db } = setup();
     recordRequest(db, { agentId: "cursor", worktree: repo, text: "Do a thing.", source: "typed" });
     const call = tool(db, repo, "claude-code");
-    expect(call("report_work", { items: [{ did: "Did it.", files: ["README.md"], request: "q1" }] })).toContain("q1 is Cursor's request, not yours");
+    expect(call("report_work", { items: [{ did: "Did it.", files: ["README.md"], request: "q1" }] })).toContain("q1 is Grok Build's request, not yours");
     expect(call("report_work", { items: [{ did: "Set password=supersecretvalue123 in config.", files: ["README.md"], request: null }] })).toMatch(/looks like it contains/);
     expect(db.prepare("SELECT count(*) AS n FROM work_reports").get()).toEqual({ n: 0 });
     expect(() => reportWork({ db, agentId: "claude-code", worktree: repo }, { items: [{ did: "x", files: ["../outside.txt"], request: null }] })).toThrow(/inside the repository/);

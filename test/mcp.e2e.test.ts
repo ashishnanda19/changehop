@@ -65,7 +65,7 @@ describe("MCP server over stdio", () => {
     expect(a.text).toContain(`Repo root: ${repo}`);
     expect(a.text).toContain(join(repo, ".changehop", "changehop.db"));
     expect(a.text).toContain("branch main");
-    expect(b.text).toContain("You are: cursor (Cursor)");
+    expect(b.text).toContain("You are: cursor (Grok Build)");
 
     // After both have pinged, each sees the other as connected.
     const again = await ping(cursor.client);

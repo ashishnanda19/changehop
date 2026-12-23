@@ -1,4 +1,4 @@
-// changehop init writes the agent rules: a CLAUDE.md section and a Cursor .mdc rule.
+// changehop init writes the agent rules: a CLAUDE.md section and a Grok Build .mdc rule.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -50,8 +50,8 @@ describe("CLAUDE.md rule", () => {
   });
 });
 
-describe("Cursor rule", () => {
-  it("writes an always-applied .mdc rule telling Cursor to get, apply and ack updates", () => {
+describe("Grok Build rule", () => {
+  it("writes an always-applied .mdc rule telling Grok Build to get, apply and ack updates", () => {
     const repo = makeRepo();
     init({ cwd: repo, env: {}, launch });
     const text = read(join(repo, ".cursor", "rules", "changehop.mdc"));
@@ -69,7 +69,7 @@ describe("Cursor rule", () => {
     expect(read(join(repo, ".cursor", "rules", "changehop.mdc"))).toBe("my own rule\n");
   });
 
-  it("leaves the user's other Cursor rules alone", () => {
+  it("leaves the user's other Grok Build rules alone", () => {
     const repo = makeRepo();
     writeFile(join(repo, ".cursor", "rules", "style.mdc"), "---\nalwaysApply: true\n---\nmine\n");
     init({ cwd: repo, env: {}, launch });

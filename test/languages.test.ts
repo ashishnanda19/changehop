@@ -23,7 +23,7 @@ function setup() {
   git(repo, "commit", "-q", "-m", "app");
   init({ cwd: repo, env: {}, launch, adapters: [] });
   const db = openDatabase(join(repo, ".changehop", "changehop.db"));
-  db.prepare("INSERT INTO agents (id, display_name, registered_at) VALUES ('claude-code', 'Claude Code', '2026-12-23T00:00:00Z'), ('cursor', 'Cursor', '2026-12-23T00:00:00Z')").run();
+  db.prepare("INSERT INTO agents (id, display_name, registered_at) VALUES ('claude-code', 'Claude Code', '2026-12-23T00:00:00Z'), ('cursor', 'Grok Build', '2026-12-23T00:00:00Z')").run();
   return { repo, db };
 }
 

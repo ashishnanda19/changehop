@@ -20,7 +20,7 @@ function setup() {
   const repo = makeRepo();
   const db = openDatabase(join(repo, ".changehop", "changehop.db"), { create: true });
   registerAgent(db, "claude-code", "Claude Code");
-  registerAgent(db, "cursor", "Cursor");
+  registerAgent(db, "cursor", "Grok Build");
   const as = (agentId: string) => ({ db, agentId, worktree: repo, root: repo });
   return { repo, db, as };
 }

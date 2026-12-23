@@ -1,0 +1,168 @@
+// Phase 8, item 1 and 2: Grok Build is now Grok Build. One agent (stored id "cursor"),
+// two surfaces: the desktop app reads .cursor/, the terminal `grok` reads .grok/
+// and, for compatibility, other agents' files too (SPEC, Phase 8).
+import { cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import { adaptersFor, agentList } from "../src/adapters/index.js";
+import { main, type Io } from "../src/cli/main.js";
+import { approveChange, publishChange } from "../src/core/changes.js";
+import { openDatabase } from "../src/core/db.js";
+import { init } from "../src/core/init.js";
+import { listAgents } from "../src/core/agents.js";
+import { git, makeRepo, tempDir, writeFile } from "./helpers.js";
+
+const launch = { command: process.execPath, args: ["/opt/my tools/changehop/bin/changehop.js", "mcp"] };
+const read = (repo: string, file: string) => readFileSync(join(repo, file), "utf8");
+
+const rename = {
+  summary: "Users now have fullName instead of name.",
+  reason: "Product wants full names.",
+  endpoints: [{ method: "GET", path: "/api/users/:id", request_shape: "none", response_shape: "{ id: number; fullName: string }", breaking: true }],
+  files: ["backend/app.js"],
+};
+
+function setup() {
+  const repo = makeRepo();
+  writeFile(join(repo, "backend/app.js"), "// app\n");
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "app");
+  init({ cwd: repo, env: {}, launch });
+  const db = openDatabase(join(repo, ".changehop", "changehop.db"));
+  return { repo, db };
+}
+
+async function hook(repo: string, args: string[], input: unknown, env: Record<string, string> = {}) {
+  let out = "";
+  let err = "";
+  const code = await main(["hook", ...args, "--worktree", repo], { cwd: repo, env, out: (t) => (out += t), err: (t) => (err += t), readInput: async () => JSON.stringify(input) } as Io);
+  return { code, out: out.trim(), err };
+}
+
+/** The environment `grok` gives every hook it runs (docs: Hooks, Runner-injected variables). */
+const inGrok = { GROK_HOOK_EVENT: "post_tool_use", GROK_SESSION_ID: "g1", GROK_WORKSPACE_ROOT: "/w", CLAUDE_PROJECT_DIR: "/w" };
+
+describe("Grok Build, formerly Grok Build", () => {
+  it("is called Grok Build, answers to grok-build and grok, and keeps the stored id cursor", () => {
+    const [byNew] = adaptersFor(["grok-build"]);
+    const [byShort] = adaptersFor(["grok"]);
+    const [byOld] = adaptersFor(["cursor"]);
+    expect(byNew!.id).toBe("cursor");
+    expect(byShort).toBe(byNew);
+    expect(byOld).toBe(byNew);
+    expect(byNew!.displayName).toBe("Grok Build");
+    expect(agentList()).toContain("grok-build");
+    expect(agentList()).not.toMatch(/\bcursor\b/);
+  });
+
+  it("init writes the terminal's own files and keeps the desktop app's .cursor files", () => {
+    const { repo, db } = setup();
+    expect(listAgents(db).find((a) => a.id === "cursor")?.displayName).toBe("Grok Build");
+    // Desktop app: unchanged format.
+    const mcp = JSON.parse(read(repo, ".cursor/mcp.json"));
+    expect(mcp.mcpServers.changehop.env.CHANGEHOP_AGENT).toBe("cursor");
+    expect(existsSync(join(repo, ".cursor/rules/changehop.mdc"))).toBe(true);
+    // Terminal: MCP in .grok/config.toml, so grok never takes Claude Code's .mcp.json entry.
+    const toml = read(repo, ".grok/config.toml");
+    expect(toml).toContain("[mcp_servers.changehop]");
+    expect(toml).toContain('CHANGEHOP_AGENT = "cursor"');
+    // Terminal hooks: grok's own format, marked as the terminal surface.
+    const hooks = JSON.parse(read(repo, ".grok/hooks/changehop.json"));
+    const stop = hooks.hooks.Stop[0].hooks[0];
+    expect(stop.type).toBe("command");
+    expect(stop.command).toMatch(/hook stop --agent cursor --surface terminal --worktree /);
+    expect(hooks.hooks.PostToolUse[0].hooks[0].command).toMatch(/hook deliver --agent cursor --surface terminal /);
+    // Terminal rules.
+    expect(read(repo, ".grok/rules/changehop.md")).toContain("changehop: keep the other agents in sync");
+  });
+
+  it("an old Grok Build setup keeps working: its hooks and server entry still name cursor", async () => {
+    const { repo } = setup();
+    const desktopHooks = JSON.parse(read(repo, ".cursor/hooks.json"));
+    expect(desktopHooks.hooks.stop[0].command).toMatch(/hook stop --agent cursor --worktree /);
+    expect(desktopHooks.hooks.stop[0].command).not.toContain("--surface");
+    const r = await hook(repo, ["stop", "--agent", "cursor"], { status: "completed", loop_count: 0 });
+    expect(r.code).toBe(0);
+  });
+
+  it("inside grok, Claude Code's and the desktop app's hooks do nothing, so updates go to the right agent", async () => {
+    const { repo, db } = setup();
+    const c = publishChange({ db, agentId: "antigravity", worktree: repo, root: repo }, rename).change;
+    approveChange(db, c.seq);
+    // grok runs .claude/settings.local.json hooks: Claude Code's delivery must not fire.
+    const claude = await hook(repo, ["deliver", "--agent", "claude-code"], { sessionId: "g1" }, inGrok);
+    expect(claude.code).toBe(0);
+    expect(claude.out).toBe("");
+    // grok runs .cursor/hooks.json too: the desktop app's format would be wrong there.
+    const desktop = await hook(repo, ["deliver", "--agent", "cursor"], { sessionId: "g1" }, inGrok);
+    expect(desktop.out).toBe("");
+    // Grok's own hook delivers, in grok's format.
+    const own = await hook(repo, ["deliver", "--agent", "cursor", "--surface", "terminal"], { sessionId: "g1", hookEventName: "post_tool_use" }, inGrok);
+    const reply = JSON.parse(own.out);
+    expect(reply.hookSpecificOutput.hookEventName).toBe("PostToolUse");
+    expect(reply.hookSpecificOutput.additionalContext).toContain("fullName");
+    // Claude Code still gets its own update later, in Claude Code.
+    const later = await hook(repo, ["deliver", "--agent", "claude-code"], { session_id: "s1", hook_event_name: "SessionStart" });
+    expect(later.out).toContain("fullName");
+  });
+
+  it("grok's stop hook asks in grok's format, and not twice in one turn", async () => {
+    // The demo app, then a field renamed in the backend that nobody published.
+    const repo = tempDir("changehop-grok-stop-");
+    cpSync(fileURLToPath(new URL("../demo/", import.meta.url)), repo, { recursive: true, filter: (src) => !src.includes("node_modules") });
+    git(repo, "init", "-q", "-b", "main");
+    git(repo, "add", "-A");
+    git(repo, "commit", "-q", "-m", "demo");
+    init({ cwd: repo, env: {}, launch });
+    const store = join(repo, "backend/store.js");
+    writeFileSync(store, readFileSync(store, "utf8").replace(/\bname: "/g, 'fullName: "').replace("{ id: nextUserId++, name, email }", "{ id: nextUserId++, fullName: name, email }"));
+    const asked = await hook(repo, ["stop", "--agent", "cursor", "--surface", "terminal"], { stopHookActive: false, reason: "end_turn" }, inGrok);
+    const reply = JSON.parse(asked.out);
+    expect(reply.decision).toBe("block");
+    expect(reply.reason).toContain("publish_change");
+    expect((await hook(repo, ["stop", "--agent", "cursor", "--surface", "terminal"], { stopHookActive: true, reason: "end_turn" }, inGrok)).out).toBe("");
+    expect((await hook(repo, ["stop", "--agent", "cursor", "--surface", "terminal"], { stopHookActive: false, reason: "shutdown" }, inGrok)).out).toBe("");
+  });
+
+  it("changehop remove takes the terminal's files out again", async () => {
+    const { repo } = setup();
+    let out = "";
+    const code = await main(["remove"], { cwd: repo, env: {}, interactive: true, color: false, out: (t) => (out += t), err: (t) => (out += t), ask: async () => "n" } as Io);
+    expect(code).toBe(0);
+    expect(existsSync(join(repo, ".grok"))).toBe(false);
+  });
+});
+
+describe("changehop run for Grok Build (untested with the real grok)", () => {
+  const runner = adaptersFor(["grok-build"])[0]!.runner!;
+
+  it("runs grok -p headless, with edits but no shell or web, in the worktree", () => {
+    const args = runner.args({ brief: "Apply c1.", worktree: "/w/t", timeoutSec: 600, budgetUsd: 2, outputFile: "/w/t/out.txt", scratchDir: "/tmp/s" });
+    expect(runner.program).toBe("grok");
+    expect(runner.untested).toBe(true);
+    expect(args.slice(0, 2)).toEqual(["-p", "Apply c1."]);
+    for (const flag of ["--cwd", "--output-format", "--always-approve", "--trust", "--disallowed-tools", "--max-turns", "--no-auto-update"]) expect(args).toContain(flag);
+    expect(args[args.indexOf("--cwd") + 1]).toBe("/w/t");
+    expect(args[args.indexOf("--output-format") + 1]).toBe("json");
+    expect(args[args.indexOf("--disallowed-tools") + 1]).toBe("run_terminal_cmd,web_search,web_fetch");
+  });
+
+  it("uses only an API key: an empty GROK_HOME of its own, so grok has no login to fall back on", () => {
+    const home = tempDir("changehop-grok-home-");
+    const env = runner.env!({ brief: "b", worktree: "/w/t", timeoutSec: 600, budgetUsd: 2, outputFile: "/w/t/out.txt", scratchDir: home });
+    // The run's own empty folder: never ~/.grok, so grok has no stored login and uses XAI_API_KEY.
+    expect(env.GROK_HOME).toBe(home);
+    expect(env.GROK_DISABLE_AUTOUPDATER).toBe("1");
+    expect(runner.auth!(() => ({ status: 0, stdout: "" }), {}).ok).toBe(false);
+    expect(runner.auth!(() => ({ status: 0, stdout: "" }), { XAI_API_KEY: "set" }).ok).toBe(true);
+  });
+
+  it("reads grok's JSON result: text, stop reason and cost", () => {
+    const done = runner.parse({ stdout: JSON.stringify({ text: "Updated the frontend.", stopReason: "end_turn", total_cost_usd: 0.0127 }), exitCode: 0, outputFileText: null });
+    expect(done).toEqual({ ok: true, summary: "Updated the frontend.", costUsd: 0.0127 });
+    const cut = runner.parse({ stdout: JSON.stringify({ text: "Ran out of turns.", stopReason: "max_turns" }), exitCode: 0, outputFileText: null });
+    expect(cut.ok).toBe(false);
+    expect(runner.parse({ stdout: "not json", exitCode: 1, outputFileText: null }).ok).toBe(false);
+  });
+});

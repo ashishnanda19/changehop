@@ -9,7 +9,7 @@ import { tempDir } from "./helpers.js";
 function setup(): Db {
   const db = openDatabase(join(tempDir(), "changehop.db"), { create: true });
   registerAgent(db, "claude-code", "Claude Code");
-  registerAgent(db, "cursor", "Cursor");
+  registerAgent(db, "cursor", "Grok Build");
   return db;
 }
 
@@ -39,7 +39,7 @@ describe("schema", () => {
     const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all() as Array<{ name: string }>)
       .map((t) => t.name)
       .filter((n) => !n.startsWith("sqlite_"));
-    expect(tables).toEqual(["acks", "agent_runs", "agents", "api_snapshots", "approval_key", "auto_decisions", "change_endpoints", "change_files", "change_items", "change_requirements", "change_reverts", "change_skills", "change_warnings", "changes", "decisions", "deliveries", "file_edits", "handoffs", "hook_prompts", "project_commands", "requests", "requirements", "settings", "skill_installs", "skill_sources", "verify_runs", "work_items", "work_reports"]);
+    expect(tables).toEqual(["acks", "agent_runs", "agents", "api_snapshots", "approval_key", "auto_decisions", "change_endpoints", "change_files", "change_items", "change_requirements", "change_reverts", "change_skills", "change_warnings", "changes", "decisions", "deliveries", "file_edits", "handoffs", "hook_prompts", "hook_runs", "project_commands", "requests", "requirements", "settings", "skill_installs", "skill_sources", "verify_runs", "work_items", "work_reports"]);
     db.close();
   });
 
@@ -110,7 +110,7 @@ describe("schema", () => {
     const old = new DatabaseSync(path);
     old.exec(MIGRATIONS[0]!);
     old.exec("PRAGMA user_version = 1");
-    old.exec("INSERT INTO agents VALUES ('cursor', 'Cursor', 'then', NULL)");
+    old.exec("INSERT INTO agents VALUES ('cursor', 'Grok Build', 'then', NULL)");
     old.close();
 
     const db = openDatabase(path);

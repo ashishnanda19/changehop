@@ -51,7 +51,7 @@ describe("approved changes an agent has not picked up", () => {
       const io: Io = { cwd: repo, env: {}, interactive: false, color: false, out: (t) => (out += t), err: (t) => (out += t) };
       await main([cmd], io);
       expect(out).toContain("Approved but not picked up yet:");
-      expect(out).toContain(`Cursor has not picked up ${c.id} (breaking, approved 3 hours ago). It last connected just now.`);
+      expect(out).toContain(`Grok Build has not picked up ${c.id} (breaking, approved 3 hours ago). It last connected just now.`);
       expect(out).toContain(`Antigravity has not picked up ${c.id} (breaking, approved 3 hours ago). It has never connected to changehop.`);
     }
   });

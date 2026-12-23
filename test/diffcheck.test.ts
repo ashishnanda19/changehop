@@ -33,7 +33,7 @@ function setup() {
   git(repo, "commit", "-q", "-m", "app");
   const db = openDatabase(join(repo, ".changehop", "changehop.db"), { create: true });
   registerAgent(db, "claude-code", "Claude Code");
-  registerAgent(db, "cursor", "Cursor");
+  registerAgent(db, "cursor", "Grok Build");
   const edit = (file: string, from: string, to: string) => {
     const path = join(repo, file);
     writeFileSync(path, readFileSync(path, "utf8").replace(from, to));

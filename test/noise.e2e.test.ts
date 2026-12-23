@@ -1,5 +1,5 @@
 // Step 4 end to end: Claude Code iterates on an endpoint over MCP, the human
-// approves in the CLI, and Cursor receives only the final shape.
+// approves in the CLI, and Grok Build receives only the final shape.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -71,7 +71,7 @@ const endpoint = (response_shape: string, breaking: boolean) => ({
 });
 
 describe("done when: only the final shape arrives", () => {
-  it("three iterations reach Cursor as one update with the last shape", async () => {
+  it("three iterations reach Grok Build as one update with the last shape", async () => {
     const { repo, edit } = setup();
     const claude = await agent("claude-code", repo);
     const cursor = await agent("cursor", repo);
@@ -129,7 +129,7 @@ describe("done when: only the final shape arrives", () => {
     expect((await cursor("get_updates")).text).toContain("No new updates");
   });
 
-  it("a change and its undo never reach Cursor, and the human sees why", async () => {
+  it("a change and its undo never reach Grok Build, and the human sees why", async () => {
     const { repo, edit } = setup();
     const claude = await agent("claude-code", repo);
     const cursor = await agent("cursor", repo);
@@ -158,7 +158,7 @@ describe("done when: only the final shape arrives", () => {
     const updates = await cursor("get_updates");
     expect(updates.text).toContain("No new updates.");
     expect(updates.text).toContain("- c2 undid c1, which you never applied, so nothing changed for you.");
-    expect(await changehop(repo, ["show", "c1"])).toContain("Handled by: Cursor (skipped: undone before they applied it)");
+    expect(await changehop(repo, ["show", "c1"])).toContain("Handled by: Grok Build (skipped: undone before they applied it)");
   });
 
   it("the agent and the human are told about a route that changed but was not published", async () => {
@@ -179,7 +179,7 @@ describe("done when: only the final shape arrives", () => {
     expect(pending).toContain("? POST /api/users changed in backend/app.js (line 6) but is not in endpoints.");
   });
 
-  it("Cursor on its own branch, without the backend commit, is told the files are not in its checkout", async () => {
+  it("Grok Build on its own branch, without the backend commit, is told the files are not in its checkout", async () => {
     const { repo, edit } = setup();
     const frontend = join(repo, "..", `${repo.split("/").pop()}-frontend`);
     git(repo, "worktree", "add", "-q", "-b", "frontend", frontend, "HEAD");

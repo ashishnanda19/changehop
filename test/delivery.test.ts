@@ -78,7 +78,7 @@ describe("changehop init installs delivery hooks, separate from capture", () => 
 });
 
 describe("delivering approved updates", () => {
-  it("Cursor gets the update once per session, at session start or after its first tool call", async () => {
+  it("Grok Build gets the update once per session, at session start or after its first tool call", async () => {
     const { repo, db, publishApproved } = setup();
     expect((await hook(repo, "cursor", { session_id: "s1", hook_event_name: "sessionStart" })).out).toBe("{}");
     const c = publishApproved();
@@ -181,6 +181,6 @@ describe("approved but not picked up, after a hook delivered it", () => {
     const { repo, publishApproved } = setup();
     publishApproved();
     await hook(repo, "cursor", { session_id: "s1" });
-    expect((await cli(repo, ["pending"])).out).toMatch(/Cursor has not picked up c1 \(breaking, approved just now\)\. It has never connected to changehop\. Its hook delivered it just now; not acknowledged yet\./);
+    expect((await cli(repo, ["pending"])).out).toMatch(/Grok Build has not picked up c1 \(breaking, approved just now\)\. It has never connected to changehop\. Its hook delivered it just now; not acknowledged yet\./);
   });
 });

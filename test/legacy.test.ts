@@ -70,14 +70,14 @@ describe("a project set up by bridge, changehop's old name", () => {
     expect(log.out).toContain("Users get fullName.");
     expect(existsSync(join(repo, ".changehop"))).toBe(false);
 
-    // Cursor starts the server exactly as bridge's config says: bin/bridge.js, BRIDGE_AGENT.
+    // Grok Build starts the server exactly as bridge's config says: bin/bridge.js, BRIDGE_AGENT.
     const entry = JSON.parse(readFileSync(join(repo, ".cursor", "mcp.json"), "utf8")).mcpServers.bridge;
     expect(entry.env.BRIDGE_AGENT).toBe("cursor");
     const client = new Client({ name: "cursor", version: "0" });
     await client.connect(new StdioClientTransport({ command: entry.command, args: entry.args, env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", ...entry.env }, stderr: "pipe" }));
     clients.push(client);
     const ping = ((await client.callTool({ name: "ping", arguments: {} })).content as Array<{ text: string }>)[0]!.text;
-    expect(ping).toContain("You are: cursor (Cursor)");
+    expect(ping).toContain("You are: cursor (Grok Build)");
     expect(ping).toContain(join(".bridge", "bridge.db"));
 
     // An old hook command still runs.

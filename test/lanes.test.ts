@@ -77,8 +77,8 @@ async function dashboardFor(db: Db, repo: string) {
   return (path: string) => send(path, cookie).then((r) => r.body);
 }
 
-describe("done when: an edit published by Cursor in a backend folder raises a warning", () => {
-  it("warns in the CLI, the dashboard and Cursor's own reply, and still publishes", async () => {
+describe("done when: an edit published by Grok Build in a backend folder raises a warning", () => {
+  it("warns in the CLI, the dashboard and Grok Build's own reply, and still publishes", async () => {
     const { repo, db, publish, edit, changehop } = setup();
     edit("backend/app.js");
     const result = publish("cursor", change(["backend/app.js"]));
@@ -218,11 +218,11 @@ describe("changehop lanes", () => {
     edit("backend/app.js", wt);
 
     const r = await changehop(["lanes"]);
-    expect(r.out).toContain("  Claude Code: backend/\n  Cursor: frontend/\n");
+    expect(r.out).toContain("  Claude Code: backend/\n  Grok Build: frontend/\n");
     expect(r.out).toContain(`Uncommitted edits in ${wt} (branch cursor-work):`);
     expect(r.out).toContain("backend/ (Claude Code's lane): backend/app.js");
-    expect(r.out).toContain("! 1 uncommitted file in backend/ (Claude Code's lane), on branch cursor-work, where only Cursor has published.");
-    expect(r.out).toContain("Only Cursor has published from this branch, but a person or another tool could have made these edits; changehop cannot tell.");
+    expect(r.out).toContain("! 1 uncommitted file in backend/ (Claude Code's lane), on branch cursor-work, where only Grok Build has published.");
+    expect(r.out).toContain("Only Grok Build has published from this branch, but a person or another tool could have made these edits; changehop cannot tell.");
     expect(r.out).toContain(`Uncommitted edits in ${repo} (branch main):`);
     expect(r.out).toContain("No uncommitted edits.");
 
@@ -232,7 +232,7 @@ describe("changehop lanes", () => {
     const agents = await get("/agents");
     expect(agents).toContain("<strong>Claude Code:</strong> backend/");
     expect(agents).toContain("1 file in backend/ (Claude Code)");
-    expect(agents).toContain("where only Cursor has published.");
+    expect(agents).toContain("where only Grok Build has published.");
   });
 
   it("explains a broken config", async () => {
@@ -247,7 +247,7 @@ describe("the database", () => {
     const old = new DatabaseSync(path);
     for (const m of MIGRATIONS.slice(0, 5)) old.exec(m);
     old.exec("PRAGMA user_version = 5");
-    old.exec("INSERT INTO agents VALUES ('cursor', 'Cursor', 'then', NULL)");
+    old.exec("INSERT INTO agents VALUES ('cursor', 'Grok Build', 'then', NULL)");
     old.exec(
       `INSERT INTO changes (from_agent, summary, reason, status, created_at, git_branch) VALUES ('cursor', 's', 'r', 'pending', 'then', 'main')`,
     );

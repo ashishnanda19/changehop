@@ -18,10 +18,10 @@ function quote(word: string): string {
 
 export type HookEvent = "stop" | "prompt" | "edit" | "deliver";
 
-/** The command an agent's hook runs: `changehop hook <event>` for this agent and worktree. */
-export function hookCommand(launch: LaunchCommand, event: HookEvent, agentId: string, worktree: string): string {
+/** The command an agent's hook runs: `changehop hook <event>` for this agent (and one of its other programs) and worktree. */
+export function hookCommand(launch: LaunchCommand, event: HookEvent, agentId: string, worktree: string, surface?: string): string {
   const bin = launch.args.slice(0, -1); // launch ends with "mcp"
-  return [quote(launch.command), ...bin.map(quote), "hook", event, "--agent", agentId, "--worktree", quote(worktree)].join(" ");
+  return [quote(launch.command), ...bin.map(quote), "hook", event, "--agent", agentId, ...(surface ? ["--surface", surface] : []), "--worktree", quote(worktree)].join(" ");
 }
 
 export function stopHookCommand(launch: LaunchCommand, agentId: string, worktree: string): string {

@@ -8,8 +8,22 @@ import type { LaunchCommand } from "../core/self.js";
 export interface AgentAdapter {
   /** Value of CHANGEHOP_AGENT for this agent, e.g. "cursor". */
   id: string;
-  /** Human-facing name, e.g. "Cursor". */
+  /** Human-facing name, e.g. "Grok Build". */
   displayName: string;
+  /**
+   * Other names a person may type for this agent, the first shown in help.
+   * For an agent renamed by its vendor: the stored id stays, the new name is
+   * typed (Grok Build keeps the id "cursor").
+   */
+  aliases?: readonly string[];
+  /**
+   * Further programs of the same agent that read their own config and run
+   * hooks in their own format (Grok Build's terminal, `grok`). `install`
+   * writes their files too. Their hook commands carry `--surface <id>`.
+   */
+  surfaces?: readonly AgentSurface[];
+  /** What to try when a hook has never run, for `changehop doctor`. */
+  hookHelp?: string;
   /** Where it comes in lists and examples: lower first. Without it, after those that have one. */
   order?: number;
   /** Nobody has tried it with the real agent yet. `changehop init` and the help say so. */
@@ -59,6 +73,24 @@ export interface AgentAdapter {
   runner?: AgentRunner;
 }
 
+/**
+ * One more program of an agent (see AgentAdapter.surfaces). Hooks run by
+ * another agent's program for compatibility do nothing: the core asks every
+ * surface whether it is the program running the hook.
+ */
+export interface AgentSurface {
+  /** Value of `--surface`, e.g. "terminal". */
+  id: string;
+  displayName: string;
+  /** True when `env` is a hook started by this program. */
+  runsHooks(env: AgentEnv): boolean;
+  stopHook?: StopHook;
+  capture?: Pick<CaptureHooks, "prompt" | "promptReply" | "editPath" | "editReply">;
+  deliver?: Pick<DeliverHooks, "session" | "reply">;
+  /** What to try when one of its hooks has never run, for `changehop doctor`. */
+  hookHelp?: string;
+}
+
 /** What changehop gives a runner to build the command line. */
 export interface RunContext {
   brief: string;
@@ -68,6 +100,8 @@ export interface RunContext {
   budgetUsd: number;
   /** A file the CLI may write its final message to. */
   outputFile: string;
+  /** An empty folder made for this run, outside the worktree, removed afterwards. */
+  scratchDir: string;
 }
 
 /** What the agent's CLI printed, for `parse`. */
@@ -87,9 +121,11 @@ export interface AgentRunner {
    * Is the CLI signed in in a way changehop may use? Runs the CLI's own status
    * command through `run` and returns only the kind of login, never the account.
    */
-  auth?(run: (args: string[]) => { status: number | null; stdout: string }): { ok: boolean; kind: string; why?: string };
+  auth?(run: (args: string[]) => { status: number | null; stdout: string }, env: AgentEnv): { ok: boolean; kind: string; why?: string };
   /** The arguments after the program name. */
   args(ctx: RunContext): string[];
+  /** Extra environment for the CLI, on top of the person's own (without changehop's variables). */
+  env?(ctx: RunContext): Record<string, string>;
   /** Did the run succeed, a short summary, and its cost if the CLI reports one. */
   parse(out: RunOutput): { ok: boolean; summary: string; costUsd: number | null };
   /** Whose money or plan limits a run uses, shown before every run. */

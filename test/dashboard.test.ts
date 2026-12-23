@@ -205,7 +205,7 @@ describe("changehop dashboard: reviewing a change", () => {
     expect(page).toContain("<code>changehop stop</code>");
   });
 
-  it("approves: Cursor gets the update, and the page shows the stamp", async () => {
+  it("approves: Grok Build gets the update, and the page shows the stamp", async () => {
     const { browser, publish, db } = await setup();
     const c = publish();
     const b = await browser();
@@ -215,7 +215,7 @@ describe("changehop dashboard: reviewing a change", () => {
     expect(loadChange(db, c.seq)!.status).toBe("approved");
     expect(listUpdates(db, "cursor").map((u) => u.id)).toEqual([c.id]);
     const page = text((await b.get(`/c/${c.id}`)).body);
-    expect(page).toContain(`Cleared ${c.id}. Cursor and Antigravity get it the next time they call get_updates.`);
+    expect(page).toContain(`Cleared ${c.id}. Grok Build and Antigravity get it the next time they call get_updates.`);
     expect(page).toMatch(/Cleared \d{4}-\d\d-\d\d \d\d:\d\d/);
     expect(page).not.toContain("I have read this change");
   });
@@ -254,7 +254,7 @@ describe("changehop dashboard: reviewing a change", () => {
     const r = await b.post("/asked", { agent: "cursor", text: "Show the nickname on the profile." });
     expect(r.headers.location).toBe("/asked");
     const page = text((await b.get("/asked")).body);
-    expect(page).toContain("Recorded q1 for Cursor.");
+    expect(page).toContain("Recorded q1 for Grok Build.");
     expect(page).toContain("q1 “Show the nickname on the profile.”");
     await b.post("/asked", { agent: "nobody", text: "x" });
     expect(text((await b.get("/asked")).body)).toContain("Choose an agent. Nothing was recorded.");
@@ -264,12 +264,12 @@ describe("changehop dashboard: reviewing a change", () => {
     const { browser, publish, db } = await setup();
     const c = publish();
     const b = await browser();
-    await b.post(`/c/${c.id}/decide`, { decision: "reject", confirm: "yes", note: "Keep name until Cursor moves." });
-    expect(loadChange(db, c.seq)).toMatchObject({ status: "rejected", rejectReason: "Keep name until Cursor moves." });
+    await b.post(`/c/${c.id}/decide`, { decision: "reject", confirm: "yes", note: "Keep name until Grok Build moves." });
+    expect(loadChange(db, c.seq)).toMatchObject({ status: "rejected", rejectReason: "Keep name until Grok Build moves." });
     expect(listUpdates(db, "cursor")).toEqual([]);
     expect(listUpdates(db, "claude-code").map((u) => u.kind)).toEqual(["rejected"]);
     const page = text((await b.get(`/c/${c.id}`)).body);
-    expect(page).toContain("Your note to Claude Code: Keep name until Cursor moves.");
+    expect(page).toContain("Your note to Claude Code: Keep name until Grok Build moves.");
   });
 
   it("refuses to decide a change that was merged into a newer one, and points to it", async () => {
@@ -291,9 +291,9 @@ describe("changehop dashboard: reviewing a change", () => {
       const shown = text(shownByDefault(html));
       expect(shown).toContain("What changed Users now have fullName instead of name.");
       expect(shown).toContain("Why Product wants full names on the profile page.");
-      expect(shown).toContain("Net change for Cursor and Antigravity GET /api/users/:id: new to the other agents");
-      expect(shown).toContain("Breaks: GET /api/users/:id. Cursor and Antigravity's code that calls it the old way stops working");
-      expect(shown).toContain("Breaking Cursor and Antigravity's code will stop working until it is updated.");
+      expect(shown).toContain("Net change for Grok Build and Antigravity GET /api/users/:id: new to the other agents");
+      expect(shown).toContain("Breaks: GET /api/users/:id. Grok Build and Antigravity's code that calls it the old way stops working");
+      expect(shown).toContain("Breaking Grok Build and Antigravity's code will stop working until it is updated.");
       // No shapes, types or file names until "Show code" is opened.
       expect(shown).not.toContain("fullName: string");
       expect(shown).not.toContain("backend/app.js");
@@ -325,7 +325,7 @@ describe("changehop dashboard: requirements, history and agents", () => {
     const { browser, publish, db } = await setup();
     const c = publish();
     const b = await browser();
-    await b.post("/requirements", { title: "Profile page shows full names", details: "Cursor builds it." });
+    await b.post("/requirements", { title: "Profile page shows full names", details: "Grok Build builds it." });
     expect(listRequirements(db).map((r) => r.title)).toEqual(["Profile page shows full names"]);
     await b.post(`/c/${c.id}/link`, { requirement: "r1" });
     expect(text((await b.get(`/c/${c.id}`)).body)).toContain("For requirement r1 Profile page shows full names");
@@ -365,7 +365,7 @@ describe("changehop dashboard: requirements, history and agents", () => {
 
     const agents = text((await b.get("/agents")).body);
     expect(agents).toMatch(/Claude Code .*c1 published: Users now have fullName instead of name\..*for r1 Profile page shows full names/);
-    expect(agents).toMatch(/Cursor .*c1 applied the update/);
+    expect(agents).toMatch(/Grok Build .*c1 applied the update/);
   });
 });
 
@@ -385,7 +385,7 @@ describe("changehop dashboard: the contract check", () => {
     for (const path of ["/", "/agents"]) {
       const t = text((await b.get(path)).body);
       expect(t).toContain("Approved but not picked up yet");
-      expect(t).toContain(`Cursor has not picked up ${c.id} (breaking, approved just now). It has never connected to changehop.`);
+      expect(t).toContain(`Grok Build has not picked up ${c.id} (breaking, approved just now). It has never connected to changehop.`);
     }
   });
 
@@ -497,7 +497,7 @@ describe("changehop dashboard: the command", () => {
 describe("changehop dashboard: done when you can understand and approve a change without reading code", () => {
   it("a breaking change, its drafts and its requirement read in plain English, and one tick and click sends it", async () => {
     const { browser, publish, db } = await setup();
-    // An earlier version Cursor already has.
+    // An earlier version Grok Build already has.
     const c1 = publish({ ...rename, summary: "Users include an avatar.", endpoints: [{ ...rename.endpoints[0], response_shape: "{ id: number; name: string; email: string }", breaking: false }] });
     const b = await browser();
     await b.post(`/c/${c1.id}/decide`, { decision: "approve", confirm: "yes" });
@@ -515,13 +515,13 @@ describe("changehop dashboard: done when you can understand and approve a change
     expect(shown).toContain("For requirement r1 Profile page shows full names");
     expect(shown).toContain(`GET /api/users/:id: response removes name; adds fullName (compared with ${c1.id}, the last version they got)`);
     expect(shown).toContain("Approving also replaces");
-    expect(shown).toMatch(/Published.*Drafts merged c2.*Stamped waiting for you.*Applied by Cursor not yet/);
+    expect(shown).toMatch(/Published.*Drafts merged c2.*Stamped waiting for you.*Applied by Grok Build not yet/);
     expect(shown).not.toMatch(/: (string|number)/);
 
     await b.post(`/c/${c3.id}/decide`, { decision: "approve", confirm: "yes" });
     const update = listUpdates(db, "cursor");
     expect(update.map((u) => u.id)).toEqual([`${c2.id}+${c3.id}`]); // the draft goes out with it, as one update
-    expect(text(shownByDefault((await b.get(`/c/${c3.id}`)).body))).toMatch(/Stamped cleared.*Applied by Cursor not yet/);
+    expect(text(shownByDefault((await b.get(`/c/${c3.id}`)).body))).toMatch(/Stamped cleared.*Applied by Grok Build not yet/);
   });
 
   it("shows database, type, dependency and environment items, and a breaking item as a risk (Phase 3)", async () => {
@@ -537,7 +537,7 @@ describe("changehop dashboard: done when you can understand and approve a change
     expect(page).toContain("Beyond the API:");
     expect(page).toContain("BREAKING. Database: orders: Column total renamed to total_cents.");
     expect(page).toContain("Breaks: the orders table.");
-    expect(page).toContain("New environment variable names: Cursor and Antigravity will need the values from you; changehop never carries them.");
+    expect(page).toContain("New environment variable names: Grok Build and Antigravity will need the values from you; changehop never carries them.");
   });
 });
 

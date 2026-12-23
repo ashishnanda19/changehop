@@ -2,7 +2,7 @@ import { readdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { BridgeError } from "../core/errors.js";
-import type { AgentAdapter, AgentEnv } from "./types.js";
+import type { AgentAdapter, AgentEnv, AgentSurface } from "./types.js";
 
 function isAdapter(value: unknown): value is AgentAdapter {
   const v = value as Partial<AgentAdapter> | null;
@@ -24,7 +24,9 @@ async function loadAdapters(): Promise<AgentAdapter[]> {
     const mod = (await import(new URL(file, import.meta.url).href)) as { default?: unknown };
     const adapter = mod.default;
     if (!isAdapter(adapter)) continue;
-    if (found.some((a) => a.id === adapter.id)) throw new Error(`Two adapters use the id "${adapter.id}" (${file}).`);
+    const names = (a: AgentAdapter) => [a.id, ...(a.aliases ?? [])];
+    const clash = found.find((a) => names(a).some((n) => names(adapter).includes(n)));
+    if (clash) throw new Error(`Two adapters answer to the same name: "${clash.id}" and "${adapter.id}" (${file}).`);
     found.push(adapter);
   }
   return found.sort((a, b) => (a.order ?? 1000) - (b.order ?? 1000) || a.id.localeCompare(b.id));
@@ -33,23 +35,43 @@ async function loadAdapters(): Promise<AgentAdapter[]> {
 /** Every agent changehop has an adapter for, in their `order`. */
 export const ADAPTERS: readonly AgentAdapter[] = await loadAdapters();
 
-/** The agent ids for help text: "a, b; c (untested) only when listed". */
+/** The name to show and type for an agent: its first alias (its new name), else its id. */
+export function typedName(a: AgentAdapter): string {
+  return a.aliases?.[0] ?? a.id;
+}
+
+/** The stored id for a typed agent name: an alias becomes its adapter's id; any other name is left as typed. */
+export function agentIdFor(name: string): string {
+  return ADAPTERS.find((a) => a.aliases?.includes(name))?.id ?? name;
+}
+
+/** The agent names for help text: "a, b; c (untested) only when listed". */
 export function agentList(): string {
-  const label = (a: AgentAdapter) => `${a.id}${a.untested ? " (untested)" : ""}`;
+  const label = (a: AgentAdapter) => `${typedName(a)}${a.untested ? " (untested)" : ""}`;
   const always = ADAPTERS.filter((a) => !a.optIn).map(label);
   const listed = ADAPTERS.filter((a) => a.optIn).map(label);
   return always.join(", ") + (listed.length ? `; ${listed.join(", ")} only when listed` : "");
 }
 
-/** The adapters for these ids, in the order given. Unknown ids are an error that lists the known ones. */
+/** The adapters for these ids or names, in the order given. Unknown names are an error that lists the known ones. */
 export function adaptersFor(ids: string[]): AgentAdapter[] {
   return ids.map((id) => {
-    const found = ADAPTERS.find((a) => a.id === id);
+    const found = ADAPTERS.find((a) => a.id === id || a.aliases?.includes(id));
     if (!found) {
-      throw new BridgeError(`changehop does not know an agent called "${id}".`, `Use one or more of: ${ADAPTERS.map((a) => a.id).join(", ")} (comma-separated).`);
+      throw new BridgeError(`changehop does not know an agent called "${id}".`, `Use one or more of: ${ADAPTERS.map(typedName).join(", ")} (comma-separated).`);
     }
     return found;
   });
+}
+
+/**
+ * The agent program running a hook, when one says so in the environment
+ * (only programs declared as `surfaces` do). Such a program may run other
+ * agents' hook files for compatibility; those hooks must then do nothing.
+ */
+export function runningSurface(env: AgentEnv): { adapter: AgentAdapter; surface: AgentSurface } | null {
+  for (const adapter of ADAPTERS) for (const surface of adapter.surfaces ?? []) if (surface.runsHooks(env)) return { adapter, surface };
+  return null;
 }
 
 /** Agent ids in the order of ADAPTERS (unknown ids last), for examples and lists. */
@@ -76,4 +98,4 @@ export function inAgentShell(env: AgentEnv): boolean {
   return ADAPTERS.some((a) => a.isAgentShell?.(env) ?? false);
 }
 
-export type { AgentAdapter } from "./types.js";
+export type { AgentAdapter, AgentSurface } from "./types.js";

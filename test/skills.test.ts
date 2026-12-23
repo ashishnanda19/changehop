@@ -107,7 +107,7 @@ describe("done when: nothing is installed without your yes", () => {
     await approveSource();
     for (const answer of ["n", "", "maybe", "yes please"]) {
       const r = await changehop(["skills", "install", "api-design"], { answers: [answer] });
-      expect(r.questions).toEqual(["Install api-design for Claude Code, Cursor and Antigravity (6 files)? [y/N] "]);
+      expect(r.questions).toEqual(["Install api-design for Claude Code, Grok Build and Antigravity (6 files)? [y/N] "]);
       expect(r.out).toContain("Not installed. Nothing was written.");
     }
     expect(installed()).toEqual([]);
@@ -161,7 +161,7 @@ describe("done when: nothing is installed without your yes", () => {
 
     const agents = await changehop(["skills", "agents"]);
     expect(agents.out).toMatch(/Claude Code\n {2}api-design {2}\.claude\/skills\/api-design\/, installed by changehop \d{4}-\d\d-\d\d from /);
-    expect(agents.out).toContain("Cursor\n  api-design  .agents/skills/api-design/");
+    expect(agents.out).toContain("Grok Build\n  api-design  .agents/skills/api-design/");
     expect(agents.out).toContain("Antigravity\n  api-design  .agents/skills/api-design/");
 
     const again = await changehop(["skills", "install", "api-design"], { answers: ["y"] });
@@ -187,10 +187,10 @@ describe("changehop skills: suggestions", () => {
     expect(r.out).toContain("What it does: Design and review REST API endpoints for Express servers: naming, status codes and error bodies.");
     expect(r.out).toContain("Fits because: express (package.json)");
     expect(r.out).toContain("Would add 6 files");
-    expect(r.out).toContain("  .claude/skills/api-design/  (Claude Code and Cursor load skills from here)");
-    expect(r.out).toContain("  .agents/skills/api-design/  (Cursor and Antigravity load skills from here)");
+    expect(r.out).toContain("  .claude/skills/api-design/  (Claude Code and Grok Build load skills from here)");
+    expect(r.out).toContain("  .agents/skills/api-design/  (Grok Build and Antigravity load skills from here)");
     expect(r.out).toContain("    scripts/check.sh  (script)");
-    expect(r.out).toContain("Cursor will see two identical copies, because it reads both folders.");
+    expect(r.out).toContain("Grok Build will see two identical copies, because it reads both folders.");
     expect(r.out).toContain("Contains scripts: scripts/check.sh. changehop never runs them; an agent may run them when it uses the skill.");
     expect(r.out).toContain("Install: changehop skills install api-design");
     // Risky parts are named.
@@ -517,7 +517,7 @@ describe("skills used in published changes", () => {
     await changehop(["skills", "install", "api-design", "--agents", "cursor"], { answers: ["y"] });
     const d = db();
     publishChange({ db: d, agentId: "claude-code", worktree: repo, root: repo }, { ...change, skills_used: ["api-design"] });
-    const ctx = { names: (id: string) => ({ "claude-code": "Claude Code", cursor: "Cursor", antigravity: "Antigravity" })[id] ?? id, csrf: "", pendingCount: 0, where: "", flash: null, now: Date.now() };
+    const ctx = { names: (id: string) => ({ "claude-code": "Claude Code", cursor: "Grok Build", antigravity: "Antigravity" })[id] ?? id, csrf: "", pendingCount: 0, where: "", flash: null, now: Date.now() };
     const page = toString(agentsBody(activity(d, 50), () => [], ctx, undefined, { onDisk: skillsOnDisk(d, repo, skillDirs()), used: skillsUsed(d) }));
     d.close();
     expect(page).toContain("<strong>Skills:</strong> none in this checkout. <strong>Used in changes:</strong> api-design (c1).");

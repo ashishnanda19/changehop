@@ -72,7 +72,9 @@ describe("changehop run", () => {
     expect(sub.out).toContain("Claude Code is signed in with a Claude subscription login. changehop starts Claude Code only with an API key");
     expect(sub.out).not.toContain("someone@example.com");
 
-    expect((await changehop(repo, ["run", "cursor"], env)).out).toContain("changehop cannot start Cursor by itself");
+    // Grok Build: only with an xAI API key, never with the grok login.
+    const noKey = await changehop(repo, ["run", "grok-build"], env);
+    expect(noKey.out).toContain("changehop starts Grok Build only with an xAI API key");
 
     writeFile(join(repo, "backend/app.js"), "// another change\n");
     publishChange({ db, agentId: "cursor", worktree: repo, root: repo }, { summary: "Drop users.", reason: "x", endpoints: [{ method: "DELETE", path: "/api/users/:id", request_shape: "none", response_shape: "none", breaking: false }], files: ["backend/app.js"] });
@@ -80,6 +82,24 @@ describe("changehop run", () => {
 
     expect((await changehop(repo, ["run", "claude-code"], { ...env, CLAUDECODE: "1" })).out).toContain("Only a person can");
     expect(db.prepare("SELECT COUNT(*) AS n FROM agent_runs").get()).toEqual({ n: 0 });
+  });
+
+  it("starts Grok Build headless with its API key and an empty settings folder of the run's own", async () => {
+    const { repo, db, env, home, log } = setup({ from: "claude-code" });
+    const r = await changehop(repo, ["run", "grok-build"], { ...env, XAI_API_KEY: "test-key" }, ["yes"]);
+    expect(r.out).toContain("Grok Build runs on your xAI API key");
+    const seen = JSON.parse(readFileSync(log, "utf8")) as { args: string[]; cwd: string; grokHome: string; grokHomeEmpty: boolean; hasKey: boolean; changehopVars: string[] };
+    expect(seen.args.slice(0, 1)).toEqual(["-p"]);
+    expect(seen.args[seen.args.indexOf("--cwd") + 1]).toBe(seen.cwd);
+    expect(seen.hasKey).toBe(true);
+    expect(seen.changehopVars).toEqual([]);
+    // grok saw an empty folder of the run's own as its home: no login, no settings of the person's.
+    expect(seen.grokHomeEmpty).toBe(true);
+    expect(seen.grokHome.startsWith(home)).toBe(false);
+    expect(existsSync(seen.grokHome)).toBe(false);
+    const run = db.prepare("SELECT status, cost_usd FROM agent_runs").get() as { status: string; cost_usd: number };
+    expect(run).toEqual({ status: "done", cost_usd: 0.05 });
+    expect(r.code).toBe(0);
   });
 
   it("starts nothing without a yes; the first run in a project needs the word yes", async () => {

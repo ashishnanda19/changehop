@@ -410,13 +410,13 @@ export async function main(argv: string[], partial: Io = defaultIo): Promise<num
         await commands.accept(cmdIo);
         return 0;
       case "hook": {
-        const { positionals, values } = parse(rest, { agent: { type: "string" }, worktree: { type: "string" } });
+        const { positionals, values } = parse(rest, { agent: { type: "string" }, surface: { type: "string" }, worktree: { type: "string" } });
         const event = positionals[0];
         if (positionals.length !== 1 || (event !== "stop" && event !== "prompt" && event !== "edit" && event !== "deliver") || !values.agent || !values.worktree) {
-          throw new BridgeError("Usage: changehop hook stop|prompt|edit|deliver --agent <id> --worktree <dir>.", "Agents run this from the hooks changehop installs; run `changehop init` again to rewrite them.");
+          throw new BridgeError("Usage: changehop hook stop|prompt|edit|deliver --agent <id> [--surface <program>] --worktree <dir>.", "Agents run this from the hooks changehop installs; run `changehop init` again to rewrite them.");
         }
         const { runHook } = await import("./hook.js");
-        io.out(await runHook({ event, agent: values.agent, worktree: values.worktree, input: await io.readInput(), env: io.env }));
+        io.out(await runHook({ event, agent: values.agent, surface: values.surface, worktree: values.worktree, input: await io.readInput(), env: io.env }));
         return 0;
       }
       case "capture": {

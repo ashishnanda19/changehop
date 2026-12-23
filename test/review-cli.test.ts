@@ -161,9 +161,9 @@ describe("changehop approve", () => {
     publish();
     const r = await changehop(["approve", "c1"], { answers: ["y"] });
     expect(r.code).toBe(0);
-    expect(r.questions).toEqual(["Approve c1 and send it to Cursor and Antigravity? [y/N] "]);
+    expect(r.questions).toEqual(["Approve c1 and send it to Grok Build and Antigravity? [y/N] "]);
     expect(r.out).toContain("What changed:");
-    expect(r.out).toContain("Approved c1. Cursor and Antigravity will get it the next time they call get_updates, and changehop tracks each of them separately.");
+    expect(r.out).toContain("Approved c1. Grok Build and Antigravity will get it the next time they call get_updates, and changehop tracks each of them separately.");
     expect(withDb((db) => listUpdates(db, "cursor").map((c) => c.id))).toEqual(["c1"]);
   });
 
@@ -240,7 +240,7 @@ describe("changehop reject", () => {
     publish();
     const r = await changehop(["reject", "c1", "Use", "camelCase", "please"]);
     expect(r.code).toBe(0);
-    expect(r.out).toContain("Rejected c1. Cursor and Antigravity will never see it.");
+    expect(r.out).toContain("Rejected c1. Grok Build and Antigravity will never see it.");
     expect(r.out).toContain("Claude Code will see the rejection and your note the next time it calls get_updates.");
     withDb((db) => {
       expect(loadChange(db, 1)!.rejectReason).toBe("Use camelCase please");
@@ -279,7 +279,7 @@ describe("changehop log", () => {
     await changehop(["reject", "c2", "no"]);
     const all = (await changehop(["log"])).out.trim().split("\n");
     expect(all).toHaveLength(2);
-    expect(all[0]).toMatch(/^c2 +rejected +\d{4}-\d\d-\d\d \d\d:\d\d +Cursor +Orders can be filtered\.$/);
+    expect(all[0]).toMatch(/^c2 +rejected +\d{4}-\d\d-\d\d \d\d:\d\d +Grok Build +Orders can be filtered\.$/);
     expect(all[1]).toMatch(/^c1 {2}pending .* Claude Code {2}BREAKING {2}Users now have fullName/);
     expect((await changehop(["log", "--status", "pending"])).out).not.toContain("c2");
     expect((await changehop(["log", "--agent", "cursor"])).out).not.toContain("c1");
@@ -289,13 +289,13 @@ describe("changehop log", () => {
   it("explains bad filters", async () => {
     const { changehop } = setup();
     expect((await changehop(["log", "--status", "done"])).err).toContain("Use one of: pending, approved, rejected, superseded.");
-    expect((await changehop(["log", "--agent", "Cursor"])).err).toContain("Use one of: claude-code, cursor, antigravity.");
+    expect((await changehop(["log", "--agent", "Grok Build"])).err).toContain("Use one of: claude-code, cursor, antigravity.");
     expect((await changehop(["log", "--limit", "0"])).err).toContain("--limit must be a whole number above 0");
     expect((await changehop(["log", "--colour"])).err).toMatch(/Unknown option[\s\S]*changehop help/);
   });
 });
 
-describe("done when: a rejected change never reaches Cursor", () => {
+describe("done when: a rejected change never reaches Grok Build", () => {
   const clients: Client[] = [];
   afterEach(async () => {
     await Promise.all(clients.splice(0).map((c) => c.close()));
@@ -317,7 +317,7 @@ describe("done when: a rejected change never reaches Cursor", () => {
     };
   }
 
-  it("Claude Code publishes, the human rejects in the CLI, Cursor never sees it; an approved one does arrive", async () => {
+  it("Claude Code publishes, the human rejects in the CLI, Grok Build never sees it; an approved one does arrive", async () => {
     const { repo, changehop } = setup();
     const claude = await agent("claude-code", repo);
     const cursor = await agent("cursor", repo);
@@ -332,7 +332,7 @@ describe("done when: a rejected change never reaches Cursor", () => {
     expect(details.text).not.toContain("fullName");
     expect((await claude("get_updates")).text).toContain("c1  YOUR CHANGE WAS REJECTED: Keep name for now");
 
-    // Control: the same flow with approval does reach Cursor.
+    // Control: the same flow with approval does reach Grok Build.
     await claude("publish_change", { ...rename, summary: "Second try: fullName, with name kept as an alias." });
     expect((await changehop(["approve", "c2"], { answers: ["y"] })).code).toBe(0);
     const updates = (await cursor("get_updates")).text;

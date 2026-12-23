@@ -119,7 +119,7 @@ describe("changehop init", () => {
   it("prints next steps for both agents", () => {
     const text = formatInit(init({ cwd: makeRepo(), env: {}, launch }));
     expect(text).toContain("Claude Code:");
-    expect(text).toContain("Cursor:");
+    expect(text).toContain("Grok Build:");
     expect(text).toContain("ping");
   });
 });

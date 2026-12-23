@@ -351,6 +351,19 @@ export const MIGRATIONS: readonly string[] = [
    CREATE INDEX auto_decisions_by_change ON auto_decisions (change_seq, id);
    ALTER TABLE changes ADD COLUMN auto_approved INTEGER NOT NULL DEFAULT 0;
    ALTER TABLE agent_runs ADD COLUMN pid INTEGER;`,
+  // 19: when each hook last ran, for `changehop doctor` (Phase 8). One row per
+  // agent, program (surface, '' for the agent's main one), event and worktree.
+  `CREATE TABLE hook_runs (
+     agent_id      TEXT NOT NULL,
+     surface       TEXT NOT NULL DEFAULT '',
+     event         TEXT NOT NULL,
+     worktree      TEXT NOT NULL,
+     last_at       TEXT NOT NULL,
+     last_outcome  TEXT NOT NULL CHECK (last_outcome IN ('ok', 'skipped', 'failed')),
+     last_note     TEXT,
+     runs          INTEGER NOT NULL DEFAULT 1,
+     PRIMARY KEY (agent_id, surface, event, worktree)
+   ) STRICT;`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

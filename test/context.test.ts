@@ -167,9 +167,9 @@ describe("changehop handoff", () => {
     const asked: string[] = [];
     const r = await cli(repo, ["handoff", "cursor", "--from", "claude-code", "--task", "Add a pay button to each order"], { ask: async (q) => (asked.push(q), "y") });
     expect(r.code).toBe(0);
-    expect(r.out).toContain("Project brief for Cursor");
+    expect(r.out).toContain("Project brief for Grok Build");
     expect(r.out).toContain('Claude Code\'s session: q1 "Start the payments backend"');
-    expect(asked).toEqual(["Give this brief to Cursor? [y/N] "]);
+    expect(asked).toEqual(["Give this brief to Grok Build? [y/N] "]);
     expect(r.out).toContain("Call the changehop get_context tool and continue from the handoff.");
     const first = getContext(as("cursor"), {});
     expect(first).toMatch(/^Handoff from the person/);

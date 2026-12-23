@@ -143,7 +143,7 @@ describe("changehop hook stop", () => {
     expect((await stop(repo, "claude-code", claudeInput())).out).not.toBe("");
   });
 
-  it("answers Cursor and Antigravity in their own formats", async () => {
+  it("answers Grok Build and Antigravity in their own formats", async () => {
     const { repo } = demo();
     renameField(repo);
     const c = JSON.parse((await stop(repo, "cursor", { conversation_id: "c", status: "completed", loop_count: 0 })).out);
@@ -154,7 +154,7 @@ describe("changehop hook stop", () => {
     expect(a.reason).toContain("No published change says so.");
   });
 
-  it("does not ask Cursor when its run was aborted, or Antigravity when the person cancelled", async () => {
+  it("does not ask Grok Build when its run was aborted, or Antigravity when the person cancelled", async () => {
     const { repo } = demo();
     renameField(repo);
     expect((await stop(repo, "cursor", { status: "aborted", loop_count: 0 })).out).toBe("");

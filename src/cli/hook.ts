@@ -1,6 +1,6 @@
-import { adaptersFor } from "../adapters/index.js";
+import { adaptersFor, runningSurface } from "../adapters/index.js";
 import type { AgentAdapter } from "../adapters/types.js";
-import { openDatabase, type Db } from "../core/db.js";
+import { now, openDatabase, type Db } from "../core/db.js";
 import { BridgeError } from "../core/errors.js";
 import { resolveLocation } from "../core/location.js";
 import { stopHookMessage } from "../core/stophook.js";
@@ -12,6 +12,8 @@ export type HookEventName = "stop" | "prompt" | "edit" | "deliver";
 interface HookOptions {
   event: HookEventName;
   agent: string;
+  /** The agent's other program the hook belongs to (`--surface`), if any. */
+  surface?: string | undefined;
   worktree: string;
   input: string;
   env: NodeJS.ProcessEnv;
@@ -42,6 +44,20 @@ function withDb<T>(opts: HookOptions, run: (db: Db, root: string, worktree: stri
   }
 }
 
+/** Note when this hook ran and how, for `changehop doctor`. Never fails the hook. */
+function recordRun(opts: HookOptions, agentId: string, outcome: "ok" | "skipped" | "failed", note: string | null): void {
+  try {
+    withDb(opts, (db, _root, worktree) => {
+      db.prepare(
+        `INSERT INTO hook_runs (agent_id, surface, event, worktree, last_at, last_outcome, last_note, runs) VALUES (?, ?, ?, ?, ?, ?, ?, 1)
+         ON CONFLICT (agent_id, surface, event, worktree) DO UPDATE SET last_at = excluded.last_at, last_outcome = excluded.last_outcome, last_note = excluded.last_note, runs = runs + 1`,
+      ).run(agentId, opts.surface ?? "", opts.event, worktree, now(), outcome, note);
+    });
+  } catch {
+    // No database, or it is busy: the hook's own answer matters more.
+  }
+}
+
 /**
  * `changehop hook <event>`: run by an agent's hooks. Prints the agent's reply
  * format. A failure is an error (exit 1, stderr), which every agent treats
@@ -49,22 +65,46 @@ function withDb<T>(opts: HookOptions, run: (db: Db, root: string, worktree: stri
  */
 export async function runHook(opts: HookOptions): Promise<string> {
   const [adapter] = adaptersFor([opts.agent]) as [AgentAdapter];
+  // Some agent programs also run other agents' hook files, for compatibility.
+  // A hook in a program it was not written for does nothing: it would answer
+  // in the wrong format, as the wrong agent (see AgentAdapter.surfaces).
+  const host = runningSurface(opts.env);
+  if (host && (host.adapter.id !== adapter.id || host.surface.id !== opts.surface)) {
+    recordRun(opts, adapter.id, "skipped", `run by ${host.surface.displayName}, which reads this hook file for compatibility`);
+    return "";
+  }
+  try {
+    const reply = await answerHook(opts, adapter);
+    recordRun(opts, adapter.id, "ok", null);
+    return reply;
+  } catch (e) {
+    recordRun(opts, adapter.id, "failed", (e as Error).message.split("\n")[0]!.slice(0, 300));
+    throw e;
+  }
+}
+
+async function answerHook(opts: HookOptions, adapter: AgentAdapter): Promise<string> {
+  const surface = opts.surface === undefined ? null : adapter.surfaces?.find((s) => s.id === opts.surface);
+  if (surface === undefined) throw new BridgeError(`${adapter.displayName} has no program called "${opts.surface}" in changehop.`, "Run `changehop init` again to rewrite the hooks.");
+  // The reply formats of the program that runs the hook.
+  const formats = surface ?? adapter;
   const input = parseInput(opts.input);
   if (opts.event === "stop") {
-    if (!adapter.stopHook) throw new BridgeError(`${opts.agent} has no stop hook in changehop.`, "Remove the hook from that agent's config.");
-    if (adapter.stopHook.skip(input)) return "";
+    const stopHook = formats.stopHook;
+    if (!stopHook) throw new BridgeError(`${opts.agent} has no stop hook in changehop.`, "Remove the hook from that agent's config.");
+    if (stopHook.skip(input)) return "";
     const message = withDb(opts, (db, root, worktree) => stopHookMessage(db, root, worktree, adapter.id));
-    return message ? adapter.stopHook.reply(message) + "\n" : "";
+    return message ? stopHook.reply(message) + "\n" : "";
   }
   if (opts.event === "deliver") {
-    const deliver = adapter.deliver;
+    const deliver = formats.deliver;
     if (!deliver) throw new BridgeError(`${opts.agent} has no deliver hook in changehop.`, "Run `changehop delivery off` to remove it.");
     // Only the session id is read from the input: the prompt is never looked at or stored.
     const text = withDb(opts, (db, _root, worktree) => deliveryText(db, adapter.id, worktree, deliver.session(input)));
     const reply = deliver.reply(text, input);
     return reply ? reply + "\n" : "";
   }
-  const capture = adapter.capture;
+  const capture = formats.capture;
   if (!capture) throw new BridgeError(`${opts.agent} has no ${opts.event} hook in changehop.`, "Run `changehop capture off` to remove it.");
   if (opts.event === "prompt") {
     const message = withDb(opts, (db, _root, worktree) => {

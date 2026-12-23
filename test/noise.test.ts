@@ -20,7 +20,7 @@ function setup() {
   const repo = makeRepo();
   const db = openDatabase(join(repo, ".changehop", "changehop.db"), { create: true });
   registerAgent(db, "claude-code", "Claude Code");
-  registerAgent(db, "cursor", "Cursor");
+  registerAgent(db, "cursor", "Grok Build");
   let n = 0;
   /** Publish (and by default approve) one change to the given endpoints. */
   const change = (
@@ -48,7 +48,7 @@ function setup() {
 const autoAcks = (db: Db) => db.prepare("SELECT change_seq, auto_reason FROM acks WHERE auto_reason IS NOT NULL ORDER BY change_seq").all();
 
 describe("done when: only the final shape arrives", () => {
-  it("three edits approved one by one reach Cursor as one update: what changed since its version, and the final shape", () => {
+  it("three edits approved one by one reach Grok Build as one update: what changed since its version, and the final shape", () => {
     const { db, change } = setup();
     change({ shape: S0, summary: "Added email." });
     ackUpdate(db, "cursor", "c1");

@@ -77,7 +77,7 @@ async function changehop(repo: string, args: string[]) {
 }
 
 describe("done when: an approved change reaches all three agents, each tracked separately", () => {
-  it("Claude Code publishes, the human approves, Cursor and Antigravity each get it and acknowledge it on their own", async () => {
+  it("Claude Code publishes, the human approves, Grok Build and Antigravity each get it and acknowledge it on their own", async () => {
     const repo = makeRepo();
     writeFile(join(repo, "backend/app.js"), "app.get('/api/users/:id', show);\n");
     init({ cwd: repo, env: {}, launch });
@@ -92,7 +92,7 @@ describe("done when: an approved change reaches all three agents, each tracked s
     expect((await antigravity("get_updates")).text).not.toContain("c1");
 
     const approved = await changehop(repo, ["approve", "c1"]);
-    expect(approved.out).toContain("Approved c1. Cursor and Antigravity will get it the next time they call get_updates, and changehop tracks each of them separately.");
+    expect(approved.out).toContain("Approved c1. Grok Build and Antigravity will get it the next time they call get_updates, and changehop tracks each of them separately.");
 
     expect((await cursor("get_updates")).text).toContain("fullName");
     expect((await antigravity("get_updates")).text).toContain("fullName");
@@ -103,13 +103,13 @@ describe("done when: an approved change reaches all three agents, each tracked s
     expect((await antigravity("get_updates")).text).toContain("fullName"); // still waiting for Antigravity
 
     const show = await changehop(repo, ["show", "c1"]);
-    expect(show.out).toMatch(/Handled by: Cursor \(\d{4}-/);
+    expect(show.out).toMatch(/Handled by: Grok Build \(\d{4}-/);
     expect(show.out).toContain("Not yet: Antigravity");
 
     expect((await antigravity("ack_update", { id: "c1" })).isError).toBe(false);
     expect((await antigravity("get_updates")).text).not.toContain("fullName");
     const after = await changehop(repo, ["show", "c1"]);
-    expect(after.out).toMatch(/Handled by: Cursor \(.*\), Antigravity \(/);
+    expect(after.out).toMatch(/Handled by: Grok Build \(.*\), Antigravity \(/);
     expect(after.out).not.toContain("Not yet:");
   });
 });
@@ -170,7 +170,7 @@ describe("existing setups keep working", () => {
     expect(git(repo, "status", "--porcelain")).toBe("?? .agents/");
 
     expect(listAgents(db).map((a) => a.id)).toEqual(["claude-code", "cursor", "antigravity"]);
-    expect(listUpdates(db, "cursor")).toEqual([]); // Cursor's acknowledgement is kept
+    expect(listUpdates(db, "cursor")).toEqual([]); // Grok Build's acknowledgement is kept
     expect(listUpdates(db, "antigravity").map((u) => u.id)).toEqual([c.id]); // the newcomer gets the approved API
     db.close();
   });
@@ -185,7 +185,7 @@ describe("existing setups keep working", () => {
     const bad = await changehop(repo, ["init", "--agents", "claude-code,copilot"]);
     expect(bad.code).toBe(1);
     expect(bad.err).toContain('changehop does not know an agent called "copilot".');
-    expect(bad.err).toContain("Use one or more of: claude-code, cursor, antigravity");
+    expect(bad.err).toContain("Use one or more of: claude-code, grok-build, antigravity");
   });
 
   it("prints each agent's own next steps, including Antigravity's workspace trust", async () => {
@@ -209,7 +209,7 @@ describe("the core is neutral", () => {
       }
     };
     walk(src);
-    const words = ADAPTERS.flatMap((a) => [a.id, a.displayName, a.id.split("-")[0]!]);
+    const words = ADAPTERS.flatMap((a) => [a.id, a.displayName, a.id.split("-")[0]!, ...(a.aliases ?? [])]);
     const pattern = new RegExp(`\\b(${[...new Set(words)].join("|")})`, "i");
     const offenders = files.flatMap((f) =>
       readFileSync(f, "utf8")
