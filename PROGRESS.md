@@ -284,6 +284,71 @@ Antigravity is the third agent. Its adapter writes `.agents/mcp_config.json` and
 | 6 | Any language, agents that run by themselves, manual and automatic modes | Not started |
 | 7 | Ready to ship | Not started |
 
+## Phase 5: Any agent (2026-12-23)
+
+**Built** (4e2b6fe; DECISIONS #129):
+- **One file adds an agent.** `src/adapters/index.ts` now finds adapters by itself: every module in its folder whose default export is an adapter. Nothing lists the agents by hand.
+- **`bridge connect <id> [--name "Name"]`** sets up any MCP agent that has no adapter. It registers the agent and writes bridge's rules to `AGENTS.md`. It prints the MCP server entry to paste into the agent, as JSON, as TOML and as a bare command. It also says what such an agent misses: no stop reminder, no delivery at task start, no prompt capture, and no shell detection.
+- **Codex adapter, marked untested and opt-in** (`bridge init --agents codex`):
+  - the MCP server in `.codex/config.toml`, in a marked block that keeps your settings;
+  - rules in `AGENTS.md`;
+  - hooks in `.codex/hooks.json`: the stop reminder, delivery at `SessionStart` and `UserPromptSubmit`, and capture of prompts and `apply_patch` files.
+
+  `bridge init` and the help say it is untested. The README gives a fallback in case your Codex does not read MCP servers from the project file.
+- **ADAPTERS.md** documents the neutral format (the MCP tools, the update text, the environment variables), the hook protocol, the adapter interface field by field, an example, and a checklist.
+
+**Docs checked 2026-12-23:** Codex's MCP, config, hooks, AGENTS.md and skills pages. They moved to learn.chatgpt.com/docs, and developers.openai.com/codex redirects there.
+
+**"Done when", checked by a test (`test/any-agent.test.ts`):**
+- A copy of the built bridge got **one new file**, `dist/adapters/nova.js`, for a made-up agent. Nothing else in the copy changed.
+- That copy's `bridge help` listed it, and `bridge init --agents claude-code,nova` wrote Nova's config and rules.
+- The MCP server started from Nova's config answered `ping` as Nova.
+- After Claude Code published a change and it was approved, Nova's `get_updates` and its installed deliver hook (run through `sh`) both gave it c1.
+
+**Also checked:**
+- On a demo copy, `bridge init --agents codex`, then a publish and an approval: Codex's installed `SessionStart` hook returned the update in Codex's `additionalContext` format.
+- A later plain `bridge init` kept Codex.
+- The written `config.toml` parses with a real TOML parser (Python's tomllib), with the person's settings kept and a path containing quotes, spaces and backslashes read back exactly.
+
+**Not checked:**
+- **Codex itself.** I cannot run it: the Codex adapter is built from its docs only.
+- **A real agent through `bridge connect`.**
+
+**Limits, said plainly:**
+- **Codex project trust:** Codex loads project `.codex/` files only in trusted projects, and runs new hooks only after you trust them in `/hooks`.
+- **Codex MCP servers:** its docs do not say outright that a project `config.toml` may add MCP servers. The README has the user-level fallback.
+- **Codex's shell:** bridge cannot tell it from yours, so `bridge approve` cannot refuse Codex. Use the passphrase.
+- **Agents set up with `bridge connect`** get updates only when they call `get_updates`.
+- **Duplicate rules:** Cursor and Antigravity may also read `AGENTS.md`, so with Codex or `bridge connect` they can see the rules twice.
+
+**Tests:** 458 passing (was 443). Type check clean. New:
+- `test/any-agent.test.ts` (1);
+- `test/codex.test.ts` (10);
+- `test/connect.test.ts` (4).
+
+### How to try Phase 5
+1. Make a fresh demo:
+
+   ```sh
+   cd ~/Desktop/Bridge && npm run demo -- ~/bridge-p5 && cd ~/bridge-p5 && alias bridge="node ~/Desktop/Bridge/bin/bridge.js"
+   ```
+
+   Open `~/bridge-p5` in Claude Code, Cursor and Antigravity and ping in each, as before. Nothing about them changed in this phase, so they are a quick regression check.
+2. **Codex, if you have it** (untested, so this is the real test):
+   1. Run `bridge init --agents codex`. Check that `.codex/config.toml`, `.codex/hooks.json` and `AGENTS.md` appear, and that the output starts with "Codex: untested".
+   2. Run `codex` in `~/bridge-p5` and trust the project.
+   3. Type `/hooks` and trust bridge's hooks.
+   4. Type `/mcp`: `bridge` should be listed. If it is not, use the `codex mcp add` line under "Codex (untested)" in the README, and tell me.
+   5. Ask "call the bridge ping tool". It should say `You are: codex (Codex)`.
+   6. In Claude Code, ask for an API change and publish it. Approve it with `bridge approve c1`.
+   7. Start a **new** Codex session and ask something unrelated. It should mention c1 without being asked, apply it, and call `ack_update`.
+   8. Run `bridge pending`. It should show "Its hook delivered it …" until Codex acknowledges.
+3. **Any other MCP agent** (for example one you use that bridge has no adapter for):
+   1. Run `bridge connect my-agent --name "My Agent"` and paste the printed entry into that agent's MCP settings.
+   2. Ask it "call the bridge ping tool". It should say `You are: my-agent (My Agent)`.
+   3. After you approve a change from another agent, ask it to "call the bridge get_updates tool". It should show the change.
+4. **One file adds an agent:** read [ADAPTERS.md](ADAPTERS.md), then run `npx vitest run test/any-agent.test.ts`. That test adds one file to a copy of bridge and runs the new agent end to end.
+
 ## Phase 4: Delivery and control (2026-12-23)
 
 **Built** (a5b3491; DECISIONS #128):
