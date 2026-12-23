@@ -259,20 +259,21 @@ export function formatCheck(r: ContractReport, s: Style): string {
   const files = (n: number) => plural(n, "file");
   lines.push(
     `Checked ${plural(r.calls, "API call")} in ${files(r.frontendFiles.length)} of frontend code against ${plural(r.routes, "backend route")}` +
-      ` (${files(r.backendFiles.length)}) and the shapes in approved bridge changes. Field names checked for ${r.callsWithShapes} of the calls.`,
+      ` (${files(r.backendFiles.length)}), using the shapes in the backend code and in approved bridge changes. Field names checked for ${r.callsWithShapes} of the calls.`,
   );
   lines.push("");
   if (r.problems.length === 0) {
-    lines.push(s.green("No problems found.") + (r.notChecked.length ? " Some things could not be checked (below)." : ""));
+    lines.push(s.green("No problems found.") + (r.notChecked.length ? s.yellow(" But not everything could be verified (below).") : ` All ${plural(r.calls, "call")} were verified.`));
   } else {
     lines.push(s.red(s.bold(`${plural(r.problems.length, "problem")}:`)));
     for (const p of r.problems) lines.push(`  ${s.bold(`${p.file}:${p.line}`)}  ${p.message}`);
   }
   if (r.notChecked.length) {
-    lines.push("", s.yellow(s.bold("Not checked:")));
+    lines.push("", s.yellow(s.bold("Could not verify:")));
     for (const n of r.notChecked) lines.push(`  ${s.yellow("?")} ${n.reason}`);
   }
   lines.push("", s.dim(LIMITS_NOTE));
+  lines.push(s.dim(`Exit code: ${r.problems.length ? "1 (problems)" : r.notChecked.length ? "2 (could not verify everything)" : "0 (everything verified, no problems)"}.`));
   return lines.join("\n") + "\n";
 }
 

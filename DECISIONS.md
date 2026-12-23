@@ -403,3 +403,17 @@ Small technical decisions, made without asking, with the reason. Newest at the b
       - A spread of something unknown, or a computed key, makes the object "open". At the top level, that is "could not verify".
     - **Request fields:** the fields the handler reads from `req.body` (also `request.body`, `ctx.request.body`, `await req.json()` and `await c.req.json()`). If the body is used whole (passed on, spread or `...rest`), the request is "could not tell". Whether a field is required is never inferred.
     - **Old route finder:** `extractRoutes` (used by the publish-time git check and skills) now uses the same route finder, and keeps the one-line regex only for files that do not parse.
+
+119. **`bridge check` compares field names with the backend code as well as approved changes, and exits 0, 1 or 2.**
+    - **Two sources for each field read:** the shape read from the code (#118) and the newest approved change.
+      - When both lack the field, it is one problem that says so ("The backend code does not send it either").
+      - When only the code lacks it, the problem says "the backend code does not send it" and names the route's file and line. This is how an unpublished rename shows up.
+      - When only the approved change lacks it, the message is as before.
+    - **Request fields:** sending a field the code does not read is a problem. A missing required field comes only from approved shapes, because the code reader never infers whether a field is required.
+    - **Could not verify:** a read is "could not verify" only when neither source can answer.
+      - A code response of "none" (no body) is not used to flag reads, because a handler may send its body some other way bridge missed.
+    - **Paths:** routers are now followed, so the "bridge does not follow routers" note is gone.
+      - When the reader lists something that hides paths (a computed path or prefix, a router nothing mounts, a parameter whose caller cannot be found, a file that does not parse, decorator routes), a call that matches no route is "could not verify", not "wrong path".
+    - **No frontend code:** finding no frontend code is "could not verify". Before, it printed "No problems found".
+    - **Exit codes:** 0 only with no problems and nothing unverified; 1 for problems; 2 when the only issue is something unverified. Calls to paths no backend route starts with (static files, other servers) also count as unverified. The CLI prints which exit code it used and why.
+    - **A slow test:** the two-process e2e test takes about 25 s with or without these changes. It got a 60 s limit, because under the full parallel suite it could pass 30 s.

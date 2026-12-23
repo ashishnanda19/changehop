@@ -544,7 +544,7 @@ export function checkBody(report: ContractReport | null, error: string | null): 
   }
   const r = report;
   return html`<h1>Contract check</h1>
-<p class="lede">Do the frontend's API calls match the backend? bridge compared ${r.calls === 1 ? "1 call" : `${r.calls} calls`} in ${r.frontendFiles.length === 1 ? "1 frontend file" : `${r.frontendFiles.length} frontend files`} with ${r.routes === 1 ? "1 backend route" : `${r.routes} backend routes`} and with the shapes you approved. Field names were checked for ${r.callsWithShapes} of the calls. It runs again each time you open this page.</p>
+<p class="lede">Do the frontend's API calls match the backend? bridge compared ${r.calls === 1 ? "1 call" : `${r.calls} calls`} in ${r.frontendFiles.length === 1 ? "1 frontend file" : `${r.frontendFiles.length} frontend files`} with ${r.routes === 1 ? "1 backend route" : `${r.routes} backend routes`}, using the shapes read from the backend code and the ones you approved. Field names were checked for ${r.callsWithShapes} of the calls. It runs again each time you open this page.</p>
 ${
   r.problems.length
     ? html`<h2 class="label">${r.problems.length === 1 ? "1 problem" : `${r.problems.length} problems`}</h2>
@@ -554,8 +554,8 @@ ${
   <details class="show-code"><summary>Show code<span class="vh"> for ${f.file} line ${f.line}</span></summary><div class="code-body"><pre>${f.code}</pre></div></details>
 </li>`,
       )}</ul>`
-    : html`<p class="flash ok" role="status">No problems found${r.notChecked.length ? ". Some things could not be checked (below)." : "."}</p>`
+    : html`<p class="flash ok" role="status">No problems found${r.notChecked.length ? ", but not everything could be verified (below)." : `. All ${r.calls === 1 ? "1 call was" : `${r.calls} calls were`} verified.`}</p>`
 }
-${r.notChecked.length ? html`<h2 class="label">Not checked</h2><ul class="reqlist notchecked">${r.notChecked.map((n) => html`<li class="req"><p>${n.reason}</p></li>`)}</ul>` : ""}
+${r.notChecked.length ? html`<h2 class="label">Could not verify</h2><ul class="reqlist notchecked">${r.notChecked.map((n) => html`<li class="req"><p>${n.reason}</p></li>`)}</ul>` : ""}
 <p class="meta">${LIMITS_NOTE} The same check runs in your terminal with <strong>bridge check</strong>.</p>`;
 }

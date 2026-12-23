@@ -19,7 +19,7 @@ import {
 import { openDatabase, type Db } from "../core/db.js";
 import { BridgeError } from "../core/errors.js";
 import { resolveLocation } from "../core/location.js";
-import { runCheck } from "../core/contract/check.js";
+import { checkExitCode, runCheck } from "../core/contract/check.js";
 import { loadLanes, uncommittedByWorktree } from "../core/lanes.js";
 import { andList } from "../core/words.js";
 import { formatCheck, formatLanes, formatLog, formatPending, formatPendingOne, formatShow, makeStyle, namesFrom, type Style } from "./format.js";
@@ -260,12 +260,12 @@ export interface CheckCommandOptions {
   backend?: string | undefined;
 }
 
-/** Compare the frontend's API calls with the backend. Returns the exit code: 1 when problems were found. */
+/** Compare the frontend's API calls with the backend. Returns the exit code: 0 verified and clean, 1 problems, 2 could not verify. */
 export function check(io: CommandIo, options: CheckCommandOptions): number {
   const location = resolveLocation(io.cwd, io.env);
   return withDb(io, (db) => {
     const report = runCheck(db, location.worktree, options);
     io.out(formatCheck(report, makeStyle(io.color)));
-    return report.problems.length ? 1 : 0;
+    return checkExitCode(report);
   });
 }

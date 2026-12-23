@@ -331,7 +331,7 @@ describe("bridge dashboard: the contract check", () => {
     writeFile(join(repo, "backend/app.js"), 'import express from "express";\nconst app = express();\napp.get("/api/users", (req, res) => res.json([]));\n');
     writeFile(join(repo, "frontend/app.js"), 'const users = await (await fetch("/api/users")).json();\nfor (const u of users) li.textContent = u.name;\n');
     const b = await browser();
-    expect(text((await b.get("/check")).body)).toContain("GET /api/users: no approved bridge change describes it");
+    expect(text((await b.get("/check")).body)).toContain("GET /api/users: could not verify the field it uses. The shape read from the backend code (Array");
     const c = publish(listUsers("{ id: number; fullName: string }[]", true));
     await b.post(`/c/${c.id}/decide`, { decision: "approve", confirm: "yes" });
     const html = (await b.get("/check")).body;

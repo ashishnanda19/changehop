@@ -12,7 +12,8 @@ import { join } from "node:path";
 import { formatId } from "../changes.js";
 import type { Db } from "../db.js";
 import { BridgeError } from "../errors.js";
-import { CODE_FILE, extractRoutes, looksLikeServerCode, normalizePath } from "../routes.js";
+import { readBackend, type Unread } from "../backend.js";
+import { CODE_FILE, looksLikeServerCode, normalizePath } from "../routes.js";
 import { shapeNode, type ShapeNode } from "../shapes.js";
 import { scanSource, type ApiCall, type FileScan, type Step } from "./frontend.js";
 
@@ -51,11 +52,23 @@ export interface ContractReport {
 }
 
 export interface Route {
+  /** "GET", ..., or "ANY" for a handler of every method. */
   method: string;
   path: string;
   segments: string[];
   file: string;
   line: number;
+  /** The response shape read from the backend code; "none" for no body; null when it could not be read. */
+  response: string | null;
+  /** The request fields the code reads, as a shape; null when it could not be told. */
+  request: string | null;
+  /** Why the response could not be read from the code. */
+  why: string | null;
+}
+
+/** Something in the backend bridge could not read. `paths`: some route paths are unknown because of it. */
+export interface BackendUnread extends Unread {
+  affects: "paths" | "methods" | "other";
 }
 
 export interface ShapeVersion {
@@ -77,7 +90,7 @@ export interface CheckOptions {
 }
 
 export const LIMITS_NOTE =
-  "bridge follows a response through variables, loops, array callbacks and functions in the same file. It does not follow it into other files, and it does not check behaviour, only paths, methods and field names.";
+  "In the frontend, bridge follows a response through variables, loops, array callbacks and functions in the same file, but not into other files. In the backend, it follows handlers through variables, functions and imports until it reaches something it cannot read. It checks paths, methods and field names, not behaviour.";
 
 const MAX_FILE_BYTES = 512 * 1024;
 const TEST_FILE = /(\.(test|spec)\.[cm]?[jt]sx?$)|(^|\/)(__tests__|__mocks__|e2e)\//;
@@ -161,19 +174,20 @@ export function segmentsOf(path: string): string[] {
     .filter((s) => s !== "");
 }
 
-export function backendRoutes(worktree: string, files: string[]): { routes: Route[]; mounts: Array<{ prefix: string; file: string; line: number }> } {
-  const routes: Route[] = [];
-  const mounts: Array<{ prefix: string; file: string; line: number }> = [];
-  for (const file of files) {
-    const text = readFileSync(join(worktree, file), "utf8");
-    for (const r of extractRoutes(text)) routes.push({ method: r.method, path: r.path, segments: segmentsOf(r.path), file, line: r.start });
-    text.split("\n").forEach((line, i) => {
-      for (const m of line.matchAll(/\.\s*use\s*\(\s*(['"`])(\/[^'"`]*)\1\s*,\s*([A-Za-z_$][\w$]*)\s*[,)]/g)) {
-        mounts.push({ prefix: m[2]!, file, line: i + 1 });
-      }
-    });
-  }
-  return { routes, mounts };
+/** What an unread item means for the check: unknown paths, unknown methods, or neither. */
+export function unreadEffect(reason: string): BackendUnread["affects"] {
+  if (/handles every method|more than the methods/.test(reason)) return "methods";
+  if (/computed|never mounted|passed in from somewhere|could not parse|decorators/.test(reason)) return "paths";
+  return "other";
+}
+
+/** The backend's routes, with the shapes read from its code, and what could not be read. */
+export function backendRoutes(worktree: string, files: string[]): { routes: Route[]; unread: BackendUnread[] } {
+  const api = readBackend(files.map((file) => ({ file, text: readFileSync(join(worktree, file), "utf8") })));
+  return {
+    routes: api.endpoints.map((e) => ({ method: e.method, path: e.path, segments: segmentsOf(e.path), file: e.file, line: e.line, response: e.response, request: e.request, why: e.why })),
+    unread: api.unread.map((u) => ({ ...u, affects: unreadEffect(u.reason) })),
+  };
 }
 
 /** Every approved version of every endpoint, newest first. */
@@ -292,7 +306,8 @@ function removalHint(versions: ShapeVersion[], prefix: Step[], field: string): s
 export interface CheckInput {
   scans: Array<{ file: string; scan: FileScan; lines: string[] }>;
   routes: Route[];
-  mounts: Array<{ prefix: string; file: string; line: number }>;
+  /** What the backend reader could not read. */
+  unread?: BackendUnread[];
   shapes: ShapeVersion[];
   frontendFiles: string[];
   backendFiles: string[];
@@ -303,10 +318,13 @@ export function checkContract(input: CheckInput): ContractReport {
   const problems: Finding[] = [];
   const notChecked: NotChecked[] = [...input.skipped];
   const { routes } = input;
+  const unread = input.unread ?? [];
+  const pathsUnknown = unread.some((u) => u.affects === "paths");
+  for (const u of unread) notChecked.push({ file: u.file, ...(u.line ? { line: u.line } : {}), reason: `${u.file}${u.line ? ` line ${u.line}` : ""}: ${u.reason}` });
   const firstSegments = new Set(routes.map((r) => r.segments[0]).filter((s) => s && s !== ":"));
   const offScope: string[] = [];
-  const noShape = new Map<string, number>();
-  const unreadableShape = new Map<string, { shape: string; reads: number }>();
+  /** Per endpoint: field reads and body fields that could be checked against neither the code nor an approved change. */
+  const unverified = new Map<string, { n: number; why: string }>();
   let unknownMethod = 0;
   let calls = 0;
   let withShapes = 0;
@@ -318,6 +336,11 @@ export function checkContract(input: CheckInput): ContractReport {
       problems.push(f);
     }
   };
+  const miss = (endpoint: string, n: number, why: string) => {
+    const u = unverified.get(endpoint) ?? { n: 0, why };
+    u.n += n;
+    unverified.set(endpoint, u);
+  };
 
   for (const { file, scan, lines } of input.scans) {
     for (const p of scan.problems) notChecked.push({ file: p.file, ...(p.line ? { line: p.line } : {}), reason: `${p.file}${p.line ? ` line ${p.line}` : ""}: ${p.reason}.` });
@@ -326,9 +349,8 @@ export function checkContract(input: CheckInput): ContractReport {
       if (call.external || !call.segments) continue;
       const where = shown(call.segments);
       const method = call.method ?? "?";
-      const mount = input.mounts.find((m) => normalizePath(`/${call.segments!.join("/")}`).startsWith(normalizePath(m.prefix)));
       const routeHits = matching(call, routes);
-      const inScope = routeHits.length > 0 || firstSegments.has(call.segments[0]!) || Boolean(mount);
+      const inScope = routeHits.length > 0 || firstSegments.has(call.segments[0]!) || pathsUnknown;
       if (!inScope) {
         offScope.push(`${where} (${file} line ${call.line})`);
         continue;
@@ -337,10 +359,13 @@ export function checkContract(input: CheckInput): ContractReport {
 
       // Path and method.
       let endpoint = `${method} ${where}`;
+      let route: Route | undefined;
       if (routeHits.length === 0) {
-        if (mount) {
-          notChecked.push({ file, line: call.line, reason: `${file} line ${call.line}: ${where} is under ${mount.prefix}, which ${mount.file} line ${mount.line} hands to a router; bridge does not follow routers, so the path was not checked.` });
-        } else if (routes.length) {
+        if (pathsUnknown) {
+          notChecked.push({ file, line: call.line, reason: `${file} line ${call.line}: could not verify ${method === "?" ? "" : `${method} `}${where}: no route bridge read has that path, but some routes could not be read (above).` });
+          continue;
+        }
+        if (routes.length) {
           const same = routes.filter((r) => r.segments[0] === call.segments![0]);
           const target = normalizePath(`/${call.segments.join("/")}`);
           const best = same.sort((a, b) => distance(normalizePath(a.path), target) - distance(normalizePath(b.path), target))[0];
@@ -356,9 +381,10 @@ export function checkContract(input: CheckInput): ContractReport {
         }
       } else if (call.method === null) {
         unknownMethod++;
-        endpoint = `${routeHits[0]!.method} ${routeHits[0]!.path}`;
+        route = routeHits[0]!;
+        endpoint = `${route.method} ${route.path}`;
       } else if (!["HEAD", "OPTIONS"].includes(call.method)) {
-        const withMethod = routeHits.filter((r) => r.method === call.method);
+        const withMethod = routeHits.filter((r) => r.method === call.method || r.method === "ANY");
         if (withMethod.length === 0) {
           const has = [...new Set(routeHits.map((r) => r.method))].join(", ");
           add({
@@ -371,63 +397,85 @@ export function checkContract(input: CheckInput): ContractReport {
           });
           continue;
         }
-        endpoint = `${call.method} ${withMethod[0]!.path}`;
+        route = withMethod.find((r) => r.method === call.method) ?? withMethod[0]!;
+        endpoint = `${call.method} ${route.path}`;
+      } else {
+        route = routeHits[0];
       }
 
-      // Fields, against the approved shapes.
+      // Fields, against the approved shapes and the shapes read from the code.
       const versions = matching(call, input.shapes.filter((s) => call.method === null || s.method === call.method));
       const named = versions[0] ? `${versions[0].method} ${versions[0].path}` : endpoint;
       const sameEndpoint = versions.filter((v) => v.method === versions[0]?.method && normalizePath(v.path) === normalizePath(versions[0]!.path));
-      if (sameEndpoint.length === 0) {
-        const fieldReads = call.reads.filter((r) => r.path.at(-1) !== "[]").length;
-        if (fieldReads || call.body) noShape.set(named, (noShape.get(named) ?? 0) + fieldReads + (call.body ? call.body.keys.length : 0));
-        continue;
-      }
-      const current = sameEndpoint[0]!;
+      const current = sameEndpoint[0];
+      const codeShape = route?.response && route.response !== "none" ? route.response : null;
+      const where3 = route ? `${route.file} line ${route.line}` : "";
+      const fromCodeText = !route
+        ? "no route bridge read matches it in the backend code"
+        : route.response === "none"
+          ? "the backend code sends no body there"
+          : codeShape
+            ? `the shape read from the backend code (${codeShape}) does not list those fields`
+            : `bridge could not read its response from the backend code (${route.why ?? "no reason given"})`;
+      const notReadable = () =>
+        current ? `Its approved shape (${current.response}) does not list fields, and ${fromCodeText}.` : `${fromCodeText[0]!.toUpperCase()}${fromCodeText.slice(1)}, and no approved change describes it.`;
       let checkedSomething = false;
       for (const read of call.reads) {
-        const w = walk(current.response, read.path);
-        if (w.ok) {
-          checkedSomething = true;
+        const fromApproved = current ? walk(current.response, read.path) : null;
+        const fromCode = codeShape ? walk(codeShape, read.path) : null;
+        const okOrMiss = (w: Walk | null) => w !== null && (w.ok || w.kind !== "unreadable");
+        if (okOrMiss(fromApproved) || okOrMiss(fromCode)) checkedSomething = true;
+        else {
+          if (read.path.at(-1) !== "[]") miss(named, 1, notReadable());
           continue;
         }
-        if (w.kind === "unreadable") {
-          const u = unreadableShape.get(named) ?? { shape: current.response, reads: 0 };
-          u.reads++;
-          unreadableShape.set(named, u);
-          continue;
-        }
-        checkedSomething = true;
-        const prefix = read.path.slice(0, w.at);
+        const wrongApproved = fromApproved && !fromApproved.ok && fromApproved.kind !== "unreadable" ? fromApproved : null;
+        const wrongCode = fromCode && !fromCode.ok && fromCode.kind !== "unreadable" ? fromCode : null;
+        const either = wrongApproved ?? wrongCode;
+        if (!either) continue;
+        const prefix = read.path.slice(0, either.at);
         const where2 = prefix.length && prefix.some((s) => s !== "[]") ? ` inside "${fieldText(prefix)}"` : read.path[0] === "[]" ? " of each item" : "";
-        if (w.kind === "not-a-list") {
-          add({ kind: "not-a-list", file, line: read.line, endpoint: named, field: fieldText(prefix) || "(the response)", message: `treats ${prefix.length ? `"${fieldText(prefix)}" from ` : ""}${named} as a list, but ${current.id} says it is a single object.`, code: code(read.line) });
+        const alsoCode = wrongApproved && wrongCode && wrongCode.kind === wrongApproved.kind && wrongCode.at === wrongApproved.at ? " The backend code does not send it either." : "";
+        if (either.kind === "not-a-list") {
+          const what = `treats ${prefix.length ? `"${fieldText(prefix)}" from ` : ""}${named} as a list, but `;
+          add({
+            kind: "not-a-list",
+            file,
+            line: read.line,
+            endpoint: named,
+            field: fieldText(prefix) || "(the response)",
+            message: wrongApproved ? `${what}${current!.id} says it is a single object.${alsoCode}` : `${what}the backend code sends a single object (${where3}).`,
+            code: code(read.line),
+          });
           continue;
         }
-        const field = read.path[w.at]!;
-        add({
-          kind: "unknown-field",
-          file,
-          line: read.line,
-          endpoint: named,
-          field: fieldText(read.path.slice(0, w.at + 1)),
-          message: `reads "${field}"${where2} from ${named}, but the backend does not send it${removalHint(sameEndpoint, prefix, field)}. It sends: ${quoteList(w.fields)} (as of ${current.id}).`,
-          code: code(read.line),
-        });
+        const field = read.path[either.at]!;
+        const sends = (w: Walk | null) => (w && !w.ok && w.kind === "unknown-field" ? w.fields : []);
+        const message = wrongApproved
+          ? `reads "${field}"${where2} from ${named}, but the backend does not send it${removalHint(sameEndpoint, prefix, field)}. It sends: ${quoteList(sends(wrongApproved))} (as of ${current!.id}).${alsoCode}`
+          : `reads "${field}"${where2} from ${named}, but the backend code does not send it. It sends: ${quoteList(sends(wrongCode))} (${where3}).`;
+        add({ kind: "unknown-field", file, line: read.line, endpoint: named, field: fieldText(read.path.slice(0, either.at + 1)), message, code: code(read.line) });
       }
       if (call.body) {
-        const req = shapeNode(current.request);
-        if (req.kind === "object") {
-          checkedSomething = true;
-          const fields = [...req.fields.keys()];
-          for (const k of call.body.keys.filter((k) => !req.fields.has(k))) {
-            add({ kind: "unknown-request-field", file, line: call.body.line, endpoint: named, field: k, message: `sends "${k}" to ${named}, which does not take it. It takes: ${quoteList(fields)} (as of ${current.id}).`, code: code(call.body.line) });
+        const req = current ? shapeNode(current.request) : null;
+        const codeReq = route?.request && route.request !== "none" ? shapeNode(route.request) : null;
+        const approvedFields = req?.kind === "object" ? req.fields : null;
+        const codeFields = codeReq?.kind === "object" ? codeReq.fields : null;
+        if (approvedFields || codeFields) checkedSomething = true;
+        else miss(named, call.body.keys.length, current ? `bridge could not read the request it takes from its approved shape (${current.request}) or from the backend code.` : "bridge could not tell from the backend code which request fields it reads, and no approved change describes it.");
+        for (const k of call.body.keys) {
+          const notApproved = approvedFields && !approvedFields.has(k);
+          const notRead = codeFields && !codeFields.has(k);
+          if (notApproved) {
+            add({ kind: "unknown-request-field", file, line: call.body.line, endpoint: named, field: k, message: `sends "${k}" to ${named}, which does not take it. It takes: ${quoteList([...approvedFields.keys()])} (as of ${current!.id}).${notRead ? " The backend code does not read it either." : ""}`, code: code(call.body.line) });
+          } else if (notRead) {
+            add({ kind: "unknown-request-field", file, line: call.body.line, endpoint: named, field: k, message: `sends "${k}" to ${named}, but the backend code does not read it. It reads: ${quoteList([...codeFields.keys()])} (${where3}).`, code: code(call.body.line) });
           }
-          if (call.body.complete) {
-            for (const [k, f] of req.fields) {
-              if (!f.optional && !call.body.keys.includes(k)) {
-                add({ kind: "missing-request-field", file, line: call.body.line, endpoint: named, field: k, message: `does not send "${k}", which ${named} requires (as of ${current.id}).`, code: code(call.body.line) });
-              }
+        }
+        if (approvedFields && call.body.complete) {
+          for (const [k, f] of approvedFields) {
+            if (!f.optional && !call.body.keys.includes(k)) {
+              add({ kind: "missing-request-field", file, line: call.body.line, endpoint: named, field: k, message: `does not send "${k}", which ${named} requires (as of ${current!.id}).`, code: code(call.body.line) });
             }
           }
         }
@@ -436,19 +484,20 @@ export function checkContract(input: CheckInput): ContractReport {
     }
   }
 
+  if (input.frontendFiles.length === 0) {
+    notChecked.unshift({ reason: "bridge found no frontend code (code files that are not backend), so there were no calls to check. Use --frontend <folder> to point at it." });
+  }
   if (routes.length === 0) {
     notChecked.unshift({
       reason:
         input.backendFiles.length === 0
-          ? "bridge found no backend files (code that uses express, fastify, hono or koa-router), so no paths or methods were checked. Use --backend <folder> to point at it."
-          : `bridge found no route definitions like app.get("/path", ...) in ${input.backendFiles.join(", ")}, so no paths or methods were checked. Routes written across several lines or in file-based routing are not understood yet.`,
+          ? "bridge found no backend files (code that uses express, fastify, hono or koa-router, or Next.js route files), so no paths or methods were checked. Use --backend <folder> to point at it."
+          : `bridge found no route definitions it can read in ${input.backendFiles.join(", ")}, so no paths or methods were checked.`,
     });
   }
-  for (const [endpoint, n] of noShape) {
-    notChecked.push({ reason: `${endpoint}: no approved bridge change describes it, so ${n === 1 ? "the field it uses was" : `the ${n} fields it uses were`} not checked.` });
-  }
-  for (const [endpoint, u] of unreadableShape) {
-    notChecked.push({ reason: `${endpoint}: its approved shape (${u.shape}) does not list fields, so ${u.reads === 1 ? "1 field read was" : `${u.reads} field reads were`} not checked.` });
+  for (const [endpoint, u] of unverified) {
+    const what = u.why.startsWith("Its approved") ? `could not verify ${u.n === 1 ? "1 field read" : `${u.n} field reads`}.` : `could not verify ${u.n === 1 ? "the field it uses" : `the ${u.n} fields it uses`}.`;
+    notChecked.push({ reason: `${endpoint}: ${what} ${u.why}` });
   }
   if (unknownMethod) notChecked.push({ reason: `${unknownMethod === 1 ? "1 call does" : `${unknownMethod} calls do`} not say the method in a way bridge can read, so only the path was checked.` });
   if (offScope.length) {
@@ -459,14 +508,19 @@ export function checkContract(input: CheckInput): ContractReport {
   return { problems, notChecked, frontendFiles: input.frontendFiles, backendFiles: input.backendFiles, routes: routes.length, calls, callsWithShapes: withShapes };
 }
 
+/** 0: everything verified and clean. 1: problems. 2: no problems, but something could not be verified. */
+export function checkExitCode(r: Pick<ContractReport, "problems" | "notChecked">): 0 | 1 | 2 {
+  return r.problems.length ? 1 : r.notChecked.length ? 2 : 0;
+}
+
 export type Scanned = Omit<CheckInput, "shapes">;
 
 /** Read the worktree's files once; check against any set of shapes. */
 export function scanWorktree(worktree: string, opts: CheckOptions = {}): Scanned {
   const files = sourceFiles(worktree, opts);
-  const { routes, mounts } = backendRoutes(worktree, files.backend);
+  const { routes, unread } = backendRoutes(worktree, files.backend);
   const scans = files.frontend.map((file) => ({ file, scan: scanFile(worktree, file), lines: readFileSync(join(worktree, file), "utf8").split("\n") }));
-  return { scans, routes, mounts, frontendFiles: files.frontend, backendFiles: files.backend, skipped: files.skipped };
+  return { scans, routes, unread, frontendFiles: files.frontend, backendFiles: files.backend, skipped: files.skipped };
 }
 
 export function runCheck(db: Db, worktree: string, opts: CheckOptions = {}): ContractReport {

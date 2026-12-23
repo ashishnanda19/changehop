@@ -126,15 +126,15 @@ describe("reading shape strings", () => {
   });
 });
 
-function route(method: string, path: string, line = 1): Route {
-  return { method, path, segments: segmentsOf(path), file: "server/app.js", line };
+function route(method: string, path: string, line = 1, code: { response?: string | null; request?: string | null; why?: string | null } = {}): Route {
+  return { method, path, segments: segmentsOf(path), file: "server/app.js", line, response: code.response ?? null, request: code.request ?? null, why: code.why ?? "it is a test route with no code" };
 }
 function shape(id: number, method: string, path: string, response: string, request = "none"): ShapeVersion {
   return { id: `c${id}`, seq: id, method, path, segments: segmentsOf(path), request, response };
 }
 function input(code: string, routes: Route[], shapes: ShapeVersion[], extra: Partial<CheckInput> = {}): CheckInput {
   const file = "web/app.js";
-  return { scans: [{ file, scan: scanSource(file, code), lines: code.split("\n") }], routes, mounts: [], shapes, frontendFiles: [file], backendFiles: ["server/app.js"], skipped: [], ...extra };
+  return { scans: [{ file, scan: scanSource(file, code), lines: code.split("\n") }], routes, unread: [], shapes, frontendFiles: [file], backendFiles: ["server/app.js"], skipped: [], ...extra };
 }
 
 describe("comparing calls with the backend", () => {
@@ -208,20 +208,56 @@ fetch(\`/api/users/\${id}\`, opts);`,
     );
     expect(r.problems).toEqual([]);
     const reasons = r.notChecked.map((n) => n.reason).join("\n");
-    expect(reasons).toContain("GET /api/users: no approved bridge change describes it, so the field it uses was not checked.");
-    expect(reasons).toContain("GET /api/orders: its approved shape (Order[]) does not list fields, so 1 field read was not checked.");
+    expect(reasons).toContain("GET /api/users: could not verify the field it uses. Bridge could not read its response from the backend code (it is a test route with no code), and no approved change describes it.");
+    expect(reasons).toContain("GET /api/orders: could not verify 1 field read. Its approved shape (Order[]) does not list fields, and bridge could not read its response from the backend code (it is a test route with no code).");
     expect(reasons).toContain("1 call does not say the method in a way bridge can read");
     expect(reasons).toContain("to paths no backend route starts with, probably static files or another server: /data/config.json");
   });
 
-  it("says so when it finds no backend routes, or a router it does not follow", () => {
+  it("says so when it finds no backend routes, or routes it could not read", () => {
     const none = checkContract(input(`fetch("/api/users")`, [], [], { backendFiles: [] }));
     expect(none.notChecked[0]!.reason).toMatch(/found no backend files.*--backend <folder>/);
-    const mounted = checkContract(input(`fetch("/api/teams/1")`, routes, [], { mounts: [{ prefix: "/api/teams", file: "server/app.js", line: 30 }] }));
-    expect(mounted.problems).toEqual([]);
-    expect(mounted.notChecked.map((n) => n.reason)).toContain(
-      "web/app.js line 1: /api/teams/1 is under /api/teams, which server/app.js line 30 hands to a router; bridge does not follow routers, so the path was not checked.",
+    const unread = [{ file: "server/app.js", line: 30, reason: "a router is mounted under a computed prefix (base), so bridge cannot tell the paths of its routes.", affects: "paths" as const }];
+    const partly = checkContract(input(`fetch("/api/teams/1")`, routes, [], { unread }));
+    expect(partly.problems).toEqual([]);
+    expect(partly.notChecked.map((n) => n.reason)).toEqual([
+      "server/app.js line 30: a router is mounted under a computed prefix (base), so bridge cannot tell the paths of its routes.",
+      "web/app.js line 1: could not verify GET /api/teams/1: no route bridge read has that path, but some routes could not be read (above).",
+    ]);
+  });
+
+  it("compares field names with the shapes read from the backend code", () => {
+    const code = [
+      route("GET", "/api/users", 10, { response: "Array<{ id: number; fullName: string; email: string }>", request: "none" }),
+      route("POST", "/api/users", 14, { response: "{ id: number }", request: "{ name: unknown; email: unknown }" }),
+    ];
+    const r = checkContract(
+      input(`const users = await (await fetch("/api/users")).json();\nfor (const u of users) li.textContent = u.name + u.email;\nawait fetch("/api/users", { method: "POST", body: JSON.stringify({ name, mail }) });`, code, []),
     );
+    expect(r.problems.map((p) => [p.kind, p.line, p.message])).toEqual([
+      ["unknown-field", 2, 'reads "name" of each item from GET /api/users, but the backend code does not send it. It sends: id, fullName, email (server/app.js line 10).'],
+      ["unknown-request-field", 3, 'sends "mail" to POST /api/users, but the backend code does not read it. It reads: name, email (server/app.js line 14).'],
+    ]);
+    expect(r.notChecked).toEqual([]);
+    expect(r.callsWithShapes).toBe(2);
+  });
+
+  it("gives one problem when the code and the approved change both lack a field", () => {
+    const code = [route("GET", "/api/users", 10, { response: "Array<{ id: number; fullName: string }>" })];
+    const shapes = [shape(4, "GET", "/api/users", "{ id: number; fullName: string }[]"), shape(1, "GET", "/api/users", "{ id: number; name: string }[]")];
+    const r = checkContract(input(`const users = await (await fetch("/api/users")).json();\nusers.map((u) => u.name);`, code, shapes));
+    expect(r.problems.map((p) => p.message)).toEqual([
+      'reads "name" of each item from GET /api/users, but the backend does not send it (c4 removed it and added "fullName"). It sends: id, fullName (as of c4). The backend code does not send it either.',
+    ]);
+  });
+
+  it("says could not verify when the code's shape cannot be read and nothing is approved", () => {
+    const code = [route("GET", "/api/users", 10, { response: null, why: "it comes from db.query(), which bridge cannot follow" })];
+    const r = checkContract(input(`const users = await (await fetch("/api/users")).json();\nusers.map((u) => u.name);`, code, []));
+    expect(r.problems).toEqual([]);
+    expect(r.notChecked.map((n) => n.reason)).toEqual([
+      "GET /api/users: could not verify the field it uses. Bridge could not read its response from the backend code (it comes from db.query(), which bridge cannot follow), and no approved change describes it.",
+    ]);
   });
 });
 
@@ -281,9 +317,9 @@ describe("bridge check on the demo app (done when a renamed field the frontend s
   it("passes on the demo as shipped, then reports both places that still read name after the rename is approved", async () => {
     const { approve, run } = demoRepo();
     const first = await run();
-    expect(first.code).toBe(0);
     expect(first.out).toContain("Checked 3 API calls in 1 file of frontend code against 6 backend routes (3 files)");
-    expect(first.out).toContain("GET /api/users: no approved bridge change describes it");
+    expect(first.out).toContain("No problems found. All 3 calls were verified.");
+    expect(first.code).toBe(0);
 
     approve(users("{ id: number; name: string; email: string }[]"));
     expect((await run()).out).toContain("No problems found.");
