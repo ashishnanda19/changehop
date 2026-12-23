@@ -385,3 +385,100 @@ Migration 13 adds:
 - `settings` (the capture consent).
 
 Request text stays in `.bridge/bridge.db`, which is git-ignored. Nothing is sent anywhere.
+
+## PHASE 3: HANDOFF AND PROJECT MAP (2026-12-23)
+
+Goal: a fresh agent starts from a short brief that points to the right files, instead of reading the whole project. It can ask for more.
+
+### What may go into a brief (the approval rule)
+Nothing reaches an agent without the person's approval. A brief therefore contains only:
+- facts bridge reads from the code and git itself: routes, shapes, files, branch;
+- approved changes;
+- the person's own decisions;
+- the calling agent's own requests.
+
+Other agents' pending changes, reports and requests stay out. The exception is `bridge handoff`, where the person reads the brief and says yes before the agent gets it.
+
+### The brief (`get_context`, and `bridge handoff`)
+Short (about 100 lines at most). It points to files and lines and does not paste code. Sections:
+1. **Where:** repository, branch, commit, and the number of uncommitted files.
+2. **What is built:**
+   - the stacks bridge recognises (backend framework, frontend);
+   - the number of routes and frontend API calls;
+   - the last approved changes (id and summary).
+3. **API map, from the code:** one line per route: method, path, `file:line`, and the response shape, cut to 100 characters. Up to 40 routes; past that it says how many more there are.
+4. **Key files:** up to 12, each with its line count and why it matters:
+   - routes;
+   - data that handlers use (`backend/store.js`: used by GET /api/users…);
+   - frontend files with API calls, with their lines;
+   - `package.json`, schema or migration files, `.env.example` (names only).
+
+   With a `task`, files and routes that match its words come first, under "Most relevant to your task".
+5. **Decisions and reasons:** the person's decisions, and the reasons and decisions of approved changes, newest first, up to 10.
+6. **Beyond the API:** the approved database, type, dependency and environment-variable items, up to 10.
+7. **Unfinished work** (the calling agent's own):
+   - its open requests;
+   - how many changes are waiting for approval;
+   - unpublished backend changes in its worktree;
+   - approved updates it has not applied;
+   - uncommitted files.
+8. **Ask for more:** how to call `get_context` for a section, one endpoint or one file.
+
+### `get_context` (MCP tool)
+- **Arguments** (all optional): `task` (what the agent is about to do), `section` (`api`, `files`, `decisions`, `work`, `changes`: that section in full), `endpoint` (`"POST /api/orders"`), `file` (`"backend/store.js"`).
+- **`endpoint`:**
+  - where the handler is (file and lines);
+  - the request and response shapes from the code;
+  - the last approved shape;
+  - the frontend lines that call it;
+  - the files the handler uses.
+- **`file`:**
+  - its line count;
+  - the routes defined in it, or the routes whose handlers use it;
+  - the frontend calls in it;
+  - the approved changes that listed it;
+  - the decisions that name it.
+- **Handoffs:** when a handoff from the person is waiting for this agent, the first call returns it, prefixed "Handoff from the person", and marks it picked up. `get_updates` says when one is waiting.
+
+### `bridge handoff <agent> [--from <agent>] [--task "..."]`
+- **Who can run it:** a person at a terminal (`requirePerson`).
+- **What it does:**
+  1. It builds the brief for `<agent>`.
+  2. With `--from`, the brief adds what the person asked that agent, what it reported, and its unfinished work. These are the claims that only a handoff may pass on.
+  3. It prints the brief and asks "Give this brief to Cursor? [y/N]".
+  4. On yes it stores the brief (table `handoffs`) and prints what to say in a fresh chat: "Call the bridge get_context tool and continue from the handoff."
+- **Secrets:** the brief is passed through `redactSecrets` before it is stored.
+
+### Decision log
+- **The person:** `bridge decision add "Use integer cents for money" --why "No float rounding" [--files a,b]`, and `bridge decisions`.
+- **Agents:** a `decisions` field in `publish_change` (`[{decision, why}]`). These reach other agents only when the change is approved.
+- **What briefs use:** the person's decisions; approved changes' decisions and reasons. Table `decisions`: `by` = `person`, or the change it came with.
+
+### Updates beyond APIs
+`publish_change` takes these optional lists. `endpoints` may be empty when at least one of them is given.
+- `schema`: `[{table, change, breaking}]`. `change` is a plain-English description of the database change.
+- `types`: `[{name, file, shape, breaking}]`, for shared types.
+- `dependencies`: `[{name, action: added|removed|changed, version?, why?}]`.
+- `env`: `[{name, action: added|removed|renamed, renamed_from?, why?}]`.
+  - Names only: a name must look like `STRIPE_SECRET_KEY`.
+  - Anything with `=` or a value is refused.
+  - The text is scanned for secrets and `.env` values, like every field.
+
+They are stored in `change_items` and shown wherever endpoints are:
+- `bridge pending` and `show`;
+- the dashboard;
+- `get_updates` and `get_details`.
+
+A breaking item makes the change breaking. A change with no endpoints is never dropped as "no net change", merged as a draft, or replaced by a later change. The approval signature covers the items (DECISIONS).
+
+**Publish check:** new warnings of kind `unlisted` for:
+- dependencies added or removed in a changed `package.json`;
+- environment variable names newly read in changed code (`process.env.X`, `import.meta.env.X`, `os.environ["X"]`, `os.getenv("X")`) or added to `.env.example`;
+- changed schema or migration files (`*.sql`, `schema.prisma`, `migrations/`);
+
+each when the change does not list them.
+
+### Storage
+Migration 14:
+- `change_items`, `decisions` and `handoffs`;
+- `change_warnings` rebuilt to allow kind `unlisted`.
