@@ -34,6 +34,8 @@ export interface CommandIo {
   env: NodeJS.ProcessEnv;
   /** stdin and stdout are both a terminal, so a person can answer. */
   interactive: boolean;
+  /** stdin is a terminal; stdout may be a pipe. */
+  terminalInput?: boolean;
   ask: (question: string) => Promise<string>;
   color: boolean;
 }
@@ -84,6 +86,18 @@ export function requirePerson(io: CommandIo, command: string, what = `${command}
   }
 }
 
+/**
+ * May this command show what pending changes say? Only to a person: a
+ * shell that is not a coding agent's, with a terminal on its input. Pending
+ * changes are for the person who approves them; agents get changes only
+ * once approved (README: not a security boundary).
+ */
+export function personCanSee(io: CommandIo): boolean {
+  return !inAgentShell(io.env) && !io.env.BRIDGE_AGENT && Boolean(io.terminalInput ?? io.interactive);
+}
+
+const HIDDEN_WHY = "because this looks like a coding agent's shell, or it has no terminal on its input. Pending changes are for the person who approves them";
+
 function pendingContext(db: Db) {
   const pending = listPending(db);
   const replaces = new Map(pending.map((c) => [c.seq, wouldSupersede(db, c)]));
@@ -98,6 +112,15 @@ export function pending(io: CommandIo): void {
     const s = makeStyle(io.color);
     io.out(formatUnpublished(findUnpublishedAll(db, root), s));
     io.out(formatNotPickedUp(notPickedUp(db), namesFrom(listAgents(db)), s));
+    if (!personCanSee(io)) {
+      const n = listPending(db).length;
+      io.out(
+        n === 0
+          ? "Nothing is waiting for approval.\n"
+          : `${n === 1 ? "1 change is" : `${n} changes are`} waiting for approval. ${n === 1 ? "Its" : "Their"} details are hidden here, ${HIDDEN_WHY}: run \`bridge pending\` yourself, in a terminal.\n`,
+      );
+      return;
+    }
     const { pending: changes, ctx } = pendingContext(db);
     const lanesError = loadLanes(root, inAdapterOrder(listAgents(db).map((a) => a.id))).error;
     io.out(formatPending(changes, { ...ctx, lanesError }, s));
@@ -148,6 +171,9 @@ export function lanes(io: CommandIo): void {
 export function show(io: CommandIo, args: string[]): void {
   withDb(io, (db) => {
     const change = findChange(db, idArg(args, "show"));
+    if (change.status === "pending" && !personCanSee(io)) {
+      throw new BridgeError(`${change.id} is waiting for approval, and its details are hidden here, ${HIDDEN_WHY}.`, `Run \`bridge show ${change.id}\` yourself, in a terminal. Approved changes can be shown anywhere.`);
+    }
     const ctx = {
       names: namesFrom(listAgents(db)),
       acks: acksFor(db, change.seq),
@@ -234,7 +260,7 @@ export function log(io: CommandIo, options: LogOptions): void {
     const s = makeStyle(io.color);
     io.out(formatUnpublished(findUnpublishedAll(db, resolveLocation(io.cwd, io.env).root), s));
     io.out(formatNotPickedUp(notPickedUp(db), namesFrom(agents), s));
-    io.out(formatLog(changes, namesFrom(agents), s));
+    io.out(formatLog(changes, namesFrom(agents), s, !personCanSee(io)));
   });
 }
 

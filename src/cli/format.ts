@@ -222,7 +222,8 @@ export function formatShow(c: Change, ctx: ShowContext, s: Style): string {
   return lines.join("\n") + "\n";
 }
 
-export function formatLog(changes: Change[], names: Names, s: Style): string {
+/** `hidePending`: the shell may be an agent's, so pending changes show only their id and time. */
+export function formatLog(changes: Change[], names: Names, s: Style, hidePending = false): string {
   if (changes.length === 0) return "No changes match.\n";
   const colour: Record<Change["status"], (x: string) => string> = {
     pending: s.yellow,
@@ -235,14 +236,16 @@ export function formatLog(changes: Change[], names: Names, s: Style): string {
   return (
     changes
       .map((c) =>
-        [
+        hidePending && c.status === "pending"
+          ? [c.id.padEnd(idWidth), s.yellow("pending, details hidden"), localTime(c.createdAt), s.dim("(run `bridge log` in your own terminal to see it)")].join("  ")
+          : [
           c.id.padEnd(idWidth),
           colour[c.status]((c.droppedReason ? "dropped" : c.draftOf !== null ? "merged" : c.status).padEnd(10)),
           localTime(c.createdAt),
           names(c.fromAgent).padEnd(nameWidth),
           isBreaking(c) ? s.red("BREAKING") : "        ",
           (c.warnings.some(isLaneWarning) ? `${s.red("[outside its lane]")} ` : "") + c.summary,
-        ].join("  "),
+            ].join("  "),
       )
       .join("\n") + "\n"
   );

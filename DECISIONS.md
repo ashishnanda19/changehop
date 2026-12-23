@@ -442,3 +442,17 @@ Small technical decisions, made without asking, with the reason. Newest at the b
     - **Last connected:** the time of the agent's last bridge tool call (`last_seen_at`), or "never connected".
     - **Where it shows:** `bridge pending` and `bridge log`, and the dashboard's Waiting and Agents pages.
     - **`ago()`:** moved to `core/words.ts`.
+
+122. **The CLI shows what pending changes say only to a person: not an agent's shell, and a terminal on stdin.**
+    - **What counts as an agent's shell:** `CLAUDECODE=1` (from the Claude Code adapter) or `BRIDGE_AGENT` set. Only stdin needs to be a terminal, so `bridge pending | less` still works.
+    - **What is hidden:**
+      - `bridge pending` says only how many changes are waiting, and why the details are hidden.
+      - `bridge show` refuses a pending change.
+      - `bridge log` lists pending changes by id and time only.
+      - `bridge skills agents` leaves out skills named in pending changes.
+      - Approved, rejected and superseded changes still show, because other agents can already see them.
+    - **The dashboard:** it already refuses to start in an agent's shell (#34) and needs the one-time link.
+    - **Known gap:** Cursor and Antigravity document no variable that marks their agent's shell.
+      - Claude Code's Bash tool gives commands no terminal on stdin, so the check stops it.
+      - Whether Cursor's or Antigravity's agent terminal gives commands a terminal on stdin is not documented. If it does, those agents can still read pending changes through the CLI.
+      - The README says so. A hook that sets `BRIDGE_AGENT` in the agent's shell could close this; Cursor's hooks page may support it for `sessionStart`, which is to be checked in Phase 4.

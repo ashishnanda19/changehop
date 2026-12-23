@@ -938,9 +938,10 @@ export function skillsOnDisk(db: Db, worktree: string, agents: AgentSkillDirs[])
 }
 
 /** Skills each agent said it used, with the changes it named them in. */
-export function skillsUsed(db: Db): Map<string, Array<{ skill: string; changes: string[] }>> {
+/** `withPending: false` leaves out pending changes, for a shell that may be an agent's. */
+export function skillsUsed(db: Db, withPending = true): Map<string, Array<{ skill: string; changes: string[] }>> {
   const rows = db
-    .prepare("SELECT c.from_agent AS agent, s.skill AS skill, c.seq AS seq FROM change_skills s JOIN changes c ON c.seq = s.change_seq ORDER BY c.seq")
+    .prepare(`SELECT c.from_agent AS agent, s.skill AS skill, c.seq AS seq FROM change_skills s JOIN changes c ON c.seq = s.change_seq ${withPending ? "" : "WHERE c.status != 'pending'"} ORDER BY c.seq`)
     .all() as Array<{ agent: string; skill: string; seq: number }>;
   const out = new Map<string, Array<{ skill: string; changes: string[] }>>();
   for (const r of rows) {

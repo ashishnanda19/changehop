@@ -31,7 +31,7 @@ import {
   type Suggestion,
 } from "../core/skills.js";
 import { andList } from "../core/words.js";
-import { requirePerson, withDb, type CommandIo } from "./commands.js";
+import { personCanSee, requirePerson, withDb, type CommandIo } from "./commands.js";
 import { makeStyle, namesFrom, type Names, type Style } from "./format.js";
 
 export interface SkillsOptions {
@@ -207,7 +207,7 @@ function agentsView(io: CommandIo): number {
     const ids = inAdapterOrder(agents.map((a) => a.id));
     const names = namesFrom(agents);
     const onDisk = skillsOnDisk(db, location.worktree, skillDirs(ids));
-    const used = skillsUsed(db);
+    const used = skillsUsed(db, personCanSee(io));
     const lines = [`Skills each agent loads from this checkout (${location.worktree}):`, ""];
     for (const id of ids) {
       lines.push(s.bold(names(id)));

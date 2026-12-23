@@ -53,6 +53,8 @@ export interface Io {
   cwd: string;
   env?: NodeJS.ProcessEnv;
   interactive?: boolean;
+  /** stdin is a terminal (stdout may be a pipe). Pending changes are shown only then. Defaults to `interactive`. */
+  terminalInput?: boolean;
   ask?: (question: string) => Promise<string>;
   color?: boolean;
   untilStopped?: () => Promise<void>;
@@ -73,6 +75,7 @@ const defaultIo: Io = {
   cwd: process.cwd(),
   env: process.env,
   interactive: Boolean(process.stdin.isTTY && process.stdout.isTTY),
+  terminalInput: Boolean(process.stdin.isTTY),
   ask: askOnTerminal,
   color: Boolean(process.stdout.isTTY) && !process.env.NO_COLOR,
 };
@@ -135,12 +138,14 @@ export async function main(argv: string[], partial: Io = defaultIo): Promise<num
     ask: async () => "",
     color: false,
     ...partial,
+    terminalInput: partial.terminalInput ?? partial.interactive ?? false,
   };
   const cmdIo: commands.CommandIo = {
     out: io.out,
     cwd: io.cwd,
     env: io.env,
     interactive: io.interactive,
+    terminalInput: io.terminalInput,
     ask: io.ask,
     color: io.color,
     ...(partial.untilStopped ? { untilStopped: partial.untilStopped } : {}),
