@@ -750,3 +750,54 @@ The core stays neutral.
 - **Paths are resolved** (`realpath` of the home folder and the worktree), because on macOS `/var` is `/private/var`. Without that, bridge's own setup files were committed to the run branch. A test caught it.
 - **Exit code:** 0 when the agent finished and the commands passed and covered everything; 2 when not everything could be verified; 1 otherwise.
 - **The real `claude auth status`** on this machine (a subscription login) is refused with the reason. Only the login kind was read.
+
+### C. Manual and automatic modes (detailed 2026-12-24, before building)
+
+**The mode** is per project, kept in its database (`settings.mode`). It is `manual` by default.
+- **`bridge mode`** shows the mode, the rules, the limits and the latest automatic decisions.
+- **`bridge mode automatic`**, for the person only, lists the rules and limits and needs `yes`. It is refused in two cases:
+  - an approval passphrase is set, because only the person can unlock it;
+  - no `test` command is set, because then nothing could be verified.
+- **`bridge mode manual`** switches back at once.
+
+**Manual:** nothing changes. Nothing is sent or run without the person.
+
+**Automatic:** when a change is published and waits, bridge checks it against rules written in code (`src/core/auto.ts`, `autoRules`). If **any** rule matches, the change waits for the person as usual, and the notification says why ("c3 waits for you: it changes the database schema"). The change is asked about when:
+- **it deletes data:** a `DELETE` endpoint; or words like delete, drop, truncate, wipe or purge in its summary, reason or schema items; or a removed schema item;
+- **it changes the database schema:** a `schema` item; or a listed file under `migrations/` or `schema/`, a `*.sql` file or `schema.prisma`;
+- **it touches authentication, payments or secrets:** an endpoint path, file, summary, reason or item that names auth, login, logout, session, token, password, OAuth, JWT, SSO, permission, role, payment, billing, Stripe, checkout, invoice, subscription, card, secret, credential or API key; or any `env` item;
+- **it changes dependencies:** a `dependencies` item; or a listed manifest or lockfile (`package.json`, `*-lock*`, `requirements*.txt`, `pyproject.toml`, `go.mod`, `go.sum`, `Cargo.*`, `Gemfile*`, `pom.xml`, `build.gradle*`);
+- **it cannot be verified:**
+  - a "check against git" or lane warning;
+  - code bridge cannot read that no command covers;
+  - no `test` command;
+- **it came from a run bridge started automatically:** published from a worktree under `~/.bridge/worktrees`. Agents must not keep waking each other;
+- **a limit is reached:** 6 automatic runs in the past hour.
+
+Otherwise the change is **ordinary**: bridge approves it (`auto_approved = 1`), logs it, notifies, and starts a background `bridge auto-run <change>` process. That process:
+1. **Starts each receiving agent that has a runner,** one after another. Each starts once per change, with part B's plan, time limit and budget, in mode `automatic`.
+   - An agent without a runner, or one whose login is refused, is logged as `could-not-run` with the reason.
+   - Those agents still get the update through `get_updates` and their hooks.
+2. **After each run:**
+   - **If the commands passed,** it notifies: "r3: Claude Code applied c1 on bridge/claude-code-c1; your tests passed. Review and merge it yourself."
+   - **If the commands failed or the agent did not finish,** bridge **stops**. It switches the project to manual, logs `stopped`, and notifies: "bridge stopped automatic mode: r3 failed your tests on bridge/…". No further runs happen.
+
+**Never:** bridge never merges into any branch and never pushes, in any mode.
+
+**The log:** `auto_decisions` (migration 18), one row per automatic decision. Each row has the time, the change, the run, the action (`approved`, `asked`, `ran`, `could-not-run`, `stopped`, `undone` or `mode`), the reason in plain words, and a JSON detail. `bridge auto` lists them.
+
+**`bridge stop`** works from any shell, because stopping is always safe:
+- it switches the project to manual;
+- it kills running automatic runs (each run's process group, recorded as `agent_runs.pid`) and the `auto-run` process;
+- it marks those runs `failed` with "Stopped by `bridge stop`", and logs it.
+
+**`bridge undo <change>`,** for the person only, applies only to a change bridge approved automatically. After a `[y/N]`:
+- the change becomes `rejected` with the note "Approved automatically, then undone by the person". Agents that have not applied it no longer get it; the publisher sees the note;
+- the changes it replaced get back the status they had, which was recorded in the `approved` log entry, and its drafts lose their approval;
+- running runs are killed, and its runs' worktrees and unmerged branches are removed;
+- agents that had already acknowledged it are named, so the person can ask them to undo it.
+
+**Storage.** Migration 18:
+- `auto_decisions`;
+- `changes.auto_approved`;
+- `agent_runs.pid`.
