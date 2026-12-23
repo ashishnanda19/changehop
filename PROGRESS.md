@@ -277,12 +277,73 @@ Antigravity is the third agent. Its adapter writes `.agents/mcp_config.json` and
 | Phase | What | Status |
 | ----- | ---- | ------ |
 | 1 | No silent misses | Done |
-| 2 | What the person asked against what the agent did | **Done, waiting for your check and "continue"** |
-| 3 | Handoff and `get_context` | Not started |
+| 2 | What the person asked against what the agent did | Done |
+| 3 | Handoff and `get_context` | **Done, waiting for your check and "continue"** |
 | 4 | Delivery: notifications, auto-refresh, hook delivery, lanes in check | Not started |
 | 5 | Any agent, and a Codex adapter | Not started |
 | 6 | Any language, agents that run by themselves, manual and automatic modes | Not started |
 | 7 | Ready to ship | Not started |
+
+## Phase 3: Handoff and project map (2026-12-23)
+
+**Built** (078c056; DECISIONS #127):
+- **`get_context`, a new MCP tool.** It gives a short brief that points to files and lines and pastes no code. The brief has:
+  - branch and commit;
+  - what is built;
+  - the API map from the code, with `file:line` and response shapes;
+  - key files with line counts;
+  - decisions and why;
+  - approved items beyond APIs;
+  - the agent's own unfinished work.
+
+  The agent asks for more with `endpoint`, `file` or `section`. A `task` puts the matching routes and files first.
+- **`bridge handoff <agent> [--from A] [--task "..."]`.** It shows you the brief, plus what you asked the other agent and its unfinished work, and asks `[y/N]`. On yes, the next agent's first `get_context` returns it once, and `get_updates` says a handoff is waiting.
+- **Decision log:** `bridge decision add "…" --why "…"` and `bridge decisions`. Agents add decisions in `publish_change`; they count once you approve the change.
+- **Updates beyond APIs:** `publish_change` takes `schema`, `types`, `dependencies` and `env` (names only; a value is refused). A change may have no endpoints. The items show in `bridge pending`, `show`, the dashboard and `get_updates`. They are signed with the approval, and never dropped or merged away. A new publish warning lists packages, environment variable names and schema files that changed but are not in the change.
+- **Agent rules** now say to call `get_context` in a fresh chat, and to publish these items and decisions. Run `bridge init` again to rewrite the rule files.
+
+**"Done when", checked on a fresh demo copy over the real MCP server (as Cursor):**
+- The brief for the task "Add a payment feature: pay for an order" is **42 lines and 2,266 characters**; the demo backend is 4,769. It lists first:
+  - `GET/POST /api/orders` and `GET /api/orders/:id` with their line ranges in `backend/app.js`;
+  - the frontend calls at `frontend/app.js:34` and `:57`.
+
+  Its key files: `backend/app.js`, `frontend/app.js`, `backend/store.js` (the data the handlers use), `frontend/index.html` and `package.json`. The decision "Money is stored as integer cents" is in it.
+- `get_context` with `endpoint: "POST /api/orders"` gives lines 69–76, the request and response from the code, the caller at `frontend/app.js:57`, and `backend/store.js`.
+- A change from Claude Code with no endpoints, adding `STRIPE_SECRET_KEY` (a name), the `stripe` package and a decision, was approved. Cursor's `get_updates` showed the items and "The person handed work to you". Its first `get_context` returned the handoff, with Claude Code's request; the second returned the normal brief. `STRIPE_SECRET_KEY=sk_live_…` was refused.
+- **Not checked: a real Cursor chat building the payment feature from the brief.** That is the plan's test and only you can run it (steps below). The demo backend is only three files, so "without reading the whole backend" is easy to meet there. The thing to watch is whether Cursor opens just the files the brief names.
+
+**Fixed while checking:**
+- The brief listed bridge's own setup files as unfinished work. They are now counted apart.
+- A git status parsing slip cut the first letter of a file name.
+- The backend reader showed `userId: undefined` for `POST /api/orders`. It now says `unknown`, and `bridge check` benefits too.
+- A false "adds the dependency express" warning appeared in a one-commit repository.
+
+Each fix has a test.
+
+**Tests:** 421 passing (was 395). Type check clean. New: `test/context.test.ts` (15) and `test/items.test.ts` (10), plus tests in `backend.test.ts`, `dashboard.test.ts`, `schema.test.ts` and `tools.e2e.test.ts`.
+
+### How to try Phase 3
+1. Make a fresh demo:
+
+   ```sh
+   cd ~/Desktop/Bridge && npm run demo -- ~/bridge-p3 && cd ~/bridge-p3 && alias bridge="node ~/Desktop/Bridge/bin/bridge.js"
+   ```
+
+   Open `~/bridge-p3` in Claude Code, Cursor and Antigravity. Trust the folder in Antigravity, and ping in each, as in earlier phases.
+2. Record a decision: `bridge decision add "Money is stored as integer cents" --why "No float rounding in totals"`, then `bridge decisions`.
+3. **Claude Code**, items beyond APIs: ask it to "Add `"stripe": "^14.0.0"` to package.json dependencies (do not install) and read `process.env.STRIPE_SECRET_KEY` in backend/app.js, then publish it with bridge." Then check:
+   - `bridge pending` should show a "Beyond the API" list with the package and the variable name, and no value.
+   - If Claude Code leaves one out, the warning "…does not list it in dependencies/env" should say so.
+   - Approve it with `bridge approve c1`.
+4. **Hand off to Cursor:** run `bridge handoff cursor --from claude-code --task "Add a Pay button to each order that marks it paid"`. Read the brief, then answer `y`.
+5. **Cursor, the plan's test:** open a **new chat** and say "Call the bridge get_context tool and continue from the handoff."
+   - Check that its first tool call returns "Handoff from the person…".
+   - Check that it opens only a few of the files the brief names, not every backend file.
+   - Check that the Pay button works: `npm start`, then open http://localhost:3000.
+   - Afterwards, `bridge requests` and `bridge pending` show what it did and published.
+6. **Antigravity and Claude Code:** run `bridge handoff antigravity --from cursor` (or `claude-code`). In a new chat in that agent, say the same sentence. Each should show the handoff once; a second `get_context` gives the normal brief.
+7. **Ask for more:** in any agent, say "Use bridge get_context for the endpoint POST /api/orders" and "…for the file backend/store.js".
+8. **Dashboard:** run `bridge dashboard`. A pending change with items shows them under "What … will get", and a breaking item shows under "What could break".
 
 ## Phase 2: What I asked vs what the agent did (2026-12-23)
 
