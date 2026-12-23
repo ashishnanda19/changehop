@@ -1004,3 +1004,16 @@ It lists:
   - the Antigravity and Codex runners;
   - Codex as a whole;
 - which languages changehop reads itself (JavaScript/TypeScript routes and shapes), and that it relies on your own commands for the rest.
+
+### Phase 8 as built (2026-12-24)
+
+Where the build differs from the plan above:
+- **Section 5, tests as root:** the plan replaced files with folders (EISDIR) or folders with files (ENOTDIR). As built, `test/audit.test.ts` mocks `node:fs` instead, failing reads and listings of chosen paths with EACCES. The plan did not work, for two reasons:
+  - changehop's secret check deliberately skips a folder named `.env`;
+  - the skills walker does not follow links.
+
+  The suite has **not** been run as root here, because Docker is not running. The command is in PROGRESS.md.
+- **Build:** `npm run build` now empties `dist/` first. A leftover `dist/adapters/cursor.js` from before the rename registered a second adapter for the same name. `test/build.test.ts` checks that no `dist` file is left without a source.
+- **Doctor:** it finds what `changehop init` would write by running init's own steps with writes held in memory (`src/adapters/write.ts`, `dryRun`), then compares that with the disk. So it cannot drift from init.
+- **`hook_runs` (migration 19):** one row per agent, program, event, checkout and `ran_in`. A skipped run (`ran_in` = the program that ran it) never overwrites the agent's own row.
+- **Typed names:** `grok-build` and `grok` work wherever a person names an agent: `init --agents`, `run`, `handoff` (to and from), `request add` and `requests`.

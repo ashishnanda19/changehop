@@ -5,7 +5,7 @@ import type { FileChange } from "./types.js";
 
 /**
  * A local stdio server entry in an `mcpServers` config. Each agent documents
- * its own optional fields (Claude Code and Cursor want `type`, Antigravity
+ * its own optional fields (Claude Code and Grok Build want `type`, Antigravity
  * takes `cwd`); the adapter decides which to write.
  */
 export interface McpServerEntry {

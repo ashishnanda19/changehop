@@ -2,19 +2,19 @@
 
 changehop lets one developer run several coding agents on one git repo. When one agent changes something another depends on, the other gets a short, human-approved update instead of the whole history.
 
-It supports **Claude Code**, **Cursor** and **Antigravity**, plus **Codex** (untested; see [Codex](#codex-untested)) and any other MCP agent through [`changehop connect`](#any-other-mcp-agent). Any of them can publish an API change, and every other one receives it once you approve it. changehop tracks each agent separately. Everything runs locally: no accounts, no telemetry.
+It supports **Claude Code**, **Grok Build** (formerly Cursor; see [Grok Build](#grok-build-formerly-cursor)) and **Antigravity**, plus **Codex** (untested; see [Codex](#codex-untested)) and any other MCP agent through [`changehop connect`](#any-other-mcp-agent). Any of them can publish an API change, and every other one receives it once you approve it. changehop tracks each agent separately. Everything runs locally: no accounts, no telemetry.
 
 > **Status:** version 0.1.1, [on npm](https://www.npmjs.com/package/changehop) since 2026-12-23. Agents publish API changes, and you review them with `changehop pending` or `changehop dashboard`. Only the ones you approve reach the other agents, merged so that only the final shape arrives. Optionally, changehop starts the other agent for you, or runs in [automatic mode](#manual-and-automatic-modes). See [PROGRESS.md](PROGRESS.md).
 >
 > **changehop was called bridge.** A project set up by bridge keeps working as it is: see [Renamed from bridge](#renamed-from-bridge).
 >
-> **Trying changehop for a week?** Start with [TRYING.md](TRYING.md).
+> **Trying changehop for a week?** Start with [TRYING.md](TRYING.md). Something not working? Run `changehop doctor`. What changehop cannot do yet is under [Known limits](#known-limits).
 
 ## Requirements
 
 - **macOS or Linux,** with git.
 - **Node 22.13 or later.** Check with `node --version`; changehop uses the built-in `node:sqlite`.
-- **At least two of:** Claude Code (`claude --version`), Cursor, Antigravity.
+- **At least two of:** Claude Code (`claude --version`), Grok Build (the desktop app or `grok`), Antigravity.
 
 **Windows is not supported.** changehop runs the agents' hooks through `sh`, stops runs by process group, and uses POSIX paths. npm refuses to install it on Windows, and it exits with that message if started there anyway. WSL counts as Linux and may work, but it is untested.
 
@@ -92,13 +92,19 @@ Repo root: /Users/you/changehop-demo
 ...
 ```
 
-### 4. Ping from Cursor
+### 4. Ping from Grok Build
 
-1. Open `~/changehop-demo` in Cursor (File > Open Folder).
-2. Open **Customize** in the sidebar (older versions: **Cursor Settings > MCP**) and turn **changehop** on.
+**The desktop app** (Cursor's app, renamed):
+1. Open `~/changehop-demo` in Grok Build (File > Open Folder).
+2. Open **Customize** in the sidebar and turn **changehop** on.
 3. In Agent chat, say: **call the changehop ping tool**, then click **Run tool**.
 
-The reply should say `You are: cursor (Cursor)`, show the same repo root, and list `claude-code` as last seen.
+**The terminal, `grok`:**
+1. Run `grok` in `~/changehop-demo`.
+2. Trust the folder when it asks (or type `/hooks-trust`). Until you do, grok skips the folder's MCP servers and hooks.
+3. Ask: **call the changehop ping tool**.
+
+Either way, the reply should say `You are: cursor (Grok Build)` (`cursor` is the id changehop keeps for it), show the same repo root, and list `claude-code` as last seen.
 
 ### 5. Ping from Antigravity
 
@@ -111,11 +117,25 @@ The reply should say `You are: antigravity (Antigravity)`.
 ### If ping fails
 
 - **Claude Code:** `claude mcp get changehop` shows the problem. If you rejected the server by mistake, run `claude mcp reset-project-choices` and start `claude` again.
-- **Cursor:** open the Output panel (`Cmd+Shift+U`) and pick **MCP Logs**.
+- **Grok Build:** in the desktop app, open the Output panel (`Cmd+Shift+U`) and pick **MCP Logs**. In `grok`, `grok mcp doctor` and `grok inspect` show which servers and hooks it loaded.
+- **Any agent:** `changehop doctor` checks every agent's config and says whether its MCP server and hooks have run.
 - **Antigravity:** open **Manage MCP Servers** (CLI: `/mcp`). Restart **changehop** there after running `changehop init` again. If it is not listed, check that the workspace is trusted.
 - If the tool runs but returns an error, the error says what to do next. Most fixes are "run `changehop init` again in the project".
 
-> Config formats were checked against the official docs on 2026-12-22: [Claude Code MCP](https://code.claude.com/docs/en/mcp) and Cursor's MCP page. `cursor.com/docs/mcp` now redirects to `docs.grok.com/build/agents-window/mcp`, which documents the same `.cursor/mcp.json` format. Antigravity: [MCP](https://antigravity.google/docs/mcp) and [Rules](https://antigravity.google/docs/rules).
+> Config formats were checked against the official docs: [Claude Code MCP](https://code.claude.com/docs/en/mcp) (2026-12-22); Grok Build's [desktop MCP](https://docs.grok.com/build/agents-window/mcp), [hooks](https://docs.grok.com/build/agents-window/hooks) and [rules](https://docs.grok.com/build/agents-window/rules), and its terminal's [user guide](https://github.com/xai-org/grok-build/tree/main/crates/codegen/xai-grok-pager/docs/user-guide) (2026-12-24); Antigravity: [MCP](https://antigravity.google/docs/mcp) and [Rules](https://antigravity.google/docs/rules).
+
+## Grok Build (formerly Cursor)
+
+Cursor was renamed Grok Build on 2026-11-30. changehop treats it as one agent with two programs:
+
+| Program | changehop writes | Notes |
+| --- | --- | --- |
+| The desktop app (Cursor's app) | `.cursor/mcp.json`, `.cursor/hooks.json`, `.cursor/rules/changehop.mdc` | The same files and format as before the rename. |
+| The terminal, `grok` | `.grok/config.toml`, `.grok/hooks/changehop.json`, `.grok/rules/changehop.md` | Needs folder trust (`/hooks-trust` or `grok --trust`). |
+
+- **Type `grok-build`** (or `grok`) wherever changehop asks for an agent: `changehop init --agents grok-build`, `changehop handoff grok-build`, `changehop run grok-build`. changehop keeps `cursor` as its stored id, so your existing changes, approvals and signatures stay valid.
+- **An existing Cursor setup keeps working.** Run `changehop init` once to add the terminal's files.
+- **`grok` also reads other agents' files:** `.cursor/`, `.mcp.json` and Claude Code's hooks. changehop's hooks notice when `grok` runs a hook written for another program, and do nothing there. Otherwise Grok Build would receive Claude Code's updates and acknowledge them as Claude Code. `changehop doctor` shows these as "also run by Grok Build's terminal (grok), where it does nothing".
 
 ## Renamed from bridge
 
@@ -142,7 +162,7 @@ changehop init
 
 - creates `.changehop/changehop.db` in the repo's main checkout and adds `.changehop/` to `.gitignore`
 - registers the agents: `claude-code`, `cursor` and `antigravity`. To set up only some of them, run `changehop init --agents claude-code,cursor`.
-- adds a `changehop` server to each agent's MCP config: `.mcp.json` (Claude Code), `.cursor/mcp.json` (Cursor) and `.agents/mcp_config.json` (Antigravity). It leaves every other server alone, and it refuses to replace a `changehop` entry that some other tool wrote.
+- adds a `changehop` server to each agent's MCP config: `.mcp.json` (Claude Code), `.cursor/mcp.json` and `.grok/config.toml` (Grok Build) and `.agents/mcp_config.json` (Antigravity). It leaves every other server alone, and it refuses to replace a `changehop` entry that some other tool wrote.
 - adds the agent rules: a marked section in `CLAUDE.md` (your own text in that file is kept), `.cursor/rules/changehop.mdc` and `.agents/rules/changehop.md` (both always applied). They all say: call `get_updates` before a task and always before frontend work, then apply and `ack_update` each update. After changing an API, call `publish_change`. Never approve changes.
 
 The configs contain absolute paths to this copy of changehop and to the Node that ran `init`. If you move either one, run `changehop init` again.
@@ -159,7 +179,7 @@ changehop init --agents codex
 
 After that, a plain `changehop init` refreshes it too. It writes:
 - `[mcp_servers.changehop]` in `.codex/config.toml`, between `# changehop:start` and `# changehop:end`. The rest of the file is kept.
-- changehop's rules in a marked section of `AGENTS.md`. Cursor and Antigravity may read `AGENTS.md` as well, so they can see the same rules twice. That is harmless.
+- changehop's rules in a marked section of `AGENTS.md`. Grok Build and Antigravity may read `AGENTS.md` as well, so they can see the same rules twice. That is harmless.
 - hooks in `.codex/hooks.json`: a reminder to publish (`Stop`), and delivery of approved updates (`SessionStart`, `UserPromptSubmit`). With `changehop capture on`, it also records your prompts and the files in each `apply_patch`.
 
 Then:
@@ -217,7 +237,7 @@ What you review and what an agent receives are cut down to what is still needed:
 - **One endpoint, any spelling:** `/api/users/:id`, `/api/users/{id}` and `/api/users/:userId/` count as the same endpoint everywhere above. Updates show the spelling from the newest change.
 - **Checked against git:** when an agent publishes, changehop compares the change with the git diff since that agent's previous publish. It warns about **routes that changed but were not published**, and about listed files that did not change. The warnings go to the agent straight away and to you in `changehop pending`. They are advice only; nothing is blocked.
 
-Anything changehop skips is listed under "Skipped, nothing for you to do", and `changehop show` records it (for example "Cursor (skipped: undone before they applied it)").
+Anything changehop skips is listed under "Skipped, nothing for you to do", and `changehop show` records it (for example "Grok Build (skipped: undone before they applied it)").
 
 Route detection understands one-line `app.get("/path", ...)`-style routes (Express, Fastify shorthand, Hono, Koa router) in server files. It does not yet understand file-based routing such as Next.js, or routes defined across several lines.
 
@@ -273,9 +293,9 @@ changehop request add --agent cursor "Show the nickname on the profile"   # if n
 
 - **Requests:** with capture on, each prompt you give an agent is stored as a request (`q1`, `q2`, …), in `.changehop/changehop.db` on this computer. Anything that looks like a secret or a `.env` value is removed first, and the request is marked. Capture is off until you turn it on, and `changehop capture off` removes the hooks. Hooks:
   - Claude Code: `UserPromptSubmit` and `PostToolUse` in `.claude/settings.local.json`;
-  - Cursor: `beforeSubmitPrompt` and `afterFileEdit` in `.cursor/hooks.json`;
+  - Grok Build: `beforeSubmitPrompt` and `afterFileEdit` in `.cursor/hooks.json`; in `grok`, `UserPromptSubmit` and `PostToolUse` on `search_replace` in `.grok/hooks/changehop.json` (untested);
   - Antigravity: `PreInvocation` and `PostToolUse` in `.agents/hooks.json`.
-- **What the agent says:** when it finishes, the agent calls `report_work`. For each change it gives one plain-English sentence, the files, and the request it serves, or `null` if nobody asked for it. Claude Code and Antigravity are told the request id when you send the prompt. Cursor cannot be told then, so it reads its open requests from `get_updates`. The stop hook reminds an agent once if it changed files and did not report.
+- **What the agent says:** when it finishes, the agent calls `report_work`. For each change it gives one plain-English sentence, the files, and the request it serves, or `null` if nobody asked for it. Claude Code and Antigravity are told the request id when you send the prompt. Grok Build cannot be told then, so it reads its open requests from `get_updates`. The stop hook reminds an agent once if it changed files and did not report.
 - **What git confirms:** changehop records the whole worktree, untracked files included, when each request arrives. It shows which files changed after it, apart from what the agent claims.
 - **Flags** (in `changehop requests`, on the dashboard's **Asked** page, and as "Work nobody asked for" on the Waiting page):
   - work the agent says nobody asked for;
@@ -293,7 +313,7 @@ A fresh chat does not have to read the whole project. changehop gives it a short
 ```sh
 changehop decision add "Money is stored as integer cents" --why "No float rounding in totals"
 changehop handoff cursor --from claude-code --task "Add a Pay button to each order"
-# read the brief, answer y, then in a fresh Cursor chat:
+# read the brief, answer y, then in a fresh Grok Build chat:
 #   "Call the changehop get_context tool and continue from the handoff."
 ```
 
@@ -330,7 +350,7 @@ changehop handoff cursor --from claude-code --task "Add a Pay button to each ord
 | Agent | Hooks | When the update arrives |
 | ----- | ----- | ----------------------- |
 | Claude Code | `SessionStart`, `UserPromptSubmit` in `.claude/settings.local.json` | When a session starts, and with your next message |
-| Cursor | `sessionStart`, `postToolUse` in `.cursor/hooks.json` | When a chat starts, or after the agent's first tool call in a running chat. Cursor's prompt hook cannot add text, so an update approved mid-chat waits for that first tool call |
+| Grok Build | `sessionStart`, `postToolUse` in `.cursor/hooks.json`; in `grok`, `PostToolUse` in `.grok/hooks/changehop.json` | When a chat starts, or after the agent's first tool call in a running chat. Its prompt hooks cannot add text, so an update approved mid-chat waits for that first tool call |
 | Antigravity | `SessionStart`, `PreInvocation` in `.agents/hooks.json` (as `changehop-deliver`) | When a conversation starts, or before its next model call. Only once you trust the folder |
 
 The rules:
@@ -344,14 +364,14 @@ The rules:
 
 `changehop init` also installs a hook that runs when an agent is about to stop:
 - Claude Code: `Stop` in `.claude/settings.local.json`;
-- Cursor: `stop` in `.cursor/hooks.json`;
+- Grok Build: `stop` in `.cursor/hooks.json`, and `Stop` in `.grok/hooks/changehop.json` for `grok`;
 - Antigravity: `Stop` in `.agents/hooks.json`.
 
 If the backend code in that worktree changed and no published change says so, the hook asks the agent, once, to publish it with `publish_change` (or to tell you why it needs no publishing). It asks again only if the changes are different. It never asks while the agent is already continuing because of a hook. Hooks already in those files are kept.
 
 Limits:
 - Antigravity runs workspace hooks only once you trust the folder.
-- Some Cursor versions are reported to ignore the hook's follow-up message. If Cursor does not continue, `changehop pending` and `changehop check` still show the change.
+- Some versions of the desktop app (from when it was Cursor) are reported to ignore the hook's follow-up message. If it does not continue, `changehop pending` and `changehop check` still show the change.
 - The hook is a reminder, not a gate. An agent can still stop without publishing.
 
 ## Dashboard
@@ -417,7 +437,7 @@ That includes files with no routes, such as a store that a route's handler calls
 
 In a coding agent's shell, or with no terminal on its input, `changehop pending`, `show`, `log` and `skills agents` hide what pending changes say. They show only how many are waiting. The dashboard refuses to start there.
 
-Limit: Claude Code marks its shell (`CLAUDECODE=1`), and its shell tool gives commands no terminal on their input. Cursor and Antigravity document neither. So if their agent's terminal gives commands a terminal on their input, those agents can still read pending changes through the CLI.
+Limit: Claude Code marks its shell (`CLAUDECODE=1`), and its shell tool gives commands no terminal on their input. Grok Build and Antigravity document neither. So if their agent's terminal gives commands a terminal on their input, those agents can still read pending changes through the CLI.
 
 The dashboard has the same report on its **Check** page. On each waiting change it also warns which frontend lines approving the change would break.
 
@@ -476,7 +496,7 @@ changehop **never merges or pushes**: you review with `git diff` and merge yours
 | Agent | Started? | Why |
 | ----- | -------- | --- |
 | Claude Code | Yes, **only with an API key** | Anthropic's terms do not let third-party tools route work through Pro, Max or Ultra logins. With a subscription login, changehop refuses and says so. Set `ANTHROPIC_API_KEY` in the terminal you run changehop from. Runs are capped with `--max-budget-usd` (2.00 by default). |
-| Cursor | No | Its CLI docs now redirect to "Grok Build", and its command and headless flags could not be confirmed. |
+| Grok Build | Yes, **only with an xAI API key**, **untested** | `grok -p`, headless, as its docs describe for scripts and CI with `XAI_API_KEY`. Its Acceptable Use Policy forbids unauthorized automated access. A stored `grok` login would win over the key, so each run gets an empty settings folder of its own (`GROK_HOME`): grok cannot see your login, and changehop never touches `~/.grok`. It may edit files, with no shell and no web. There is no spending cap flag: a run is limited to 40 turns and the time limit. |
 | Antigravity | Yes, **untested** | Its terms allow headless use from another tool. It runs with `--dangerously-skip-permissions` (its only documented way to allow edits headless), and the plan says so. It counts against your Google plan's quota. |
 | Codex | Yes, **untested** | `codex exec` with the `workspace-write` sandbox. It uses your ChatGPT plan's allowance, or API pricing with an API key. |
 
@@ -551,7 +571,7 @@ When a change touches another agent's folder, changehop warns you. In `changehop
 
 `changehop check` also uses the lanes to tell backend code from frontend code (see [Contract check](#contract-check)).
 
-Lanes only warn. Nothing is blocked, and approving is still up to you. The most specific folder wins (`backend/client` can belong to Cursor inside Claude Code's `backend`), and files in no lane are shared. If the file has a mistake, lanes are turned off and `changehop pending` says what to fix. `changehop lanes` shows the lanes and each worktree's uncommitted edits, grouped by lane.
+Lanes only warn. Nothing is blocked, and approving is still up to you. The most specific folder wins (`backend/client` can belong to Grok Build inside Claude Code's `backend`), and files in no lane are shared. If the file has a mistake, lanes are turned off and `changehop pending` says what to fix. `changehop lanes` shows the lanes and each worktree's uncommitted edits, grouped by lane.
 
 ## Skills
 
@@ -575,13 +595,59 @@ It also points out scripts, commands that run when an agent loads the skill, and
 
 **Installing only copies files.** changehop never runs anything from a skill, never overwrites a file, and installs nothing unless you answer `y` in your own terminal. Agents cannot approve sources or install skills.
 
-Each agent reads skills from its own folders: Claude Code `.claude/skills/`, Cursor `.cursor/skills/` (and also `.agents/skills/` and `.claude/skills/`), Antigravity `.agents/skills/`. changehop picks the fewest folders that reach the agents you chose and tells you who else will see the skill. Skills are files in your checkout, so commit them to share them across worktrees.
+Each agent reads skills from its own folders: Claude Code `.claude/skills/`, Grok Build `.cursor/skills/` (and also `.agents/skills/` and `.claude/skills/`), Antigravity `.agents/skills/`. changehop picks the fewest folders that reach the agents you chose and tells you who else will see the skill. Skills are files in your checkout, so commit them to share them across worktrees.
 
 Agents can list the skills they used in `publish_change` (`skills_used`). They show in `changehop pending`, the dashboard and `changehop skills agents`.
 
 ## When something is wrong
 
+Run **`changehop doctor`** in the project. It changes nothing, and checks:
+- the install: Node, and the command the agents start;
+- the database and `.gitignore`;
+- each agent's config, against what `changehop init` would write;
+- when each agent last called changehop's MCP server;
+- when each hook last ran, and whether it failed;
+- whether `changehop run` can start each agent.
+
+Every problem has a **Fix:** line under it. It exits with 0 when all is fine, 1 when something is broken, and 2 when something has not run yet, such as a hook in an agent you have not opened since `changehop init`.
+
 Every changehop error ends with **What to do next**. If an agent's MCP config is wrong (for example a mistyped `CHANGEHOP_AGENT`), the server still starts and every tool replies with the problem and the fix, so the agent can tell you. The same message is written to the MCP server log.
+
+## Known limits
+
+**Agents changehop can start by itself** (`changehop run`, and automatic mode):
+- **Claude Code:** yes, with an API key only.
+- **Grok Build:** yes, with an xAI API key only. **Untested** with the real `grok`.
+- **Antigravity:** yes. **Untested.**
+- **Codex:** yes. **Untested.**
+
+Any other agent gets its updates at its next session or prompt, through its hooks or `get_updates`.
+
+**Untested with the real program:**
+- **Grok Build:**
+  - its terminal hooks;
+  - its prompt and edit capture in `grok`;
+  - its runner.
+- **Antigravity's** runner.
+- **Codex** as a whole (opt-in: `changehop init --agents codex`).
+- **WSL.**
+
+**Mid-chat delivery:**
+- Claude Code gets an update approved mid-chat with your next prompt.
+- Grok Build (both programs) gets it only after its next tool call, because its prompt hooks cannot add text.
+- Antigravity gets it before its next model call, once you trust the folder.
+
+**Agent shells:** only Claude Code marks its shell, so only there can `changehop approve` recognise an agent by its environment. For the others, changehop relies on the shell having no terminal attached.
+
+**Languages:**
+- **changehop reads JavaScript and TypeScript itself:**
+  - Express-style routes, including routers mounted with a prefix and routes over several lines;
+  - Next.js file routes;
+  - response and request shapes;
+  - field names in frontend calls.
+- **Every other language:** changehop finds changed files with git and relies on [your own commands](#any-language-your-own-commands) to check them. Where they do not cover a change, it says "could not verify" instead of "fine".
+
+**Windows:** not supported (see [Requirements](#requirements)).
 
 ## Security note: approval is not a security boundary
 
@@ -635,7 +701,7 @@ docker run --rm -v "$PWD":/src:ro node:22 /src/scripts/clean-machine.sh /src/cha
 Layout:
 
 - `src/core/`: database (schema in `db.ts`), location, agents, init. No MCP or CLI code here, and no agent names: a test checks that nothing outside `src/adapters/` names one.
-- `src/adapters/`: one file per agent (Claude Code, Cursor, Antigravity). Each has its config files, its rule format, its next steps and any environment variables it sets. Adding an agent means adding one adapter file; see [ADAPTERS.md](ADAPTERS.md).
+- `src/adapters/`: one file per agent (Claude Code, Grok Build, Antigravity, Codex). Each has its config files, its rule format, its next steps and any environment variables it sets. Adding an agent means adding one adapter file; see [ADAPTERS.md](ADAPTERS.md).
 - `src/mcp/`: the MCP server and its tools.
 - `src/cli/`: the `changehop` command.
 - `bin/changehop.js`: entry point. It checks the Node version first.

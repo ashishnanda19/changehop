@@ -53,7 +53,7 @@ export function withGroup(list: unknown[], event: HookEvent, group: Record<strin
   return next.length ? next : undefined;
 }
 
-/** Cursor style: a flat list of `{command}`. Same rules as withGroup. */
+/** Grok Build desktop style (Cursor's format): a flat list of `{command}`. Same rules as withGroup. */
 export function withEntry(list: unknown[], event: HookEvent, entry: Record<string, unknown> | null): unknown[] | undefined {
   const kept = list.filter((h) => !isBridgeHook((h as { command?: unknown }).command, event));
   const next = entry ? [...kept, entry] : kept;

@@ -7,7 +7,7 @@
 web
 
 ## Users
-One developer running several coding agents (today Claude Code on the backend and Cursor on the frontend) on one git repository. They review what the agents changed, locally, in a browser window next to their terminal and editor, usually between agent tasks. Their job: understand each change in plain English, decide whether it may reach the other agents, and check it against what they asked for.
+One developer running several coding agents (today Claude Code on the backend and Grok Build, formerly Cursor, on the frontend) on one git repository. They review what the agents changed, locally, in a browser window next to their terminal and editor, usually between agent tasks. Their job: understand each change in plain English, decide whether it may reach the other agents, and check it against what they asked for.
 
 ## Product Purpose
 changehop passes short, human-approved updates between coding agents so each agent gets what it needs instead of the whole history. The long-term goal is one control room that shows, in plain English, what each agent did and why, compared with what the developer asked for. Success: the developer can understand and approve a change without reading code, and agents need fewer corrections.

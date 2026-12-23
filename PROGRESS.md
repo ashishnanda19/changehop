@@ -285,6 +285,78 @@ Antigravity is the third agent. Its adapter writes `.agents/mcp_config.json` and
 | 5 | Any agent, and a Codex adapter | Done |
 | 6 | Any language, agents that run by themselves, manual and automatic modes | Done |
 | 7 | Ready to ship: renamed changehop, one-command install and remove | **Done and published (0.1.0); waiting for your check of the real agents on a clean machine** |
+| 8 | Prove it in the real apps: Grok Build, `changehop doctor`, checklists, root-proof tests, Known limits | **Built; waiting for your checklist results (CHECKLISTS.md)** |
+
+## Phase 8: Prove it in the real apps (2026-12-24)
+
+**Done when:** a change made in real Claude Code is approved and used by real Grok Build, without you explaining it. **Not reached yet:** that needs your run of [CHECKLISTS.md](CHECKLISTS.md).
+
+**Built** (1478a42, 9a86b58, 8cb01ca, 88b26ba and the commit after them; DECISIONS #134):
+- **Cursor is now Grok Build** (docs checked 2026-12-24):
+  - **The desktop app** reads Cursor's files unchanged, so existing setups keep working with no change.
+  - **The terminal, `grok`:** `changehop init` now also writes `.grok/config.toml`, `.grok/rules/changehop.md` and `.grok/hooks/changehop.json`.
+  - **Names:** type `grok-build` or `grok` anywhere an agent is named. The stored id stays `cursor`, so signed approvals stay valid.
+  - **No double runs:** grok also runs Claude Code's and the desktop app's hooks. changehop's hooks notice this and do nothing there.
+  - **Wording:** "Grok Build" in the README, TRYING, ADAPTERS, the demo, PRODUCT and the help.
+- **`changehop run grok-build`:** only with `XAI_API_KEY`, as its docs and terms allow.
+  - It runs in an empty settings folder of its own, so grok never sees your login.
+  - It has no shell and no web tools, and a 40-turn limit.
+  - **Untested** with the real grok.
+- **`changehop doctor`:**
+  - **What it checks:**
+    - Node and the command the agents start;
+    - the database and `.gitignore`;
+    - each agent's config against what `init` would write;
+    - when each agent last called the MCP server;
+    - when each hook last ran, or failed, or was skipped in another program;
+    - whether `run` can start each agent.
+  - **Fixes:** each problem has a Fix line.
+  - **Exit codes:** 0 when all is fine, 1 when something is broken, 2 when something has not run yet.
+  - **It changes nothing:** a test checks the files and `git status`.
+- **[CHECKLISTS.md](CHECKLISTS.md):** one checklist for each of Claude Code, the Grok Build desktop app, `grok`, Antigravity and Codex. Each covers:
+  - install;
+  - ping;
+  - hooks (via doctor);
+  - renaming a field;
+  - the other app receiving it;
+  - removing it.
+
+  Each ends with a block to paste back.
+- **Tests as root:** the three tests that relied on `chmod` now fail reads by mocking `node:fs`, which root cannot bypass. **Not run as root here:** Docker is not running.
+- **README "Known limits":**
+  - which agents changehop can start;
+  - what is untested;
+  - mid-chat delivery;
+  - agent shells;
+  - which languages changehop reads.
+- **Fixed along the way:** a stale `dist/adapters/cursor.js` from before the rename made changehop refuse to start. The build now empties `dist/` first, and a test checks it.
+
+**Tests:** 520 passing (51 files), and the type check passes. New:
+- `test/grok-build.test.ts` (10);
+- `test/doctor.test.ts` (7);
+- `test/build.test.ts` (1);
+- a Grok Build run in `test/runs.test.ts`.
+
+**Checked by hand:**
+- **doctor:** on a fresh `init`, it gave a readable report with exit 2.
+- **ping-configs:** `scripts/ping-configs.mjs` started all four configs, including grok's TOML. Each answered pong.
+
+**Not checked:**
+- real Grok Build, desktop or terminal (neither is installed here);
+- grok's capture fields and runner flags against the real program;
+- the suite as root;
+- Antigravity and Codex runs.
+
+### How to try Phase 8
+1. **Run the checklists:** open [CHECKLISTS.md](CHECKLISTS.md) and go through them in order. Paste each **Paste back** block to me, and I will fix what fails.
+2. **The done-when test:** checklist 1 step 4 (Claude Code renames `name` to `fullName`), then `changehop approve c1`, then checklist 2 step 3. In a new Grok Build chat, type only `Make the user list page work with the current backend.` It should get `c1`, change `frontend/app.js` and acknowledge `c1`, with no explaining from you.
+3. **Optional, tests as root** (needs Docker Desktop running):
+
+   ```sh
+   cd ~/Desktop/Bridge && docker run --rm -v "$PWD":/src:ro node:22 sh -c 'cp -r /src /w && cd /w && rm -rf node_modules && npm ci && npm test'
+   ```
+
+   **Expect:** `520 passed`.
 
 ## Phase 7: Ready to ship, as changehop (2026-12-24)
 

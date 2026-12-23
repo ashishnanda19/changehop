@@ -599,3 +599,23 @@ Small technical decisions, made without asking, with the reason. Newest at the b
     - **`changehop uninstall` asks once for setup, and separately for each kind of data.** Setup files are changehop's own and come back with one `changehop init`. Data, run branches and approval keys cannot come back.
     - **`prompt.md` is ignored, not committed,** as the person chose.
     - **MIT license,** as the person chose. The copyright line uses the name from the repository's git config.
+134. **Phase 8: Grok Build, formerly Cursor, and `changehop doctor`.**
+    - **The stored id stays `cursor`.** Approval signatures sign `from_agent`, so a new id would void every signed approval from that agent, and old databases would show two agents.
+      - The name people see is "Grok Build".
+      - `grok-build` and `grok` are aliases, accepted wherever a person names an agent.
+      - Help shows `grok-build`.
+    - **One agent, two programs.** The desktop app reads Cursor's files unchanged. The terminal, `grok`, reads `.grok/` and uses Claude-style hooks. So the terminal is a "surface" of the same agent: an MCP server, rules and hooks of its own, with the same id. Updates acknowledged in either program count once.
+    - **A hook run by another program does nothing.** `grok` runs a project's `.claude/settings*.json` and `.cursor/hooks.json` hooks as well as its own.
+      - Every hook it starts has `GROK_HOOK_EVENT` set. A hook that finds itself in another agent's program records "skipped" and prints nothing.
+      - Without this, `grok` would receive Claude Code's updates and acknowledge them as Claude Code.
+      - The check is generic (`runningSurface(env)` asks each adapter's surfaces), so the core names no agent.
+    - **`changehop run grok-build` uses an xAI API key only, and is untested.**
+      - **The terms:** xAI's Acceptable Use Policy (effective 2026-08-14) forbids "unauthorized automated or non-human means". Its docs authorise `XAI_API_KEY` for "CI and headless". So the key is the authorised route, as with Claude Code.
+      - **Reading the terms:** the x.ai legal pages refuse automated fetches, so they were read through Internet Archive copies.
+      - **The login:** a stored grok login wins over the key. So each run sets `GROK_HOME` to an empty folder of its own, removed afterwards. grok never sees the person's login, and changehop never reads `~/.grok`.
+      - **Powers:** no shell (`run_terminal_cmd`) and no web tools. `--max-turns 40` stands in for a spending cap, which grok does not have.
+    - **Doctor compares what init would write with the disk** (a dry run of init's own steps), instead of keeping a second list of files that could drift.
+      - **Exit codes:** 0 when all is fine, 1 when something is broken, 2 when something has not run yet. A fresh setup is not broken, and scripts can tell the two apart.
+      - **Hooks:** a hook's last run is recorded in `hook_runs` by the hook itself. An agent's hook help (`hookHelp`) says what to try when it has never run, for example trusting the folder in `grok`.
+    - **Root-proof tests mock `node:fs`** instead of using `chmod`, which root ignores. Folders and links do not work instead (SPEC Phase 8 as built).
+    - **The build empties `dist/` first.** A file left there from a renamed source is still loaded.

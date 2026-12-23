@@ -4,7 +4,7 @@ Thanks for trying changehop. This page explains what to do, and what to send bac
 
 ## What changehop is for
 
-You run two or more coding agents on one repo, for example Claude Code on the backend and Cursor on the frontend. When one agent changes an API, it publishes a short note: what changed, why, and what could break. You approve or reject it, and only approved notes reach the other agents. The other agents then don't have to re-read the backend to find out.
+You run two or more coding agents on one repo, for example Claude Code on the backend and Grok Build (formerly Cursor) on the frontend. When one agent changes an API, it publishes a short note: what changed, why, and what could break. You approve or reject it, and only approved notes reach the other agents. The other agents then don't have to re-read the backend to find out.
 
 Everything stays on your machine. There are no accounts, no telemetry and no network calls, except `changehop skills fetch` when you ask for it.
 
@@ -13,7 +13,7 @@ Everything stays on your machine. There are no accounts, no telemetry and no net
 - **You need:**
   - macOS or Linux, with git;
   - Node 22.13 or later;
-  - at least two of Claude Code, Cursor and Antigravity, used on the same repo.
+  - at least two of Claude Code, Grok Build (formerly Cursor) and Antigravity, used on the same repo.
 - **It helps most** when one agent works on code that another agent calls, such as a backend and its frontend.
 - **It does little** if you only ever use one agent at a time.
 

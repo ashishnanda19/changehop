@@ -1,7 +1,7 @@
 import type { LaunchCommand } from "../core/self.js";
 
 /**
- * An adapter connects one kind of agent (Claude Code, Cursor, ...) to changehop.
+ * An adapter connects one kind of agent (Claude Code, Grok Build, ...) to changehop.
  * Everything agent-specific lives in its adapter; the core only knows the
  * agent's id. Adding a new agent means adding one adapter.
  */

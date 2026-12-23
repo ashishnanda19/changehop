@@ -3,7 +3,7 @@
 A small app for trying changehop with two agents:
 
 - **Claude Code** owns `backend/` (an Express 5 API with in-memory users and orders).
-- **Cursor** owns `frontend/` (a plain HTML and JavaScript page that calls the API).
+- **Grok Build** (formerly Cursor) owns `frontend/` (a plain HTML and JavaScript page that calls the API).
 
 ```sh
 npm install
@@ -27,4 +27,4 @@ Data lives in memory and resets when the server restarts.
 
 ## The scenario changehop is built for
 
-Ask Claude Code to rename `name` to `fullName` on users, or `unitPrice` to `price` on order items. Cursor's frontend breaks unless someone tells it. With changehop, Claude Code publishes the change, you review it with `changehop pending` and approve it with `changehop approve`, and Cursor picks it up on its next task. If you reject it instead, Cursor never sees it.
+Ask Claude Code to rename `name` to `fullName` on users, or `unitPrice` to `price` on order items. Grok Build's frontend breaks unless someone tells it. With changehop, Claude Code publishes the change, you review it with `changehop pending` and approve it with `changehop approve`, and Grok Build picks it up on its next task. If you reject it instead, Grok Build never sees it.

@@ -65,7 +65,7 @@ changehop hook <event> --agent <id> --worktree <dir>
 | `prompt` | the person sends a message (only after `changehop capture on`) | records the request and tells the agent its id |
 | `edit` | the agent edited files (only after `changehop capture on`) | records which files |
 
-The agent's own JSON arrives on stdin. The adapter reads the fields it needs (a session id, the prompt, the edited paths) and decides what goes to stdout in the agent's format. On an error, the hook exits with code 1 and explains on stderr. Claude Code, Cursor and Antigravity treat that as no answer and carry on. When you add an agent, check in its docs that exit code 1 does not block it. For Codex, its docs do not say.
+The agent's own JSON arrives on stdin. The adapter reads the fields it needs (a session id, the prompt, the edited paths) and decides what goes to stdout in the agent's format. On an error, the hook exits with code 1 and explains on stderr. Claude Code, Grok Build and Antigravity treat that as no answer and carry on. When you add an agent, check in its docs that exit code 1 does not block it. For Codex, its docs do not say.
 
 ## Way 1: `changehop connect` (no code)
 
@@ -93,12 +93,15 @@ Add one file to `src/adapters/` whose **default export** is an `AgentAdapter`. T
 | Field | Required | What it is |
 | ----- | -------- | ---------- |
 | `id` | yes | the value of `CHANGEHOP_AGENT`, e.g. `"cursor"` |
-| `displayName` | yes | the name people see, e.g. `"Cursor"` |
+| `displayName` | yes | the name people see, e.g. `"Grok Build"` |
+| `aliases` | no | other names a person may type, the first shown in help: for an agent its vendor renamed, the new name, while `id` stays (Grok Build: `["grok-build", "grok"]`, id `cursor`) |
+| `surfaces` | no | further programs of the same agent that read their own config and run hooks in their own format (Grok Build's terminal, `grok`). Each has `id`, `displayName`, `runsHooks(env)` (true when that program started the hook) and its own `stopHook`, `deliver` and `capture` formats. `install` writes their files too, with `--surface <id>` in their hook commands. A hook that finds another agent's program running it does nothing |
+| `hookHelp` | no | what to try when one of its hooks has never run, shown by `changehop doctor` |
 | `install(ctx)` | yes | writes the agent's MCP config, its rules and its stop hook into `ctx.worktree`, launching changehop with `ctx.launch`; returns the files with `created`, `updated` or `unchanged` |
 | `remove(worktree)` | no, but please | takes out everything `install`, `capture` and `deliver` wrote, keeping the rest of each file, for `changehop remove` and `changehop uninstall`. `removeFiles(worktree, { json, sections, owned, toml })` in `src/adapters/remove.ts` does it from a list of the files. Without it, `changehop remove` says which agent's files it left |
 | `afterInstall` | yes | plain-English steps for the person after `changehop init` |
 | `skills` | yes | `{ install, reads }`: the folder changehop installs Agent Skills into, and every folder the agent loads them from |
-| `order` | no | its place in lists (Claude Code 10, Cursor 20, Antigravity 30, Codex 40) |
+| `order` | no | its place in lists (Claude Code 10, Grok Build 20, Antigravity 30, Codex 40) |
 | `untested` | no | `true` until someone has run it with the real agent; `changehop init` and the help say so |
 | `optIn` | no | `true` to leave it out of a plain `changehop init` until it is listed once in `--agents` |
 | `stopHook` | no | `skip(input)`: true when changehop must not ask now (the agent is already continuing because of a hook). `reply(message)`: what makes the agent go on with `message` |
@@ -106,6 +109,7 @@ Add one file to `src/adapters/` whose **default export** is an `AgentAdapter`. T
 | `capture` | no | `install` and `remove` for the prompt and edit hooks; `prompt(input)`, `promptReply(message)`, `editPath(input)` (one path, several, or null) and `editReply()` |
 | `projectDir(env)` | no | the project folder, if the agent names it in the environment of the MCP servers it starts |
 | `isAgentShell(env)` | no | true when `env` is a shell the agent runs commands in, so `changehop approve` can refuse it. Leave it out rather than guess |
+| `runner` | no | how `changehop run` starts the agent's own CLI headless. Leave it out unless the agent's docs and terms allow another tool to start it. `program`, `args(ctx)` and `parse(out)` (ok, summary, cost) are required. Optional: `auth(run, env)` says whether its login may be used (from its own status command or the environment; never read the login itself), `env(ctx)` adds environment variables (`ctx.scratchDir` is an empty folder made for the run, outside the worktree, removed afterwards), and `untested`. `costNote`, `termsNote` and `powersNote` are shown before a run |
 
 ### Helpers you can use
 
@@ -161,7 +165,8 @@ export default nova;
 | Agent | MCP config | Rules | Hooks |
 | ----- | ---------- | ----- | ----- |
 | Claude Code | `.mcp.json` | `CLAUDE.md` | `.claude/settings.local.json` |
-| Cursor | `.cursor/mcp.json` | `.cursor/rules/changehop.mdc` | `.cursor/hooks.json` |
+| Grok Build, desktop app (id `cursor`) | `.cursor/mcp.json` | `.cursor/rules/changehop.mdc` | `.cursor/hooks.json` |
+| Grok Build, terminal `grok` | `.grok/config.toml` | `.grok/rules/changehop.md` | `.grok/hooks/changehop.json` |
 | Antigravity | `.agents/mcp_config.json` | `.agents/rules/changehop.md` | `.agents/hooks.json` |
 | Codex (untested, opt-in: `changehop init --agents codex`) | `.codex/config.toml` | `AGENTS.md` | `.codex/hooks.json` |
 
