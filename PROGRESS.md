@@ -272,6 +272,59 @@ Antigravity is the third agent. Its adapter writes `.agents/mcp_config.json` and
 5. `... skills install api-design` and answer `n`. Nothing is written (`ls .claude .agents/skills`). Run it again and answer `y`. The files appear, and `/tmp/skill-ran` does not exist.
 6. `... skills agents` lists the skill for each agent. Ask Claude Code to use the skill while making an API change and to say so in `skills_used`. Then `bridge pending` shows "Skills used: api-design".
 
+## Roadmap (ROADMAP.md, from 2026-12-23)
+
+| Phase | What | Status |
+| ----- | ---- | ------ |
+| 1 | No silent misses | **Done, waiting for your check and "continue"** |
+| 2 | What the person asked against what the agent did | Not started |
+| 3 | Handoff and `get_context` | Not started |
+| 4 | Delivery: notifications, auto-refresh, hook delivery, lanes in check | Not started |
+| 5 | Any agent, and a Codex adapter | Not started |
+| 6 | Any language, agents that run by themselves, manual and automatic modes | Not started |
+| 7 | Ready to ship | Not started |
+
+## Phase 1: No silent misses (2026-12-23)
+
+All 9 items are built and tested. **Tests: 375 passing** (was 309). Type check clean. Commits aa3b5b7 … c90ca09.
+
+1. **Unpublished backend changes, found from the code** (c702f63, 5133015; DECISIONS #120).
+   - bridge records the API as the code has it at `bridge init`, at each publish and at `bridge accept`.
+   - `bridge pending`, `check`, `log` and the dashboard list every difference nobody published. That includes field changes in files with no routes, such as `demo/backend/store.js`. A renamed route shows as one gone and one new.
+   - Where bridge cannot read a route's response, it says it cannot tell.
+2. **`bridge check` against the backend code itself** (aa3b5b7, 0a55e75; #118, #119).
+   - It reads routes across several lines, routers mounted with a prefix and Next.js file routes.
+   - It works out response and request fields by following handlers into other files.
+   - What it cannot read is listed as "could not verify", with the reason.
+3. **Exit codes:** 0 only when everything was verified and clean, 1 for problems or unpublished changes, 2 for could not verify. A check with no calls at all now says "Nothing was checked", not "No problems found".
+4. **Stop hooks through `bridge init`** (43eea67; #124).
+   - Hooks: Claude Code `Stop` in `.claude/settings.local.json`, Cursor `stop` in `.cursor/hooks.json`, Antigravity `Stop` in `.agents/hooks.json`. Each is in the format from its current docs.
+   - They ask the agent once to publish. They never ask while it is already continuing because of a hook, and they keep existing hooks.
+   - Verified by running each installed command through `sh` on the demo: each answered in its agent's format, then stayed quiet. **Not verified in the real apps** (steps below).
+5. **Routes bridge could not read are listed:** files it cannot parse, computed paths, routers it never sees mounted, and Next.js handlers for every method.
+6. **Approved but not picked up** (c174a74; #121): per agent, with how long ago you approved it and when the agent last connected.
+7. **Pending changes stay with you** (3c431fd; #122).
+   - In an agent's shell, or with no terminal on input, the CLI shows only how many changes are waiting.
+   - Known gap: Cursor and Antigravity document no shell marker (README).
+8. **Approval passphrase** (c388287, c90ca09; #123).
+   - Approvals are signed with an Ed25519 key derived from it. The public key is kept in the database and in `~/.config/bridge/approval-keys.json`.
+   - A forged or edited approval reaches no agent. It is listed under "Approvals that do not hold" and never shown as cleared.
+   - README states what this still does not protect against.
+9. **Audit** (2944b9e; #125). Nine places where bridge stayed quiet or said all was well are fixed. Examples: git, lanes, unreadable `.env` files and the API snapshot at publish now give a `not-checked` warning, and readers are no longer told their files match when bridge cannot tell. Five places were checked and kept, with reasons.
+
+**"Done when", checked with the built CLI on fresh copies of the demo:**
+- Renaming `name` to `fullName` in `store.js` without publishing gives three "changed in the code … No published change says so" lines and 2 problems at `frontend/app.js:33` and `:84`. Exit code 1.
+- Renaming `GET /api/orders` to `/api/purchases` without publishing gives "gone from the code" and "new in the code", and the problem "calls GET /api/orders, but the backend only has POST for that path". Exit code 1.
+
+**Dashboard:** screenshots of the Waiting page show these sections clearly and in the existing style: unpublished changes, approvals that do not hold, and the passphrase field. The forged approval has no stamp.
+
+### How to try Phase 1
+See the reply that ended Phase 1 (the same steps are below, shortened).
+1. `cd ~/Desktop/Bridge && npm run build`, then copy the demo and run `node ~/Desktop/Bridge/bin/bridge.js init` in the copy.
+2. Without publishing, rename `name` to `fullName` in `backend/store.js`. Run `bridge check; echo $?` and `bridge pending`.
+3. In each agent, ask it to make a small backend change and stop without publishing. Its stop hook should ask it once to publish.
+4. `bridge passphrase set`, then mark a change approved with `sqlite3 .bridge/bridge.db "UPDATE changes SET status='approved', approved_at=datetime(), decided_at=datetime() WHERE seq=1"`. `bridge pending` should list it under "Approvals that do not hold", and no agent should get it.
+
 ## Feature 6: Vector store, only if needed (2026-12-22)
 
 Measured, nothing built. `eval/bench/bench.mjs` times bridge's real code and checks its results on 1,000 changes (several months of heavy use) and 10,000 (ten times). Full tables are in EVAL.md "Feature 6"; raw numbers are in `eval/bench/results-2026-12-22.json`.
