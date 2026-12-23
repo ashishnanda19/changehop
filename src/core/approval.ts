@@ -8,13 +8,13 @@
  * Only the public key and the scrypt salt are stored, never the passphrase
  * or the private key. They are stored twice: in the database, and in a file
  * in the person's own config folder, outside the project
- * (~/.config/bridge/approval-keys.json). Either one keeps the passphrase on,
+ * (~/.config/changehop/approval-keys.json). Either one keeps the passphrase on,
  * so deleting the database row does not turn it off, and an agent whose
  * sandbox lets it write only inside the project cannot remove the copy.
  * See README for what this does not protect against.
  */
 import { createPrivateKey, createPublicKey, randomBytes, scryptSync, sign, verify, type KeyObject } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { formatId } from "./changes.js";
@@ -54,7 +54,11 @@ function derive(passphrase: string, salt: string): { privateKey: KeyObject; publ
 
 /** The per-user file that keeps a copy of each database's key. */
 export function keyFile(env: NodeJS.ProcessEnv = process.env): string {
-  return join(env.BRIDGE_KEYS_DIR || join(homedir(), ".config", "bridge"), "approval-keys.json");
+  if (env.CHANGEHOP_KEYS_DIR) return join(env.CHANGEHOP_KEYS_DIR, "approval-keys.json");
+  const file = join(homedir(), ".config", "changehop", "approval-keys.json");
+  // Keys bridge made before the rename stay where they are, so approvals under them still hold.
+  const legacy = join(homedir(), ".config", "bridge", "approval-keys.json");
+  return !existsSync(file) && existsSync(legacy) ? legacy : file;
 }
 
 function readKeyFile(): Record<string, ApprovalKey> {
@@ -64,7 +68,7 @@ function readKeyFile(): Record<string, ApprovalKey> {
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") return {};
     // A damaged file must not turn the passphrase off quietly.
-    throw new BridgeError(`bridge could not read its approval keys in ${keyFile()}: ${(err as Error).message}.`, "Fix or restore that file. Until then bridge cannot tell which approvals hold.");
+    throw new BridgeError(`changehop could not read its approval keys in ${keyFile()}: ${(err as Error).message}.`, "Fix or restore that file. Until then changehop cannot tell which approvals hold.");
   }
 }
 
@@ -93,10 +97,10 @@ export function approvalKey(db: Db): ApprovalKey | null {
 /** Check the passphrase against the stored key. Throws if it is wrong. */
 export function unlock(db: Db, passphrase: string): Signer {
   const key = approvalKey(db);
-  if (!key) throw new BridgeError("No approval passphrase is set.", "Set one with `bridge passphrase set`, or approve without one.");
+  if (!key) throw new BridgeError("No approval passphrase is set.", "Set one with `changehop passphrase set`, or approve without one.");
   const derived = derive(passphrase, key.salt);
   if (derived.publicKey !== key.publicKey) {
-    throw new BridgeError("That passphrase is not the approval passphrase. Nothing was approved.", "Try again with the passphrase you chose in `bridge passphrase set`.");
+    throw new BridgeError("That passphrase is not the approval passphrase. Nothing was approved.", "Try again with the passphrase you chose in `changehop passphrase set`.");
   }
   return { privateKey: derived.privateKey };
 }

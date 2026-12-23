@@ -46,7 +46,7 @@ export interface RequestView extends Request {
   items: WorkItem[];
   /** What git shows changed in the worktree after this request (until the agent's next one, or now). Null when git cannot tell. */
   gitChanged: string[] | null;
-  /** The part of gitChanged bridge gives to this agent (all of it, unless the checkout is shared). */
+  /** The part of gitChanged changehop gives to this agent (all of it, unless the checkout is shared). */
   attributed: string[];
   shared: boolean;
 }
@@ -244,7 +244,7 @@ export function reportWork(ctx: ReportContext, raw: unknown): ReportResult {
     items.map((it, i) => ({ field: `items[${i}].did`, value: it.did })),
     readEnvValues([ctx.worktree]),
   );
-  if (secret) problems.push(`${secret.field} looks like it contains ${secret.kind}; bridge never stores secrets`);
+  if (secret) problems.push(`${secret.field} looks like it contains ${secret.kind}; changehop never stores secrets`);
   if (problems.length) throw new BridgeError(`report_work was not saved: ${problems.join("; ")}.`, "Fix these and call report_work again. Nothing was stored.");
 
   const tree = worktreeTree(ctx.worktree);

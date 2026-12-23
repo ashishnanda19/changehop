@@ -11,7 +11,7 @@ import { openDatabase } from "../src/core/db.js";
 import { init } from "../src/core/init.js";
 import { makeRepo } from "./helpers.js";
 
-const BIN = fileURLToPath(new URL("../bin/bridge.js", import.meta.url));
+const BIN = fileURLToPath(new URL("../bin/changehop.js", import.meta.url));
 const clients: Client[] = [];
 afterEach(async () => {
   await Promise.all(clients.splice(0).map((c) => c.close()));
@@ -21,7 +21,7 @@ async function agent(name: string, repo: string) {
   const transport = new StdioClientTransport({
     command: process.execPath,
     args: [BIN, "mcp"],
-    env: { ...(process.env as Record<string, string>), BRIDGE_AGENT: name, BRIDGE_WORKTREE: repo },
+    env: { ...(process.env as Record<string, string>), CHANGEHOP_AGENT: name, CHANGEHOP_WORKTREE: repo },
     stderr: "pipe",
   });
   const client = new Client({ name: `test-${name}`, version: "0" });
@@ -33,9 +33,9 @@ async function agent(name: string, repo: string) {
   };
 }
 
-/** The human's `bridge approve`, without the terminal prompt. */
+/** The human's `changehop approve`, without the terminal prompt. */
 function approveAll(repo: string) {
-  const db = openDatabase(join(repo, ".bridge", "bridge.db"));
+  const db = openDatabase(join(repo, ".changehop", "changehop.db"));
   const pending = db.prepare("SELECT seq FROM changes WHERE status = 'pending' ORDER BY seq").all() as Array<{ seq: number }>;
   for (const { seq } of pending) approveChange(db, seq);
   db.close();
@@ -63,7 +63,7 @@ describe("the four tools over stdio", () => {
     const transport = new StdioClientTransport({
       command: process.execPath,
       args: [BIN, "mcp"],
-      env: { ...(process.env as Record<string, string>), BRIDGE_AGENT: "claude-code", BRIDGE_WORKTREE: repo },
+      env: { ...(process.env as Record<string, string>), CHANGEHOP_AGENT: "claude-code", CHANGEHOP_WORKTREE: repo },
     });
     const client = new Client({ name: "t", version: "0" });
     await client.connect(transport);
@@ -77,13 +77,13 @@ describe("the four tools over stdio", () => {
     for (const name of ["approve", "approve_change", "reject", "reject_change"]) {
       const r = await claude(name, { id: "c1" });
       expect(r.isError).toBe(true);
-      expect(r.text).toContain(`There is no bridge tool called "${name}"`);
+      expect(r.text).toContain(`There is no changehop tool called "${name}"`);
     }
     // Extra fields cannot sneak a status in either.
     const sneaky = await claude("publish_change", { ...renameChange, status: "approved" });
     expect(sneaky.isError).toBe(true);
     expect(sneaky.text).toContain("Unknown field status");
-    const db = new DatabaseSync(join(repo, ".bridge", "bridge.db"));
+    const db = new DatabaseSync(join(repo, ".changehop", "changehop.db"));
     expect(db.prepare("SELECT DISTINCT status FROM changes").all()).toEqual([{ status: "pending" }]);
     db.close();
   });
@@ -95,7 +95,7 @@ describe("the four tools over stdio", () => {
     await claude("publish_change", renameChange);
     await claude("publish_change", { ...renameChange, summary: "Second.", endpoints: [{ ...renameChange.endpoints[0]!, path: "/api/orders" }] });
 
-    const db = openDatabase(join(repo, ".bridge", "bridge.db"));
+    const db = openDatabase(join(repo, ".changehop", "changehop.db"));
     const { rejectChange } = await import("../src/core/changes.js");
     rejectChange(db, 2, "Keep the old orders route");
     db.close();
@@ -120,7 +120,7 @@ describe("the four tools over stdio", () => {
     const transport = new StdioClientTransport({
       command: process.execPath,
       args: [BIN, "mcp"],
-      env: { ...(process.env as Record<string, string>), BRIDGE_AGENT: "cursor", BRIDGE_WORKTREE: repo },
+      env: { ...(process.env as Record<string, string>), CHANGEHOP_AGENT: "cursor", CHANGEHOP_WORKTREE: repo },
     });
     const client = new Client({ name: "t", version: "0" });
     await client.connect(transport);
@@ -132,7 +132,7 @@ describe("the four tools over stdio", () => {
     const publish = tools.find((t) => t.name === "publish_change")!;
     expect(publish.inputSchema.required).toEqual(["summary", "reason", "files"]); // endpoints may be left out when the change lists schema, types, dependencies or env items
     expect(JSON.stringify(publish.inputSchema)).toContain('"required":["method","path","request_shape","response_shape","breaking"]');
-    expect(client.getInstructions()).toContain("Never run `bridge approve`");
+    expect(client.getInstructions()).toContain("Never run `changehop approve`");
   });
 
   it("claude-code publishes, cursor reads, applies and acknowledges", async () => {
@@ -143,7 +143,7 @@ describe("the four tools over stdio", () => {
     const published = await claude("publish_change", renameChange);
     expect(published.isError).toBe(false);
     expect(published.text).toContain("Published c1. It is waiting for human approval");
-    expect(published.text).toContain("Do not run `bridge approve`");
+    expect(published.text).toContain("Do not run `changehop approve`");
     expect((await cursor("get_updates")).text).toContain("No new updates");
 
     approveAll(repo);
@@ -209,7 +209,7 @@ describe("the four tools over stdio", () => {
     ]);
     expect(results.filter((r) => r.isError).map((r) => r.text)).toEqual([]);
 
-    const db = new DatabaseSync(join(repo, ".bridge", "bridge.db"));
+    const db = new DatabaseSync(join(repo, ".changehop", "changehop.db"));
     const rows = db.prepare("SELECT from_agent, count(*) AS n, count(DISTINCT seq) AS d FROM changes GROUP BY from_agent ORDER BY from_agent").all();
     expect(rows).toEqual([
       { from_agent: "claude-code", n: N, d: N },

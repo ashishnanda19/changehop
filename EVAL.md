@@ -1,9 +1,9 @@
-# bridge evaluation
+# changehop evaluation
 
-Does bridge help the frontend agent? This guide runs 5 frontend tasks on the demo app. Each task is run twice by Cursor:
+Does changehop help the frontend agent? This guide runs 5 frontend tasks on the demo app. Each task is run twice by Cursor:
 
-- **Without bridge:** Cursor has to work out the current API by reading the backend code itself.
-- **With bridge:** Cursor gets a short, human-approved update from Claude Code through bridge.
+- **Without changehop:** Cursor has to work out the current API by reading the backend code itself.
+- **With changehop:** Cursor gets a short, human-approved update from Claude Code through changehop.
 
 For every run you record three things: **tokens used**, **whether the result worked**, and **what you had to correct by hand**.
 
@@ -14,7 +14,7 @@ In each task, Claude Code first changes the backend. Cursor then gets a frontend
 ## Before you start
 
 You need:
-- bridge built and linked (`cd ~/Desktop/Bridge && npm install && npm run build && npm link`), so `bridge` works in any folder
+- changehop built and linked (`cd ~/Desktop/Bridge && npm install && npm run build && npm link`), so `changehop` works in any folder
 - Claude Code and Cursor
 - About 20 to 30 minutes per task
 
@@ -36,31 +36,31 @@ Write down before you start:
 - Date:
 - Cursor version and model:
 - Claude Code version and model:
-- bridge commit (`git -C ~/Desktop/Bridge rev-parse --short HEAD`):
+- changehop commit (`git -C ~/Desktop/Bridge rev-parse --short HEAD`):
 
 ---
 
 ## How each task runs
 
-Every task uses its own folder, `~/bridge-eval/tN`, with two copies of the demo inside: `with` and `without`. Replace `tN` with `t1` to `t5`.
+Every task uses its own folder, `~/changehop-eval/tN`, with two copies of the demo inside: `with` and `without`. Replace `tN` with `t1` to `t5`.
 
-### 1. Make the backend change (Claude Code, with bridge)
+### 1. Make the backend change (Claude Code, with changehop)
 
 ```sh
-npm --prefix ~/Desktop/Bridge run demo -- ~/bridge-eval/tN/with
-cd ~/bridge-eval/tN/with
+npm --prefix ~/Desktop/Bridge run demo -- ~/changehop-eval/tN/with
+cd ~/changehop-eval/tN/with
 claude
 ```
 
-Approve the bridge server if asked, then paste the task's **backend prompt**. Claude Code should change `backend/` and call `publish_change` on its own. Its CLAUDE.md rule tells it to.
+Approve the changehop server if asked, then paste the task's **backend prompt**. Claude Code should change `backend/` and call `publish_change` on its own. Its CLAUDE.md rule tells it to.
 
 Then, in your own terminal:
 
 ```sh
 npm start                      # in another tab; check the task's "backend check" with curl
 git add backend && git commit -m "tN backend change"
-bridge pending                 # record "Publish quality" (below), then:
-bridge approve c1              # approve every change Claude Code published for this task
+changehop pending                 # record "Publish quality" (below), then:
+changehop approve c1              # approve every change Claude Code published for this task
 ```
 
 If the backend check fails, Claude Code got the backend wrong. Delete the task folder and start the task again, so both arms start from a correct backend.
@@ -68,11 +68,11 @@ If the backend check fails, Claude Code got the backend wrong. Delete the task f
 ### 2. Make the "without" copy
 
 ```sh
-git clone ~/bridge-eval/tN/with ~/bridge-eval/tN/without
-cd ~/bridge-eval/tN/without && npm install
+git clone ~/changehop-eval/tN/with ~/changehop-eval/tN/without
+cd ~/changehop-eval/tN/without && npm install
 ```
 
-The clone has the committed backend change, but none of bridge's files. Those are untracked, so `git clone` leaves them out. Give it the baseline rule, which is the fair counterpart to bridge's rule. Create `.cursor/rules/explore-backend.mdc`:
+The clone has the committed backend change, but none of changehop's files. Those are untracked, so `git clone` leaves them out. Give it the baseline rule, which is the fair counterpart to changehop's rule. Create `.cursor/rules/explore-backend.mdc`:
 
 ```markdown
 ---
@@ -86,7 +86,7 @@ Before any frontend work, read the backend code in backend/ to learn the current
 
 For each copy, in the order given above:
 
-1. Open the folder in a **new** Cursor window. In the `with` copy, check that **bridge** is on under Customize. In the `without` copy, check that there is no bridge server.
+1. Open the folder in a **new** Cursor window. In the `with` copy, check that **changehop** is on under Customize. In the `without` copy, check that there is no changehop server.
 2. Start a **new** Agent chat and paste the task's **frontend prompt**.
 3. When Cursor is done, start the app. Use `PORT=3001 npm start` in `without` so both copies can run at once.
 4. Run the task's **frontend checks** and fill in the results table.
@@ -107,18 +107,18 @@ Claude Code's tokens are an optional overhead measure, for the `with` arm only. 
 
 Record every one, in your own words:
 - **Hand edits:** what you changed, and roughly how many lines.
-- **Follow-up messages to Cursor:** paste them. A message like *"the field is called fullName now"* is exactly what bridge is meant to make unnecessary, so it always counts.
+- **Follow-up messages to Cursor:** paste them. A message like *"the field is called fullName now"* is exactly what changehop is meant to make unnecessary, so it always counts.
 - **Answers to Cursor's questions:** note them, even though you only said "Use your judgment."
 
 ### Publish quality (`with` arm only)
 
-When you run `bridge pending`, check what Claude Code published:
+When you run `changehop pending`, check what Claude Code published:
 - Did it publish at all, without being asked?
 - Is every changed endpoint listed?
 - Is every breaking change marked as breaking?
-- Run `bridge show c1`. Are the shapes correct and complete?
+- Run `changehop show c1`. Are the shapes correct and complete?
 
-A wrong or missing publish is a bridge failure, even if Cursor still gets the task right.
+A wrong or missing publish is a changehop failure, even if Cursor still gets the task right.
 
 ---
 
@@ -226,8 +226,8 @@ Claude Code tokens (optional):
 
 | Run | Cursor tokens | Worked? (Yes / After fixes / No) | What I corrected by hand | Notes (questions asked, files read, time) |
 | --- | --- | --- | --- | --- |
-| Without bridge | | | | |
-| With bridge | | | | |
+| Without changehop | | | | |
+| With changehop | | | | |
 
 ### Summary
 
@@ -244,14 +244,14 @@ Claude Code tokens (optional):
 
 ## Reading the results
 
-**bridge is helping if,** across the 5 tasks, the `with` runs:
+**changehop is helping if,** across the 5 tasks, the `with` runs:
 - **work at least as often** (count the "Yes" results), and
 - **need fewer corrections**, especially fewer follow-up messages that explain the API, and
 - **use fewer Cursor tokens**, or about the same tokens with clearly better results.
 
-**Count bridge's costs too:**
+**Count changehop's costs too:**
 - the Claude Code tokens spent on `publish_change`
-- your review time for `bridge pending`, `show` and `approve`
+- your review time for `changehop pending`, `show` and `approve`
 
 A small token saving that costs you a review on every change may not be worth it.
 
@@ -269,12 +269,12 @@ Each of these points to a specific fix: the rule wording, the tool descriptions,
 
 ## Optional variant: separate worktrees
 
-bridge's strongest case is when Cursor does **not** have the backend change in its checkout, because it works on its own branch. To test that, after step 1 of a task:
+changehop's strongest case is when Cursor does **not** have the backend change in its checkout, because it works on its own branch. To test that, after step 1 of a task:
 
 ```sh
-cd ~/bridge-eval/tN/with
+cd ~/changehop-eval/tN/with
 git worktree add ../with-frontend -b frontend HEAD~1   # the frontend branch, before the backend change
-cd ../with-frontend && npm install && bridge init
+cd ../with-frontend && npm install && changehop init
 ```
 
 Run Cursor in `with-frontend`. The `without` arm cannot succeed in this setup unless you explain the change, so record how many corrections it takes.
@@ -283,12 +283,12 @@ Run Cursor in `with-frontend`. The `without` arm cannot succeed in this setup un
 
 ## Stand-in results (2026-12-22)
 
-These are **not** the real Cursor runs. Claude (`claude -p`) stood in for Cursor. They give early numbers and catch bridge bugs; your Cursor runs above are still the real test.
+These are **not** the real Cursor runs. Claude (`claude -p`) stood in for Cursor. They give early numbers and catch changehop bugs; your Cursor runs above are still the real test.
 
 **How it was run** (`eval/standin/`; raw data in `eval/standin/results-2026-12-22.json`):
 - Backend: Claude Code (Opus 5.5) got each backend prompt in a fresh demo. Its changes were committed, and everything it published was approved. The same backend change is used for every arm of a task.
 - Frontend: the stand-in (Sonnet 5.5 in every arm) got the frontend prompt unchanged, plus only what Cursor would have:
-  - `with`: the bridge MCP server, connected as Cursor, and the Cursor rule text;
+  - `with`: the changehop MCP server, connected as Cursor, and the Cursor rule text;
   - `without`: no MCP servers and the baseline rule.
 
   CLAUDE.md was hidden. Each task ran once per arm.
@@ -323,14 +323,14 @@ These are **not** the real Cursor runs. Claude (`claude -p`) stood in for Cursor
 Claude Code's backend runs cost $2.46 for the 5 tasks; that cost is shared by every arm. Publishing was good in all 5: Claude Code published unprompted, listed every endpoint, and marked breaking changes correctly. In task 2 it split the order and email changes into two changes, and in task 5 it listed all 6 endpoints whose errors changed.
 
 **What it shows:**
-- **Same checkout: bridge costs more.** Reading this demo's tiny backend (one 80-line file with its shapes documented at the top) is cheap. The stand-in with bridge still read the backend in 4 of 5 tasks to double-check the update, because the files were there. bridge's own steps (loading its tools, `get_updates`, `ack_update`) add model calls, and each call re-reads the whole context: 40 calls with bridge against 32 without, over the 5 tasks. (Corrected 2026-12-22: this used to say "about 3 turns"; the call-by-call analysis below shows it is closer to one or two calls per task, and that loading the tools never took a call of its own.)
-- **Separate branch: bridge is cheaper in every task,** −30% tokens and −16% cost. Without bridge, the stand-in had to dig through another branch with `git show`/`git diff` (5–10 git commands per task). With bridge it worked from the update and was told its own copies of the backend files are out of date.
+- **Same checkout: changehop costs more.** Reading this demo's tiny backend (one 80-line file with its shapes documented at the top) is cheap. The stand-in with changehop still read the backend in 4 of 5 tasks to double-check the update, because the files were there. changehop's own steps (loading its tools, `get_updates`, `ack_update`) add model calls, and each call re-reads the whole context: 40 calls with changehop against 32 without, over the 5 tasks. (Corrected 2026-12-22: this used to say "about 3 turns"; the call-by-call analysis below shows it is closer to one or two calls per task, and that loading the tools never took a call of its own.)
+- **Separate branch: changehop is cheaper in every task,** −30% tokens and −16% cost. Without changehop, the stand-in had to dig through another branch with `git show`/`git diff` (5–10 git commands per task). With changehop it worked from the update and was told its own copies of the backend files are out of date.
 - **Correctness was equal:** 20 of 20 runs passed every check. On this demo, with a correct rule, the baseline did not fail. Without the hint about branch `main`, the separate-branch baseline could not have known about the change at all; that was not run.
 - **Not measured:** a backend too large to read in one go (where exploring gets expensive), several updates piling up, and real Cursor.
 
 **Rule change measured: "trust the update".** The rule and the update text now tell the frontend agent that the update is complete and human-approved, and not to re-read the other agent's code to double-check it (DECISIONS #64). Only the `with` arm was rerun; the `without` arms are unchanged.
 
-| Setup | Without bridge | With bridge, old rule | With bridge, "trust the update" |
+| Setup | Without changehop | With changehop, old rule | With changehop, "trust the update" |
 | --- | --- | --- | --- |
 | Same checkout | 1.51M / $0.85 | 1.99M / $0.95 (+32% / +11%) | 1.83M / $0.95 (+21% / +11%) |
 | Separate branch | 2.09M / $0.89 | 1.45M / $0.75 (−30% / −16%) | **1.27M / $0.69 (−39% / −23%)** |
@@ -348,7 +348,7 @@ All 10 new runs passed every check, and none called `get_details`.
 
 - **The rule does what it says.** With it, the agent no longer opened `backend/app.js`, where the API is defined, in any task. 4 of the 5 remaining same-checkout lookups are a single look at `backend/server.js` at the start of a run, to get its bearings. On the separate branch it opened no backend files at all. (Corrected: this section used to say 11 lookups before the rule; the recount from the logs is 9.)
 - **Some checking moved from reading code to running it.** In same-checkout tasks 1, 4 and 5 the agent started the backend and called it with `curl` to see the real responses. The old-rule arm did this too; the new rule did not stop it, and it is why task 1 cost more with the rule ($0.26 against $0.18). The rule does not forbid it, and it is reasonable testing, so it is left alone.
-- **Cost follows the number of model calls, not the size of the update.** Every call re-reads about 46k tokens of context in every arm; bridge's tools, rule and update add under 1k to that. So bridge saves when it saves calls (no `git show` digging on a separate branch: 6–7 shell calls per task without bridge), and costs more when its own steps add calls that reading an 80-line backend would not have needed.
+- **Cost follows the number of model calls, not the size of the update.** Every call re-reads about 46k tokens of context in every arm; changehop's tools, rule and update add under 1k to that. So changehop saves when it saves calls (no `git show` digging on a separate branch: 6–7 shell calls per task without changehop), and costs more when its own steps add calls that reading an 80-line backend would not have needed.
 - **The rule's own effect is within noise.** Compared with the old rule, task by task:
 
   | Tokens, trust rule vs old rule | Task 1 | Task 2 | Task 3 | Task 4 | Task 5 | Total |
@@ -357,11 +357,11 @@ All 10 new runs passed every check, and none called `get_details`.
   | Separate branch | −1% | −3% | −33% | −46% | +25% | −13% (cost −9%) |
 
   Single tasks swing by ±25% either way, and each cell is one run, so a total difference of 8–13% cannot be told apart from chance. The separate-branch direction is fairly consistent (4 of 5 tasks lower), but it is not proven. The rule was kept because it does what it is meant to (no re-reading of backend code), it never hurt correctness, and it made runs faster, not because of a measured saving.
-- **What is solid:** on the separate branch, bridge with the trust rule used fewer tokens than no bridge in **all 5 tasks** (−28% to −59%). That result does not depend on one lucky task.
+- **What is solid:** on the separate branch, changehop with the trust rule used fewer tokens than no changehop in **all 5 tasks** (−28% to −59%). That result does not depend on one lucky task.
 - **Caveats:**
   - one run per task in each arm;
   - the stand-in is Claude Sonnet 5.5, not Cursor;
-  - the demo backend is tiny, which favours reading it over asking bridge.
+  - the demo backend is tiny, which favours reading it over asking changehop.
 
   `metrics.py` counts only Read, Grep and Glob calls as backend lookups, so it misses the separate-branch `without` arm's `git show` calls made through the shell. That arm's lookups appear as shell calls instead.
 - **To get a firmer answer:**
@@ -374,17 +374,17 @@ All 10 new runs passed every check, and none called `get_details`.
 - In a separate checkout, updates said "Files to read: backend/app.js" when that file was the old version (#62).
 - In the harness itself: the first run gave neither arm its rule text, so its results are void. They are kept in `results-2026-12-22-run1-invalid-no-rules.json` for the record (#63).
 
-**Against the gate in prompt.md** ("continue only if the evaluation shows a real saving"): **yes, when the agents work on separate branches or worktrees; no, when they share one checkout of a small project.** That matches what bridge is for: passing changes to an agent that cannot simply read them. With the "trust the update" rule the separate-branch saving measured −39% tokens / −23% cost (−30% / −16% before). That difference is within single-run noise (see the analysis above); the saving against no bridge, in every task, is not. In a shared checkout the rule did not close the gap.
+**Against the gate in prompt.md** ("continue only if the evaluation shows a real saving"): **yes, when the agents work on separate branches or worktrees; no, when they share one checkout of a small project.** That matches what changehop is for: passing changes to an agent that cannot simply read them. With the "trust the update" rule the separate-branch saving measured −39% tokens / −23% cost (−30% / −16% before). That difference is within single-run noise (see the analysis above); the saving against no changehop, in every task, is not. In a shared checkout the rule did not close the gap.
 
 ## Feature 6: storage and search benchmark (2026-12-22)
 
-**Question.** Does bridge need a vector store? The brief asks to measure search speed and result quality with the current SQLite setup, on a realistic set of changes and on one ten times larger.
+**Question.** Does changehop need a vector store? The brief asks to measure search speed and result quality with the current SQLite setup, on a realistic set of changes and on one ten times larger.
 
 **Answer: no.**
 
 Two of the fixes this measurement found have since been made: see "After fixes (a) and (b)" at the end of this section. The tables below are from before them.
 
-- bridge's searches are exact lookups, and they return exactly the right changes at both sizes.
+- changehop's searches are exact lookups, and they return exactly the right changes at both sizes.
 - Their speed grows with history, but because of how rows are loaded, not because of searching.
 - The one weak spot, matching skills to a project, comes from vocabulary, not from the lack of embeddings.
 
@@ -392,9 +392,9 @@ The details follow.
 
 ### Method
 
-`eval/bench/bench.mjs` (run with `npm run build && node eval/bench/bench.mjs`) uses bridge's real code from `dist/`. It measures only, and changes nothing in bridge.
+`eval/bench/bench.mjs` (run with `npm run build && node eval/bench/bench.mjs`) uses changehop's real code from `dist/`. It measures only, and changes nothing in changehop.
 
-- **Data:** `eval/bench/generate.mjs` builds a database in the state bridge's own code leaves it in.
+- **Data:** `eval/bench/generate.mjs` builds a database in the state changehop's own code leaves it in.
   - Most changes come from Claude Code and the rest from Cursor, over 30 API resources (150 endpoints), with a popular few changed most.
   - About 6% are rejected. Approved changes are superseded once a later approved change covers all their endpoints. The last 20 are pending.
   - Cursor has handled everything but the last three changes. Antigravity was added late and has handled nothing, the worst case for `get_updates`.
@@ -404,7 +404,7 @@ The details follow.
   - **10,000 changes (ten times).** Years of use, or a team.
 - **Timing:** each operation runs once to warm up, then 9 times (5 for writes, each on a fresh copy of the database). The table gives the median and the slowest run. CLI and dashboard times are end to end, including rendering and HTTP.
 - **Quality:**
-  - `get_updates`: every change the agent should receive must be in an update or in "skipped, nothing for you to do", and nothing else. The expected set comes from the generator's own record, not from bridge's queries.
+  - `get_updates`: every change the agent should receive must be in an update or in "skipped, nothing for you to do", and nothing else. The expected set comes from the generator's own record, not from changehop's queries.
   - Endpoint lookups: the same endpoint written another way.
   - Skill fit: 40 skills written for this test and labelled relevant or not for the demo app (`eval/bench/skills.json`; the labels are my judgment, so edit them and re-run).
 - **Machine:** Apple M3 Pro, 11 cores, Node 22.16.
@@ -420,15 +420,15 @@ The details follow.
 | approve one change | 1.8 / 2.1 | 5.2 / 8.3 |
 | publish_change (all of it, including git) | 370 / 381 | 369 / 374 |
 | &nbsp;&nbsp;of which: the git check | 305 / 307 | 320 / 379 |
-| bridge pending (20 waiting) | 101 / 105 | 180 / 188 |
-| bridge log (every change) | 48 / 50 | 302 / 316 |
-| bridge show | 19 / 20 | 21 / 25 |
-| bridge check (demo frontend against approved shapes) | 49 / 51 | 66 / 69 |
+| changehop pending (20 waiting) | 101 / 105 | 180 / 188 |
+| changehop log (every change) | 48 / 50 | 302 / 316 |
+| changehop show | 19 / 20 | 21 / 25 |
+| changehop check (demo frontend against approved shapes) | 49 / 51 | 66 / 69 |
 | dashboard: Waiting page | 113 / 117 | 299 / 313 |
 | dashboard: History page (200 rows) | 20 / 23 | 76 / 78 |
 | dashboard: Agents page | 28 / 33 | 106 / 109 |
 | dashboard: one change | 27 / 32 | 104 / 107 |
-| (not in bridge) full-text search of every change with SQLite FTS5, 5 queries | 0.40 / 0.45 | 3.8 / 4.1 |
+| (not in changehop) full-text search of every change with SQLite FTS5, 5 queries | 0.40 / 0.45 | 3.8 / 4.1 |
 
 The database is 0.9 MB at 1,000 changes and 8.3 MB at 10,000.
 
@@ -438,7 +438,7 @@ The database is 0.9 MB at 1,000 changes and 8.3 MB at 10,000.
 - That is a query-shape problem, and SQL fixes it: load only the changes on the endpoints still in play, or load the parts of all changes in one query each. It is not a search problem.
 - Everything else either stays flat (`show`, `check`, publish, which git dominates at about 0.3 s whatever the size) or is a page that lists more rows.
 
-For scale, each agent model call in the stand-in runs carried about 46,000 tokens of context and took seconds. 0.25 s per bridge call at 10,000 changes does not show; 1 s, once, for an agent that joins late, barely does.
+For scale, each agent model call in the stand-in runs carried about 46,000 tokens of context and took seconds. 0.25 s per changehop call at 10,000 changes does not show; 1 s, once, for an agent that joins late, barely does.
 
 ### Result quality
 
@@ -447,23 +447,23 @@ For scale, each agent model call in the stand-in runs carried about 46,000 token
 | get_updates, Cursor: precision / recall | 100% / 100% (3 changes, 3 updates) | 100% / 100% (3, 3) |
 | get_updates, Antigravity: precision / recall | 100% / 100% (921 changes in 69 updates) | 100% / 100% (9,350 changes in 62 updates) |
 | Unapproved changes that reached an agent | 0 | 0 |
-| `GET /api/users/:id` written as `:id` / `{id}` / `:userId` / `:id/`: found by bridge's key | 100% / 0% / 0% / 0% | 100% / 0% / 0% / 0% |
-| the same, found by bridge's existing `normalizePath` | 100% / 100% / 100% / 100% | 100% / 100% / 100% / 100% |
+| `GET /api/users/:id` written as `:id` / `{id}` / `:userId` / `:id/`: found by changehop's key | 100% / 0% / 0% / 0% | 100% / 0% / 0% / 0% |
+| the same, found by changehop's existing `normalizePath` | 100% / 100% / 100% / 100% | 100% / 100% / 100% / 100% |
 
-**Lookups by key are exact, which is what bridge needs.** "Which approved changes has Cursor not handled?" has one right answer, and SQLite returns it. A vector store returns nearest neighbours, which is the wrong tool for that question.
+**Lookups by key are exact, which is what changehop needs.** "Which approved changes has Cursor not handled?" has one right answer, and SQLite returns it. A vector store returns nearest neighbours, which is the wrong tool for that question.
 
-**One real gap: the spelling of an endpoint** (fixed since, see below). Updates are merged and superseded by the exact text "METHOD path". If one agent writes `/api/users/{id}` and another `/api/users/:id`, bridge treats them as two endpoints. The git and contract checks already use `normalizePath`, but this key does not. Agents copy paths from the server code, so how often this happens is unknown (the generated data never does it). It is a one-line normalisation, not a store.
+**One real gap: the spelling of an endpoint** (fixed since, see below). Updates are merged and superseded by the exact text "METHOD path". If one agent writes `/api/users/{id}` and another `/api/users/:id`, changehop treats them as two endpoints. The git and contract checks already use `normalizePath`, but this key does not. Agents copy paths from the server code, so how often this happens is unknown (the generated data never does it). It is a one-line normalisation, not a store.
 
-**Skill fit (Feature 5) is the weak spot** (improved since, see "Skill fit with a held-out set" below). On the 40 labelled skills, bridge's word match scores **60% precision and 60% recall**.
-- **It misses** http-route-naming, request-validation, fetch-retries, web-accessibility, website-typography and breaking-change-review. They say "routes", "request bodies", "browser", "web pages" (plural), "website" and "public interface", not the words bridge looks for.
+**Skill fit (Feature 5) is the weak spot** (improved since, see "Skill fit with a held-out set" below). On the 40 labelled skills, changehop's word match scores **60% precision and 60% recall**.
+- **It misses** http-route-naming, request-validation, fetch-retries, web-accessibility, website-typography and breaking-change-review. They say "routes", "request bodies", "browser", "web pages" (plural), "website" and "public interface", not the words changehop looks for.
 - **It wrongly suggests** fastapi-service, go-openapi-client and java-spring-api (they say "API" but are for another stack), aws-lambda-node, css-in-js (React) and html-email.
-- **An experiment in the benchmark** (not in bridge) added plurals, a few more synonyms, and a rule that drops skills naming a stack the project does not use. It reached **100% precision and 93% recall**. Only breaking-change-review, which needs real understanding, was left.
+- **An experiment in the benchmark** (not in changehop) added plurals, a few more synonyms, and a rule that drops skills naming a stack the project does not use. It reached **100% precision and 93% recall**. Only breaking-change-review, which needs real understanding, was left.
   - I wrote those synonyms after seeing the misses on this same set, so 100%/93% is an upper bound. It needs a held-out set before anyone trusts it.
-- **What embeddings would add here is meaning, not speed or storage.** Brute-force similarity over 384-number vectors (the size of a small embedding model's output) takes **0.3 ms for 1,000 skills, 3 ms for 10,000 and 35 ms for 100,000** in plain JavaScript. No index is needed at bridge's scale. The cost of embeddings is the model: a local download of about 100 MB, or an API that receives the skill descriptions.
+- **What embeddings would add here is meaning, not speed or storage.** Brute-force similarity over 384-number vectors (the size of a small embedding model's output) takes **0.3 ms for 1,000 skills, 3 ms for 10,000 and 35 ms for 100,000** in plain JavaScript. No index is needed at changehop's scale. The cost of embeddings is the model: a local download of about 100 MB, or an API that receives the skill descriptions.
 
 ### What would change the answer
 
-A vector store (or the C++ engine) becomes worth proposing if bridge gets a semantic search, for example "ask the history in plain words" or matching skills by meaning, over a corpus about 100 times the 10,000-change set (around a million items). At that size brute force costs about 0.35 s or more per query. Neither exists today. Below that, SQLite keeps the exact data, FTS5 can search its words (3.8 ms at 10,000), and similarity can be brute-forced in memory.
+A vector store (or the C++ engine) becomes worth proposing if changehop gets a semantic search, for example "ask the history in plain words" or matching skills by meaning, over a corpus about 100 times the 10,000-change set (around a million items). At that size brute force costs about 0.35 s or more per query. Neither exists today. Below that, SQLite keeps the exact data, FTS5 can search its words (3.8 ms at 10,000), and similarity can be brute-forced in memory.
 
 ### After fixes (a) and (b) (2026-12-22)
 
@@ -481,8 +481,8 @@ Same benchmark, same machine, same data:
 | get_details of one update | 20 → 1.3 | 274 → 7.5 |
 | ack_update | 18 → 1.7 | 217 → 8.1 |
 | approve one change | 1.8 → 1.0 | 5.2 → 3.1 |
-| bridge pending | 101 → 55 | 180 → 102 |
-| bridge log | 48 → 24 | 302 → 92 |
+| changehop pending | 101 → 55 | 180 → 102 |
+| changehop log | 48 → 24 | 302 → 92 |
 | dashboard: Waiting page | 113 → 56 | 299 → 236 |
 | dashboard: Agents page | 28 → 18 | 106 → 96 |
 | dashboard: one change | 27 → 16 | 104 → 93 |
@@ -497,7 +497,7 @@ Same benchmark, same machine, same data:
 
 **Question.** The Feature 6 benchmark found skill matching weak (60% precision, 60% recall), and an experiment reached 100%/93%, but on the same skills it was tuned on. Does a better matcher hold up on skills it was not tuned on?
 
-**Answer: mostly, on skills I wrote; much less on real skills.** See "Skill fit on real skills" below: on 195 real skills by other people the new matcher scores 38% precision and 46% recall. On the held-out set I wrote, **precision went from 55% to 94% and recall from 46% to 69%**. Almost every skill bridge shows now fits. It still misses about a third of the skills a developer would want, because they are described in words bridge does not link to the project.
+**Answer: mostly, on skills I wrote; much less on real skills.** See "Skill fit on real skills" below: on 195 real skills by other people the new matcher scores 38% precision and 46% recall. On the held-out set I wrote, **precision went from 55% to 94% and recall from 46% to 69%**. Almost every skill changehop shows now fits. It still misses about a third of the skills a developer would want, because they are described in words changehop does not link to the project.
 
 ### Method
 - **Two sets, both in `eval/bench/`:**
@@ -505,7 +505,7 @@ Same benchmark, same machine, same data:
   - `skills-heldout.json` (held-out set): 56 new skills, each labelled for three projects. The projects are the demo app (Express and plain HTML/JS), a TypeScript monorepo (React and Vite, Fastify, Prisma, Docker, GitHub Actions) and a Python service (FastAPI, Pydantic, SQLAlchemy, pytest, Docker, GitHub Actions). That gives 168 project-skill pairs, 71 of them relevant.
 - **Order, visible in git:** the held-out set was committed alone (5efe756), the matcher was committed after tuning on the tuning set (a26148e), and only then was the held-out set scored, once.
   - One fix came after that. A capitalised everyday word at the start of a sentence ("Go through…") no longer counts as a stack. It came from writing tests, it changed no score, and the run was repeated to check.
-- **Comparison:** the same script scores the Feature 5 matcher (built from 5efe756) on the same sets. Run it with `BRIDGE_DIST=<that build>/dist node eval/bench/skillfit.mjs`.
+- **Comparison:** the same script scores the Feature 5 matcher (built from 5efe756) on the same sets. Run it with `CHANGEHOP_DIST=<that build>/dist node eval/bench/skillfit.mjs`.
 - **Limits:** I wrote both sets and all labels, and the stack list after the held-out set. So this is a fairer check than the tuning score, not an independent one. Labels are judgment: edit them and re-run.
 
 ### Results
@@ -548,7 +548,7 @@ Adding "backend", "server", "UI" and "web" would probably catch most of these. T
 **Answer: much worse than my sets suggested.** The new matcher scores **38% precision and 46% recall** on real skills, against 94% and 69% on my held-out set. It is better than the Feature 5 matcher on precision (38% vs 25%, and 91 suggestions instead of 153), and slightly worse on recall (46% vs 51%).
 
 ### Method (DECISIONS #111)
-- **Pool:** every skill in 15 public repositories, read with bridge's own reader, keeping only MIT and Apache-2.0 skills. The repositories:
+- **Pool:** every skill in 15 public repositories, read with changehop's own reader, keeping only MIT and Apache-2.0 skills. The repositories:
   - anthropics/skills, openai/skills, obra/superpowers, vercel-labs/agent-skills;
   - wshobson/agents, antfu/skills, expo/skills, github/awesome-copilot, huggingface/skills;
   - getsentry/skills, K-Dense-AI/claude-scientific-skills, callstackincubator/agent-skills, supabase/agent-skills, cloudflare/skills, microsoft/skills.
@@ -579,14 +579,14 @@ Of the 70 "any project" pairs, one was suggested. Raw results: `eval/bench/skill
 Real descriptions are long and mention many things. Mine were one short sentence about one topic.
 
 **Wrong suggestions (56):**
-- **34 are about a product or platform bridge has no word for.** They mention something the project has, but they are about Cloudflare, Vercel, Hugging Face, the ChatGPT or Claude APIs, Microsoft 365, Adobe, Expo, PayPal or Nextflow. The stack list covers languages, frameworks and big clouds, not every product. A real catalog has far more products than stacks.
+- **34 are about a product or platform changehop has no word for.** They mention something the project has, but they are about Cloudflare, Vercel, Hugging Face, the ChatGPT or Claude APIs, Microsoft 365, Adobe, Expo, PayPal or Nextflow. The stack list covers languages, frameworks and big clouds, not every product. A real catalog has far more products than stacks.
 - **14 are the right language but a different tool or topic.** Examples: pnpm and uv (these projects use npm and pip), Tailwind and UnoCSS, Temporal, Python packaging.
 - **5 come from a common word taken as a project fact.** "plugin API" and "Jest-compatible API" count as an API, "container queries" counts as Docker, and "express checkout" counts as Express.
 - **3 come from one skill I judged not useful:** generating a whole new app from an OpenAPI spec.
 
 **Missed (41):**
-- **33 mention no word bridge links to the project.**
-  - Databases: bridge does not tell from Prisma or SQLAlchemy that a project uses SQL or PostgreSQL, so every SQL and PostgreSQL skill is missed.
+- **33 mention no word changehop links to the project.**
+  - Databases: changehop does not tell from Prisma or SQLAlchemy that a project uses SQL or PostgreSQL, so every SQL and PostgreSQL skill is missed.
   - CI/CD: "CI/CD" is not linked to GitHub Actions.
   - Frontend: "UI", "interfaces", "screen readers" and "web applications" do not count as frontend. "web app" matches, "web applications" does not.
   - TypeScript: a TypeScript project does not count as JavaScript.
@@ -594,7 +594,7 @@ Real descriptions are long and mention many things. Mine were one short sentence
 - **8 were left out by the other-stack rule.** Real skills often name several stacks: "JavaScript/TypeScript", "REST and GraphQL", "Express/Fastify", "React, Vue, and Svelte". DECISIONS #109 accepted this cost. Real data shows it happens often.
 
 ### What this means
-- In a real mixed catalog, most of what bridge suggests does not fit: 7% precision in part A. Each suggestion shows "Fits because", so a wrong one is quick to dismiss, but the list is noisy.
+- In a real mixed catalog, most of what changehop suggests does not fit: 7% precision in part A. Each suggestion shows "Fits because", so a wrong one is quick to dismiss, but the list is noisy.
 - Plain word matching runs out on real text. The gaps above could each be patched: database signals from ORM dependencies, more frontend words, products as stacks, and a rule that keeps a skill naming one of the project's stacks. Each patch would need checking on a set not used to make it. This set has now been looked at too.
 - **Later:** the word matching was patched from these mistakes and checked on a third set it had never seen. It scores 38% precision and 72% recall there (see "Skill fit after patching the word matching" below).
 - **What would change the Feature 6 answer.** Matching by meaning (embeddings) is the obvious alternative for long, varied descriptions, and Feature 6 measured its cost: brute force is fast enough with no vector store. The cost is the model. It is a product decision, because it needs either a local model download of about 100 MB or sending skill descriptions to an API.
@@ -655,12 +655,12 @@ The patched matcher suggested 15 of the 69 "any project" pairs; that doesn't cou
 ### What is still wrong
 
 **Wrong suggestions (88):**
-- **65 are about a product bridge has no word for:** n8n (15), Gemini Live and Genie (9), PlanetScale (6), Neon (5), Sanity (7), Stitch (5), dbt (4), Pulumi (3), Kibana ML (3), and a few more. The patch added 29 products and platforms, and this set brought about 15 new ones. The list cannot keep up: every catalog has products of its own.
+- **65 are about a product changehop has no word for:** n8n (15), Gemini Live and Genie (9), PlanetScale (6), Neon (5), Sanity (7), Stitch (5), dbt (4), Pulumi (3), Kibana ML (3), and a few more. The patch added 29 products and platforms, and this set brought about 15 new ones. The list cannot keep up: every catalog has products of its own.
 - **17 are the right area but a different library:** tRPC, Kysely, shadcn/ui, Headless UI, XState, Celery, React Email, a browser-game kit, a RAG builder, a design-system starter for the demo, and Cypress or Playwright for the Python service.
 - **6 come from broad words:** a "find the right engineering skill" router, and "LLM API".
 
 **Missed (21):**
-- **12 use no word bridge links to the project:** web performance, Core Web Vitals and SEO skills say "site", "page speed" or "LCP", not "web page" or "frontend". Also a system-architecture skill and a test-first skill that names test runners but no language.
+- **12 use no word changehop links to the project:** web performance, Core Web Vitals and SEO skills say "site", "page speed" or "LCP", not "web page" or "frontend". Also a system-architecture skill and a test-first skill that names test runners but no language.
 - **9 were left out because they list other stacks:**
   - "React, Next.js, TypeScript or Tailwind" and "React or Next.js apps: Jest…" for the React project;
   - "pick a stack (Next.js, FastAPI, MERN, Django)";
@@ -669,7 +669,7 @@ The patched matcher suggested 15 of the 69 "any project" pairs; that doesn't cou
   - Turborepo, for the npm-workspace monorepo.
 
 ### What this means
-- **Word matching has reached its limit on precision in a mixed catalog.** In a random real catalog, 18% of suggestions fit, up from 11%. Most wrong ones are about a product bridge has never heard of, and that list has no end.
+- **Word matching has reached its limit on precision in a mixed catalog.** In a random real catalog, 18% of suggestions fit, up from 11%. Most wrong ones are about a product changehop has never heard of, and that list has no end.
 - **Recall is now good enough to be useful.** About three in four relevant skills are found, and every suggestion says why. A wrong one is quick to dismiss.
 - **Each further patch needs a new set.** This set has now been looked at too.
 - **Later:** option 1 below was built and checked on a fourth set (see "Leaving out skills about unknown product names").
@@ -680,7 +680,7 @@ The patched matcher suggested 15 of the 69 "any project" pairs; that doesn't cou
 
 ## Leaving out skills about unknown product names, on a fourth held-out set (2026-12-22)
 
-**Question.** Most wrong suggestions on real skills were about products bridge has no word for. Instead of listing more products, can bridge spot a product name it doesn't know and leave those skills out?
+**Question.** Most wrong suggestions on real skills were about products changehop has no word for. Instead of listing more products, can changehop spot a product name it doesn't know and leave those skills out?
 
 **Answer: yes, it helps precision without costing recall.** On 154 new real skills, the rule cut suggestions from 114 to 75 and lost none of the 28 correct ones: **precision 25% → 37%, recall 82% either way.** In a random real catalog, 15% of suggestions now fit, up from 8%. The fourth set then showed two bugs in the rule. With them fixed, it scores 42% and 82% there, but that number is no longer held out.
 

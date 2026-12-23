@@ -17,7 +17,7 @@ import { init } from "../src/core/init.js";
 import { ackUpdate, listUpdates } from "../src/core/updates.js";
 import { git, makeRepo, writeFile } from "./helpers.js";
 
-const BIN = fileURLToPath(new URL("../bin/bridge.js", import.meta.url));
+const BIN = fileURLToPath(new URL("../bin/changehop.js", import.meta.url));
 const launch = { command: process.execPath, args: [BIN, "mcp"] };
 const clients: Client[] = [];
 
@@ -40,9 +40,9 @@ const CONFIGS: Record<string, string> = {
   antigravity: ".agents/mcp_config.json",
 };
 
-/** Start the server exactly as the agent would, from the entry `bridge init` wrote into its config. */
+/** Start the server exactly as the agent would, from the entry `changehop init` wrote into its config. */
 async function connectFromConfig(repo: string, agentId: string) {
-  const entry = readJson(join(repo, CONFIGS[agentId]!)).mcpServers.bridge;
+  const entry = readJson(join(repo, CONFIGS[agentId]!)).mcpServers.changehop;
   const transport = new StdioClientTransport({
     command: entry.command,
     args: entry.args,
@@ -68,7 +68,7 @@ const change = {
   files: ["backend/app.js"],
 };
 
-async function bridge(repo: string, args: string[]) {
+async function changehop(repo: string, args: string[]) {
   let out = "";
   let err = "";
   const io: Io = { cwd: repo, env: {}, interactive: true, color: false, out: (t) => (out += t), err: (t) => (err += t), ask: async () => "y" };
@@ -91,8 +91,8 @@ describe("done when: an approved change reaches all three agents, each tracked s
     expect((await cursor("get_updates")).text).not.toContain("c1");
     expect((await antigravity("get_updates")).text).not.toContain("c1");
 
-    const approved = await bridge(repo, ["approve", "c1"]);
-    expect(approved.out).toContain("Approved c1. Cursor and Antigravity will get it the next time they call get_updates, and bridge tracks each of them separately.");
+    const approved = await changehop(repo, ["approve", "c1"]);
+    expect(approved.out).toContain("Approved c1. Cursor and Antigravity will get it the next time they call get_updates, and changehop tracks each of them separately.");
 
     expect((await cursor("get_updates")).text).toContain("fullName");
     expect((await antigravity("get_updates")).text).toContain("fullName");
@@ -102,13 +102,13 @@ describe("done when: an approved change reaches all three agents, each tracked s
     expect((await cursor("get_updates")).text).not.toContain("fullName");
     expect((await antigravity("get_updates")).text).toContain("fullName"); // still waiting for Antigravity
 
-    const show = await bridge(repo, ["show", "c1"]);
+    const show = await changehop(repo, ["show", "c1"]);
     expect(show.out).toMatch(/Handled by: Cursor \(\d{4}-/);
     expect(show.out).toContain("Not yet: Antigravity");
 
     expect((await antigravity("ack_update", { id: "c1" })).isError).toBe(false);
     expect((await antigravity("get_updates")).text).not.toContain("fullName");
-    const after = await bridge(repo, ["show", "c1"]);
+    const after = await changehop(repo, ["show", "c1"]);
     expect(after.out).toMatch(/Handled by: Cursor \(.*\), Antigravity \(/);
     expect(after.out).not.toContain("Not yet:");
   });
@@ -120,11 +120,11 @@ describe("the Antigravity adapter", () => {
     writeFile(join(repo, ".agents/mcp_config.json"), JSON.stringify({ mcpServers: { other: { command: "x" } } }));
     const result = init({ cwd: repo, env: {}, launch });
     const config = readJson(join(repo, ".agents/mcp_config.json"));
-    expect(Object.keys(config.mcpServers).sort()).toEqual(["bridge", "other"]);
-    expect(config.mcpServers.bridge).toEqual({
+    expect(Object.keys(config.mcpServers).sort()).toEqual(["changehop", "other"]);
+    expect(config.mcpServers.changehop).toEqual({
       command: process.execPath,
       args: [BIN, "mcp"],
-      env: { BRIDGE_AGENT: "antigravity", BRIDGE_WORKTREE: repo },
+      env: { CHANGEHOP_AGENT: "antigravity", CHANGEHOP_WORKTREE: repo },
       cwd: repo,
     });
     expect(result.files.map((f) => f.path)).toContain(join(repo, ".agents/mcp_config.json"));
@@ -133,10 +133,10 @@ describe("the Antigravity adapter", () => {
   it("writes an always-on rule with the shared guidance, small enough not to be cut", () => {
     const repo = makeRepo();
     init({ cwd: repo, env: {}, launch });
-    const rule = readFileSync(join(repo, ".agents/rules/bridge.md"), "utf8");
+    const rule = readFileSync(join(repo, ".agents/rules/changehop.md"), "utf8");
     expect(rule).toBe(antigravityRule());
     expect(rule.startsWith("---\ntrigger: always_on\n")).toBe(true); // without frontmatter Antigravity ignores the file
-    expect(rule).toContain("Call the bridge `get_updates` tool.");
+    expect(rule).toContain("Call the changehop `get_updates` tool.");
     expect(Buffer.byteLength(rule)).toBeLessThan(24_000);
     expect(existsSync(join(repo, "AGENTS.md"))).toBe(false); // other tools read AGENTS.md; do not duplicate the rules there
   });
@@ -154,17 +154,17 @@ describe("existing setups keep working", () => {
     const repo = makeRepo();
     init({ cwd: repo, env: {}, launch, adapters: adaptersFor(["claude-code", "cursor"]) });
     git(repo, "add", "-A");
-    git(repo, "commit", "-q", "-m", "bridge for two agents");
+    git(repo, "commit", "-q", "-m", "changehop for two agents");
     const before = { claude: readFileSync(join(repo, ".mcp.json"), "utf8"), cursor: readFileSync(join(repo, ".cursor/mcp.json"), "utf8") };
 
-    const db = openDatabase(join(repo, ".bridge", "bridge.db"));
+    const db = openDatabase(join(repo, ".changehop", "changehop.db"));
     const c = publishChange({ db, agentId: "claude-code", worktree: repo, root: repo }, change).change;
     approveChange(db, c.seq);
     ackUpdate(db, "cursor", c.id);
 
     const result = init({ cwd: repo, env: {}, launch });
     const changed = result.files.filter((f) => f.action !== "unchanged").map((f) => f.path);
-    expect(changed.sort()).toEqual([join(repo, ".agents/hooks.json"), join(repo, ".agents/mcp_config.json"), join(repo, ".agents/rules/bridge.md")]);
+    expect(changed.sort()).toEqual([join(repo, ".agents/hooks.json"), join(repo, ".agents/mcp_config.json"), join(repo, ".agents/rules/changehop.md")]);
     expect(readFileSync(join(repo, ".mcp.json"), "utf8")).toBe(before.claude);
     expect(readFileSync(join(repo, ".cursor/mcp.json"), "utf8")).toBe(before.cursor);
     expect(git(repo, "status", "--porcelain")).toBe("?? .agents/");
@@ -177,20 +177,20 @@ describe("existing setups keep working", () => {
 
   it("init --agents sets up only the agents named, and explains an unknown one", async () => {
     const repo = makeRepo();
-    const r = await bridge(repo, ["init", "--agents", "claude-code,cursor"]);
+    const r = await changehop(repo, ["init", "--agents", "claude-code,cursor"]);
     expect(r.code).toBe(0);
     expect(r.out).toContain("Registered agents: claude-code, cursor\n");
     expect(existsSync(join(repo, ".agents"))).toBe(false);
 
-    const bad = await bridge(repo, ["init", "--agents", "claude-code,copilot"]);
+    const bad = await changehop(repo, ["init", "--agents", "claude-code,copilot"]);
     expect(bad.code).toBe(1);
-    expect(bad.err).toContain('bridge does not know an agent called "copilot".');
+    expect(bad.err).toContain('changehop does not know an agent called "copilot".');
     expect(bad.err).toContain("Use one or more of: claude-code, cursor, antigravity");
   });
 
   it("prints each agent's own next steps, including Antigravity's workspace trust", async () => {
     const repo = makeRepo();
-    const r = await bridge(repo, ["init"]);
+    const r = await changehop(repo, ["init"]);
     expect(r.out).toContain("Registered agents: claude-code, cursor, antigravity");
     expect(r.out).toMatch(/\d\. Antigravity: Open this folder in Antigravity and trust the workspace/);
   });

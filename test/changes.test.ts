@@ -18,7 +18,7 @@ import { git, makeRepo } from "./helpers.js";
 
 function setup() {
   const repo = makeRepo();
-  const db = openDatabase(join(repo, ".bridge", "bridge.db"), { create: true });
+  const db = openDatabase(join(repo, ".changehop", "changehop.db"), { create: true });
   registerAgent(db, "claude-code", "Claude Code");
   registerAgent(db, "cursor", "Cursor");
   const as = (agentId: string) => ({ db, agentId, worktree: repo, root: repo });
@@ -46,7 +46,7 @@ function input(overrides: Record<string, unknown> = {}, endpoint: Record<string,
 
 const ids = (db: Db, agent: string) => listUpdates(db, agent).map((c) => c.id);
 
-/** Publish, then approve as the human would with `bridge approve`. */
+/** Publish, then approve as the human would with `changehop approve`. */
 function publishApproved(ctx: PublishContext, raw: unknown) {
   const { change } = publishChange(ctx, raw);
   const superseded = approveChange(ctx.db, change.seq);
@@ -243,7 +243,7 @@ describe("approval: nothing unapproved reaches another agent", () => {
     const { db, as } = setup();
     publishChange(as("claude-code"), input());
     approveChange(db, 1);
-    expect(() => approveChange(db, 1)).toThrow(/c1 is already approved[\s\S]*bridge pending/);
+    expect(() => approveChange(db, 1)).toThrow(/c1 is already approved[\s\S]*changehop pending/);
     expect(() => rejectChange(db, 1, null)).toThrow(/already approved[\s\S]*publish a correcting change/);
     expect(() => approveChange(db, 9)).toThrow(/There is no change c9/);
   });

@@ -93,7 +93,7 @@ export function addRequirement(db: Db, input: { title: string; details?: string 
   );
   if (secret) {
     throw new BridgeError(
-      `The requirement was not saved: its ${secret.field} looks like it contains ${secret.kind}. bridge never stores secrets or .env values.`,
+      `The requirement was not saved: its ${secret.field} looks like it contains ${secret.kind}. changehop never stores secrets or .env values.`,
       `Describe it without the real value, then save it again.`,
     );
   }

@@ -31,7 +31,7 @@ function setup() {
   writeFile(join(repo, "frontend", "app.js"), 'const users = await axios.get("/api/users");\n');
   git(repo, "add", "-A");
   git(repo, "commit", "-q", "-m", "app");
-  const db = openDatabase(join(repo, ".bridge", "bridge.db"), { create: true });
+  const db = openDatabase(join(repo, ".changehop", "changehop.db"), { create: true });
   registerAgent(db, "claude-code", "Claude Code");
   registerAgent(db, "cursor", "Cursor");
   const edit = (file: string, from: string, to: string) => {

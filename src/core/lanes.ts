@@ -1,6 +1,7 @@
+import { isDataPath } from "./location.js";
 /**
- * Lanes: which folders belong to which agent, from `bridge.config.json` in
- * the main checkout. bridge only warns when a change touches another
+ * Lanes: which folders belong to which agent, from `changehop.config.json` in
+ * the main checkout. changehop only warns when a change touches another
  * agent's lane; it never blocks anything.
  *
  *   { "lanes": { "<agent id>": ["backend"], "<another agent id>": ["frontend"] } }
@@ -15,7 +16,7 @@ import type { Warning } from "./diffcheck.js";
 import { tryGit } from "./git.js";
 import { andList } from "./words.js";
 
-export const LANES_FILE = "bridge.config.json";
+export const LANES_FILE = "changehop.config.json";
 
 /** An example config for these agents (the first gets "backend", the second "frontend"). */
 export function lanesExample(agentIds: string[]): string {
@@ -65,7 +66,7 @@ export function loadLanes(root: string, agentIds: string[]): LoadedLanes {
   const lanes: Lane[] = [];
   const owner = new Map<string, string>();
   for (const [agent, folders] of Object.entries(lanesValue)) {
-    if (!agentIds.includes(agent)) return fail(`names an agent bridge does not know: "${agent}". Use one of: ${agentIds.join(", ")}.`);
+    if (!agentIds.includes(agent)) return fail(`names an agent changehop does not know: "${agent}". Use one of: ${agentIds.join(", ")}.`);
     if (!Array.isArray(folders) || folders.some((f) => typeof f !== "string")) return fail(`must give "${agent}" a list of folder names, like ["backend"].`);
     for (const f of folders as string[]) {
       const folder = normalize(f);
@@ -104,7 +105,7 @@ export interface LaneCheckInput {
 /**
  * Warnings for files in another agent's lane.
  * - Listed by the change: the publisher says it touched them.
- * - Only seen in git: bridge cannot tell who edited them, unless the lane's
+ * - Only seen in git: changehop cannot tell who edited them, unless the lane's
  *   owner has published a change listing that file on the same branch
  *   since then, in which case the owner is taken to be the author.
  */
@@ -132,7 +133,7 @@ export function laneWarnings(input: LaneCheckInput): Warning[] {
     if (!lane || claimedByOwner(file, lane.agent)) continue;
     warnings.push({
       kind: "lane-git",
-      message: `git shows ${file} changed since ${input.baseLabel}, and it is in ${names(lane.agent)}'s lane (${lane.folder}/). This change does not list it, and bridge cannot tell who edited it.`,
+      message: `git shows ${file} changed since ${input.baseLabel}, and it is in ${names(lane.agent)}'s lane (${lane.folder}/). This change does not list it, and changehop cannot tell who edited it.`,
     });
   }
   return warnings;
@@ -167,7 +168,7 @@ export function uncommittedByWorktree(db: Db, root: string, config: LanesConfig,
     // Tracked files that differ from HEAD (staged or not), then new files.
     const tracked = tryGit(path, ["-c", "core.quotePath=false", "diff", "--name-only", "HEAD"]) ?? "";
     const untracked = tryGit(path, ["-c", "core.quotePath=false", "ls-files", "--others", "--exclude-standard"]) ?? "";
-    const files = [...new Set(`${tracked}\n${untracked}`.split("\n").filter(Boolean))].filter((f) => !f.startsWith(".bridge/")).sort();
+    const files = [...new Set(`${tracked}\n${untracked}`.split("\n").filter(Boolean))].filter((f) => !isDataPath(f)).sort();
     const agents = (db.prepare("SELECT DISTINCT from_agent FROM changes WHERE git_branch = ? ORDER BY from_agent").all(branch) as Array<{ from_agent: string }>).map((r) => r.from_agent);
     const groups = new Map<string, { lane: Lane | null; files: string[] }>();
     for (const f of files) {
@@ -191,10 +192,10 @@ export function uncommittedByWorktree(db: Db, root: string, config: LanesConfig,
     const authorNote = !files.length
       ? "No uncommitted edits."
       : agents.length === 0
-        ? "No agent has published from this branch, so bridge cannot tell who made these edits."
+        ? "No agent has published from this branch, so changehop cannot tell who made these edits."
         : agents.length === 1
-          ? `Only ${names(agents[0]!)} has published from this branch, but a person or another tool could have made these edits; bridge cannot tell.`
-          : `${andList(agents.map(names))} all publish from this branch, so bridge cannot tell which of them (or you) made these edits.`;
+          ? `Only ${names(agents[0]!)} has published from this branch, but a person or another tool could have made these edits; changehop cannot tell.`
+          : `${andList(agents.map(names))} all publish from this branch, so changehop cannot tell which of them (or you) made these edits.`;
     return { path, branch, agents, byLane, warnings, authorNote };
   });
 }

@@ -12,18 +12,18 @@ import { resolveLocation } from "../src/core/location.js";
 import { makeRepo, writeFile } from "./helpers.js";
 import { bridgeBinPath } from "../src/core/self.js";
 
-const launch = { command: process.execPath, args: ["/opt/bridge/bin/bridge.js", "mcp"] };
+const launch = { command: process.execPath, args: ["/opt/changehop/bin/changehop.js", "mcp"] };
 
 function setup(opts: { capture?: boolean } = {}) {
   const repo = makeRepo();
   init({ cwd: repo, env: {}, launch });
-  const db = openDatabase(join(repo, ".bridge", "bridge.db"));
+  const db = openDatabase(join(repo, ".changehop", "changehop.db"));
   if (opts.capture !== false) setCapture(db, true);
   return { repo, db };
 }
 
 function tool(db: Db, repo: string, agent: string) {
-  const ctx: ToolContext = { db, agent: resolveAgent(db, agent), location: resolveLocation(repo, { BRIDGE_WORKTREE: repo }) };
+  const ctx: ToolContext = { db, agent: resolveAgent(db, agent), location: resolveLocation(repo, { CHANGEHOP_WORKTREE: repo }) };
   return (name: string, args: Record<string, unknown> = {}) => {
     const def = TOOLS.find((t) => t.tool.name === name)!;
     try {
@@ -61,16 +61,16 @@ const answers = (...list: string[]) => {
 const json = (repo: string, file: string) => JSON.parse(readFileSync(join(repo, file), "utf8"));
 
 describe("capturing what the person asked, only with consent", () => {
-  it("bridge init installs no prompt hooks, and capture is off", () => {
+  it("changehop init installs no prompt hooks, and capture is off", () => {
     const { repo, db } = setup({ capture: false });
     expect(captureEnabled(db)).toBe(false);
     // Only the delivery hook runs at prompt time; it never records the prompt (Phase 4).
     expect(JSON.stringify(json(repo, ".claude/settings.local.json").hooks.UserPromptSubmit)).not.toContain("hook prompt");
     expect(json(repo, ".cursor/hooks.json").hooks.beforeSubmitPrompt).toBeUndefined();
-    expect(json(repo, ".agents/hooks.json")["bridge-capture"]).toBeUndefined();
+    expect(json(repo, ".agents/hooks.json")["changehop-capture"]).toBeUndefined();
   });
 
-  it("`bridge capture on` asks a person, installs prompt and edit hooks, keeps other hooks; `off` removes them", async () => {
+  it("`changehop capture on` asks a person, installs prompt and edit hooks, keeps other hooks; `off` removes them", async () => {
     const { repo, db } = setup({ capture: false });
     writeFileSync(join(repo, ".cursor/hooks.json"), JSON.stringify({ version: 1, hooks: { ...json(repo, ".cursor/hooks.json").hooks, afterFileEdit: [{ command: "./fmt.sh" }] } }));
     expect((await cli(repo, ["capture", "on"], { env: { CLAUDECODE: "1" } })).out).toMatch(/coding agent's shell/);
@@ -81,7 +81,7 @@ describe("capturing what the person asked, only with consent", () => {
     expect(captureEnabled(db)).toBe(true);
 
     const claude = json(repo, ".claude/settings.local.json").hooks;
-    // `bridge capture on` uses this copy of bridge, like `bridge init` does by default.
+    // `changehop capture on` uses this copy of changehop, like `changehop init` does by default.
     expect(claude.UserPromptSubmit.at(-1).hooks[0].command).toBe(`"${process.execPath}" "${bridgeBinPath()}" hook prompt --agent claude-code --worktree "${repo}"`);
     expect(claude.PostToolUse[0]).toMatchObject({ matcher: "Write|Edit|MultiEdit|NotebookEdit" });
     expect(claude.PostToolUse[0].hooks[0].command).toContain("hook edit --agent claude-code");
@@ -89,7 +89,7 @@ describe("capturing what the person asked, only with consent", () => {
     const cursor = json(repo, ".cursor/hooks.json").hooks;
     expect(cursor.beforeSubmitPrompt[0].command).toContain("hook prompt --agent cursor");
     expect(cursor.afterFileEdit.map((h: { command: string }) => h.command)).toEqual(["./fmt.sh", expect.stringContaining("hook edit --agent cursor")]);
-    const ag = json(repo, ".agents/hooks.json")["bridge-capture"];
+    const ag = json(repo, ".agents/hooks.json")["changehop-capture"];
     expect(ag.PreInvocation[0].command).toContain("hook prompt --agent antigravity");
     expect(ag.PostToolUse[0].matcher).toBe("write_file|edit_file");
 
@@ -98,8 +98,8 @@ describe("capturing what the person asked, only with consent", () => {
     expect(captureEnabled(db)).toBe(false);
     expect(JSON.stringify(json(repo, ".claude/settings.local.json").hooks.UserPromptSubmit)).not.toContain("hook prompt");
     expect(json(repo, ".cursor/hooks.json").hooks.afterFileEdit).toEqual([{ command: "./fmt.sh" }]);
-    expect(json(repo, ".agents/hooks.json")["bridge-capture"]).toBeUndefined();
-    expect(json(repo, ".agents/hooks.json")["bridge-publish-check"]).toBeDefined();
+    expect(json(repo, ".agents/hooks.json")["changehop-capture"]).toBeUndefined();
+    expect(json(repo, ".agents/hooks.json")["changehop-publish-check"]).toBeDefined();
   });
 
   it("records a Claude Code prompt and tells the agent its id", async () => {
@@ -108,7 +108,7 @@ describe("capturing what the person asked, only with consent", () => {
     expect(r.code).toBe(0);
     const reply = JSON.parse(r.out);
     expect(reply.hookSpecificOutput.hookEventName).toBe("UserPromptSubmit");
-    expect(reply.hookSpecificOutput.additionalContext).toContain("bridge recorded this request as q1");
+    expect(reply.hookSpecificOutput.additionalContext).toContain("changehop recorded this request as q1");
     expect(reply.hookSpecificOutput.additionalContext).toContain("report_work");
     const [agent] = workView(db).filter((a) => a.agentId === "claude-code");
     expect(agent!.requests.map((q) => [q.id, q.text, q.source])).toEqual([["q1", "Add a nickname to users.", "hook"]]);
@@ -127,7 +127,7 @@ describe("capturing what the person asked, only with consent", () => {
   it("records an Antigravity prompt once, though PreInvocation runs before every model call", async () => {
     const { repo, db } = setup();
     const first = JSON.parse((await hook(repo, "prompt", "antigravity", { conversationId: "a", lastUserInput: "Sort the orders.", invocationNum: 0 })).out);
-    expect(first.injectSteps[0].systemMessage.systemMessage).toContain("bridge recorded this request as q1");
+    expect(first.injectSteps[0].systemMessage.systemMessage).toContain("changehop recorded this request as q1");
     expect(JSON.parse((await hook(repo, "prompt", "antigravity", { conversationId: "a", lastUserInput: "Sort the orders.", invocationNum: 1 })).out)).toEqual({});
     await hook(repo, "prompt", "antigravity", { conversationId: "a", lastUserInput: "Now paginate them.", invocationNum: 2 });
     expect(workView(db).flatMap((a) => a.requests.map((q) => q.text))).toEqual(["Now paginate them.", "Sort the orders."]);
@@ -266,12 +266,12 @@ describe("what the agent did, against what was asked", () => {
     await hook(repo, "prompt", "claude-code", { session_id: "s", prompt: "Tidy the README." });
     writeFileSync(join(repo, "README.md"), "# tidy\n");
     const first = await hook(repo, "stop", "claude-code", { stop_hook_active: false });
-    expect(JSON.parse(first.out).reason).toContain("call the bridge report_work tool");
+    expect(JSON.parse(first.out).reason).toContain("call the changehop report_work tool");
     expect(JSON.parse(first.out).reason).toContain("README.md");
     expect((await hook(repo, "stop", "claude-code", { stop_hook_active: false })).out).toBe("");
   });
 
-  it("`bridge requests` hides what the person asked from an agent's shell, but still shows the flags", async () => {
+  it("`changehop requests` hides what the person asked from an agent's shell, but still shows the flags", async () => {
     const { repo } = await extraChange([{ did: "Added nickname to users in the store.", files: ["backend/store.js"], request: "q1" }]);
     const r = await cli(repo, ["requests"], { env: { CLAUDECODE: "1" } });
     expect(r.out).not.toContain("Add a nickname field to users.");
@@ -279,7 +279,7 @@ describe("what the agent did, against what was asked", () => {
     expect(r.out).toContain("! README.md changed after q1, but Claude Code did not say why.");
   });
 
-  it("`bridge requests` shows the same, for the person", async () => {
+  it("`changehop requests` shows the same, for the person", async () => {
     const { repo } = await extraChange([{ did: "Added nickname to users in the store.", files: ["backend/store.js"], request: "q1" }]);
     const r = await cli(repo, ["requests"]);
     expect(r.out).toContain('q1  "Add a nickname field to users."');

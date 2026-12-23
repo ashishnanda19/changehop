@@ -65,15 +65,15 @@ export function withDb<T>(io: CommandIo, run: (db: Db) => T): T {
 
 function idArg(args: string[], command: string): number {
   if (args.length === 0) {
-    throw new BridgeError(`\`bridge ${command}\` needs a change id.`, `Run \`bridge pending\` to see the ids, then \`bridge ${command} c3\` (for example).`);
+    throw new BridgeError(`\`changehop ${command}\` needs a change id.`, `Run \`changehop pending\` to see the ids, then \`changehop ${command} c3\` (for example).`);
   }
-  return parseId(args[0], `bridge ${command}`, "Run `bridge pending` or `bridge log` to see the ids.");
+  return parseId(args[0], `changehop ${command}`, "Run `changehop pending` or `changehop log` to see the ids.");
 }
 
 function findChange(db: Db, seq: number): Change {
   const change = loadChange(db, seq);
   if (!change) {
-    throw new BridgeError(`There is no change c${seq}.`, "Run `bridge log` to see every change.");
+    throw new BridgeError(`There is no change c${seq}.`, "Run `changehop log` to see every change.");
   }
   return change;
 }
@@ -84,17 +84,17 @@ function findChange(db: Db, seq: number): Change {
  * boundary against an agent that tries to get around it (see README).
  */
 export function requirePerson(io: CommandIo, command: string, what = `${command} changes`): void {
-  const agentShell = inAgentShell(io.env) || Boolean(io.env.BRIDGE_AGENT);
+  const agentShell = inAgentShell(io.env) || Boolean(io.env.CHANGEHOP_AGENT);
   if (agentShell) {
     throw new BridgeError(
-      `\`bridge ${command}\` was run from a coding agent's shell. Only a person can ${what}.`,
-      `Run \`bridge ${command}\` yourself, in your own terminal (not through an agent).`,
+      `\`changehop ${command}\` was run from a coding agent's shell. Only a person can ${what}.`,
+      `Run \`changehop ${command}\` yourself, in your own terminal (not through an agent).`,
     );
   }
   if (!io.interactive) {
     throw new BridgeError(
-      `\`bridge ${command}\` needs an interactive terminal so that a person confirms it, and this is not one (input or output is redirected).`,
-      `Run \`bridge ${command}\` yourself, directly in a terminal window.`,
+      `\`changehop ${command}\` needs an interactive terminal so that a person confirms it, and this is not one (input or output is redirected).`,
+      `Run \`changehop ${command}\` yourself, directly in a terminal window.`,
     );
   }
 }
@@ -106,7 +106,7 @@ export function requirePerson(io: CommandIo, command: string, what = `${command}
  * once approved (README: not a security boundary).
  */
 export function personCanSee(io: CommandIo): boolean {
-  return !inAgentShell(io.env) && !io.env.BRIDGE_AGENT && Boolean(io.terminalInput ?? io.interactive);
+  return !inAgentShell(io.env) && !io.env.CHANGEHOP_AGENT && Boolean(io.terminalInput ?? io.interactive);
 }
 
 const HIDDEN_WHY = "because this looks like a coding agent's shell, or it has no terminal on its input. Pending changes are for the person who approves them";
@@ -134,14 +134,14 @@ export function pending(io: CommandIo): void {
     io.out(formatUntrusted(untrustedApprovals(db), s));
     const last = lastNotification(db);
     if (last && !last.ok && notifyEnabled(db)) {
-      io.out(`${s.yellow(s.bold("The last desktop notification failed"))} (${localTime(last.at)}: ${last.error}). Run \`bridge notify test\` to try again.\n\n`);
+      io.out(`${s.yellow(s.bold("The last desktop notification failed"))} (${localTime(last.at)}: ${last.error}). Run \`changehop notify test\` to try again.\n\n`);
     }
     if (!personCanSee(io)) {
       const n = listPending(db).length;
       io.out(
         n === 0
           ? "Nothing is waiting for approval.\n"
-          : `${n === 1 ? "1 change is" : `${n} changes are`} waiting for approval. ${n === 1 ? "Its" : "Their"} details are hidden here, ${HIDDEN_WHY}: run \`bridge pending\` yourself, in a terminal.\n`,
+          : `${n === 1 ? "1 change is" : `${n} changes are`} waiting for approval. ${n === 1 ? "Its" : "Their"} details are hidden here, ${HIDDEN_WHY}: run \`changehop pending\` yourself, in a terminal.\n`,
       );
       return;
     }
@@ -153,7 +153,7 @@ export function pending(io: CommandIo): void {
 
 /**
  * The person says the backend code as it is now needs no publishing, so
- * bridge compares with it from here on. Only a person at a terminal.
+ * changehop compares with it from here on. Only a person at a terminal.
  */
 export async function accept(io: CommandIo): Promise<void> {
   requirePerson(io, "accept", "accept unpublished changes");
@@ -162,40 +162,40 @@ export async function accept(io: CommandIo): Promise<void> {
   const db = openDatabase(location.dbPath);
   try {
     const found = findUnpublished(db, location.root, location.worktree);
-    if (found.error) throw new BridgeError(found.error, "Fix the problem above, then run `bridge accept` again.");
+    if (found.error) throw new BridgeError(found.error, "Fix the problem above, then run `changehop accept` again.");
     if (!found.items.length) {
       io.out(`Nothing to accept: the backend code in ${location.worktree} (branch ${found.branch}) matches what was published.\n`);
       return;
     }
     io.out(formatUnpublished([found], s) + "\n");
     const n = found.items.length;
-    const answer = await io.ask(`Accept ${n === 1 ? "this difference" : `these ${n} differences`} as they are, so bridge stops warning about ${n === 1 ? "it" : "them"}? Nothing is sent to any agent. [y/N] `);
+    const answer = await io.ask(`Accept ${n === 1 ? "this difference" : `these ${n} differences`} as they are, so changehop stops warning about ${n === 1 ? "it" : "them"}? Nothing is sent to any agent. [y/N] `);
     if (!/^\s*y(es)?\s*$/i.test(answer)) {
-      io.out("Nothing accepted. bridge will keep warning about these until they are published or accepted.\n");
+      io.out("Nothing accepted. changehop will keep warning about these until they are published or accepted.\n");
       return;
     }
     const snap = takeSnapshot(db, location.worktree, "accept");
-    if (snap !== true) throw new BridgeError(`bridge could not read the backend code to record it (${snap}). Nothing was accepted.`, "Run `bridge check` to see what it cannot read, then try again.");
-    io.out(`${s.green("Accepted")} ${n === 1 ? "1 difference" : `${n} differences`} in ${location.worktree} (branch ${found.branch}). From now on bridge compares with the code as it is now.\n`);
+    if (snap !== true) throw new BridgeError(`changehop could not read the backend code to record it (${snap}). Nothing was accepted.`, "Run `changehop check` to see what it cannot read, then try again.");
+    io.out(`${s.green("Accepted")} ${n === 1 ? "1 difference" : `${n} differences`} in ${location.worktree} (branch ${found.branch}). From now on changehop compares with the code as it is now.\n`);
   } finally {
     db.close();
   }
 }
 
-/** `bridge notify [on | off | test]`: desktop notifications when a change is waiting. */
+/** `changehop notify [on | off | test]`: desktop notifications when a change is waiting. */
 export function notify(io: CommandIo, args: string[]): void {
   const [action, ...extra] = args;
   if (extra.length || (action !== undefined && !["on", "off", "test"].includes(action))) {
-    throw new BridgeError(`Unknown \`bridge notify\` arguments: ${args.join(" ")}.`, "Use `bridge notify`, `bridge notify on`, `bridge notify off` or `bridge notify test`.");
+    throw new BridgeError(`Unknown \`changehop notify\` arguments: ${args.join(" ")}.`, "Use `changehop notify`, `changehop notify on`, `changehop notify off` or `changehop notify test`.");
   }
   if (action !== undefined) requirePerson(io, `notify ${action}`, action === "test" ? "send a test notification" : "change desktop notifications");
   withDb(io, (db) => {
     if (action === "on" || action === "off") setNotify(db, action === "on");
     if (action === "test") {
-      const r = sendNotification(db, "bridge: test", "This is how bridge tells you a change is waiting.", io.env);
+      const r = sendNotification(db, "changehop: test", "This is how changehop tells you a change is waiting.", io.env);
       io.out(
         r.ok
-          ? "bridge sent a test notification. If you do not see it, allow notifications for your terminal (macOS: System Settings > Notifications > Script Editor).\n"
+          ? "changehop sent a test notification. If you do not see it, allow notifications for your terminal (macOS: System Settings > Notifications > Script Editor).\n"
           : `The test notification failed: ${r.error}.\n`,
       );
       return;
@@ -206,9 +206,9 @@ export function notify(io: CommandIo, args: string[]): void {
     io.out(
       [
         on
-          ? `Desktop notifications are on: bridge shows one when a change is waiting for your approval${cmd ? `, through ${cmd.how}` : ""}.`
-          : "Desktop notifications are off. Turn them on with `bridge notify on`.",
-        ...(on && !cmd ? [`bridge has no desktop notifier for ${process.platform} yet, so none are shown. Set BRIDGE_NOTIFY_COMMAND to a program that takes a title and a message.`] : []),
+          ? `Desktop notifications are on: changehop shows one when a change is waiting for your approval${cmd ? `, through ${cmd.how}` : ""}.`
+          : "Desktop notifications are off. Turn them on with `changehop notify on`.",
+        ...(on && !cmd ? [`changehop has no desktop notifier for ${process.platform} yet, so none are shown. Set CHANGEHOP_NOTIFY_COMMAND to a program that takes a title and a message.`] : []),
         ...(last ? [`Last one: ${localTime(last.at)}, ${last.ok ? "the notifier said it was shown" : `failed (${last.error})`}.`] : []),
         "",
       ].join("\n"),
@@ -231,7 +231,7 @@ export function show(io: CommandIo, args: string[]): void {
   withDb(io, (db) => {
     const change = findChange(db, idArg(args, "show"));
     if (change.status === "pending" && !personCanSee(io)) {
-      throw new BridgeError(`${change.id} is waiting for approval, and its details are hidden here, ${HIDDEN_WHY}.`, `Run \`bridge show ${change.id}\` yourself, in a terminal. Approved changes can be shown anywhere.`);
+      throw new BridgeError(`${change.id} is waiting for approval, and its details are hidden here, ${HIDDEN_WHY}.`, `Run \`changehop show ${change.id}\` yourself, in a terminal. Approved changes can be shown anywhere.`);
     }
     const s = makeStyle(io.color);
     io.out(formatUntrusted(untrustedApprovals(db).filter((u) => u.seq === change.seq), s));
@@ -288,7 +288,7 @@ export async function approve(io: CommandIo, args: string[]): Promise<void> {
     const replaced = approveChange(db, seq, signer);
     const others = otherAgents(db, change, s);
     const several = listAgents(db).filter((a) => a.id !== change.fromAgent).length > 1;
-    io.out(`${s.green("Approved")} ${change.id}. ${others} will get it the next time ${several ? "they call" : "it calls"} get_updates${several ? ", and bridge tracks each of them separately" : ""}.\n`);
+    io.out(`${s.green("Approved")} ${change.id}. ${others} will get it the next time ${several ? "they call" : "it calls"} get_updates${several ? ", and changehop tracks each of them separately" : ""}.\n`);
     const drafts = ctx.drafts.get(seq) ?? [];
     if (drafts.length) io.out(`It includes ${drafts.map((d) => d.id).join(", ")}, which go out with it as one update.\n`);
     if (replaced.length) io.out(`It replaces ${replaced.join(", ")}. An agent that has not applied ${replaced.length === 1 ? "that" : "those"} yet gets ${replaced.length === 1 ? "it" : "them"} merged with ${change.id} into one update.\n`);
@@ -309,7 +309,7 @@ export function reject(io: CommandIo, args: string[]): void {
       `${s.red("Rejected")} ${change.id}. ${otherAgents(db, change, s)} will never see it.\n` +
         `${publisher} will see the rejection${note ? " and your note" : ""} the next time it calls get_updates.\n`,
     );
-    if (!note) io.out(s.dim(`Tip: add a note next time so ${publisher} knows what to fix: bridge reject ${change.id} "use camelCase"\n`));
+    if (!note) io.out(s.dim(`Tip: add a note next time so ${publisher} knows what to fix: changehop reject ${change.id} "use camelCase"\n`));
   });
 }
 
@@ -332,7 +332,7 @@ export function log(io: CommandIo, options: LogOptions): void {
     if (options.limit !== undefined) {
       limit = Number(options.limit);
       if (!Number.isInteger(limit) || limit < 1) {
-        throw new BridgeError(`--limit must be a whole number above 0 (got "${options.limit}").`, "Try `bridge log --limit 20`.");
+        throw new BridgeError(`--limit must be a whole number above 0 (got "${options.limit}").`, "Try `changehop log --limit 20`.");
       }
     }
     const changes = listChanges(db, { status: options.status as Status | undefined, agent: options.agent, limit });
@@ -373,7 +373,7 @@ export async function dashboard(io: CommandIo, options: DashboardOptions): Promi
   }
   const s = makeStyle(io.color);
   io.out(
-    `${s.bold("bridge dashboard")} is running for ${location.root}, on this computer only.\n\n` +
+    `${s.bold("changehop dashboard")} is running for ${location.root}, on this computer only.\n\n` +
       `Open this link in your browser. It works once, in one browser, and then that browser is signed in:\n\n` +
       `  ${running.url}\n\n` +
       s.dim("Do not paste the link into an agent: whoever opens it can approve changes.\nPress Ctrl+C to stop.\n"),
@@ -426,14 +426,14 @@ export function check(io: CommandIo, options: CheckCommandOptions): number {
 }
 
 /**
- * `bridge passphrase`: whether one is set. `set`: set or change it. `off`:
+ * `changehop passphrase`: whether one is set. `set`: set or change it. `off`:
  * turn it off. Setting and turning off need a person, and changing or
  * turning it off needs the current passphrase.
  */
 export async function passphrase(io: CommandIo, args: string[]): Promise<void> {
   const [action, ...extra] = args;
   if (extra.length || (action !== undefined && action !== "set" && action !== "off")) {
-    throw new BridgeError(`Unknown \`bridge passphrase\` arguments: ${args.join(" ")}.`, "Use `bridge passphrase`, `bridge passphrase set` or `bridge passphrase off`.");
+    throw new BridgeError(`Unknown \`changehop passphrase\` arguments: ${args.join(" ")}.`, "Use `changehop passphrase`, `changehop passphrase set` or `changehop passphrase off`.");
   }
   const location = resolveLocation(io.cwd, io.env);
   const s = makeStyle(io.color);
@@ -444,7 +444,7 @@ export async function passphrase(io: CommandIo, args: string[]): Promise<void> {
       io.out(
         key
           ? `An approval passphrase is set (since ${key.createdAt}). A change reaches other agents only if it was approved with it.\n` + formatUntrusted(untrustedApprovals(db), s)
-          : "No approval passphrase is set. Anyone who can write to bridge's database can mark a change approved. Set one with `bridge passphrase set`.\n",
+          : "No approval passphrase is set. Anyone who can write to changehop's database can mark a change approved. Set one with `changehop passphrase set`.\n",
       );
       return;
     }
@@ -462,7 +462,7 @@ export async function passphrase(io: CommandIo, args: string[]): Promise<void> {
         return;
       }
       const back = removePassphrase(db, current);
-      io.out(`Approval passphrase turned off.${back.length ? ` ${back.join(", ")} ${back.length === 1 ? "is" : "are"} pending again: run \`bridge pending\`.` : ""}\n`);
+      io.out(`Approval passphrase turned off.${back.length ? ` ${back.join(", ")} ${back.length === 1 ? "is" : "are"} pending again: run \`changehop pending\`.` : ""}\n`);
       return;
     }
     const current = key ? await askSecret(io, "Current approval passphrase: ") : null;
@@ -472,13 +472,13 @@ export async function passphrase(io: CommandIo, args: string[]): Promise<void> {
       throw new BridgeError(`The passphrase must be at least ${MIN_PASSPHRASE} characters long. Nothing changed.`, "Choose a longer one, such as a few unrelated words.");
     }
     if ((await askSecret(io, "The same passphrase again: ")) !== next) {
-      throw new BridgeError("The two passphrases are different. Nothing changed.", "Run `bridge passphrase set` again.");
+      throw new BridgeError("The two passphrases are different. Nothing changed.", "Run `changehop passphrase set` again.");
     }
     const bad = untrustedApprovals(db);
     const good = approvedCount(db) - bad.length;
     if (good > 0 || bad.length > 0) {
       const lines = [];
-      if (good > 0) lines.push(`${good === 1 ? "1 change is" : `${good} changes are`} already approved. bridge signs ${good === 1 ? "it" : "them"} with the new passphrase, so ${good === 1 ? "it keeps" : "they keep"} reaching agents.`);
+      if (good > 0) lines.push(`${good === 1 ? "1 change is" : `${good} changes are`} already approved. changehop signs ${good === 1 ? "it" : "them"} with the new passphrase, so ${good === 1 ? "it keeps" : "they keep"} reaching agents.`);
       if (bad.length > 0) lines.push(`${idsText(bad)} ${bad.length === 1 ? "is" : "are"} marked approved without a valid approval; ${bad.length === 1 ? "it stays" : "they stay"} unsigned and reach no agent.`);
       if (!yes(await io.ask(`${lines.join(" ")} Go on? [y/N] `))) {
         io.out("Nothing changed.\n");
@@ -489,7 +489,7 @@ export async function passphrase(io: CommandIo, args: string[]): Promise<void> {
     io.out(
       `${s.green("Approval passphrase set.")} From now on a change reaches other agents only if you approve it with this passphrase` +
         `${result.signed ? `; ${result.signed === 1 ? "1 change" : `${result.signed} changes`} already approved ${result.signed === 1 ? "was" : "were"} signed with it` : ""}.\n` +
-        "bridge stores no copy of it. If you forget it, `bridge passphrase off` cannot help: see README, \"Approval passphrase\".\n",
+        "changehop stores no copy of it. If you forget it, `changehop passphrase off` cannot help: see README, \"Approval passphrase\".\n",
     );
   } finally {
     db.close();

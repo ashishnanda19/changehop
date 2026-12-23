@@ -4,7 +4,7 @@ import { BridgeError } from "./errors.js";
 import { assertGitAvailable, tryGit } from "./git.js";
 
 /**
- * Where bridge lives for one agent:
+ * Where changehop lives for one agent:
  * - worktree: the checkout this agent edits (may be a linked git worktree)
  * - root: the main checkout of the repo; every worktree shares its database
  */
@@ -16,12 +16,46 @@ export interface Location {
 }
 
 export interface LocationEnv {
-  BRIDGE_ROOT?: string | undefined;
-  BRIDGE_WORKTREE?: string | undefined;
+  CHANGEHOP_ROOT?: string | undefined;
+  CHANGEHOP_WORKTREE?: string | undefined;
 }
 
-export const BRIDGE_DIR = ".bridge";
-export const DB_FILE = "bridge.db";
+export const CHANGEHOP_DIR = ".changehop";
+export const DB_FILE = "changehop.db";
+/** Where bridge, changehop's old name, kept its data. A project set up by bridge keeps using it. */
+export const LEGACY_DIR = ".bridge";
+export const LEGACY_DB_FILE = "bridge.db";
+
+/**
+ * Agent configs written by bridge, before the rename, set BRIDGE_AGENT,
+ * BRIDGE_WORKTREE and so on. Each CHANGEHOP_X that is not set takes BRIDGE_X.
+ * Changes `env` in place and returns it.
+ */
+export function withLegacyEnv<T extends Record<string, string | undefined>>(env: T): T {
+  for (const [key, value] of Object.entries(env)) {
+    if (!key.startsWith("BRIDGE_") || value === undefined) continue;
+    const now = `CHANGEHOP_${key.slice("BRIDGE_".length)}`;
+    if (env[now] === undefined) (env as Record<string, string | undefined>)[now] = value;
+  }
+  return env;
+}
+
+/** Is this repository path changehop's own data (either folder)? */
+export function isDataPath(path: string): boolean {
+  return path.startsWith(`${CHANGEHOP_DIR}/`) || path.startsWith(`${LEGACY_DIR}/`);
+}
+
+/**
+ * The data folder of a repository: .changehop, or .bridge when only that has
+ * a database. The old one is never moved, because agents' MCP servers may
+ * have it open.
+ */
+export function dataDirOf(root: string): { dir: string; dbPath: string; legacy: boolean } {
+  const dir = join(root, CHANGEHOP_DIR);
+  const old = join(root, LEGACY_DIR);
+  if (!existsSync(join(dir, DB_FILE)) && existsSync(join(old, LEGACY_DB_FILE))) return { dir: old, dbPath: join(old, LEGACY_DB_FILE), legacy: true };
+  return { dir, dbPath: join(dir, DB_FILE), legacy: false };
+}
 
 function real(path: string): string {
   return realpathSync(path);
@@ -34,7 +68,7 @@ export function findWorktree(dir: string): string {
   if (!top) {
     throw new BridgeError(
       `${dir} is not inside a git repository.`,
-      "Run bridge from inside your project's git repository, or run `git init` there first.",
+      "Run changehop from inside your project's git repository, or run `git init` there first.",
     );
   }
   return real(top);
@@ -52,13 +86,13 @@ export function findMainRoot(worktree: string): string {
   if (!first?.startsWith("worktree ")) {
     throw new BridgeError(
       `Could not work out the main checkout for ${worktree}.`,
-      "Check that `git worktree list` works in this folder, or set BRIDGE_ROOT to the repo's main folder.",
+      "Check that `git worktree list` works in this folder, or set CHANGEHOP_ROOT to the repo's main folder.",
     );
   }
   if (lines[1] === "bare") {
     throw new BridgeError(
-      "This repository is bare, so it has no main checkout to hold the bridge database.",
-      "Set BRIDGE_ROOT to a folder that all your agents can reach, for example one of the worktrees.",
+      "This repository is bare, so it has no main checkout to hold the changehop database.",
+      "Set CHANGEHOP_ROOT to a folder that all your agents can reach, for example one of the worktrees.",
     );
   }
   const main = first.slice("worktree ".length);
@@ -69,25 +103,25 @@ function requireDir(path: string, name: string): string {
   if (!existsSync(path) || !statSync(path).isDirectory()) {
     throw new BridgeError(
       `${name} points to ${path}, which is not a folder.`,
-      `Run \`bridge init\` again in your project so the agent configs are rewritten, or fix ${name}.`,
+      `Run \`changehop init\` again in your project so the agent configs are rewritten, or fix ${name}.`,
     );
   }
   return real(path);
 }
 
 /**
- * Work out the location. The agent's checkout comes from BRIDGE_WORKTREE
- * (written by `bridge init`), then the first existing folder in `hints`
+ * Work out the location. The agent's checkout comes from CHANGEHOP_WORKTREE
+ * (written by `changehop init`), then the first existing folder in `hints`
  * (folders the agent itself names; see the adapters), then `cwd`.
  */
 export function resolveLocation(cwd: string, env: LocationEnv = process.env, hints: string[] = []): Location {
   const hinted = hints.find((dir) => existsSync(dir));
-  const worktree = env.BRIDGE_WORKTREE
-    ? findWorktree(requireDir(env.BRIDGE_WORKTREE, "BRIDGE_WORKTREE"))
+  const worktree = env.CHANGEHOP_WORKTREE
+    ? findWorktree(requireDir(env.CHANGEHOP_WORKTREE, "CHANGEHOP_WORKTREE"))
     : hinted
       ? findWorktree(hinted)
       : findWorktree(cwd);
-  const root = env.BRIDGE_ROOT ? requireDir(env.BRIDGE_ROOT, "BRIDGE_ROOT") : findMainRoot(worktree);
-  const bridgeDir = join(root, BRIDGE_DIR);
-  return { worktree, root, bridgeDir, dbPath: join(bridgeDir, DB_FILE) };
+  const root = env.CHANGEHOP_ROOT ? requireDir(env.CHANGEHOP_ROOT, "CHANGEHOP_ROOT") : findMainRoot(worktree);
+  const data = dataDirOf(root);
+  return { worktree, root, bridgeDir: data.dir, dbPath: data.dbPath };
 }

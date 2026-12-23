@@ -14,7 +14,7 @@ export function itemLine(i: ChangeItem): string {
       return `${mark}Dependency ${i.action ?? "changed"}: ${i.name}${i.version ? ` ${i.version}` : ""}.${sentence(i.why)}`;
     case "env": {
       const name = i.action === "renamed" && i.renamedFrom ? `${i.renamedFrom} → ${i.name}` : i.name;
-      const values = i.action === "removed" ? "" : " bridge never carries values: ask the person for it.";
+      const values = i.action === "removed" ? "" : " changehop never carries values: ask the person for it.";
       return `${mark}Environment variable ${i.action ?? "changed"}: ${name}.${sentence(i.why)}${values}`;
     }
   }

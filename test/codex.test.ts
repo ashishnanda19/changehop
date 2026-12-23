@@ -15,7 +15,7 @@ import { init } from "../src/core/init.js";
 import { setCapture } from "../src/core/work.js";
 import { git, makeRepo, writeFile } from "./helpers.js";
 
-const BIN = fileURLToPath(new URL("../bin/bridge.js", import.meta.url));
+const BIN = fileURLToPath(new URL("../bin/changehop.js", import.meta.url));
 const launch = { command: process.execPath, args: [BIN, "mcp"] };
 const clients: Client[] = [];
 afterEach(async () => {
@@ -27,10 +27,10 @@ const read = (repo: string, file: string) => readFileSync(join(repo, file), "utf
 const hooksOf = (repo: string) => JSON.parse(read(repo, ".codex/hooks.json")).hooks;
 const sh = (command: string, input: unknown) => spawnSync("sh", ["-c", command], { input: JSON.stringify(input), encoding: "utf8", env: { PATH: process.env.PATH ?? "" } });
 
-/** The bridge table from .codex/config.toml, read the way TOML reads it (basic strings are JSON-compatible here). */
+/** The changehop table from .codex/config.toml, read the way TOML reads it (basic strings are JSON-compatible here). */
 function bridgeTable(repo: string) {
   const text = read(repo, ".codex/config.toml");
-  const block = text.slice(text.indexOf("[mcp_servers.bridge]"), text.indexOf("# bridge:end"));
+  const block = text.slice(text.indexOf("[mcp_servers.changehop]"), text.indexOf("# changehop:end"));
   const value = (key: string) => JSON.parse(block.match(new RegExp(`^${key} = (.+)$`, "m"))![1]!);
   const env = block.match(/^env = \{ (.+) \}$/m)![1]!;
   return {
@@ -40,7 +40,7 @@ function bridgeTable(repo: string) {
   };
 }
 
-async function bridge(repo: string, args: string[]) {
+async function changehop(repo: string, args: string[]) {
   let out = "";
   const io: Io = { cwd: repo, env: {}, interactive: true, color: false, out: (t) => (out += t), err: (t) => (out += t), ask: async () => "y" };
   const code = await main(args, io);
@@ -50,18 +50,18 @@ async function bridge(repo: string, args: string[]) {
 describe("Codex adapter", () => {
   it("is opt-in and untested: a plain init leaves it out, the help and the init output say so", async () => {
     const repo = makeRepo();
-    await bridge(repo, ["init"]);
+    await changehop(repo, ["init"]);
     expect(existsSync(join(repo, ".codex"))).toBe(false);
     expect(existsSync(join(repo, "AGENTS.md"))).toBe(false);
-    expect((await bridge(repo, ["help"])).out).toContain("codex (untested) only when listed");
+    expect((await changehop(repo, ["help"])).out).toContain("codex (untested) only when listed");
 
-    const r = await bridge(repo, ["init", "--agents", "codex"]);
-    expect(r.out).toContain("Codex: untested. bridge has not been tried with a real Codex; tell me what fails.");
+    const r = await changehop(repo, ["init", "--agents", "codex"]);
+    expect(r.out).toContain("Codex: untested. changehop has not been tried with a real Codex; tell me what fails.");
     expect(r.out).toContain("/hooks");
     // Once listed, a plain init refreshes it.
     writeFileSync(join(repo, ".codex/config.toml"), "");
-    await bridge(repo, ["init"]);
-    expect(read(repo, ".codex/config.toml")).toContain("[mcp_servers.bridge]");
+    await changehop(repo, ["init"]);
+    expect(read(repo, ".codex/config.toml")).toContain("[mcp_servers.changehop]");
   });
 
   it("writes the MCP server into .codex/config.toml between markers, keeping the person's settings", async () => {
@@ -70,8 +70,8 @@ describe("Codex adapter", () => {
     init({ cwd: repo, env: {}, launch, adapters: codex() });
     const text = read(repo, ".codex/config.toml");
     expect(text.startsWith('model = "gpt-5"\n\n[mcp_servers.docs]\ncommand = "docs-server"\n')).toBe(true);
-    expect(text).toMatch(/# bridge:start[^\n]*\n\[mcp_servers\.bridge\]\n/);
-    expect(bridgeTable(repo)).toEqual({ command: process.execPath, args: [BIN, "mcp"], env: { BRIDGE_AGENT: "codex", BRIDGE_WORKTREE: repo } });
+    expect(text).toMatch(/# changehop:start[^\n]*\n\[mcp_servers\.changehop\]\n/);
+    expect(bridgeTable(repo)).toEqual({ command: process.execPath, args: [BIN, "mcp"], env: { CHANGEHOP_AGENT: "codex", CHANGEHOP_WORKTREE: repo } });
     // Running again changes nothing.
     const again = init({ cwd: repo, env: {}, launch, adapters: codex() });
     expect(again.files.find((f) => f.path.endsWith("config.toml"))!.action).toBe("unchanged");
@@ -80,18 +80,18 @@ describe("Codex adapter", () => {
 
   it("quotes paths with spaces, quotes and backslashes so TOML reads them back", () => {
     const repo = makeRepo();
-    init({ cwd: repo, env: {}, launch: { command: '/opt/my "node"/bin\\node', args: ["/opt/my tools/bridge.js", "mcp"] }, adapters: codex() });
+    init({ cwd: repo, env: {}, launch: { command: '/opt/my "node"/bin\\node', args: ["/opt/my tools/changehop.js", "mcp"] }, adapters: codex() });
     expect(bridgeTable(repo).command).toBe('/opt/my "node"/bin\\node');
-    expect(bridgeTable(repo).args).toEqual(["/opt/my tools/bridge.js", "mcp"]);
+    expect(bridgeTable(repo).args).toEqual(["/opt/my tools/changehop.js", "mcp"]);
   });
 
-  it("refuses to replace a bridge server it did not write", () => {
+  it("refuses to replace a changehop server it did not write", () => {
     const repo = makeRepo();
-    writeFile(join(repo, ".codex/config.toml"), '[mcp_servers.bridge]\ncommand = "something-else"\n');
-    expect(() => init({ cwd: repo, env: {}, launch, adapters: codex() })).toThrow(/already has an MCP server named "bridge"/);
+    writeFile(join(repo, ".codex/config.toml"), '[mcp_servers.changehop]\ncommand = "something-else"\n');
+    expect(() => init({ cwd: repo, env: {}, launch, adapters: codex() })).toThrow(/already has an MCP server named "changehop"/);
   });
 
-  it("puts bridge's rules in AGENTS.md and keeps the rest", () => {
+  it("puts changehop's rules in AGENTS.md and keeps the rest", () => {
     const repo = makeRepo();
     writeFile(join(repo, "AGENTS.md"), "# Team notes\n\nUse tabs.\n");
     init({ cwd: repo, env: {}, launch, adapters: codex() });
@@ -129,7 +129,7 @@ describe("Codex adapter", () => {
   it("delivers approved updates at SessionStart and UserPromptSubmit, once per session", () => {
     const repo = makeRepo();
     init({ cwd: repo, env: {}, launch, adapters: adaptersFor(["claude-code", "codex"]) });
-    const db = openDatabase(join(repo, ".bridge", "bridge.db"));
+    const db = openDatabase(join(repo, ".changehop", "changehop.db"));
     const c = publishChange(
       { db, agentId: "claude-code", worktree: repo, root: repo },
       { summary: "Users now have fullName instead of name.", reason: "Full names.", endpoints: [{ method: "GET", path: "/api/users/:id", request_shape: "none", response_shape: "{ id: number; fullName: string }", breaking: true }], files: ["backend/app.js"] },
@@ -148,7 +148,7 @@ describe("Codex adapter", () => {
   it("with capture on, records the prompt and every file in an apply_patch edit", async () => {
     const repo = makeRepo();
     init({ cwd: repo, env: {}, launch, adapters: codex() });
-    const db = openDatabase(join(repo, ".bridge", "bridge.db"));
+    const db = openDatabase(join(repo, ".changehop", "changehop.db"));
     setCapture(db, true);
     db.close();
     init({ cwd: repo, env: {}, launch, adapters: codex() });
@@ -159,7 +159,7 @@ describe("Codex adapter", () => {
     const edit = hooks.PostToolUse.find((g: { matcher?: string }) => g.matcher === "apply_patch");
     const patch = "*** Begin Patch\n*** Update File: backend/store.js\n@@\n-a\n+b\n*** Add File: frontend/nick.js\n+x\n*** Update File: old.js\n*** Move to: new.js\n*** End Patch\n";
     sh(edit.hooks[0].command, { session_id: "s1", hook_event_name: "PostToolUse", tool_name: "apply_patch", tool_input: { command: patch }, cwd: join(repo, "backend") });
-    const check = openDatabase(join(repo, ".bridge", "bridge.db"));
+    const check = openDatabase(join(repo, ".changehop", "changehop.db"));
     const rows = check.prepare("SELECT path FROM file_edits ORDER BY path").all() as Array<{ path: string }>;
     check.close();
     // Patch paths are relative to the cwd Codex reports.

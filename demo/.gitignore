@@ -1,5 +1,5 @@
 node_modules/
 package-lock.json
 
-# bridge (local agent updates database)
-.bridge/
+# changehop (local agent updates database)
+.changehop/

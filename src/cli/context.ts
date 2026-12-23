@@ -1,4 +1,4 @@
-// `bridge handoff`, `bridge decision add` and `bridge decisions` (Phase 3).
+// `changehop handoff`, `changehop decision add` and `changehop decisions` (Phase 3).
 import { ADAPTERS } from "../adapters/index.js";
 import { listAgents } from "../core/agents.js";
 import { addDecision, handoffBrief, listDecisions, saveHandoff } from "../core/context.js";
@@ -10,11 +10,11 @@ import { localTime } from "./format.js";
 
 const yes = (answer: string) => /^\s*y(es)?\s*$/i.test(answer);
 
-/** `bridge handoff <agent> [--from A] [--task "..."]`: show the brief, and give it to the agent once the person says yes. */
+/** `changehop handoff <agent> [--from A] [--task "..."]`: show the brief, and give it to the agent once the person says yes. */
 export async function handoff(io: CommandIo, args: string[], opts: { from?: string | undefined; task?: string | undefined }): Promise<void> {
   if (args.length !== 1) {
     const [a, b] = [ADAPTERS[1] ?? ADAPTERS[0]!, ADAPTERS[0]!];
-    throw new BridgeError("Usage: bridge handoff <agent> [--from <agent>] [--task \"what to do next\"].", `For example: bridge handoff ${a.id} --from ${b.id} --task "Add a pay button to each order".`);
+    throw new BridgeError("Usage: changehop handoff <agent> [--from <agent>] [--task \"what to do next\"].", `For example: changehop handoff ${a.id} --from ${b.id} --task "Add a pay button to each order".`);
   }
   const to = args[0]!;
   requirePerson(io, "handoff", "hand work to another agent");
@@ -35,7 +35,7 @@ export async function handoff(io: CommandIo, args: string[], opts: { from?: stri
     io.out(
       [
         `Handed off. ${name} gets this brief the next time it calls get_context (once).`,
-        `In a fresh ${name} chat, say: "Call the bridge get_context tool and continue from the handoff."`,
+        `In a fresh ${name} chat, say: "Call the changehop get_context tool and continue from the handoff."`,
         "",
       ].join("\n"),
     );
@@ -44,12 +44,12 @@ export async function handoff(io: CommandIo, args: string[], opts: { from?: stri
   }
 }
 
-/** `bridge decision add "text" [--why "..."] [--files a,b]`. */
+/** `changehop decision add "text" [--why "..."] [--files a,b]`. */
 export function decisionAdd(io: CommandIo, args: string[], opts: { why?: string | undefined; files?: string | undefined }): void {
   const [sub, ...words] = args;
-  if (sub !== "add") throw new BridgeError('Usage: bridge decision add "the decision" [--why "the reason"] [--files a,b].', "List them with `bridge decisions`.");
+  if (sub !== "add") throw new BridgeError('Usage: changehop decision add "the decision" [--why "the reason"] [--files a,b].', "List them with `changehop decisions`.");
   const decision = words.join(" ").trim();
-  if (!decision) throw new BridgeError("`bridge decision add` needs the decision.", 'For example: bridge decision add "Money is stored as integer cents" --why "No float rounding".');
+  if (!decision) throw new BridgeError("`changehop decision add` needs the decision.", 'For example: changehop decision add "Money is stored as integer cents" --why "No float rounding".');
   requirePerson(io, "decision add", "record a decision");
   const location = resolveLocation(io.cwd, io.env);
   withDb(io, (db) => {
@@ -59,12 +59,12 @@ export function decisionAdd(io: CommandIo, args: string[], opts: { why?: string 
   });
 }
 
-/** `bridge decisions`: the decision log, newest first. */
+/** `changehop decisions`: the decision log, newest first. */
 export function decisions(io: CommandIo): void {
   withDb(io, (db) => {
     const list = listDecisions(db);
     if (!list.length) {
-      io.out('No decisions yet. Add one with `bridge decision add "..." --why "..."`; agents add theirs to publish_change, and they count once you approve the change.\n');
+      io.out('No decisions yet. Add one with `changehop decision add "..." --why "..."`; agents add theirs to publish_change, and they count once you approve the change.\n');
       return;
     }
     const lines = ["Decisions, newest first (yours, and those in approved changes):", ""];

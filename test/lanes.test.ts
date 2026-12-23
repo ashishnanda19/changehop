@@ -1,4 +1,4 @@
-// Lane lock: folders assigned to each agent in bridge.config.json. A change
+// Lane lock: folders assigned to each agent in changehop.config.json. A change
 // that touches another agent's folder raises a warning in the CLI, the
 // dashboard and the agent's own reply. Lanes only warn; nothing is blocked.
 import { DatabaseSync } from "node:sqlite";
@@ -14,7 +14,7 @@ import { formatPublished } from "../src/mcp/format.js";
 import { startDashboard, type Dashboard } from "../src/dashboard/server.js";
 import { addWorktree, git, makeRepo, tempDir, writeFile } from "./helpers.js";
 
-const launch = { command: process.execPath, args: ["bridge", "mcp"] };
+const launch = { command: process.execPath, args: ["changehop", "mcp"] };
 const LANES = { lanes: { "claude-code": ["backend"], cursor: ["frontend"] } };
 const AGENTS = ["claude-code", "cursor"];
 
@@ -41,19 +41,19 @@ function setup(config: unknown = LANES) {
   git(repo, "add", "-A");
   git(repo, "commit", "-q", "-m", "app");
   init({ cwd: repo, env: {}, launch });
-  if (config !== null) writeFile(join(repo, "bridge.config.json"), typeof config === "string" ? config : JSON.stringify(config));
-  const db = openDatabase(join(repo, ".bridge", "bridge.db"));
+  if (config !== null) writeFile(join(repo, "changehop.config.json"), typeof config === "string" ? config : JSON.stringify(config));
+  const db = openDatabase(join(repo, ".changehop", "changehop.db"));
   dbs.push(db);
   const publish = (agentId: string, raw: unknown, worktree = repo) => publishChange({ db, agentId, worktree, root: repo }, raw);
   const edit = (file: string, worktree = repo) => writeFile(join(worktree, file), `// edited ${Math.random()}\n`);
-  const bridge = async (args: string[]) => {
+  const changehop = async (args: string[]) => {
     let out = "";
     let err = "";
     const io: Io = { cwd: repo, env: {}, interactive: true, color: false, out: (t) => (out += t), err: (t) => (err += t), ask: async () => "" };
     const code = await main(args, io);
     return { code, out, err };
   };
-  return { repo, db, publish, edit, bridge };
+  return { repo, db, publish, edit, changehop };
 }
 
 /** Sign in to a dashboard with its one-time link and return a page getter. */
@@ -79,7 +79,7 @@ async function dashboardFor(db: Db, repo: string) {
 
 describe("done when: an edit published by Cursor in a backend folder raises a warning", () => {
   it("warns in the CLI, the dashboard and Cursor's own reply, and still publishes", async () => {
-    const { repo, db, publish, edit, bridge } = setup();
+    const { repo, db, publish, edit, changehop } = setup();
     edit("backend/app.js");
     const result = publish("cursor", change(["backend/app.js"]));
 
@@ -90,11 +90,11 @@ describe("done when: an edit published by Cursor in a backend folder raises a wa
     });
     expect(formatPublished(result)).toContain("Outside your lane");
 
-    const pending = await bridge(["pending"]);
+    const pending = await changehop(["pending"]);
     expect(pending.out).toContain("Outside its lane:");
     expect(pending.out).toContain("! backend/app.js is in Claude Code's lane (backend/), and this change lists it.");
-    expect((await bridge(["show", "c1"])).out).toContain("Outside its lane (when it was published):");
-    expect((await bridge(["log"])).out).toMatch(/c1 .*\[outside its lane\] The users list now has a total\./);
+    expect((await changehop(["show", "c1"])).out).toContain("Outside its lane (when it was published):");
+    expect((await changehop(["log"])).out).toMatch(/c1 .*\[outside its lane\] The users list now has a total\./);
 
     const get = await dashboardFor(db, repo);
     const waiting = await get("/");
@@ -121,15 +121,15 @@ describe("done when: an edit published by Cursor in a backend folder raises a wa
 });
 
 describe("found in git, not in what the agent published", () => {
-  it("says bridge cannot tell who edited a file in another agent's lane", async () => {
-    const { db, publish, edit, bridge } = setup();
+  it("says changehop cannot tell who edited a file in another agent's lane", async () => {
+    const { db, publish, edit, changehop } = setup();
     edit("frontend/app.js");
     edit("backend/app.js");
     const c = publish("cursor", change(["frontend/app.js"])).change;
     const lane = loadChange(db, c.seq)!.warnings.filter((w) => w.kind === "lane-git");
     expect(lane).toHaveLength(1);
-    expect(lane[0]!.message).toMatch(/^git shows backend\/app\.js changed since .*, and it is in Claude Code's lane \(backend\/\)\. This change does not list it, and bridge cannot tell who edited it\.$/);
-    expect((await bridge(["pending"])).out).toContain("bridge cannot tell who edited it");
+    expect(lane[0]!.message).toMatch(/^git shows backend\/app\.js changed since .*, and it is in Claude Code's lane \(backend\/\)\. This change does not list it, and changehop cannot tell who edited it\.$/);
+    expect((await changehop(["pending"])).out).toContain("changehop cannot tell who edited it");
   });
 
   it("does not blame anyone for an edit the lane's owner already published", () => {
@@ -148,14 +148,14 @@ describe("found in git, not in what the agent published", () => {
     edit("backend/db.js");
     publish("cursor", change(["frontend/app.js"]));
     const get = await dashboardFor(db, repo);
-    expect(await get("/")).toContain("git shows 2 other files in backend/ (Claude Code&#39;s folder) edited, not listed in this change. bridge cannot tell who edited them.");
+    expect(await get("/")).toContain("git shows 2 other files in backend/ (Claude Code&#39;s folder) edited, not listed in this change. changehop cannot tell who edited them.");
   });
 });
 
-describe("bridge.config.json", () => {
+describe("changehop.config.json", () => {
   const load = (text: string) => {
     const dir = tempDir();
-    writeFile(join(dir, "bridge.config.json"), text);
+    writeFile(join(dir, "changehop.config.json"), text);
     return loadLanes(dir, AGENTS);
   };
 
@@ -188,45 +188,45 @@ describe("bridge.config.json", () => {
     expect(error).toContain("Lanes are not checked until it is fixed. Example:");
   });
 
-  it("never blocks publishing when it is broken, and bridge pending says so", async () => {
-    const { db, publish, edit, bridge } = setup("{ not json");
+  it("never blocks publishing when it is broken, and changehop pending says so", async () => {
+    const { db, publish, edit, changehop } = setup("{ not json");
     edit("backend/app.js");
     const c = publish("cursor", change(["backend/app.js"])).change;
     expect(c.status).toBe("pending");
     expect(loadChange(db, c.seq)!.warnings.filter((w) => w.kind.startsWith("lane"))).toEqual([]);
-    expect((await bridge(["pending"])).out).toMatch(/^Lanes are not checked: bridge\.config\.json is not valid JSON/);
+    expect((await changehop(["pending"])).out).toMatch(/^Lanes are not checked: changehop\.config\.json is not valid JSON/);
   });
 });
 
-describe("bridge lanes", () => {
+describe("changehop lanes", () => {
   it("shows how to set lanes when there is no config", async () => {
-    const { bridge } = setup(null);
-    const r = await bridge(["lanes"]);
+    const { changehop } = setup(null);
+    const r = await changehop(["lanes"]);
     expect(r.code).toBe(0);
-    expect(r.out).toContain("No lanes are set. To give each agent its own folders, create bridge.config.json");
+    expect(r.out).toContain("No lanes are set. To give each agent its own folders, create changehop.config.json");
     expect(r.out).toContain('"claude-code": ["backend"]');
     expect(r.out).toContain("Agent ids: claude-code, cursor, antigravity.");
   });
 
   it("lists lanes and uncommitted edits per worktree, and warns about edits where the owner never published", async () => {
-    const { repo, publish, edit, bridge } = setup();
+    const { repo, publish, edit, changehop } = setup();
     git(repo, "add", "-A");
-    git(repo, "commit", "-q", "-m", "bridge set up");
+    git(repo, "commit", "-q", "-m", "changehop set up");
     const wt = addWorktree(repo, "cursor-work");
     edit("frontend/app.js", wt);
     publish("cursor", change(["frontend/app.js"]), wt);
     edit("backend/app.js", wt);
 
-    const r = await bridge(["lanes"]);
+    const r = await changehop(["lanes"]);
     expect(r.out).toContain("  Claude Code: backend/\n  Cursor: frontend/\n");
     expect(r.out).toContain(`Uncommitted edits in ${wt} (branch cursor-work):`);
     expect(r.out).toContain("backend/ (Claude Code's lane): backend/app.js");
     expect(r.out).toContain("! 1 uncommitted file in backend/ (Claude Code's lane), on branch cursor-work, where only Cursor has published.");
-    expect(r.out).toContain("Only Cursor has published from this branch, but a person or another tool could have made these edits; bridge cannot tell.");
+    expect(r.out).toContain("Only Cursor has published from this branch, but a person or another tool could have made these edits; changehop cannot tell.");
     expect(r.out).toContain(`Uncommitted edits in ${repo} (branch main):`);
     expect(r.out).toContain("No uncommitted edits.");
 
-    const db = openDatabase(join(repo, ".bridge", "bridge.db"));
+    const db = openDatabase(join(repo, ".changehop", "changehop.db"));
     dbs.push(db);
     const get = await dashboardFor(db, repo);
     const agents = await get("/agents");
@@ -236,8 +236,8 @@ describe("bridge lanes", () => {
   });
 
   it("explains a broken config", async () => {
-    const { bridge } = setup(JSON.stringify({ lanes: { codex: ["x"] } }));
-    expect((await bridge(["lanes"])).out).toContain('Lanes are not checked: bridge.config.json names an agent bridge does not know: "codex".');
+    const { changehop } = setup(JSON.stringify({ lanes: { codex: ["x"] } }));
+    expect((await changehop(["lanes"])).out).toContain('Lanes are not checked: changehop.config.json names an agent changehop does not know: "codex".');
   });
 });
 

@@ -1,11 +1,13 @@
 import { join } from "node:path";
+import { removeFiles } from "./remove.js";
 import { GUIDANCE_BODY, GUIDANCE_DESCRIPTION, GUIDANCE_TITLE } from "../core/guidance.js";
 import { CAPTURE_HOOK_TIMEOUT, hookCommand, STOP_HOOK_TIMEOUT, stopHookCommand, str, updateJsonFile } from "./hooks.js";
 import { upsertMcpServer } from "./json-config.js";
-import { writeOwnedFile } from "./text-files.js";
+import { removeOwnedFile, writeOwnedFile } from "./text-files.js";
 import type { AgentAdapter } from "./types.js";
 
-const RULE_MARKER = "<!-- managed by `bridge init`; edits are replaced -->";
+const RULE_MARKER = "<!-- managed by `changehop init`; edits are replaced -->";
+const LEGACY_RULE_MARKER = "<!-- managed by `bridge init`; edits are replaced -->";
 
 /**
  * Antigravity workspace rule: .agents/rules/*.md. Every file there must start
@@ -26,15 +28,27 @@ ${GUIDANCE_BODY}
 `;
 }
 
-const HOOK_NAME = "bridge-publish-check";
-const CAPTURE_NAME = "bridge-capture";
-const DELIVER_NAME = "bridge-deliver";
+const HOOK_NAME = "changehop-publish-check";
+const CAPTURE_NAME = "changehop-capture";
+const DELIVER_NAME = "changehop-deliver";
+
+/**
+ * The same hooks under the names `bridge init` gave them before the rename.
+ * Dropped whenever changehop writes or removes its own, so there is one copy.
+ */
+const LEGACY_NAMES: Record<string, string> = { [HOOK_NAME]: "bridge-publish-check", [CAPTURE_NAME]: "bridge-capture", [DELIVER_NAME]: "bridge-deliver" };
+function withoutLegacy(config: Record<string, unknown>, name: string): Record<string, unknown> {
+  const old = LEGACY_NAMES[name]!;
+  if (!(old in config) || !JSON.stringify(config[old]).includes("bridge.js")) return config;
+  const { [old]: _gone, ...rest } = config;
+  return rest;
+}
 
 export const antigravity: AgentAdapter = {
   // Stop input: continuationActive (true while continuing because of a Stop
   // hook) and terminationReason; {"decision": "continue", "reason"} with
   // exit 0 makes the agent go on, and the reason is added as a system message.
-  // Capture (only after `bridge capture on`): PreInvocation fires before every
+  // Capture (only after `changehop capture on`): PreInvocation fires before every
   // model call, with the common `lastUserInput` ("the most recent user
   // prompt") and `conversationId`, so a prompt is recorded once per
   // conversation. It can answer with injectSteps [{systemMessage:
@@ -46,12 +60,12 @@ export const antigravity: AgentAdapter = {
     install: ({ worktree, launch }) => [
       updateJsonFile(join(worktree, ".agents", "hooks.json"), worktree, (config) => {
         const handler = (event: "prompt" | "edit") => ({ type: "command", command: hookCommand(launch, event, "antigravity", worktree), timeout: CAPTURE_HOOK_TIMEOUT });
-        return { ...config, [CAPTURE_NAME]: { PreInvocation: [handler("prompt")], PostToolUse: [{ matcher: "write_file|edit_file", hooks: [handler("edit")] }] } };
+        return { ...withoutLegacy(config, CAPTURE_NAME), [CAPTURE_NAME]: { PreInvocation: [handler("prompt")], PostToolUse: [{ matcher: "write_file|edit_file", hooks: [handler("edit")] }] } };
       }),
     ],
     remove: (worktree) => [
       updateJsonFile(join(worktree, ".agents", "hooks.json"), worktree, (config) => {
-        const { [CAPTURE_NAME]: _gone, ...rest } = config;
+        const { [CAPTURE_NAME]: _gone, ...rest } = withoutLegacy(config, CAPTURE_NAME);
         return rest;
       }),
     ],
@@ -69,18 +83,18 @@ export const antigravity: AgentAdapter = {
   // Delivery: SessionStart ("fires once when a new conversation session
   // starts, before the first model invocation") and PreInvocation (before
   // each model call) both answer injectSteps [{systemMessage: {systemMessage}}],
-  // which stay in the history: bridge sends a set of updates once per conversation.
+  // which stay in the history: changehop sends a set of updates once per conversation.
   // Source: https://antigravity.google/docs/hooks (checked 2026-12-23).
   deliver: {
     install: ({ worktree, launch }) => [
       updateJsonFile(join(worktree, ".agents", "hooks.json"), worktree, (config) => {
         const handler = { type: "command", command: hookCommand(launch, "deliver", "antigravity", worktree), timeout: CAPTURE_HOOK_TIMEOUT };
-        return { ...config, [DELIVER_NAME]: { SessionStart: [handler], PreInvocation: [handler] } };
+        return { ...withoutLegacy(config, DELIVER_NAME), [DELIVER_NAME]: { SessionStart: [handler], PreInvocation: [handler] } };
       }),
     ],
     remove: (worktree) => [
       updateJsonFile(join(worktree, ".agents", "hooks.json"), worktree, (config) => {
-        const { [DELIVER_NAME]: _gone, ...rest } = config;
+        const { [DELIVER_NAME]: _gone, ...rest } = withoutLegacy(config, DELIVER_NAME);
         return rest;
       }),
     ],
@@ -101,29 +115,32 @@ export const antigravity: AgentAdapter = {
       // Source: https://antigravity.google/docs/mcp (checked 2026-12-22).
       upsertMcpServer(
         join(worktree, ".agents", "mcp_config.json"),
-        "bridge",
-        { ...launch, env: { BRIDGE_AGENT: "antigravity", BRIDGE_WORKTREE: worktree }, cwd: worktree },
+        "changehop",
+        { ...launch, env: { CHANGEHOP_AGENT: "antigravity", CHANGEHOP_WORKTREE: worktree }, cwd: worktree },
         worktree,
       ),
       // Rules: .agents/rules/<name>.md (the legacy .agent/rules still works; .agents is the current name).
       // Source: https://antigravity.google/docs/rules (checked 2026-12-22).
-      writeOwnedFile(join(worktree, ".agents", "rules", "bridge.md"), antigravityRule(), RULE_MARKER, worktree),
+      writeOwnedFile(join(worktree, ".agents", "rules", "changehop.md"), antigravityRule(), RULE_MARKER, worktree),
+      // The same rules under their name from before the rename: one copy, not two.
+      removeOwnedFile(join(worktree, ".agents", "rules", "bridge.md"), LEGACY_RULE_MARKER),
       // Stop hook: .agents/hooks.json maps hook names to events; Stop takes a
       // list of handlers {"type": "command", "command", "timeout" (seconds)}.
       // Commands run through sh (cmd.exe on Windows). Workspace hooks run only
       // once the folder is trusted.
       // Source: https://antigravity.google/docs/hooks and /docs/workspace-trust (checked 2026-12-23).
       updateJsonFile(join(worktree, ".agents", "hooks.json"), worktree, (config) => ({
-        ...config,
+        ...withoutLegacy(config, HOOK_NAME),
         [HOOK_NAME]: { Stop: [{ type: "command", command: stopHookCommand(launch, "antigravity", worktree), timeout: STOP_HOOK_TIMEOUT }] },
       })),
     ];
   },
+  remove: (worktree) => removeFiles(worktree, { json: [".agents/mcp_config.json", ".agents/hooks.json"], owned: [{ file: ".agents/rules/changehop.md", markers: [RULE_MARKER] }, { file: ".agents/rules/bridge.md", markers: [LEGACY_RULE_MARKER] }] }),
   // Workspace skills: .agents/skills/<name>/ (legacy .agent/skills still read).
   // Source: https://antigravity.google/docs/skills (checked 2026-12-22).
   skills: { install: ".agents/skills", reads: [".agents/skills", ".agent/skills"] },
-  // Running Antigravity by itself (`bridge run`). UNTESTED: agy is not
-  // installed where bridge was built. Headless mode: `agy -p` with
+  // Running Antigravity by itself (`changehop run`). UNTESTED: agy is not
+  // installed where changehop was built. Headless mode: `agy -p` with
   // --output-format json ({status, response, error, ...}) and --print-timeout.
   // Edits need --dangerously-skip-permissions: otherwise approvals are
   // "soft-denied" in headless runs. The Additional Terms allow "using the
@@ -146,8 +163,8 @@ export const antigravity: AgentAdapter = {
     powersNote: "Antigravity runs with --dangerously-skip-permissions: it may edit files and run any command without asking, in the worktree and beyond it.",
   },
   afterInstall: [
-    "Open this folder in Antigravity and trust the workspace when it asks (a workspace's MCP config stays blocked until you do). Check that \"bridge\" is listed under MCP Servers: in the IDE, the \"...\" menu at the top of the agent panel > MCP Servers > Manage MCP Servers; in the Antigravity CLI, `/mcp`.",
-    "Ask the agent: \"call the bridge ping tool\" and allow the tool call when it asks.",
+    "Open this folder in Antigravity and trust the workspace when it asks (a workspace's MCP config stays blocked until you do). Check that \"changehop\" is listed under MCP Servers: in the IDE, the \"...\" menu at the top of the agent panel > MCP Servers > Manage MCP Servers; in the Antigravity CLI, `/mcp`.",
+    "Ask the agent: \"call the changehop ping tool\" and allow the tool call when it asks.",
   ],
 };
 

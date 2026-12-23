@@ -1,6 +1,6 @@
-// Feature 6 benchmark: speed and result quality of bridge's current SQLite
+// Feature 6 benchmark: speed and result quality of changehop's current SQLite
 // storage on a realistic history and one ten times larger. Measures only;
-// changes nothing in bridge. Run: npm run build && node eval/bench/bench.mjs
+// changes nothing in changehop. Run: npm run build && node eval/bench/bench.mjs
 import { execFileSync } from "node:child_process";
 import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
@@ -23,7 +23,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, "..", "..");
 const SIZES = (process.env.BENCH_SIZES ?? "1000,10000").split(",").map(Number);
 const RUNS = Number(process.env.BENCH_RUNS ?? 9);
-const work = realpathSync(mkdtempSync(join(tmpdir(), "bridge-bench-")));
+const work = realpathSync(mkdtempSync(join(tmpdir(), "changehop-bench-")));
 const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 
 // ---------------------------------------------------------------- timing
@@ -67,9 +67,9 @@ function demoRepo() {
 
 async function cli(args, cwd, root) {
   let out = "";
-  const io = { cwd, env: { BRIDGE_ROOT: root }, interactive: true, color: false, out: (t) => (out += t), err: (t) => (out += t), ask: async () => "n" };
+  const io = { cwd, env: { CHANGEHOP_ROOT: root }, interactive: true, color: false, out: (t) => (out += t), err: (t) => (out += t), ask: async () => "n" };
   const code = await main(args, io);
-  if (code !== 0 && args[0] !== "check") throw new Error(`bridge ${args.join(" ")} failed: ${out}`);
+  if (code !== 0 && args[0] !== "check") throw new Error(`changehop ${args.join(" ")} failed: ${out}`);
   return out;
 }
 
@@ -95,8 +95,8 @@ async function dashboardGetter(db, root, worktree) {
 
 async function runSize(n, demo) {
   const root = join(work, `root-${n}`);
-  mkdirSync(join(root, ".bridge"), { recursive: true });
-  const dbPath = join(root, ".bridge", "bridge.db");
+  mkdirSync(join(root, ".changehop"), { recursive: true });
+  const dbPath = join(root, ".changehop", "changehop.db");
   const t0 = performance.now();
   const gen = generate(dbPath, { changes: n, seed: 42 });
   const generateMs = performance.now() - t0;
@@ -131,10 +131,10 @@ async function runSize(n, demo) {
   r["publish_change (all of it, including git)"] = time((d) => { publishChange({ db: d, agentId: "claude-code", worktree: demo, root }, change); d.close(); }, { setup: copy, runs: 5 });
   r["  of which: the git check"] = time(() => checkGit({ db, agentId: "claude-code", worktree: demo, files: change.files, endpoints: change.endpoints }), { runs: 5 });
   const lastApproved = db.prepare("SELECT max(seq) AS s FROM changes WHERE status = 'approved'").get().s;
-  r["bridge pending (20 waiting)"] = await timeAsync(() => cli(["pending"], demo, root));
-  r["bridge log (every change)"] = await timeAsync(() => cli(["log"], demo, root));
-  r["bridge show"] = await timeAsync(() => cli(["show", `c${lastApproved}`], demo, root));
-  r["bridge check (demo frontend against approved shapes)"] = await timeAsync(() => cli(["check"], demo, root));
+  r["changehop pending (20 waiting)"] = await timeAsync(() => cli(["pending"], demo, root));
+  r["changehop log (every change)"] = await timeAsync(() => cli(["log"], demo, root));
+  r["changehop show"] = await timeAsync(() => cli(["show", `c${lastApproved}`], demo, root));
+  r["changehop check (demo frontend against approved shapes)"] = await timeAsync(() => cli(["check"], demo, root));
   const dash = await dashboardGetter(db, root, demo);
   r["dashboard: Waiting page"] = await timeAsync(() => dash.page("/"));
   r["dashboard: History page (200 rows)"] = await timeAsync(() => dash.page("/history"));
@@ -142,7 +142,7 @@ async function runSize(n, demo) {
   r["dashboard: one change"] = await timeAsync(() => dash.page(`/c/c${lastApproved}`));
   await dash.close();
 
-  // A history search box, which bridge does not have: SQLite's built-in full-text index (FTS5).
+  // A history search box, which changehop does not have: SQLite's built-in full-text index (FTS5).
   db.exec("DROP TABLE IF EXISTS temp.search; CREATE VIRTUAL TABLE temp.search USING fts5(summary, reason)");
   db.exec("INSERT INTO temp.search (rowid, summary, reason) SELECT seq, summary, reason FROM changes");
   const terms = ["fullName", "email", "pagination", "users", "\"no longer includes\""];
@@ -159,7 +159,7 @@ async function runSize(n, demo) {
     const tp = [...got].filter((s) => want.has(s)).length;
     return { expected: want.size, returned: got.size, precision: got.size ? tp / got.size : 1, recall: want.size ? tp / want.size : 1 };
   };
-  // What each agent should get, from the generator's own record (not from bridge's queries):
+  // What each agent should get, from the generator's own record (not from changehop's queries):
   // every change from someone else that was ever approved and that it has not handled.
   const agentOf = new Map(gen.truth.map((c) => [c.seq, c.agent]));
   const expectFor = (me) => new Set(me === "cursor" ? gen.cursorUnread : gen.everApproved.filter((s) => agentOf.get(s) !== me));
@@ -221,7 +221,7 @@ async function skillsBench(demo) {
   return result;
 }
 
-// ---------------------------------------------------------------- experiments (not in bridge)
+// ---------------------------------------------------------------- experiments (not in changehop)
 
 /** Brute-force cosine similarity over random vectors the size of a small embedding model's (384 numbers). */
 function vectorScan(count, dims = 384) {
@@ -267,7 +267,7 @@ for (const q of ["get_updates, Cursor", "get_updates, Antigravity"]) {
   lines.push(`| ${q}: precision / recall, updates, unapproved leaked | ${results.sizes.map((s) => `${(s.quality[q].precision * 100).toFixed(1)}% / ${(s.quality[q].recall * 100).toFixed(1)}% of ${s.quality[q].expected}, ${s.quality[q].updates} updates, ${s.quality[q].leakedUnapproved}`).join(" | ")} |`);
 }
 for (const [spelling, v] of Object.entries(results.sizes.at(-1).quality["same endpoint, other spellings"])) {
-  lines.push(`| GET ${spelling}: found by the exact text (bridge before) / by route_key (bridge now) | ${results.sizes.map((s) => { const x = s.quality["same endpoint, other spellings"][spelling]; return `${Math.round(x.exactKey * 100)}% / ${Math.round(x.normalized * 100)}%`; }).join(" | ")} |`);
+  lines.push(`| GET ${spelling}: found by the exact text (changehop before) / by route_key (changehop now) | ${results.sizes.map((s) => { const x = s.quality["same endpoint, other spellings"][spelling]; return `${Math.round(x.exactKey * 100)}% / ${Math.round(x.normalized * 100)}%`; }).join(" | ")} |`);
   void v;
 }
 const sk = results.skills;

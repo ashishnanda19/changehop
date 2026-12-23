@@ -1,16 +1,17 @@
 import { relative } from "node:path";
+import { withLegacyEnv } from "../core/location.js";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { BridgeError, describeError } from "../core/errors.js";
 import { connectAgent, init, type ConnectResult, type InitResult } from "../core/init.js";
 import { tomlString } from "../adapters/toml-config.js";
 import { ADAPTERS, adaptersFor, agentList } from "../adapters/index.js";
-import { BRIDGE_VERSION } from "../core/version.js";
+import { CHANGEHOP_VERSION } from "../core/version.js";
 import * as commands from "./commands.js";
 
-const HELP = `bridge ${BRIDGE_VERSION}: short, human-approved updates between coding agents
+const HELP = `changehop ${CHANGEHOP_VERSION}: short, human-approved updates between coding agents
 
-Usage: bridge <command>
+Usage: changehop <command>
 
 Review changes (you, not your agents):
   pending                  What is waiting for your approval, in plain English
@@ -23,7 +24,7 @@ Review changes (you, not your agents):
                            Do the frontend's API calls match the backend? Wrong paths,
                            methods and field names, with file and line
   commands [detect|set|remove]
-                           Your own test, build and type-check commands: bridge suggests
+                           Your own test, build and type-check commands: changehop suggests
                            them, runs only those you confirm. set <kind> "<command>"
                            [--in <folder>] [--timeout <seconds>]
   verify [--only <kind>]   Run your commands and say which changed files they do not
@@ -32,17 +33,17 @@ Review changes (you, not your agents):
                            Start that agent's own CLI on an approved change, on its own
                            branch and worktree, then run your commands. Shows the plan
                            and its cost first, and asks. Never merges or pushes
-  runs                     Every run bridge started, and how it went
+  runs                     Every run changehop started, and how it went
   run --clean <run>        Remove a run's worktree and branch (kept if merged)
   mode [manual|automatic]  Manual (the default): nothing is sent or run without you.
-                           Automatic: bridge approves ordinary changes and starts the
+                           Automatic: changehop approves ordinary changes and starts the
                            agents that receive them, but asks you about risky ones
   auto                     The log of every automatic decision
   stop                     Back to manual now, and stop every automatic run
-  undo <change>            Take back a change bridge approved automatically
+  undo <change>            Take back a change changehop approved automatically
   dashboard [--port N]     The same review in your browser, on this computer only,
                            with history, each agent's activity and your requirements
-  accept                   Say the backend code as it is now needs no publishing, so bridge
+  accept                   Say the backend code as it is now needs no publishing, so changehop
                            stops warning about changes nobody published (asks to confirm)
   passphrase [set | off]   An optional approval passphrase: with it, a change counts as
                            approved only if approved with it, not by editing the database
@@ -60,7 +61,7 @@ Review changes (you, not your agents):
   delivery [on | off]      Hand approved updates to each agent through its hooks when a
                            session or task starts (on by default)
   notify [on | off | test] A desktop notification when a change is waiting (on by default)
-  lanes                    Which folders belong to which agent (bridge.config.json),
+  lanes                    Which folders belong to which agent (changehop.config.json),
                            and uncommitted edits in each agent's folders
 
 Skills (Agent Skills from sources you approve):
@@ -75,12 +76,16 @@ Skills (Agent Skills from sources you approve):
   skills fetch             Download your git sources (with git only; nothing in them is run)
 
 Set up:
-  init [--agents a,b]      Set bridge up in this git repository for every supported agent
+  init [--agents a,b]      Set changehop up in this git repository for every supported agent
                            (${agentList()}), or only those listed.
                            Safe to run again
   connect <id> [--name "Name"] [--no-rules]
-                           Set up any other MCP agent: registers it, writes bridge's rules
+                           Set up any other MCP agent: registers it, writes changehop's rules
                            to AGENTS.md and prints the MCP server entry to paste into it
+  remove                   Take changehop out of this folder (agent configs, hooks, rules);
+                           asks before deleting its data
+  uninstall                Take changehop out of every folder it set up, ask about data,
+                           then remove the package (npm uninstall -g changehop)
   mcp                      Run the MCP server over stdio (your agents start this, not you)
   hook stop|prompt|edit|deliver --agent A --worktree DIR
                            Run by an agent's hooks: asks it once to publish or report its
@@ -171,15 +176,18 @@ export function formatInit(result: InitResult): string {
   const lines: string[] = [];
   lines.push(
     result.databaseCreated
-      ? `Set up bridge in ${result.root}`
-      : `bridge was already set up in ${result.root}; refreshed the agent configs and rules.`,
+      ? `Set up changehop in ${result.root}`
+      : `changehop was already set up in ${result.root}; refreshed the agent configs and rules.`,
   );
   if (result.worktree !== result.root) {
     lines.push(`This is a linked worktree (${result.worktree}); it shares the main checkout's database.`);
   }
   lines.push("");
-  lines.push(`  database   ${show(result.dbPath, result.worktree)}${result.databaseCreated ? " (created)" : ""}`);
-  lines.push(`  .gitignore ${result.gitignore.action === "unchanged" ? "already ignores .bridge/" : `${result.gitignore.action}, now ignores .bridge/`}`);
+  lines.push(
+    `  database   ${show(result.dbPath, result.worktree)}${result.databaseCreated ? " (created)" : ""}${/[\\/]\.bridge[\\/]bridge\.db$/.test(result.dbPath) ? " (made by bridge, changehop's old name; it stays there and keeps working)" : ""}`,
+  );
+  const dataDir = /[\\/]\.bridge[\\/]bridge\.db$/.test(result.dbPath) ? ".bridge/" : ".changehop/";
+  lines.push(`  .gitignore ${result.gitignore.action === "unchanged" ? `already ignores ${dataDir}` : `${result.gitignore.action}, now ignores ${dataDir}`}`);
   for (const f of result.files) {
     lines.push(`  ${show(f.path, result.worktree)} ${f.action}`);
   }
@@ -189,32 +197,32 @@ export function formatInit(result: InitResult): string {
   lines.push("Next steps:");
   let n = 1;
   for (const adapter of result.adapters) {
-    if (adapter.untested) lines.push(`  ${n++}. ${adapter.displayName}: untested. bridge has not been tried with a real ${adapter.displayName}; tell me what fails.`);
+    if (adapter.untested) lines.push(`  ${n++}. ${adapter.displayName}: untested. changehop has not been tried with a real ${adapter.displayName}; tell me what fails.`);
     for (const step of adapter.afterInstall) lines.push(`  ${n++}. ${adapter.displayName}: ${step}`);
   }
   lines.push(`  ${n}. Each agent should answer "pong" and name itself. If not, the reply says what to fix.`);
   lines.push("");
-  lines.push("The agent configs contain absolute paths to this copy of bridge and to Node.");
-  lines.push("If you move either, or create a new git worktree, run `bridge init` again there.");
+  lines.push("The agent configs contain absolute paths to this copy of changehop and to Node.");
+  lines.push("If you move either, or create a new git worktree, run `changehop init` again there.");
   return lines.join("\n") + "\n";
 }
 
-/** What `bridge connect` did, and the MCP entry for the person to paste into the agent. */
+/** What `changehop connect` did, and the MCP entry for the person to paste into the agent. */
 function formatConnect(r: ConnectResult): string {
-  const env = { BRIDGE_AGENT: r.id, BRIDGE_WORKTREE: r.worktree };
-  const json = JSON.stringify({ bridge: { command: r.launch.command, args: r.launch.args, env } }, null, 2);
+  const env = { CHANGEHOP_AGENT: r.id, CHANGEHOP_WORKTREE: r.worktree };
+  const json = JSON.stringify({ changehop: { command: r.launch.command, args: r.launch.args, env } }, null, 2);
   const toml = [
-    "[mcp_servers.bridge]",
+    "[mcp_servers.changehop]",
     `command = ${tomlString(r.launch.command)}`,
     `args = [${r.launch.args.map(tomlString).join(", ")}]`,
-    `env = { BRIDGE_AGENT = ${tomlString(r.id)}, BRIDGE_WORKTREE = ${tomlString(r.worktree)} }`,
+    `env = { CHANGEHOP_AGENT = ${tomlString(r.id)}, CHANGEHOP_WORKTREE = ${tomlString(r.worktree)} }`,
   ].join("\n");
-  const lines = [`bridge registered the agent "${r.id}" (${r.name}).`];
+  const lines = [`changehop registered the agent "${r.id}" (${r.name}).`];
   if (r.init.databaseCreated) lines.push(`  Database created at ${show(r.init.dbPath, r.worktree)}`);
-  for (const f of r.files) lines.push(`  ${show(f.path, r.worktree)} ${f.action} (bridge's rules; many agents read this file)`);
+  for (const f of r.files) lines.push(`  ${show(f.path, r.worktree)} ${f.action} (changehop's rules; many agents read this file)`);
   lines.push(
     "",
-    `Add bridge to ${r.name}'s MCP settings. Most agents take a local (stdio) server in this JSON form, under "mcpServers":`,
+    `Add changehop to ${r.name}'s MCP settings. Most agents take a local (stdio) server in this JSON form, under "mcpServers":`,
     "",
     json,
     "",
@@ -224,16 +232,16 @@ function formatConnect(r: ConnectResult): string {
     "",
     "Or, as a command and its environment:",
     `  ${[r.launch.command, ...r.launch.args].map((w) => (/\s/.test(w) ? JSON.stringify(w) : w)).join(" ")}`,
-    `  BRIDGE_AGENT=${r.id} BRIDGE_WORKTREE=${r.worktree}`,
+    `  CHANGEHOP_AGENT=${r.id} CHANGEHOP_WORKTREE=${r.worktree}`,
     "",
-    `Then ask it: "call the bridge ping tool". It should answer "pong" and name itself as ${r.id}.`,
-    ...(r.files.length ? [] : [`It needs bridge's rules to know when to call bridge: with --no-rules, put them where ${r.name} reads instructions (run \`bridge connect ${r.id}\` without it to see them in AGENTS.md).`]),
+    `Then ask it: "call the changehop ping tool". It should answer "pong" and name itself as ${r.id}.`,
+    ...(r.files.length ? [] : [`It needs changehop's rules to know when to call changehop: with --no-rules, put them where ${r.name} reads instructions (run \`changehop connect ${r.id}\` without it to see them in AGENTS.md).`]),
     "",
-    `What ${r.name} does not get, because bridge knows none of its hooks:`,
+    `What ${r.name} does not get, because changehop knows none of its hooks:`,
     "  - no reminder to publish when it stops;",
     "  - updates only when it calls get_updates (the rules tell it to, at the start of each task), not handed over by a hook;",
     "  - no capture of what you ask it;",
-    "  - bridge cannot tell its shell from yours, so `bridge approve` cannot refuse it. An approval passphrase (`bridge passphrase set`) still protects approvals.",
+    "  - changehop cannot tell its shell from yours, so `changehop approve` cannot refuse it. An approval passphrase (`changehop passphrase set`) still protects approvals.",
     "To support it fully, add an adapter for it: see ADAPTERS.md.",
   );
   return lines.join("\n") + "\n";
@@ -243,13 +251,13 @@ function parse<const T extends Record<string, { type: "string" } | { type: "bool
   try {
     return parseArgs({ args, options, allowPositionals: true, strict: true });
   } catch (err) {
-    throw new BridgeError((err as Error).message, "Run `bridge help` to see the commands and their options.");
+    throw new BridgeError((err as Error).message, "Run `changehop help` to see the commands and their options.");
   }
 }
 
 function noArgs(command: string, rest: string[]): void {
   if (rest.length > 0) {
-    throw new BridgeError(`\`bridge ${command}\` takes no arguments (got: ${rest.join(" ")}).`, "Run `bridge help` to see the commands.");
+    throw new BridgeError(`\`changehop ${command}\` takes no arguments (got: ${rest.join(" ")}).`, "Run `changehop help` to see the commands.");
   }
 }
 
@@ -265,6 +273,9 @@ export async function main(argv: string[], partial: Io = defaultIo): Promise<num
     ...partial,
     terminalInput: partial.terminalInput ?? partial.interactive ?? false,
   };
+  // Old agent configs (from bridge, before the rename) pass BRIDGE_* variables.
+  if (partial.env) io.env = withLegacyEnv({ ...partial.env });
+  else withLegacyEnv(process.env);
   const cmdIo: commands.CommandIo = {
     out: io.out,
     cwd: io.cwd,
@@ -287,13 +298,13 @@ export async function main(argv: string[], partial: Io = defaultIo): Promise<num
         return 0;
       case "--version":
       case "-v":
-        io.out(`${BRIDGE_VERSION}\n`);
+        io.out(`${CHANGEHOP_VERSION}\n`);
         return 0;
       case "init": {
         const { positionals, values } = parse(rest, { agents: { type: "string" } });
         noArgs("init", positionals);
         const adapters = values.agents === undefined ? undefined : adaptersFor(values.agents.split(",").map((x) => x.trim()).filter(Boolean));
-        if (adapters?.length === 0) throw new BridgeError("`--agents` needs at least one agent id.", `For example: bridge init --agents ${ADAPTERS.map((a) => a.id).join(",")}`);
+        if (adapters?.length === 0) throw new BridgeError("`--agents` needs at least one agent id.", `For example: changehop init --agents ${ADAPTERS.map((a) => a.id).join(",")}`);
         io.out(formatInit(init({ cwd: io.cwd, env: io.env, ...(adapters ? { adapters } : {}) })));
         return 0;
       }
@@ -332,6 +343,18 @@ export async function main(argv: string[], partial: Io = defaultIo): Promise<num
         await undo(cmdIo, rest);
         return 0;
       }
+      case "remove": {
+        noArgs("remove", rest);
+        const { remove } = await import("./install.js");
+        await remove(cmdIo);
+        return 0;
+      }
+      case "uninstall": {
+        noArgs("uninstall", rest);
+        const { uninstall } = await import("./install.js");
+        await uninstall(cmdIo);
+        return 0;
+      }
       case "auto-run": {
         // Internal: started in the background by an automatic approval.
         const { autoRunCommand } = await import("./auto.js");
@@ -345,7 +368,7 @@ export async function main(argv: string[], partial: Io = defaultIo): Promise<num
       }
       case "connect": {
         const { positionals, values } = parse(rest, { name: { type: "string" }, "no-rules": { type: "boolean" } });
-        if (positionals.length !== 1) throw new BridgeError("`bridge connect <id>` needs one agent id.", "For example: bridge connect my-agent --name \"My Agent\".");
+        if (positionals.length !== 1) throw new BridgeError("`changehop connect <id>` needs one agent id.", "For example: changehop connect my-agent --name \"My Agent\".");
         io.out(formatConnect(connectAgent({ cwd: io.cwd, env: io.env, id: positionals[0]!, name: values.name, rules: !values["no-rules"] })));
         return 0;
       }
@@ -390,7 +413,7 @@ export async function main(argv: string[], partial: Io = defaultIo): Promise<num
         const { positionals, values } = parse(rest, { agent: { type: "string" }, worktree: { type: "string" } });
         const event = positionals[0];
         if (positionals.length !== 1 || (event !== "stop" && event !== "prompt" && event !== "edit" && event !== "deliver") || !values.agent || !values.worktree) {
-          throw new BridgeError("Usage: bridge hook stop|prompt|edit|deliver --agent <id> --worktree <dir>.", "Agents run this from the hooks bridge installs; run `bridge init` again to rewrite them.");
+          throw new BridgeError("Usage: changehop hook stop|prompt|edit|deliver --agent <id> --worktree <dir>.", "Agents run this from the hooks changehop installs; run `changehop init` again to rewrite them.");
         }
         const { runHook } = await import("./hook.js");
         io.out(await runHook({ event, agent: values.agent, worktree: values.worktree, input: await io.readInput(), env: io.env }));
@@ -464,11 +487,11 @@ export async function main(argv: string[], partial: Io = defaultIo): Promise<num
         return 0;
       }
       default:
-        throw new BridgeError(`Unknown command "${command}".`, "Run `bridge help` to see the commands.");
+        throw new BridgeError(`Unknown command "${command}".`, "Run `changehop help` to see the commands.");
     }
   } catch (err) {
     io.err(describeError(err) + "\n");
-    if (io.env.BRIDGE_DEBUG && err instanceof Error && !(err instanceof BridgeError)) {
+    if (io.env.CHANGEHOP_DEBUG && err instanceof Error && !(err instanceof BridgeError)) {
       io.err((err.stack ?? "") + "\n");
     }
     return 1;

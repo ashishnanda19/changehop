@@ -1,8 +1,8 @@
 /**
- * Phase 6 C: manual and automatic modes. In automatic mode bridge approves
+ * Phase 6 C: manual and automatic modes. In automatic mode changehop approves
  * an ordinary change itself and starts the agents that receive it, but the
  * rules below (code, not a model's judgement) send anything risky or
- * unverifiable to the person. Every automatic decision is logged. bridge
+ * unverifiable to the person. Every automatic decision is logged. changehop
  * never merges or pushes, in any mode.
  */
 import { spawn, spawnSync } from "node:child_process";
@@ -17,7 +17,8 @@ import { now, transaction, type Db } from "./db.js";
 import { BridgeError } from "./errors.js";
 import { notifyWaiting, sendNotification } from "./notify.js";
 import { coverageOf, folderText, listCommands } from "./projectcmds.js";
-import { cleanRun, listRuns, loadRun, planRun, runnerReady, startRun, termsAccepted, worktreesHome, type RunRecord } from "./runs.js";
+import { dataDirOf } from "./location.js";
+import { cleanRun, legacyWorktreesHome, listRuns, loadRun, planRun, runnerReady, startRun, termsAccepted, worktreesHome, type RunRecord } from "./runs.js";
 import { bridgeBinPath, type LaunchCommand } from "./self.js";
 
 export type Mode = "manual" | "automatic";
@@ -91,14 +92,14 @@ export function autoApproved(db: Db, seq: number): boolean {
 
 export type RuleId = "deletes-data" | "schema" | "sensitive" | "dependencies" | "unverified" | "from-a-run" | "limit" | "passphrase";
 
-/** The rules, as `bridge mode` shows them. A change that matches any of them waits for the person. */
+/** The rules, as `changehop mode` shows them. A change that matches any of them waits for the person. */
 export const RULES: ReadonlyArray<{ id: RuleId; text: string }> = [
   { id: "deletes-data", text: "it may delete data: a DELETE endpoint, or delete, drop, truncate, wipe, purge, destroy or erase in what it says" },
   { id: "schema", text: "it changes the database schema: a schema item, or a migration, .sql or .prisma file" },
   { id: "sensitive", text: "it touches authentication, payments or secrets: words like auth, login, session, token, password, role, payment, billing, checkout, secret, credential or API key, or any environment variable" },
   { id: "dependencies", text: "it changes dependencies: a dependency item, or a manifest or lockfile (package.json, requirements.txt, go.mod, Cargo.toml...)" },
-  { id: "unverified", text: "it cannot be verified: a warning from bridge's check against git, code bridge cannot read that no command covers, no test command, no git commit, or no receiving agent bridge can start" },
-  { id: "from-a-run", text: "it was published from a run bridge started, so agents cannot keep waking each other" },
+  { id: "unverified", text: "it cannot be verified: a warning from changehop's check against git, code changehop cannot read that no command covers, no test command, no git commit, or no receiving agent changehop can start" },
+  { id: "from-a-run", text: "it was published from a run changehop started, so agents cannot keep waking each other" },
   { id: "limit", text: `${AUTO_RUNS_PER_HOUR} automatic runs in the past hour` },
   { id: "passphrase", text: "an approval passphrase is set, so only you can approve" },
 ];
@@ -158,9 +159,9 @@ function underDir(path: string, dir: string): boolean {
   return p === d || p.startsWith(d + sep);
 }
 
-/** Did this publish come from a worktree bridge made for a run? */
+/** Did this publish come from a worktree changehop made for a run? */
 function fromRunWorktree(db: Db, root: string, worktree: string, env: Env): boolean {
-  if (underDir(worktree, worktreesHome(root, env))) return true;
+  if (underDir(worktree, worktreesHome(root, env)) || underDir(worktree, legacyWorktreesHome(root, env))) return true;
   return listRuns(db, 1000).some((r) => underDir(worktree, r.worktree));
 }
 
@@ -212,20 +213,20 @@ export function autoRules(db: Db, change: Change, ctx: RuleContext): RuleMatch[]
     if (warning) add("unverified", `cannot be verified: ${warning.message.length > 140 ? `${warning.message.slice(0, 139)}…` : warning.message}`);
   }
 
-  if (!change.gitCommit) add("unverified", "cannot be verified: it was published without a git commit, so bridge cannot start a branch for it");
-  if (!listCommands(db).some((c) => c.kind === "test")) add("unverified", "cannot be verified: no test command is set (`bridge commands set test ...`)");
+  if (!change.gitCommit) add("unverified", "cannot be verified: it was published without a git commit, so changehop cannot start a branch for it");
+  if (!listCommands(db).some((c) => c.kind === "test")) add("unverified", "cannot be verified: no test command is set (`changehop commands set test ...`)");
   const coverage = coverageOf(db, all.flatMap((c) => c.files));
   if (coverage?.uncoveredFolders.length) {
-    add("unverified", `cannot be verified: bridge cannot read ${coverage.languages} and no command covers ${coverage.uncoveredFolders.map(folderText).join(", ")}`);
+    add("unverified", `cannot be verified: changehop cannot read ${coverage.languages} and no command covers ${coverage.uncoveredFolders.map(folderText).join(", ")}`);
   }
   const targets = receivers(db, change);
   const startable = targets.filter((a) => termsAccepted(db, a.id) && runnerReady(a, ctx.env, db).ok);
   if (!startable.length) {
     const names = targets.map((a) => a.displayName).join(", ");
-    add("unverified", `cannot be verified: bridge can start none of the agents that receive it${names ? ` (${names})` : ""}`);
+    add("unverified", `cannot be verified: changehop can start none of the agents that receive it${names ? ` (${names})` : ""}`);
   }
 
-  if (fromRunWorktree(db, ctx.root, ctx.worktree, ctx.env)) add("from-a-run", "was published from a run bridge started, and agents must not keep waking each other");
+  if (fromRunWorktree(db, ctx.root, ctx.worktree, ctx.env)) add("from-a-run", "was published from a run changehop started, and agents must not keep waking each other");
   if (automaticRunsInLastHour(db) >= AUTO_RUNS_PER_HOUR) add("limit", `would pass the limit of ${AUTO_RUNS_PER_HOUR} automatic runs an hour`);
   if (approvalKey(db)) add("passphrase", "needs your approval passphrase, which only you can give");
   return out;
@@ -234,7 +235,7 @@ export function autoRules(db: Db, change: Change, ctx: RuleContext): RuleMatch[]
 // ---------------------------------------------------------------- deciding
 
 export interface DecideContext extends RuleContext {
-  /** Start `bridge auto-run` in the background. Tests replace it. */
+  /** Start `changehop auto-run` in the background. Tests replace it. */
   startAutoRun?: (seq: number) => void;
 }
 
@@ -259,11 +260,11 @@ export function decideAutomatically(db: Db, change: Change, ctx: DecideContext):
   const superseded = transaction(db, () => {
     const ids = approveWithin(db, change.seq);
     db.prepare("UPDATE changes SET auto_approved = 1 WHERE seq = ?").run(change.seq);
-    logDecision(db, { action: "approved", changeSeq: change.seq, agentId: change.fromAgent, reason: "It matched none of the rules, so bridge approved it.", detail: { replaced, drafts } });
+    logDecision(db, { action: "approved", changeSeq: change.seq, agentId: change.fromAgent, reason: "It matched none of the rules, so changehop approved it.", detail: { replaced, drafts } });
     return ids;
   });
   try {
-    sendNotification(db, "bridge approved a change", `${change.id}: ${change.summary.slice(0, 120)} bridge is starting the agents that receive it.`, ctx.env);
+    sendNotification(db, "changehop approved a change", `${change.id}: ${change.summary.slice(0, 120)} changehop is starting the agents that receive it.`, ctx.env);
   } catch {
     // A notifier that fails must not undo the approval.
   }
@@ -273,16 +274,16 @@ export function decideAutomatically(db: Db, change: Change, ctx: DecideContext):
 
 const pidKey = (seq: number) => `auto_run_pid_${seq}`;
 
-/** Start `bridge auto-run c<seq>` detached from the MCP server, with its output in .bridge/auto-run.log. */
+/** Start `changehop auto-run c<seq>` detached from the MCP server, with its output in auto-run.log in the data folder. */
 export function spawnAutoRun(root: string, seq: number, env: Env, launch?: LaunchCommand): void {
   const childEnv: Record<string, string> = {};
-  for (const [k, v] of Object.entries(env)) if (v !== undefined && !k.startsWith("BRIDGE_")) childEnv[k] = v;
-  childEnv.BRIDGE_ROOT = root;
-  if (env.BRIDGE_NOTIFY_COMMAND) childEnv.BRIDGE_NOTIFY_COMMAND = env.BRIDGE_NOTIFY_COMMAND;
+  for (const [k, v] of Object.entries(env)) if (v !== undefined && !k.startsWith("CHANGEHOP_") && !k.startsWith("BRIDGE_")) childEnv[k] = v;
+  childEnv.CHANGEHOP_ROOT = root;
+  if (env.CHANGEHOP_NOTIFY_COMMAND) childEnv.CHANGEHOP_NOTIFY_COMMAND = env.CHANGEHOP_NOTIFY_COMMAND;
   const command = launch ?? { command: process.execPath, args: [bridgeBinPath()] };
   let log: number | "ignore" = "ignore";
   try {
-    log = openSync(join(root, ".bridge", "auto-run.log"), "a");
+    log = openSync(join(dataDirOf(root).dir, "auto-run.log"), "a");
   } catch {
     // No log file: the result is still in the database.
   }
@@ -323,14 +324,14 @@ export async function autoRun(db: Db, opts: AutoRunOptions): Promise<void> {
   const say = opts.say ?? (() => undefined);
   const seq = opts.changeSeq;
   const change = loadChange(db, seq);
-  if (!change) throw new BridgeError(`There is no change c${seq}.`, "Run `bridge log` to see the changes.");
-  if (getMode(db) !== "automatic") return say(`Automatic mode is off, so bridge started nothing for ${change.id}.`);
-  if (!autoApproved(db, seq) || change.status !== "approved") return say(`${change.id} was not approved automatically, so bridge started nothing. Start an agent yourself with \`bridge run\`.`);
+  if (!change) throw new BridgeError(`There is no change c${seq}.`, "Run `changehop log` to see the changes.");
+  if (getMode(db) !== "automatic") return say(`Automatic mode is off, so changehop started nothing for ${change.id}.`);
+  if (!autoApproved(db, seq) || change.status !== "approved") return say(`${change.id} was not approved automatically, so changehop started nothing. Start an agent yourself with \`changehop run\`.`);
 
   db.prepare("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(pidKey(seq), String(process.pid));
   try {
     for (const adapter of receivers(db, change)) {
-      if (getMode(db) !== "automatic") return say("Automatic mode was turned off; bridge stops here.");
+      if (getMode(db) !== "automatic") return say("Automatic mode was turned off; changehop stops here.");
       const name = adapter.displayName;
       if (db.prepare("SELECT 1 FROM agent_runs WHERE change_seq = ? AND agent_id = ? AND mode = 'automatic'").get(seq, adapter.id)) continue;
       const couldNot = (reason: string) => {
@@ -338,29 +339,29 @@ export async function autoRun(db: Db, opts: AutoRunOptions): Promise<void> {
         say(reason);
       };
       if (!adapter.runner) {
-        couldNot(`bridge cannot start ${name} by itself; it gets ${change.id} from get_updates and its hooks.`);
+        couldNot(`changehop cannot start ${name} by itself; it gets ${change.id} from get_updates and its hooks.`);
         continue;
       }
       const ready = runnerReady(adapter, opts.env, db);
       if (!ready.ok) {
-        couldNot(`bridge could not start ${name}: ${ready.why} It gets ${change.id} from get_updates and its hooks.`);
+        couldNot(`changehop could not start ${name}: ${ready.why} It gets ${change.id} from get_updates and its hooks.`);
         continue;
       }
       if (!termsAccepted(db, adapter.id)) {
-        couldNot(`You have not confirmed the cost and terms of starting ${name}. Run \`bridge mode automatic\` again, or \`bridge run ${adapter.id}\` once.`);
+        couldNot(`You have not confirmed the cost and terms of starting ${name}. Run \`changehop mode automatic\` again, or \`changehop run ${adapter.id}\` once.`);
         continue;
       }
       if (automaticRunsInLastHour(db) >= AUTO_RUNS_PER_HOUR) {
-        couldNot(`bridge did not start ${name}: it already started ${AUTO_RUNS_PER_HOUR} agents in the past hour, the limit.`);
-        notify(db, opts.env, "bridge: limit reached", `bridge did not start ${name} on ${change.id}: ${AUTO_RUNS_PER_HOUR} automatic runs in the past hour.`);
+        couldNot(`changehop did not start ${name}: it already started ${AUTO_RUNS_PER_HOUR} agents in the past hour, the limit.`);
+        notify(db, opts.env, "changehop: limit reached", `changehop did not start ${name} on ${change.id}: ${AUTO_RUNS_PER_HOUR} automatic runs in the past hour.`);
         return;
       }
       let plan;
       try {
         plan = planRun(db, { root: opts.root, env: opts.env, adapter, changeSeq: seq });
       } catch (e) {
-        couldNot(`bridge could not start ${name}: ${(e as Error).message}`);
-        notify(db, opts.env, `bridge could not start ${name}`, `${change.id}: ${(e as Error).message.slice(0, 160)}`);
+        couldNot(`changehop could not start ${name}: ${(e as Error).message}`);
+        notify(db, opts.env, `changehop could not start ${name}`, `${change.id}: ${(e as Error).message.slice(0, 160)}`);
         continue;
       }
       say(`Starting ${name} on ${change.id} (branch ${plan.branch}, at most ${plan.timeoutSec} s)...`);
@@ -381,11 +382,11 @@ export async function autoRun(db: Db, opts: AutoRunOptions): Promise<void> {
       logDecision(db, { action: "ran", changeSeq: seq, runSeq: r.seq, agentId: adapter.id, reason: `${outcome[0]!.toUpperCase()}${outcome.slice(1)} on ${r.branch}.`, detail: { verifyExit: report.verify?.exitCode ?? null, status: r.status } });
       say(`${r.id}: ${outcome} on ${r.branch}.`);
       if (!passed) {
-        stopMode(db, `bridge stopped automatic mode: ${r.id} (${name} on ${change.id}): ${outcome}. The branch ${r.branch} and its worktree are kept for you.`, { changeSeq: seq, runSeq: r.seq });
-        notify(db, opts.env, "bridge stopped automatic mode", `${r.id}: ${outcome} on ${r.branch}. Nothing was merged. See bridge runs.`);
+        stopMode(db, `changehop stopped automatic mode: ${r.id} (${name} on ${change.id}): ${outcome}. The branch ${r.branch} and its worktree are kept for you.`, { changeSeq: seq, runSeq: r.seq });
+        notify(db, opts.env, "changehop stopped automatic mode", `${r.id}: ${outcome} on ${r.branch}. Nothing was merged. See changehop runs.`);
         return;
       }
-      notify(db, opts.env, `bridge: ${name} applied ${change.id}`, `${r.id} on ${r.branch}: your commands passed${r.commitNote ? ` (${r.commitNote})` : ""}. Review it and merge it yourself.`);
+      notify(db, opts.env, `changehop: ${name} applied ${change.id}`, `${r.id} on ${r.branch}: your commands passed${r.commitNote ? ` (${r.commitNote})` : ""}. Review it and merge it yourself.`);
     }
   } finally {
     db.prepare("DELETE FROM settings WHERE key = ?").run(pidKey(seq));
@@ -399,7 +400,7 @@ function stopMode(db: Db, reason: string, ids: { changeSeq?: number; runSeq?: nu
 
 // ---------------------------------------------------------------- stop and undo
 
-/** The command line of a running process, or null. Used so bridge never kills a process that reused a recorded id. */
+/** The command line of a running process, or null. Used so changehop never kills a process that reused a recorded id. */
 function processCommand(pid: number): string | null {
   const r = spawnSync("ps", ["-o", "command=", "-p", String(pid)], { encoding: "utf8" });
   return r.status === 0 && r.stdout.trim() ? r.stdout.trim() : null;
@@ -414,7 +415,7 @@ function kill(pid: number, group: boolean): boolean {
   }
 }
 
-/** Stop bridge's background `auto-run` processes (all, or one change's). */
+/** Stop changehop's background `auto-run` processes (all, or one change's). */
 function stopAutoRunners(db: Db, seq?: number): number {
   const rows = db.prepare("SELECT key, value FROM settings WHERE key LIKE 'auto_run_pid_%'").all() as Array<{ key: string; value: string }>;
   let stopped = 0;
@@ -444,12 +445,12 @@ export interface StopResult {
   runners: number;
 }
 
-/** `bridge stop`: manual mode now, and every automatic run stopped. Safe from any shell. */
+/** `changehop stop`: manual mode now, and every automatic run stopped. Safe from any shell. */
 export function stopAutomatic(db: Db): StopResult {
   const wasAutomatic = getMode(db) === "automatic";
   const runners = stopAutoRunners(db);
-  const runs = stopRuns(db, "Stopped by `bridge stop`.");
-  stopMode(db, `Stopped by \`bridge stop\`${runs.length ? `; stopped ${runs.map((r) => r.id).join(", ")}` : ""}.`);
+  const runs = stopRuns(db, "Stopped by `changehop stop`.");
+  stopMode(db, `Stopped by \`changehop stop\`${runs.length ? `; stopped ${runs.map((r) => r.id).join(", ")}` : ""}.`);
   return { wasAutomatic, runs, runners };
 }
 
@@ -466,24 +467,24 @@ export interface UndoResult {
 /** Can this change be undone? Throws with the reason when not. */
 export function undoable(db: Db, seq: number): Change {
   const change = loadChange(db, seq);
-  if (!change) throw new BridgeError(`There is no change c${seq}.`, "Run `bridge auto` to see what bridge did automatically.");
+  if (!change) throw new BridgeError(`There is no change c${seq}.`, "Run `changehop auto` to see what changehop did automatically.");
   if (!autoApproved(db, seq)) {
-    throw new BridgeError(`${change.id} was not approved automatically, so \`bridge undo\` does not apply to it.`, "To take back a change you approved, ask its agent to publish a correcting change, and approve that.");
+    throw new BridgeError(`${change.id} was not approved automatically, so \`changehop undo\` does not apply to it.`, "To take back a change you approved, ask its agent to publish a correcting change, and approve that.");
   }
-  if (listDecisions(db, 1, seq).some((d) => d.action === "undone") || change.status === "rejected") throw new BridgeError(`${change.id} was already undone.`, "Run `bridge auto` to see the log.");
-  if (change.status !== "approved") throw new BridgeError(`${change.id} is ${change.status} now${change.supersededBy ? ` (replaced by c${change.supersededBy})` : ""}, so bridge cannot undo it on its own.`, change.supersededBy ? `Undo c${change.supersededBy} instead.` : "Run `bridge show` on it to see what happened.");
+  if (listDecisions(db, 1, seq).some((d) => d.action === "undone") || change.status === "rejected") throw new BridgeError(`${change.id} was already undone.`, "Run `changehop auto` to see the log.");
+  if (change.status !== "approved") throw new BridgeError(`${change.id} is ${change.status} now${change.supersededBy ? ` (replaced by c${change.supersededBy})` : ""}, so changehop cannot undo it on its own.`, change.supersededBy ? `Undo c${change.supersededBy} instead.` : "Run `changehop show` on it to see what happened.");
   return change;
 }
 
 /**
- * `bridge undo <change>`: take back an automatic approval. The change becomes
+ * `changehop undo <change>`: take back an automatic approval. The change becomes
  * rejected, what it replaced comes back, its runs are stopped and their
  * worktrees and unmerged branches removed. The caller asks the person first.
  */
 export function undoAutomatic(db: Db, root: string, seq: number): UndoResult {
   const change = undoable(db, seq);
   stopAutoRunners(db, seq);
-  const stoppedRuns = stopRuns(db, "Stopped by `bridge undo`.", seq).map((r) => r.id);
+  const stoppedRuns = stopRuns(db, "Stopped by `changehop undo`.", seq).map((r) => r.id);
   const approved = listDecisions(db, 1000, seq).find((d) => d.action === "approved");
   const replaced = (approved?.detail?.replaced as Array<{ seq: number; status: string }> | undefined) ?? [];
   const drafts = (approved?.detail?.drafts as number[] | undefined) ?? [];

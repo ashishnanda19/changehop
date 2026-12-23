@@ -1,9 +1,10 @@
+import { isDataPath } from "./location.js";
 /**
- * Skill suggestions. bridge reads Agent Skills (folders with a SKILL.md)
+ * Skill suggestions. changehop reads Agent Skills (folders with a SKILL.md)
  * from sources the developer approved, suggests the ones that fit this
  * project, and copies one into the agents' skill folders only after the
  * developer confirms in a terminal (the CLI asks). Installing only copies
- * files: bridge never runs anything from a skill.
+ * files: changehop never runs anything from a skill.
  *
  * This module knows no agent: callers pass each agent's skill folders
  * (from the adapters).
@@ -87,7 +88,7 @@ export interface Skill {
   pathInSource: string;
   source: SkillSource;
   files: SkillFile[];
-  /** Files an agent could run: under scripts/, executable, or a script type. bridge never runs them. */
+  /** Files an agent could run: under scripts/, executable, or a script type. changehop never runs them. */
   scripts: string[];
   /** SKILL.md has `!`command`` lines, which some agents run when they load the skill. */
   runsOnLoad: boolean;
@@ -138,10 +139,10 @@ function readSkill(dir: string, source: SkillSource, sourceRoot: string): Skill 
   if (!SKILL_NAME.test(name)) return skip(`its name "${name}" is not a valid skill name (lowercase letters, digits and single hyphens, at most 64).`);
   if (name !== folder && pathInSource !== ".") return skip(`its name "${name}" does not match its folder "${folder}".`);
   const description = typeof front.description === "string" ? front.description.trim() : "";
-  if (!description) return skip("it has no description, so bridge cannot say what it does.");
+  if (!description) return skip("it has no description, so changehop cannot say what it does.");
   const { files, links } = listFiles(dir);
-  if (links.length) return skip(`it contains symbolic links (${links.slice(0, 3).join(", ")}), which bridge does not copy.`);
-  if (files.length > MAX_FILES) return skip(`it has ${files.length} files (bridge copies at most ${MAX_FILES}).`);
+  if (links.length) return skip(`it contains symbolic links (${links.slice(0, 3).join(", ")}), which changehop does not copy.`);
+  if (files.length > MAX_FILES) return skip(`it has ${files.length} files (changehop copies at most ${MAX_FILES}).`);
   const big = files.find((f) => f.size > MAX_FILE);
   if (big) return skip(`${big.path} is larger than 2 MB.`);
   const totalBytes = files.reduce((n, f) => n + f.size, 0);
@@ -181,7 +182,7 @@ export function findSkills(root: string, source: SkillSource): Array<Skill | Ski
     try {
       names = readdirSync(dir).sort();
     } catch (e) {
-      found.push({ pathInSource: relative(root, dir) || ".", source, reason: `bridge could not read this folder (${(e as NodeJS.ErrnoException).code ?? (e as Error).message}), so skills in it were not seen.` });
+      found.push({ pathInSource: relative(root, dir) || ".", source, reason: `changehop could not read this folder (${(e as NodeJS.ErrnoException).code ?? (e as Error).message}), so skills in it were not seen.` });
       return;
     }
     for (const name of names) {
@@ -229,7 +230,7 @@ export function listSources(db: Db): SkillSource[] {
 /** Check a location and say what it is, without storing anything (the CLI asks the person first). */
 export function describeSource(location: string, cwd: string): { location: string; kind: "git" | "folder" } {
   const raw = location.trim();
-  if (!raw) throw new BridgeError("A skill source needs a location.", "Give a git URL (https://github.com/…) or a folder, e.g. `bridge skills sources add ~/my-skills`.");
+  if (!raw) throw new BridgeError("A skill source needs a location.", "Give a git URL (https://github.com/…) or a folder, e.g. `changehop skills sources add ~/my-skills`.");
   if (isGitLocation(raw)) return { location: raw.replace(/\/+$/, ""), kind: "git" };
   const path = resolve(cwd, raw.replace(/^~(?=$|\/)/, process.env.HOME ?? "~"));
   if (!existsSync(path) || !statSync(path).isDirectory()) {
@@ -252,7 +253,7 @@ export function findSource(db: Db, ref: string): SkillSource {
   if (!found) {
     throw new BridgeError(
       `There is no skill source "${ref}".`,
-      sources.length ? `Run \`bridge skills sources\` to see them; use the number, e.g. \`${sources[0]!.seq}\`.` : "No sources are approved yet. Add one with `bridge skills sources add <git URL or folder>`.",
+      sources.length ? `Run \`changehop skills sources\` to see them; use the number, e.g. \`${sources[0]!.seq}\`.` : "No sources are approved yet. Add one with `changehop skills sources add <git URL or folder>`.",
     );
   }
   return found;
@@ -262,7 +263,7 @@ export function removeSource(db: Db, source: SkillSource): void {
   db.prepare("DELETE FROM skill_sources WHERE seq = ?").run(source.seq);
 }
 
-/** Where a git source is kept after `bridge skills fetch`. */
+/** Where a git source is kept after `changehop skills fetch`. */
 export function cacheDir(bridgeDir: string, source: SkillSource): string {
   return join(bridgeDir, "skill-sources", String(source.seq));
 }
@@ -275,7 +276,7 @@ export function sourceRoot(bridgeDir: string, source: SkillSource): string | nul
 }
 
 /**
- * Download (or update) a git source into .bridge/skill-sources/. Only git
+ * Download (or update) a git source into .changehop/skill-sources/. Only git
  * runs: no hooks, no submodules, no LFS filters, no symlinks, nothing from
  * the repository. Folder sources are read in place, so there is nothing to do.
  */
@@ -300,7 +301,7 @@ export function fetchSource(db: Db, bridgeDir: string, source: SkillSource): Ski
     }
   } catch (err) {
     const detail = String((err as { stderr?: string }).stderr ?? (err as Error).message).trim().split("\n").at(-1);
-    throw new BridgeError(`Could not fetch ${source.location}: ${detail}`, "Check the URL and your network (and that `git clone` works for it), then run `bridge skills fetch` again.");
+    throw new BridgeError(`Could not fetch ${source.location}: ${detail}`, "Check the URL and your network (and that `git clone` works for it), then run `changehop skills fetch` again.");
   }
   const commit = run(["rev-parse", "HEAD"], dir);
   db.prepare("UPDATE skill_sources SET fetched_at = ?, commit_hash = ? WHERE seq = ?").run(now(), commit, source.seq);
@@ -333,7 +334,7 @@ export function readCatalog(db: Db, bridgeDir: string): Catalog {
 
 // ---------------------------------------------------------------- what fits
 
-/** Something about the project, with where bridge saw it. */
+/** Something about the project, with where changehop saw it. */
 export interface Signal {
   term: string;
   label: string;
@@ -428,7 +429,7 @@ interface Stack {
   uses: string[];
 }
 type Kind = "language" | "runtime" | "frontend" | "meta-framework" | "mobile" | "backend" | "api-style" | "database" | "orm" | "test" | "css" | "bundler" | "package-manager" | "ci" | "cloud" | "product" | "data";
-/** Kinds a project can do without, or that bridge may not see: a Jest skill is only "another stack" to a project that has a test runner, and a GraphQL skill only to one with an API bridge has seen. */
+/** Kinds a project can do without, or that changehop may not see: a Jest skill is only "another stack" to a project that has a test runner, and a GraphQL skill only to one with an API changehop has seen. */
 const OPEN_KINDS = new Set<Kind>(["test", "ci", "bundler", "api-style"]);
 const STACKS: Stack[] = [
   // Languages and runtimes.
@@ -587,14 +588,14 @@ const FRONTEND_DEPS = new Set(["react", "react-dom", "vue", "svelte", "@angular/
 
 const DEP_STOP = new Set(["core", "parser", "client", "server", "types", "utils", "util", "cli", "sdk", "node", "test", "tests", "app", "api", "dom", "lib", "plugin", "standard", "web", "ui", "shared", "common", "config"]);
 
-/** What bridge can see about the project: languages, frameworks and libraries, and its API. */
+/** What changehop can see about the project: languages, frameworks and libraries, and its API. */
 export function projectSignals(db: Db, worktree: string): Signal[] {
   const signals = new Map<string, Signal>();
   const add = (term: string, label: string, evidence: string) => {
     if (!signals.has(term)) signals.set(term, { term, label, evidence });
   };
   const list = tryGit(worktree, ["-c", "core.quotePath=false", "ls-files", "-co", "--exclude-standard"]) ?? "";
-  const files = list.split("\n").filter((f) => f && !f.startsWith("node_modules/") && !f.includes("/node_modules/") && !f.startsWith(".bridge/"));
+  const files = list.split("\n").filter((f) => f && !f.startsWith("node_modules/") && !f.includes("/node_modules/") && !isDataPath(f));
   const counts = new Map<string, number>();
   for (const f of files) {
     const ext = f.split(".").at(-1)!.toLowerCase();
@@ -668,7 +669,7 @@ export function projectSignals(db: Db, worktree: string): Signal[] {
   if (signals.has("node") && !["pnpm", "yarn", "bun"].some((t) => signals.has(t))) add("npm", "npm", "package.json, with no pnpm, Yarn or Bun lockfile");
   if (deps.some((d) => !d.file.endsWith("package.json")) && !["uv", "poetry"].some((t) => signals.has(t))) add("pip", "pip", "Python requirements, with no uv or Poetry lockfile");
   const api = (db.prepare("SELECT count(DISTINCT change_seq) AS n FROM change_endpoints").get() as { n: number }).n;
-  if (api) add("api", "API", `${api} API change${api === 1 ? "" : "s"} published through bridge`);
+  if (api) add("api", "API", `${api} API change${api === 1 ? "" : "s"} published through changehop`);
   else {
     // No published changes yet: look for route definitions in server code.
     for (const f of files.filter((x) => /\.(js|ts|mjs|cjs)$/.test(x)).slice(0, 400)) {
@@ -771,7 +772,7 @@ const GENERAL_NAMES = new Set(
   ].map((n) => n.toLowerCase()),
 );
 
-/** A name a project could not have unless bridge knows it: mixed case (PlanetScale, tRPC), letters around digits (n8n), or a ".js" library (Three.js). */
+/** A name a project could not have unless changehop knows it: mixed case (PlanetScale, tRPC), letters around digits (n8n), or a ".js" library (Three.js). */
 const PRODUCT_SHAPE = (t: string) =>
   !/^v\d+[a-z]*\d*$/i.test(t) && // a version, such as v1beta
   ((/^[A-Z]/.test(t) && (/[a-z][A-Z]/.test(t) || /^[A-Z]{2,}[a-z]{2,}/.test(t))) ||
@@ -780,14 +781,14 @@ const PRODUCT_SHAPE = (t: string) =>
     /^[A-Za-z]+\.js$/i.test(t));
 
 /**
- * Names in a skill's description that bridge has no entry for and that look
+ * Names in a skill's description that changehop has no entry for and that look
  * like what the skill is about ("Query PlanetScale Insights…", a "neon-postgres"
  * skill that says "Postgres on Neon"). A skill about one of these is no use to
- * a project unless the project uses it, and bridge would have seen that.
+ * a project unless the project uses it, and changehop would have seen that.
  *
  * Only names that are probably the subject count: one in the skill's own name,
  * in the first sentence, or used twice. A name listed next to a stack or a
- * word bridge knows ("Jest, Pytest, JUnit or Vitest", "Cache-Control, ETag and
+ * word changehop knows ("Jest, Pytest, JUnit or Vitest", "Cache-Control, ETag and
  * Last-Modified headers on HTTP responses") is one of several options or a
  * detail, so it does not count. A capitalised everyday word ("Neon", "Sanity", "Clerk") counts only
  * when it is also a part of the skill's name, written alone mid-sentence: "Core
@@ -820,7 +821,7 @@ function unknownNames(skill: Skill, isKnown: (w: string) => boolean, isFact: (w:
       const shaped = PRODUCT_SHAPE(t);
       const everyday = !shaped && !titleCase && /^[A-Z][a-z]{2,}$/.test(t) && i > 0 && !atStart && nameParts.has(lower) && !capRun(i - 1) && !capRun(i + 1);
       if (!shaped && !everyday) return;
-      // One item in a list whose other items include a stack or word bridge knows.
+      // One item in a list whose other items include a stack or word changehop knows.
       const segment = sentence.replace(/\(\)/g, "").split(/[;:()[\]—–]|\s-\s/).find((seg) => seg.includes(x.t)) ?? sentence;
       const items = segment.split(/,|\bor\b|\band\b|\//);
       const own = items.find((it) => it.includes(x.t));
@@ -840,7 +841,7 @@ export interface Suggestion {
 }
 
 export interface LeftOut extends Suggestion {
-  /** Stacks the skill is about that bridge does not see in this project. */
+  /** Stacks the skill is about that changehop does not see in this project. */
   foreign: string[];
 }
 
@@ -851,7 +852,7 @@ export interface LeftOut extends Suggestion {
  */
 export function suggest(skills: Skill[], signals: Signal[]): { fits: Suggestion[]; leftOut: LeftOut[]; others: Skill[] } {
   const terms = new Set(signals.map((s) => s.term));
-  // Names bridge has an entry for, whole: stacks, the project's facts and dependencies, and the words for them.
+  // Names changehop has an entry for, whole: stacks, the project's facts and dependencies, and the words for them.
   const stackNames = new Set(STACKS.flatMap((st) => [...(st.words ?? []), ...(st.names ?? [])].map((w) => w.toLowerCase())));
   const projectNames = new Set(signals.flatMap((s) => [s.term, s.label.toLowerCase()]));
   const aliasNames = new Set(Object.values(ALIASES).flat());
@@ -883,7 +884,7 @@ export function suggest(skills: Skill[], signals: Signal[]): { fits: Suggestion[
 /** One agent's project skill folders (relative to the worktree), from its adapter. */
 export interface AgentSkillDirs {
   agentId: string;
-  /** Where bridge puts a skill for this agent. */
+  /** Where changehop puts a skill for this agent. */
   install: string;
   /** Every project folder the agent loads skills from, `install` included. */
   reads: string[];
@@ -967,7 +968,7 @@ export interface InstallPlan {
   alreadyHave: Array<{ agentId: string; folder: string }>;
   /** Agents not asked for that will load it too, because they read a chosen folder. */
   alsoSees: string[];
-  /** Agents asked for that bridge cannot reach (every folder they read is taken by something else). */
+  /** Agents asked for that changehop cannot reach (every folder they read is taken by something else). */
   blocked: Array<{ agentId: string; reason: string }>;
 }
 
@@ -1023,7 +1024,7 @@ export function planInstall(skill: Skill, worktree: string, agents: AgentSkillDi
 export function install(db: Db, plan: InstallPlan): string[] {
   for (const file of plan.files) {
     if (existsSync(join(plan.worktree, file))) {
-      throw new BridgeError(`${file} already exists, so bridge did not install anything.`, "Remove that folder yourself if you want to replace it, then run the install again.");
+      throw new BridgeError(`${file} already exists, so changehop did not install anything.`, "Remove that folder yourself if you want to replace it, then run the install again.");
     }
   }
   const written: string[] = [];
@@ -1061,9 +1062,9 @@ export function findByName(catalog: Catalog, name: string, sourceRef?: string): 
     );
   }
   const skipped = catalog.skipped.find((s) => s.pathInSource.split("/").at(-1) === name);
-  if (skipped) throw new BridgeError(`bridge cannot install "${name}": ${skipped.reason}`, "Pick another skill, or ask its author to fix it.");
+  if (skipped) throw new BridgeError(`changehop cannot install "${name}": ${skipped.reason}`, "Pick another skill, or ask its author to fix it.");
   throw new BridgeError(
     `No approved source has a skill called "${name}".`,
-    catalog.unfetched.length ? "Run `bridge skills fetch` to download your git sources, then `bridge skills` to see what is there." : "Run `bridge skills --all` to see every skill in your sources.",
+    catalog.unfetched.length ? "Run `changehop skills fetch` to download your git sources, then `changehop skills` to see what is there." : "Run `changehop skills --all` to see every skill in your sources.",
   );
 }

@@ -1,4 +1,4 @@
-// bridge check: frontend API calls against backend routes and approved shapes.
+// changehop check: frontend API calls against backend routes and approved shapes.
 import { cpSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,7 +13,7 @@ import { shapeNode } from "../src/core/shapes.js";
 import { git, makeRepo, tempDir } from "./helpers.js";
 
 const DEMO = fileURLToPath(new URL("../demo/", import.meta.url));
-const launch = { command: process.execPath, args: ["bridge", "mcp"] };
+const launch = { command: process.execPath, args: ["changehop", "mcp"] };
 
 function reads(call: ApiCall | undefined): string[] {
   return (call?.reads ?? []).map((r) => `${r.path.join(".")}@${r.line}`);
@@ -208,21 +208,21 @@ fetch(\`/api/users/\${id}\`, opts);`,
     );
     expect(r.problems).toEqual([]);
     const reasons = r.notChecked.map((n) => n.reason).join("\n");
-    expect(reasons).toContain("GET /api/users: could not verify the field it uses. Bridge could not read its response from the backend code (it is a test route with no code), and no approved change describes it.");
-    expect(reasons).toContain("GET /api/orders: could not verify 1 field read. Its approved shape (Order[]) does not list fields, and bridge could not read its response from the backend code (it is a test route with no code).");
-    expect(reasons).toContain("1 call does not say the method in a way bridge can read");
+    expect(reasons).toContain("GET /api/users: could not verify the field it uses. Changehop could not read its response from the backend code (it is a test route with no code), and no approved change describes it.");
+    expect(reasons).toContain("GET /api/orders: could not verify 1 field read. Its approved shape (Order[]) does not list fields, and changehop could not read its response from the backend code (it is a test route with no code).");
+    expect(reasons).toContain("1 call does not say the method in a way changehop can read");
     expect(reasons).toContain("to paths no backend route starts with, probably static files or another server: /data/config.json");
   });
 
   it("says so when it finds no backend routes, or routes it could not read", () => {
     const none = checkContract(input(`fetch("/api/users")`, [], [], { backendFiles: [] }));
     expect(none.notChecked[0]!.reason).toMatch(/found no backend files.*--backend <folder>/);
-    const unread = [{ file: "server/app.js", line: 30, reason: "a router is mounted under a computed prefix (base), so bridge cannot tell the paths of its routes.", affects: "paths" as const }];
+    const unread = [{ file: "server/app.js", line: 30, reason: "a router is mounted under a computed prefix (base), so changehop cannot tell the paths of its routes.", affects: "paths" as const }];
     const partly = checkContract(input(`fetch("/api/teams/1")`, routes, [], { unread }));
     expect(partly.problems).toEqual([]);
     expect(partly.notChecked.map((n) => n.reason)).toEqual([
-      "server/app.js line 30: a router is mounted under a computed prefix (base), so bridge cannot tell the paths of its routes.",
-      "web/app.js line 1: could not verify GET /api/teams/1: no route bridge read has that path, but some routes could not be read (above).",
+      "server/app.js line 30: a router is mounted under a computed prefix (base), so changehop cannot tell the paths of its routes.",
+      "web/app.js line 1: could not verify GET /api/teams/1: no route changehop read has that path, but some routes could not be read (above).",
     ]);
   });
 
@@ -252,11 +252,11 @@ fetch(\`/api/users/\${id}\`, opts);`,
   });
 
   it("says could not verify when the code's shape cannot be read and nothing is approved", () => {
-    const code = [route("GET", "/api/users", 10, { response: null, why: "it comes from db.query(), which bridge cannot follow" })];
+    const code = [route("GET", "/api/users", 10, { response: null, why: "it comes from db.query(), which changehop cannot follow" })];
     const r = checkContract(input(`const users = await (await fetch("/api/users")).json();\nusers.map((u) => u.name);`, code, []));
     expect(r.problems).toEqual([]);
     expect(r.notChecked.map((n) => n.reason)).toEqual([
-      "GET /api/users: could not verify the field it uses. Bridge could not read its response from the backend code (it comes from db.query(), which bridge cannot follow), and no approved change describes it.",
+      "GET /api/users: could not verify the field it uses. Changehop could not read its response from the backend code (it comes from db.query(), which changehop cannot follow), and no approved change describes it.",
     ]);
   });
 });
@@ -281,16 +281,16 @@ describe("which files are frontend and backend", () => {
   });
 });
 
-describe("bridge check on the demo app (done when a renamed field the frontend still uses is reported)", () => {
+describe("changehop check on the demo app (done when a renamed field the frontend still uses is reported)", () => {
   function demoRepo() {
-    const repo = tempDir("bridge-check-");
+    const repo = tempDir("changehop-check-");
     cpSync(DEMO, repo, { recursive: true, filter: (src) => !src.includes("node_modules") });
     git(repo, "init", "-q", "-b", "main");
     git(repo, "add", "-A");
     git(repo, "commit", "-q", "-m", "demo");
     init({ cwd: repo, env: {}, launch });
     const approve = (raw: unknown) => {
-      const db = openDatabase(join(repo, ".bridge", "bridge.db"));
+      const db = openDatabase(join(repo, ".changehop", "changehop.db"));
       try {
         const c = publishChange({ db, agentId: "claude-code", worktree: repo, root: repo }, raw).change;
         approveChange(db, c.seq);

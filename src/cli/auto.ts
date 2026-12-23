@@ -33,7 +33,7 @@ async function withDbAsync(io: CommandIo, fn: (db: Db, root: string) => Promise<
   }
 }
 
-/** The registered agents bridge has an adapter for, and whether it can start each one. */
+/** The registered agents changehop has an adapter for, and whether it can start each one. */
 function startable(db: Db, io: CommandIo) {
   const ids = new Set(listAgents(db).map((a) => a.id));
   return ADAPTERS.filter((a) => ids.has(a.id)).map((adapter) => ({ adapter, ready: runnerReady(adapter, io.env, db) }));
@@ -42,11 +42,11 @@ function startable(db: Db, io: CommandIo) {
 function limitsText(): string[] {
   return [
     "Limits:",
-    "  - Each agent is started at most once per change, and never on a change that came from a run bridge started.",
+    "  - Each agent is started at most once per change, and never on a change that came from a run changehop started.",
     `  - Each run gets at most ${DEFAULT_RUN_TIMEOUT_SEC} s, and the agent's CLI a budget of $${DEFAULT_RUN_BUDGET_USD.toFixed(2)} where it takes one.`,
     `  - At most ${AUTO_RUNS_PER_HOUR} automatic runs an hour.`,
     "  - The first run whose commands fail, or that does not finish, switches the project back to manual and tells you.",
-    "  - bridge never merges or pushes: each run stays on its own branch for you to review.",
+    "  - changehop never merges or pushes: each run stays on its own branch for you to review.",
   ];
 }
 
@@ -59,26 +59,26 @@ export function formatDecision(d: AutoDecision): string {
   return `${ago(d.at)}  ${d.action}${ids ? `  ${ids}` : ""}: ${d.reason}`;
 }
 
-/** `bridge mode [manual|automatic]`. */
+/** `changehop mode [manual|automatic]`. */
 export async function mode(io: CommandIo, args: string[]): Promise<void> {
   const [want, ...extra] = args;
   if (extra.length || (want !== undefined && want !== "manual" && want !== "automatic")) {
-    throw new BridgeError("`bridge mode` takes manual or automatic, or nothing to show the mode.", "For example: bridge mode automatic");
+    throw new BridgeError("`changehop mode` takes manual or automatic, or nothing to show the mode.", "For example: changehop mode automatic");
   }
   await withDbAsync(io, async (db) => {
     if (want === undefined) {
       const current = getMode(db);
       const lines = [
         current === "automatic"
-          ? "Automatic mode: bridge approves ordinary changes itself and starts the agents that receive them. Turn it off with `bridge stop`."
-          : "Manual mode: nothing is sent to another agent or run without your approval. Turn on automatic mode with `bridge mode automatic`.",
+          ? "Automatic mode: changehop approves ordinary changes itself and starts the agents that receive them. Turn it off with `changehop stop`."
+          : "Manual mode: nothing is sent to another agent or run without your approval. Turn on automatic mode with `changehop mode automatic`.",
       ];
       if (current === "automatic") {
         lines.push("", ...rulesText(), "", ...limitsText());
-        lines.push("", "Agents:", ...startable(db, io).map(({ adapter, ready }) => `  - ${adapter.displayName}: ${ready.ok ? "bridge can start it" : `bridge cannot start it (${ready.why})`}`));
+        lines.push("", "Agents:", ...startable(db, io).map(({ adapter, ready }) => `  - ${adapter.displayName}: ${ready.ok ? "changehop can start it" : `changehop cannot start it (${ready.why})`}`));
       }
       const recent = listDecisions(db, 5);
-      if (recent.length) lines.push("", "Latest automatic decisions (all of them: `bridge auto`):", ...recent.map((d) => `  ${formatDecision(d)}`));
+      if (recent.length) lines.push("", "Latest automatic decisions (all of them: `changehop auto`):", ...recent.map((d) => `  ${formatDecision(d)}`));
       io.out(lines.join("\n") + "\n");
       return;
     }
@@ -89,42 +89,42 @@ export async function mode(io: CommandIo, args: string[]): Promise<void> {
         return;
       }
       setMode(db, "manual", "Switched to manual mode.");
-      io.out("Manual mode: nothing is sent or run without your approval. Runs already going keep going; `bridge stop` stops them.\n");
+      io.out("Manual mode: nothing is sent or run without your approval. Runs already going keep going; `changehop stop` stops them.\n");
       return;
     }
 
     requirePerson(io, "mode automatic", "turn on automatic mode");
     if (getMode(db) === "automatic") {
-      io.out("Already in automatic mode. See `bridge mode`.\n");
+      io.out("Already in automatic mode. See `changehop mode`.\n");
       return;
     }
     if (approvalKey(db)) {
-      throw new BridgeError("An approval passphrase is set, and only you can give it, so bridge cannot approve anything by itself.", "Turn the passphrase off with `bridge passphrase off` first, or stay in manual mode.");
+      throw new BridgeError("An approval passphrase is set, and only you can give it, so changehop cannot approve anything by itself.", "Turn the passphrase off with `changehop passphrase off` first, or stay in manual mode.");
     }
     if (!listCommands(db).some((c) => c.kind === "test")) {
-      throw new BridgeError("No test command is set, so bridge could not verify what an agent changes.", "Set one first, for example: bridge commands set test \"npm test\" (`bridge commands detect` suggests some).");
+      throw new BridgeError("No test command is set, so changehop could not verify what an agent changes.", "Set one first, for example: changehop commands set test \"npm test\" (`changehop commands detect` suggests some).");
     }
     const agents = startable(db, io);
     const ready = agents.filter((a) => a.ready.ok);
     if (!ready.length) {
       throw new BridgeError(
-        `bridge can start none of this project's agents, so every change would wait for you anyway:\n${agents.map(({ adapter, ready: r }) => `  - ${adapter.displayName}: ${r.ok ? "" : r.why}`).join("\n")}`,
+        `changehop can start none of this project's agents, so every change would wait for you anyway:\n${agents.map(({ adapter, ready: r }) => `  - ${adapter.displayName}: ${r.ok ? "" : r.why}`).join("\n")}`,
         "See README, \"Running the other agent for you\".",
       );
     }
     const lines = [
-      "In automatic mode, when an agent publishes a change, bridge checks it against the rules below (fixed rules in code, not a model's judgement).",
-      "If it matches none, bridge approves it, and starts each agent that receives it on its own branch and worktree, then runs your commands.",
+      "In automatic mode, when an agent publishes a change, changehop checks it against the rules below (fixed rules in code, not a model's judgement).",
+      "If it matches none, changehop approves it, and starts each agent that receives it on its own branch and worktree, then runs your commands.",
       "",
       ...rulesText(),
       "",
       ...limitsText(),
       "",
-      "Agents bridge can start (each run uses your own plan's limits or API credits):",
-      ...ready.map(({ adapter }) => `  - ${adapter.displayName}: ${adapter.runner!.costNote({ budgetUsd: DEFAULT_RUN_BUDGET_USD })} ${adapter.runner!.termsNote}${adapter.runner!.untested ? " Untested: bridge has not run the real CLI yet." : ""}`),
-      ...agents.filter((a) => !a.ready.ok).map(({ adapter, ready: r }) => `  - ${adapter.displayName}: bridge cannot start it, so it gets updates as usual (${r.ok ? "" : r.why})`),
+      "Agents changehop can start (each run uses your own plan's limits or API credits):",
+      ...ready.map(({ adapter }) => `  - ${adapter.displayName}: ${adapter.runner!.costNote({ budgetUsd: DEFAULT_RUN_BUDGET_USD })} ${adapter.runner!.termsNote}${adapter.runner!.untested ? " Untested: changehop has not run the real CLI yet." : ""}`),
+      ...agents.filter((a) => !a.ready.ok).map(({ adapter, ready: r }) => `  - ${adapter.displayName}: changehop cannot start it, so it gets updates as usual (${r.ok ? "" : r.why})`),
       "",
-      "bridge tells you with a desktop notification whenever it approves, runs, asks or stops. `bridge stop` turns it off at any time; `bridge undo <change>` takes back an approval.",
+      "changehop tells you with a desktop notification whenever it approves, runs, asks or stops. `changehop stop` turns it off at any time; `changehop undo <change>` takes back an approval.",
       "",
     ];
     io.out(lines.join("\n"));
@@ -136,17 +136,17 @@ export async function mode(io: CommandIo, args: string[]): Promise<void> {
       acceptTerms(db, adapter.id);
       if (r.ok) rememberProgram(db, adapter.id, r.program);
     }
-    setMode(db, "automatic", `You turned on automatic mode (bridge can start ${ready.map((a) => a.adapter.displayName).join(", ")}).`);
-    io.out("Automatic mode is on. `bridge stop` turns it off.\n");
+    setMode(db, "automatic", `You turned on automatic mode (changehop can start ${ready.map((a) => a.adapter.displayName).join(", ")}).`);
+    io.out("Automatic mode is on. `changehop stop` turns it off.\n");
   });
 }
 
-/** `bridge auto`: every automatic decision, newest first. */
+/** `changehop auto`: every automatic decision, newest first. */
 export function autoLog(io: CommandIo): void {
   withDb(io, (db) => {
     const list = listDecisions(db, 200);
     if (!list.length) {
-      io.out(`bridge has made no automatic decisions. The project is in ${getMode(db)} mode.\n`);
+      io.out(`changehop has made no automatic decisions. The project is in ${getMode(db)} mode.\n`);
       return;
     }
     io.out(`${getMode(db) === "automatic" ? "Automatic" : "Manual"} mode now. Automatic decisions, newest first:\n`);
@@ -154,27 +154,27 @@ export function autoLog(io: CommandIo): void {
   });
 }
 
-/** `bridge stop`: always safe, so it works from any shell. */
+/** `changehop stop`: always safe, so it works from any shell. */
 export function stop(io: CommandIo): void {
   withDb(io, (db) => {
     const r = stopAutomatic(db);
     const lines = [r.wasAutomatic ? "Stopped automatic mode: the project is in manual mode now." : "The project was already in manual mode."];
-    if (r.runs.length) lines.push(`Stopped ${r.runs.map((x) => `${x.id} (${x.branch})`).join(", ")}. Their worktrees are kept; \`bridge run --clean <run>\` removes one.`);
+    if (r.runs.length) lines.push(`Stopped ${r.runs.map((x) => `${x.id} (${x.branch})`).join(", ")}. Their worktrees are kept; \`changehop run --clean <run>\` removes one.`);
     else lines.push("No automatic run was going.");
     io.out(lines.join("\n") + "\n");
   });
 }
 
-/** `bridge undo <change>`: take back an automatic approval. */
+/** `changehop undo <change>`: take back an automatic approval. */
 export async function undo(io: CommandIo, args: string[]): Promise<void> {
-  if (args.length !== 1) throw new BridgeError("`bridge undo` needs one change id.", "For example: bridge undo c3 (`bridge auto` shows what bridge approved).");
-  const seq = parseId(args[0]!, "bridge undo", "Run `bridge auto` to see what bridge approved.");
+  if (args.length !== 1) throw new BridgeError("`changehop undo` needs one change id.", "For example: changehop undo c3 (`changehop auto` shows what changehop approved).");
+  const seq = parseId(args[0]!, "changehop undo", "Run `changehop auto` to see what changehop approved.");
   requirePerson(io, "undo", "undo an automatic approval");
   await withDbAsync(io, async (db, root) => {
     const change = undoable(db, seq);
     io.out(
       [
-        `bridge approved ${change.id} automatically: ${change.summary}`,
+        `changehop approved ${change.id} automatically: ${change.summary}`,
         "Undoing it rejects it (agents that have not applied it no longer get it), brings back what it replaced,",
         "stops its runs, and removes their worktrees and branches (a branch you merged is kept).",
         "",
@@ -195,13 +195,13 @@ export async function undo(io: CommandIo, args: string[]): Promise<void> {
 }
 
 /**
- * `bridge auto-run <change>`: started in the background by an automatic
- * approval. It acts only on a change bridge approved automatically, in
+ * `changehop auto-run <change>`: started in the background by an automatic
+ * approval. It acts only on a change changehop approved automatically, in
  * automatic mode, once per agent, so an agent gains nothing by running it.
  */
 export async function autoRunCommand(io: CommandIo, args: string[]): Promise<number> {
-  if (args.length !== 1) throw new BridgeError("`bridge auto-run` needs one change id.", "bridge starts it by itself in automatic mode.");
-  const seq = parseId(args[0]!, "bridge auto-run", "Run `bridge auto` to see the log.");
+  if (args.length !== 1) throw new BridgeError("`changehop auto-run` needs one change id.", "changehop starts it by itself in automatic mode.");
+  const seq = parseId(args[0]!, "changehop auto-run", "Run `changehop auto` to see the log.");
   const location = resolveLocation(io.cwd, io.env);
   const db = openDatabase(location.dbPath);
   try {

@@ -1,22 +1,22 @@
-# Adding an agent to bridge
+# Adding an agent to changehop
 
-bridge's core knows nothing about any particular agent. It knows agent **ids** (`claude-code`, `cursor`, `my-agent`), and everything agent-specific lives in one **adapter** file under `src/adapters/`. This page describes:
-- what passes between bridge and an agent (the neutral format);
-- the two ways to add an agent: `bridge connect` (no code) and an adapter file;
+changehop's core knows nothing about any particular agent. It knows agent **ids** (`claude-code`, `cursor`, `my-agent`), and everything agent-specific lives in one **adapter** file under `src/adapters/`. This page describes:
+- what passes between changehop and an agent (the neutral format);
+- the two ways to add an agent: `changehop connect` (no code) and an adapter file;
 - the adapter interface, field by field.
 
-## What bridge needs from an agent
+## What changehop needs from an agent
 
-An agent works with bridge when it can do two things:
+An agent works with changehop when it can do two things:
 
-1. **Start bridge's MCP server** (stdio) with two environment variables:
-   - `BRIDGE_AGENT`: the agent's id. bridge refuses ids that are not registered, so a typo cannot quietly create a second identity.
-   - `BRIDGE_WORKTREE`: the absolute path of the git worktree the agent works in.
+1. **Start changehop's MCP server** (stdio) with two environment variables:
+   - `CHANGEHOP_AGENT`: the agent's id. changehop refuses ids that are not registered, so a typo cannot quietly create a second identity.
+   - `CHANGEHOP_WORKTREE`: the absolute path of the git worktree the agent works in.
 
-   It may also set `BRIDGE_ROOT`, the main checkout, when the worktree is a linked git worktree. bridge normally finds it by itself.
-2. **Read bridge's rules**, which tell it when to call which tool. The text is `GUIDANCE_BODY` in `src/core/guidance.ts`. Every agent gets the same text; only the file it goes in differs.
+   It may also set `CHANGEHOP_ROOT`, the main checkout, when the worktree is a linked git worktree. changehop normally finds it by itself.
+2. **Read changehop's rules**, which tell it when to call which tool. The text is `GUIDANCE_BODY` in `src/core/guidance.ts`. Every agent gets the same text; only the file it goes in differs.
 
-Hooks are optional. They let bridge remind an agent to publish when it stops, hand it approved updates when a task starts, and record what you ask it.
+Hooks are optional. They let changehop remind an agent to publish when it stops, hand it approved updates when a task starts, and record what you ask it.
 
 ## The neutral format
 
@@ -55,68 +55,69 @@ Only changes the person approved go out, and never an agent's own. With an appro
 Every hook runs one command:
 
 ```
-bridge hook <event> --agent <id> --worktree <dir>
+changehop hook <event> --agent <id> --worktree <dir>
 ```
 
-| Event | When the agent should run it | What bridge does |
+| Event | When the agent should run it | What changehop does |
 | ----- | ---------------------------- | ---------------- |
 | `stop` | the agent is about to stop | if the backend changed and nothing was published, asks once to publish or report |
 | `deliver` | a session or task starts, or before the next model call | hands over approved updates, once per session |
-| `prompt` | the person sends a message (only after `bridge capture on`) | records the request and tells the agent its id |
-| `edit` | the agent edited files (only after `bridge capture on`) | records which files |
+| `prompt` | the person sends a message (only after `changehop capture on`) | records the request and tells the agent its id |
+| `edit` | the agent edited files (only after `changehop capture on`) | records which files |
 
 The agent's own JSON arrives on stdin. The adapter reads the fields it needs (a session id, the prompt, the edited paths) and decides what goes to stdout in the agent's format. On an error, the hook exits with code 1 and explains on stderr. Claude Code, Cursor and Antigravity treat that as no answer and carry on. When you add an agent, check in its docs that exit code 1 does not block it. For Codex, its docs do not say.
 
-## Way 1: `bridge connect` (no code)
+## Way 1: `changehop connect` (no code)
 
-For an MCP agent bridge has no adapter for:
+For an MCP agent changehop has no adapter for:
 
 ```sh
-bridge connect my-agent --name "My Agent"
+changehop connect my-agent --name "My Agent"
 ```
 
 The command:
 - registers `my-agent`;
-- writes bridge's rules into `AGENTS.md`, which many agents read (`--no-rules` skips this);
+- writes changehop's rules into `AGENTS.md`, which many agents read (`--no-rules` skips this);
 - prints the MCP server entry three ways: `mcpServers` JSON, TOML, and the bare command with its environment.
 
-Paste the entry into the agent's own MCP settings, then ask it to "call the bridge ping tool".
+Paste the entry into the agent's own MCP settings, then ask it to "call the changehop ping tool".
 
-Such an agent gets updates only when it calls `get_updates`, and bridge cannot tell its shell from yours. To get hooks, write an adapter.
+Such an agent gets updates only when it calls `get_updates`, and changehop cannot tell its shell from yours. To get hooks, write an adapter.
 
 ## Way 2: an adapter file
 
-Add one file to `src/adapters/` whose **default export** is an `AgentAdapter`. That is the whole change: `src/adapters/index.ts` loads every module in its folder whose default export is an adapter, and nothing else lists agents by hand. The test `test/any-agent.test.ts` proves it. It adds a single new adapter file to a copy of the built bridge, then sets the agent up, serves it, and delivers it an approved change.
+Add one file to `src/adapters/` whose **default export** is an `AgentAdapter`. That is the whole change: `src/adapters/index.ts` loads every module in its folder whose default export is an adapter, and nothing else lists agents by hand. The test `test/any-agent.test.ts` proves it. It adds a single new adapter file to a copy of the built changehop, then sets the agent up, serves it, and delivers it an approved change.
 
 ### The interface (`src/adapters/types.ts`)
 
 | Field | Required | What it is |
 | ----- | -------- | ---------- |
-| `id` | yes | the value of `BRIDGE_AGENT`, e.g. `"cursor"` |
+| `id` | yes | the value of `CHANGEHOP_AGENT`, e.g. `"cursor"` |
 | `displayName` | yes | the name people see, e.g. `"Cursor"` |
-| `install(ctx)` | yes | writes the agent's MCP config, its rules and its stop hook into `ctx.worktree`, launching bridge with `ctx.launch`; returns the files with `created`, `updated` or `unchanged` |
-| `afterInstall` | yes | plain-English steps for the person after `bridge init` |
-| `skills` | yes | `{ install, reads }`: the folder bridge installs Agent Skills into, and every folder the agent loads them from |
+| `install(ctx)` | yes | writes the agent's MCP config, its rules and its stop hook into `ctx.worktree`, launching changehop with `ctx.launch`; returns the files with `created`, `updated` or `unchanged` |
+| `remove(worktree)` | no, but please | takes out everything `install`, `capture` and `deliver` wrote, keeping the rest of each file, for `changehop remove` and `changehop uninstall`. `removeFiles(worktree, { json, sections, owned, toml })` in `src/adapters/remove.ts` does it from a list of the files. Without it, `changehop remove` says which agent's files it left |
+| `afterInstall` | yes | plain-English steps for the person after `changehop init` |
+| `skills` | yes | `{ install, reads }`: the folder changehop installs Agent Skills into, and every folder the agent loads them from |
 | `order` | no | its place in lists (Claude Code 10, Cursor 20, Antigravity 30, Codex 40) |
-| `untested` | no | `true` until someone has run it with the real agent; `bridge init` and the help say so |
-| `optIn` | no | `true` to leave it out of a plain `bridge init` until it is listed once in `--agents` |
-| `stopHook` | no | `skip(input)`: true when bridge must not ask now (the agent is already continuing because of a hook). `reply(message)`: what makes the agent go on with `message` |
+| `untested` | no | `true` until someone has run it with the real agent; `changehop init` and the help say so |
+| `optIn` | no | `true` to leave it out of a plain `changehop init` until it is listed once in `--agents` |
+| `stopHook` | no | `skip(input)`: true when changehop must not ask now (the agent is already continuing because of a hook). `reply(message)`: what makes the agent go on with `message` |
 | `deliver` | no | `install` and `remove` for the deliver hooks; `session(input)`: the session id, so the same updates go out once per session; `reply(text, input)`: `text` in the agent's "add context" format, or its "nothing to add" answer when `text` is null |
 | `capture` | no | `install` and `remove` for the prompt and edit hooks; `prompt(input)`, `promptReply(message)`, `editPath(input)` (one path, several, or null) and `editReply()` |
 | `projectDir(env)` | no | the project folder, if the agent names it in the environment of the MCP servers it starts |
-| `isAgentShell(env)` | no | true when `env` is a shell the agent runs commands in, so `bridge approve` can refuse it. Leave it out rather than guess |
+| `isAgentShell(env)` | no | true when `env` is a shell the agent runs commands in, so `changehop approve` can refuse it. Leave it out rather than guess |
 
 ### Helpers you can use
 
-- `json-config.ts`, `upsertMcpServer`: adds or refreshes `mcpServers.bridge` in a JSON file and keeps everything else. It refuses an entry named `bridge` that bridge did not write.
-- `toml-config.ts`, `upsertTomlMcpServer`: the same for `[mcp_servers.bridge]` in TOML, written between comment markers.
+- `json-config.ts`, `upsertMcpServer`: adds or refreshes `mcpServers.changehop` in a JSON file and keeps everything else. It refuses an entry named `changehop` that changehop did not write.
+- `toml-config.ts`, `upsertTomlMcpServer`: the same for `[mcp_servers.changehop]` in TOML, written between comment markers.
 - `text-files.ts`:
   - `upsertSection`: puts the rules between markers in a shared file such as `AGENTS.md`;
-  - `writeOwnedFile`: writes a file bridge owns completely.
+  - `writeOwnedFile`: writes a file changehop owns completely.
 - `hooks.ts`:
-  - `hookCommand` builds the `bridge hook …` command line, with quoting;
+  - `hookCommand` builds the `changehop hook …` command line, with quoting;
   - `updateJsonFile` edits a JSON hook file;
-  - `withGroup` works on Claude Code–style hook lists, and `withEntry` on flat ones. Both replace only bridge's own hooks;
+  - `withGroup` works on Claude Code–style hook lists, and `withEntry` on flat ones. Both replace only changehop's own hooks;
   - `str` reads a string field from hook input.
 
 ### A small example
@@ -135,10 +136,10 @@ export const nova: AgentAdapter = {
   order: 50,
   untested: true,
   install: ({ worktree, launch }) => [
-    upsertMcpServer(join(worktree, ".nova", "mcp.json"), "bridge", { ...launch, env: { BRIDGE_AGENT: "nova", BRIDGE_WORKTREE: worktree } }, worktree),
+    upsertMcpServer(join(worktree, ".nova", "mcp.json"), "changehop", { ...launch, env: { CHANGEHOP_AGENT: "nova", CHANGEHOP_WORKTREE: worktree } }, worktree),
     upsertSection(join(worktree, "NOVA.md"), `## ${GUIDANCE_TITLE}\n\n${GUIDANCE_BODY}`, worktree),
   ],
-  afterInstall: ["Open this folder in Nova and turn on the \"bridge\" MCP server.", "Ask it: \"call the bridge ping tool\"."],
+  afterInstall: ["Open this folder in Nova and turn on the \"changehop\" MCP server.", "Ask it: \"call the changehop ping tool\"."],
   skills: { install: ".nova/skills", reads: [".nova/skills"] },
 };
 
@@ -149,18 +150,19 @@ export default nova;
 
 1. Read the agent's **current official docs** for MCP config, rules and hooks. Put the links and the date in comments next to each format you write.
 2. Write only what the docs describe. If the agent cannot do something (no hook that can add context, for example), leave the field out and say so in `afterInstall` or the README.
-3. Keep the person's files: change only bridge's own entries, and refuse to overwrite anything bridge did not write.
+3. Keep the person's files: change only changehop's own entries, and refuse to overwrite anything changehop did not write.
 4. Add tests. Look at `test/codex.test.ts`: it installs, starts the server from the written config, and runs each installed hook through `sh`.
 5. Run `npm test`. The neutral-core test fails if the agent's name appears anywhere outside `src/adapters/`.
-6. Mark it `untested: true` until someone has used it with the real agent.
+6. Give it a `remove`, and test that `changehop init` followed by `changehop remove` leaves `git status` as it was (`test/install.test.ts`).
+7. Mark it `untested: true` until someone has used it with the real agent.
 
-## The agents bridge has adapters for
+## The agents changehop has adapters for
 
 | Agent | MCP config | Rules | Hooks |
 | ----- | ---------- | ----- | ----- |
 | Claude Code | `.mcp.json` | `CLAUDE.md` | `.claude/settings.local.json` |
-| Cursor | `.cursor/mcp.json` | `.cursor/rules/bridge.mdc` | `.cursor/hooks.json` |
-| Antigravity | `.agents/mcp_config.json` | `.agents/rules/bridge.md` | `.agents/hooks.json` |
-| Codex (untested, opt-in: `bridge init --agents codex`) | `.codex/config.toml` | `AGENTS.md` | `.codex/hooks.json` |
+| Cursor | `.cursor/mcp.json` | `.cursor/rules/changehop.mdc` | `.cursor/hooks.json` |
+| Antigravity | `.agents/mcp_config.json` | `.agents/rules/changehop.md` | `.agents/hooks.json` |
+| Codex (untested, opt-in: `changehop init --agents codex`) | `.codex/config.toml` | `AGENTS.md` | `.codex/hooks.json` |
 
-Codex is marked untested because nobody has run bridge with a real Codex yet.
+Codex is marked untested because nobody has run changehop with a real Codex yet.

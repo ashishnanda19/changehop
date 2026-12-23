@@ -1,7 +1,8 @@
+import { isDataPath } from "./location.js";
 /**
- * Languages bridge can and cannot read. bridge reads JavaScript and
+ * Languages changehop can and cannot read. changehop reads JavaScript and
  * TypeScript; for the rest it finds changed files with git and relies on
- * the person's own commands (`bridge verify`), and says so plainly.
+ * the person's own commands (`changehop verify`), and says so plainly.
  */
 import { createHash } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
@@ -24,12 +25,12 @@ export function languageOf(file: string): string | null {
   return ext ? (EXTENSIONS[ext] ?? null) : null;
 }
 
-/** True for code bridge reads itself (JavaScript and TypeScript). */
+/** True for code changehop reads itself (JavaScript and TypeScript). */
 export function bridgeReads(file: string): boolean {
   return CODE_FILE.test(file);
 }
 
-/** Code in a language bridge does not read. */
+/** Code in a language changehop does not read. */
 export function unreadableCode(file: string): boolean {
   return languageOf(file) !== null && !bridgeReads(file);
 }
@@ -78,13 +79,13 @@ const MAX_FILES = 3000;
 const MAX_BYTES = 1_000_000;
 
 /**
- * A hash of each API-looking code file in a language bridge cannot read
+ * A hash of each API-looking code file in a language changehop cannot read
  * (tests left out): tracked and untracked, ignored files left out.
  */
 export function otherCodeHashes(worktree: string): Record<string, string> {
   const listed = tryGit(worktree, ["ls-files", "--cached", "--others", "--exclude-standard"]) ?? "";
   const out: Record<string, string> = {};
-  const files = listed.split("\n").filter((f) => f && unreadableCode(f) && !isTestFile(f) && !f.startsWith(".bridge/")).slice(0, MAX_FILES);
+  const files = listed.split("\n").filter((f) => f && unreadableCode(f) && !isTestFile(f) && !isDataPath(f)).slice(0, MAX_FILES);
   for (const file of files) {
     try {
       const path = join(worktree, file);
@@ -98,10 +99,10 @@ export function otherCodeHashes(worktree: string): Record<string, string> {
   return out;
 }
 
-/** Code files in languages bridge cannot read, tracked or not, tests left out. */
+/** Code files in languages changehop cannot read, tracked or not, tests left out. */
 export function unreadCodeFiles(worktree: string): string[] {
   const listed = tryGit(worktree, ["ls-files", "--cached", "--others", "--exclude-standard"]) ?? "";
-  return listed.split("\n").filter((f) => f && unreadableCode(f) && !isTestFile(f) && !f.startsWith(".bridge/")).sort();
+  return listed.split("\n").filter((f) => f && unreadableCode(f) && !isTestFile(f) && !isDataPath(f)).sort();
 }
 
 /** "Python" or "Python and Go": the languages of these files. */

@@ -4,7 +4,7 @@ import { BridgeError } from "../core/errors.js";
 import type { LaunchCommand } from "../core/self.js";
 import type { FileChange } from "./types.js";
 
-/** Seconds an agent waits for bridge's stop hook. Reading the backend takes well under a second in most projects. */
+/** Seconds an agent waits for changehop's stop hook. Reading the backend takes well under a second in most projects. */
 export const STOP_HOOK_TIMEOUT = 30;
 
 /**
@@ -18,7 +18,7 @@ function quote(word: string): string {
 
 export type HookEvent = "stop" | "prompt" | "edit" | "deliver";
 
-/** The command an agent's hook runs: `bridge hook <event>` for this agent and worktree. */
+/** The command an agent's hook runs: `changehop hook <event>` for this agent and worktree. */
 export function hookCommand(launch: LaunchCommand, event: HookEvent, agentId: string, worktree: string): string {
   const bin = launch.args.slice(0, -1); // launch ends with "mcp"
   return [quote(launch.command), ...bin.map(quote), "hook", event, "--agent", agentId, "--worktree", quote(worktree)].join(" ");
@@ -28,16 +28,17 @@ export function stopHookCommand(launch: LaunchCommand, agentId: string, worktree
   return hookCommand(launch, "stop", agentId, worktree);
 }
 
-/** A hook command that bridge wrote (for `event`, or any), so it may be replaced or removed. */
+/** A hook command that changehop wrote (for `event`, or any), so it may be replaced or removed. */
 export function isBridgeHook(command: unknown, event: HookEvent | "any" = "stop"): boolean {
   if (typeof command !== "string") return false;
-  const m = command.match(/bridge\.js"? hook (stop|prompt|edit|deliver)\b/);
+  // bridge.js: hooks written by `bridge init`, before the rename.
+  const m = command.match(/(?:changehop|bridge)\.js"? hook (stop|prompt|edit|deliver)\b/);
   return m !== null && (event === "any" || m[1] === event);
 }
 
 /**
  * Claude Code style: a list of groups `{matcher?, hooks: [{command}]}`.
- * Drops bridge's own `event` commands, then appends `group` (if any).
+ * Drops changehop's own `event` commands, then appends `group` (if any).
  * Returns undefined when nothing is left, so the key can be dropped.
  */
 export function withGroup(list: unknown[], event: HookEvent, group: Record<string, unknown> | null): unknown[] | undefined {
@@ -87,10 +88,10 @@ export function updateJsonFile(file: string, worktree: string, change: (config: 
     try {
       parsed = JSON.parse(before);
     } catch {
-      throw new BridgeError(`${shown} is not valid JSON, so bridge cannot add its hook to it.`, `Fix the JSON in ${shown}, then run \`bridge init\` again.`);
+      throw new BridgeError(`${shown} is not valid JSON, so changehop cannot add its hook to it.`, `Fix the JSON in ${shown}, then run \`changehop init\` again.`);
     }
     if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-      throw new BridgeError(`${shown} does not contain a JSON object.`, `Make ${shown} a JSON object, then run \`bridge init\` again.`);
+      throw new BridgeError(`${shown} does not contain a JSON object.`, `Make ${shown} a JSON object, then run \`changehop init\` again.`);
     }
     config = parsed as Record<string, unknown>;
   }
@@ -105,7 +106,7 @@ export function updateJsonFile(file: string, worktree: string, change: (config: 
 export function objectAt(value: unknown, what: string, shown: string): Record<string, unknown> {
   if (value === undefined) return {};
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    throw new BridgeError(`${what} in ${shown} is not a JSON object.`, `Make ${what} in ${shown} an object, then run \`bridge init\` again.`);
+    throw new BridgeError(`${what} in ${shown} is not a JSON object.`, `Make ${what} in ${shown} an object, then run \`changehop init\` again.`);
   }
   return value as Record<string, unknown>;
 }
@@ -114,7 +115,7 @@ export function objectAt(value: unknown, what: string, shown: string): Record<st
 export function listAt(value: unknown, what: string, shown: string): unknown[] {
   if (value === undefined) return [];
   if (!Array.isArray(value)) {
-    throw new BridgeError(`${what} in ${shown} is not a JSON list.`, `Make ${what} in ${shown} a list, then run \`bridge init\` again.`);
+    throw new BridgeError(`${what} in ${shown} is not a JSON list.`, `Make ${what} in ${shown} a list, then run \`changehop init\` again.`);
   }
   return value;
 }

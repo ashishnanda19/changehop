@@ -1,7 +1,7 @@
 /**
  * Backend changes nobody published, found from the code itself.
  *
- * bridge records what the API looked like in the code (routes, response
+ * changehop records what the API looked like in the code (routes, response
  * and request shapes, and a hash of every backend file) at set-up, at each
  * publish, and when the person accepts the code as it is. An endpoint has
  * an unpublished change when the code now differs from the newest snapshot
@@ -39,7 +39,7 @@ export interface CodeApi {
   files: Record<string, string>;
   unread: Unread[];
   /**
-   * API-looking code files in languages bridge cannot read, to a hash of
+   * API-looking code files in languages changehop cannot read, to a hash of
    * their text. Missing in snapshots taken before Phase 6.
    */
   other?: Record<string, string>;
@@ -51,7 +51,7 @@ export type UnpublishedKind = "added" | "removed" | "response" | "request" | "un
 
 export interface UnpublishedItem {
   kind: UnpublishedKind;
-  /** "GET /api/users", or a file for a change bridge cannot place. */
+  /** "GET /api/users", or a file for a change changehop cannot place. */
   endpoint: string;
   message: string;
 }
@@ -60,11 +60,11 @@ export interface WorktreeUnpublished {
   worktree: string;
   branch: string;
   items: UnpublishedItem[];
-  /** Endpoints whose response shape the code does not let bridge read. */
+  /** Endpoints whose response shape the code does not let changehop read. */
   unreadable: string[];
   /** What the code was compared with, in words. */
   base: string;
-  /** Said once, when bridge had nothing to compare with yet. */
+  /** Said once, when changehop had nothing to compare with yet. */
   note: string | null;
   /** Set when the code could not be read at all. */
   error: string | null;
@@ -138,7 +138,7 @@ function snapshotsFor(db: Db, worktree: string): Array<SnapRow & { data: CodeApi
     .map((r) => ({ ...r, data: JSON.parse(r.api) as CodeApi }));
 }
 
-/** Does this worktree's branch have a full snapshot yet? (`bridge init` takes one only if not.) */
+/** Does this worktree's branch have a full snapshot yet? (`changehop init` takes one only if not.) */
 export function hasFullSnapshot(db: Db, worktree: string): boolean {
   return snapshotsFor(db, worktree).some((s) => s.reason !== "publish");
 }
@@ -150,9 +150,9 @@ function covered(db: Db, changeSeq: number): Set<string> {
 
 function baseLabel(s: SnapRow): string {
   const at = s.git_commit ? ` (commit ${s.git_commit.slice(0, 7)})` : "";
-  if (s.reason === "init") return `the API as it was when bridge was set up${at}`;
-  if (s.reason === "accept") return `the API as it was when you last ran \`bridge accept\`${at}`;
-  return `the API as it was when bridge first looked at this branch${at}`;
+  if (s.reason === "init") return `the API as it was when changehop was set up${at}`;
+  if (s.reason === "accept") return `the API as it was when you last ran \`changehop accept\`${at}`;
+  return `the API as it was when changehop first looked at this branch${at}`;
 }
 
 const show = (e: SnapEndpoint) => `${e.method} ${e.path}`;
@@ -166,13 +166,13 @@ export function findUnpublished(db: Db, root: string, worktree: string): Worktre
   try {
     api = codeApi(worktree);
   } catch (e) {
-    return { ...empty, error: `bridge could not read the backend code in ${worktree} (${(e as Error).message.split("\n")[0]}), so it cannot tell whether anything changed without being published.` };
+    return { ...empty, error: `changehop could not read the backend code in ${worktree} (${(e as Error).message.split("\n")[0]}), so it cannot tell whether anything changed without being published.` };
   }
   const snaps = snapshotsFor(db, worktree);
   const fullIndex = snaps.findIndex((s) => s.reason !== "publish");
   if (fullIndex === -1) {
     takeSnapshot(db, worktree, "first-look", null, api);
-    return { ...empty, base: "the API as it is now", note: `bridge started watching branch ${branch} now; changes made before were not seen.`, unreadable: unreadableOf(api) };
+    return { ...empty, base: "the API as it is now", note: `changehop started watching branch ${branch} now; changes made before were not seen.`, unreadable: unreadableOf(api) };
   }
   void root;
   const full = snaps[fullIndex]!;
@@ -218,11 +218,11 @@ export function findUnpublished(db: Db, root: string, worktree: string): Worktre
     if (parts.length) {
       items.push({ kind: parts.some((p) => p.startsWith("its response")) ? "response" : "request", endpoint: show(after), message: `${show(after)} changed in the code${since}${where}: ${parts.join("; ")}. No published change says so.` });
     } else if (unknown) {
-      items.push({ kind: "unknown", endpoint: show(after), message: `${show(after)}: ${changedDeps.join(", ")} changed, and bridge cannot read this route's response (${unknown}), so it cannot tell whether the API changed.` });
+      items.push({ kind: "unknown", endpoint: show(after), message: `${show(after)}: ${changedDeps.join(", ")} changed, and changehop cannot read this route's response (${unknown}), so it cannot tell whether the API changed.` });
     }
   }
 
-  // Backend files that changed but feed no route bridge could follow.
+  // Backend files that changed but feed no route changehop could follow.
   const unreadable = unreadableOf(api);
   const unreadFiles = new Set(api.unread.map((u) => u.file));
   const changedFiles = [...new Set([...Object.keys(api.files), ...Object.keys(full.data.files)])].filter((f) => full.data.files[f] !== api.files[f]);
@@ -230,9 +230,9 @@ export function findUnpublished(db: Db, root: string, worktree: string): Worktre
     if (reached.has(file)) continue;
     if (later.some((s) => s.data.files[file] === api.files[file] && s.data.files[file] !== undefined)) continue;
     if (unreadFiles.has(file)) {
-      items.push({ kind: "unknown", endpoint: file, message: `${file} changed, and bridge cannot read all of its routes (${api.unread.find((u) => u.file === file)!.reason.replace(/\.$/, "")}), so it cannot tell whether the API changed.` });
+      items.push({ kind: "unknown", endpoint: file, message: `${file} changed, and changehop cannot read all of its routes (${api.unread.find((u) => u.file === file)!.reason.replace(/\.$/, "")}), so it cannot tell whether the API changed.` });
     } else if (unreadable.length) {
-      items.push({ kind: "unknown", endpoint: file, message: `${file} changed. It feeds no route bridge could follow, but bridge cannot read the responses of ${unreadable.join(", ")}, so it cannot tell whether this changes the API.` });
+      items.push({ kind: "unknown", endpoint: file, message: `${file} changed. It feeds no route changehop could follow, but changehop cannot read the responses of ${unreadable.join(", ")}, so it cannot tell whether this changes the API.` });
     }
   }
   items.sort((a, b) => a.endpoint.replace(/^[A-Z]+ /, "").localeCompare(b.endpoint.replace(/^[A-Z]+ /, "")) || a.endpoint.localeCompare(b.endpoint));
@@ -243,7 +243,7 @@ export function findUnpublished(db: Db, root: string, worktree: string): Worktre
 const NAMED_FILES = 10;
 
 /**
- * Code in languages bridge cannot read that changed since the snapshot: it
+ * Code in languages changehop cannot read that changed since the snapshot: it
  * cannot tell whether the API changed, so it says so. A later publish with
  * the same text covers a file. Old snapshots have no hashes: nothing to say.
  */
@@ -258,11 +258,11 @@ function otherLanguageItems(full: { data: CodeApi }, later: Array<{ data: CodeAp
   const items: UnpublishedItem[] = changed.slice(0, NAMED_FILES).map((file) => {
     const language = languageOf(file)!;
     const what = nowHashes[file] === undefined ? "was deleted" : "changed";
-    return { kind: "unknown", endpoint: file, message: `${file} ${what} (${language}). bridge cannot read ${language}, so it cannot tell whether the API changed. If it did, publish it; if not, run \`bridge accept\`.` };
+    return { kind: "unknown", endpoint: file, message: `${file} ${what} (${language}). changehop cannot read ${language}, so it cannot tell whether the API changed. If it did, publish it; if not, run \`changehop accept\`.` };
   });
   const rest = changed.slice(NAMED_FILES);
   if (rest.length) {
-    items.push({ kind: "unknown", endpoint: "", message: `${rest.length} more ${rest.length === 1 ? "file" : "files"} in languages bridge cannot read changed (${languagesOf(rest)}). Run \`git status\` to see them.` });
+    items.push({ kind: "unknown", endpoint: "", message: `${rest.length} more ${rest.length === 1 ? "file" : "files"} in languages changehop cannot read changed (${languagesOf(rest)}). Run \`git status\` to see them.` });
   }
   return items;
 }

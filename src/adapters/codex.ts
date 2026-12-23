@@ -1,11 +1,12 @@
 import { isAbsolute, join, resolve } from "node:path";
+import { removeFiles } from "./remove.js";
 import { GUIDANCE_BODY, GUIDANCE_TITLE } from "../core/guidance.js";
 import { CAPTURE_HOOK_TIMEOUT, hookCommand, type HookEvent, listAt, objectAt, setKey, STOP_HOOK_TIMEOUT, str, updateJsonFile, withGroup } from "./hooks.js";
 import { upsertTomlMcpServer } from "./toml-config.js";
 import { upsertSection } from "./text-files.js";
 import type { AgentAdapter, InstallContext } from "./types.js";
 
-// Codex. UNTESTED: nobody has run bridge with a real Codex yet.
+// Codex. UNTESTED: nobody has run changehop with a real Codex yet.
 // Docs checked 2026-12-23 at learn.chatgpt.com/docs, where developers.openai.com/codex redirects:
 // - MCP: /docs/extend/mcp, /docs/config-file/config-basic and config-reference.
 // - Hooks: /docs/hooks.
@@ -17,7 +18,7 @@ const EDIT_MATCHER = "apply_patch";
 
 const hooksFile = (worktree: string) => join(worktree, ".codex", "hooks.json");
 
-/** Change bridge's groups for `event` on each of these Codex hook events, keeping every other hook. */
+/** Change changehop's groups for `event` on each of these Codex hook events, keeping every other hook. */
 function setGroups(worktree: string, events: string[], event: HookEvent, group: Record<string, unknown> | null) {
   return updateJsonFile(hooksFile(worktree), worktree, (config, shown) => {
     let hooks = objectAt(config.hooks, '"hooks"', shown);
@@ -48,7 +49,7 @@ export const codex: AgentAdapter = {
       // Project config: .codex/config.toml, [mcp_servers.<name>] with command, args, env.
       // Codex loads project .codex/ layers only in trusted projects. The docs
       // do not say outright that this layer may hold mcp_servers.
-      upsertTomlMcpServer(join(worktree, ".codex", "config.toml"), "bridge", { ...launch, env: { BRIDGE_AGENT: "codex", BRIDGE_WORKTREE: worktree } }, worktree),
+      upsertTomlMcpServer(join(worktree, ".codex", "config.toml"), "changehop", { ...launch, env: { CHANGEHOP_AGENT: "codex", CHANGEHOP_WORKTREE: worktree } }, worktree),
       // Instructions: AGENTS.md from the project root down to the working folder (32 KiB in all by default).
       upsertSection(join(worktree, "AGENTS.md"), `## ${GUIDANCE_TITLE}\n\n${GUIDANCE_BODY}`, worktree),
       // Stop: {"hooks": {"Stop": [{"hooks": [{"type": "command", "command", "timeout"}]}]}}, timeout in seconds.
@@ -56,13 +57,14 @@ export const codex: AgentAdapter = {
       setGroups(worktree, ["Stop"], "stop", group(ctx, "stop", STOP_HOOK_TIMEOUT)),
     ];
   },
+  remove: (worktree) => removeFiles(worktree, { toml: [".codex/config.toml"], json: [".codex/hooks.json"], sections: ["AGENTS.md"] }),
   // Stop input has stop_hook_active; {"decision": "block", "reason"} makes
   // Codex continue with `reason` as the next prompt.
   stopHook: {
     skip: (input) => input.stop_hook_active === true,
     reply: (message) => JSON.stringify({ decision: "block", reason: message }),
   },
-  // Capture (only after `bridge capture on`): UserPromptSubmit has `prompt`
+  // Capture (only after `changehop capture on`): UserPromptSubmit has `prompt`
   // and `session_id` and adds context with hookSpecificOutput.additionalContext.
   // Edits: PostToolUse for apply_patch, whose patch is in tool_input.command;
   // there is no path field, so the paths come from the patch headers.
@@ -95,7 +97,7 @@ export const codex: AgentAdapter = {
     reply: (text, input) =>
       text ? JSON.stringify({ hookSpecificOutput: { hookEventName: input.hook_event_name === "SessionStart" ? "SessionStart" : "UserPromptSubmit", additionalContext: text } }) : "",
   },
-  // Running Codex by itself (`bridge run`). UNTESTED. `codex exec` with the
+  // Running Codex by itself (`changehop run`). UNTESTED. `codex exec` with the
   // workspace-write sandbox, -C for the folder, and -o for the final message.
   // The docs list it for "scriptable workflows"; the terms do not address a
   // local tool. Source: learn.chatgpt.com/docs/non-interactive-mode and /developer-commands (checked 2026-12-23).
@@ -113,9 +115,9 @@ export const codex: AgentAdapter = {
   // No isAgentShell: the docs name no variable that marks Codex's shell.
   afterInstall: [
     "Run `codex` in this folder and trust the project when it asks: Codex reads .codex/config.toml and .codex/hooks.json only in trusted projects.",
-    "Type `/hooks` and trust bridge's hooks: Codex skips new hooks until you review them.",
-    "Type `/mcp` and check that \"bridge\" is listed. If it is not, see \"Codex\" in bridge's README.",
-    "Ask it: \"call the bridge ping tool\".",
+    "Type `/hooks` and trust changehop's hooks: Codex skips new hooks until you review them.",
+    "Type `/mcp` and check that \"changehop\" is listed. If it is not, see \"Codex\" in changehop's README.",
+    "Ask it: \"call the changehop ping tool\".",
   ],
 };
 

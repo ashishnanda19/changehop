@@ -1,26 +1,43 @@
 {
-  "name": "bridge",
+  "name": "changehop",
   "version": "0.1.0",
-  "description": "Short, human-approved updates between coding agents working on one repo.",
+  "description": "Short, human-approved updates between the coding agents working on one repo (Claude Code, Cursor, Antigravity, Codex), over MCP.",
   "private": true,
+  "license": "MIT",
+  "keywords": [
+    "mcp",
+    "coding-agents",
+    "claude-code",
+    "cursor",
+    "antigravity",
+    "codex",
+    "api-changes",
+    "model-context-protocol"
+  ],
   "type": "module",
   "bin": {
-    "bridge": "bin/bridge.js"
+    "changehop": "bin/changehop.js"
   },
   "engines": {
     "node": ">=22.13.0"
   },
+  "os": [
+    "darwin",
+    "linux"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.check.json",
     "test": "npm run build && vitest run",
-    "demo": "npm run build && node scripts/create-demo.js"
+    "demo": "npm run build && node scripts/create-demo.js",
+    "prepack": "npm run build"
   },
   "files": [
     "assets",
     "bin",
     "dist",
-    "demo"
+    "demo",
+    "LICENSE"
   ],
   "dependencies": {
     "@babel/parser": "^7.29.21",

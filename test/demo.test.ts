@@ -93,17 +93,17 @@ describe("demo Express API", () => {
 });
 
 describe("npm run demo", () => {
-  it("makes a git repo with bridge set up and a clean working tree", () => {
+  it("makes a git repo with changehop set up and a clean working tree", () => {
     const dir = join(tempDir(), "demo");
     const r = spawnSync(process.execPath, [SCRIPT, dir, "--skip-install"], { encoding: "utf8" });
     expect(r.status, r.stderr).toBe(0);
     expect(existsSync(join(dir, "backend", "app.js"))).toBe(true);
     expect(existsSync(join(dir, "node_modules"))).toBe(false);
-    expect(existsSync(join(dir, ".bridge", "bridge.db"))).toBe(true);
-    const cursor = JSON.parse(readFileSync(join(dir, ".cursor", "mcp.json"), "utf8")).mcpServers.bridge;
-    expect(cursor.env.BRIDGE_AGENT).toBe("cursor");
+    expect(existsSync(join(dir, ".changehop", "changehop.db"))).toBe(true);
+    const cursor = JSON.parse(readFileSync(join(dir, ".cursor", "mcp.json"), "utf8")).mcpServers.changehop;
+    expect(cursor.env.CHANGEHOP_AGENT).toBe("cursor");
     expect(git(dir, "log", "--oneline")).toContain("Demo app");
-    // The committed .gitignore already covers .bridge/, so init leaves it alone.
+    // The committed .gitignore already covers .changehop/, so init leaves it alone.
     expect(git(dir, "status", "--porcelain")).not.toContain(".gitignore");
   });
 

@@ -11,16 +11,16 @@ import { findUnpublished, takeSnapshot } from "../src/core/unpublished.js";
 import { git, tempDir, writeFile } from "./helpers.js";
 
 const DEMO = fileURLToPath(new URL("../demo/", import.meta.url));
-const launch = { command: process.execPath, args: ["bridge", "mcp"] };
+const launch = { command: process.execPath, args: ["changehop", "mcp"] };
 
 function demo() {
-  const repo = tempDir("bridge-unpub-");
+  const repo = tempDir("changehop-unpub-");
   cpSync(DEMO, repo, { recursive: true, filter: (src) => !src.includes("node_modules") });
   git(repo, "init", "-q", "-b", "main");
   git(repo, "add", "-A");
   git(repo, "commit", "-q", "-m", "demo");
   init({ cwd: repo, env: {}, launch });
-  const db = openDatabase(join(repo, ".bridge", "bridge.db"));
+  const db = openDatabase(join(repo, ".changehop", "changehop.db"));
   return { repo, db };
 }
 
@@ -42,7 +42,7 @@ describe("unpublished backend changes, found from the code", () => {
     const r = findUnpublished(db, repo, repo);
     expect(r.items).toEqual([]);
     expect(r.note).toBeNull();
-    expect(r.base).toMatch(/when bridge was set up/);
+    expect(r.base).toMatch(/when changehop was set up/);
   });
 
   it("finds a field renamed in store.js, a file with no routes, before anything is published", () => {
@@ -89,20 +89,20 @@ describe("unpublished backend changes, found from the code", () => {
   });
 
   it("says when it cannot tell, and never says all is well about a route it cannot read", () => {
-    const repo = tempDir("bridge-unpub-");
+    const repo = tempDir("changehop-unpub-");
     git(repo, "init", "-q", "-b", "main");
     writeFile(join(repo, "server/app.js"), 'import express from "express";\nimport { db } from "./db.js";\nconst app = express();\napp.get("/api/users", async (req, res) => res.json(await db.users()));\n');
     writeFile(join(repo, "server/db.js"), 'import pg from "pg";\nexport const db = { users: () => new pg.Pool().query("select name from users") };\n');
     git(repo, "add", "-A");
     git(repo, "commit", "-q", "-m", "first");
     init({ cwd: repo, env: {}, launch });
-    const db = openDatabase(join(repo, ".bridge", "bridge.db"));
+    const db = openDatabase(join(repo, ".changehop", "changehop.db"));
     expect(findUnpublished(db, repo, repo).items).toEqual([]);
     expect(findUnpublished(db, repo, repo).unreadable).toEqual(["GET /api/users"]);
     writeFile(join(repo, "server/db.js"), 'import pg from "pg";\nexport const db = { users: () => new pg.Pool().query("select full_name from users") };\n');
     const items = findUnpublished(db, repo, repo).items;
     expect(items.map((i) => [i.kind, i.message])).toEqual([
-      ["unknown", "GET /api/users: server/db.js changed, and bridge cannot read this route's response (it comes from new pg.Pool().query(), which bridge cannot follow), so it cannot tell whether the API changed."],
+      ["unknown", "GET /api/users: server/db.js changed, and changehop cannot read this route's response (it comes from new pg.Pool().query(), which changehop cannot follow), so it cannot tell whether the API changed."],
     ]);
   });
 
@@ -111,7 +111,7 @@ describe("unpublished backend changes, found from the code", () => {
     edit(repo, "backend/store.js", renameName);
     takeSnapshot(db, repo, "accept");
     expect(messages(db, repo)).toEqual([]);
-    expect(findUnpublished(db, repo, repo).base).toMatch(/when you last ran `bridge accept`/);
+    expect(findUnpublished(db, repo, repo).base).toMatch(/when you last ran `changehop accept`/);
   });
 
   it("starts watching a branch it has no snapshot for, and says so", () => {
@@ -124,7 +124,7 @@ describe("unpublished backend changes, found from the code", () => {
   });
 });
 
-describe("in the CLI (Phase 1 done when: unpublished renames make bridge check fail clearly)", () => {
+describe("in the CLI (Phase 1 done when: unpublished renames make changehop check fail clearly)", () => {
   async function run(repo: string, args: string[], extra: Partial<Io> = {}) {
     let out = "";
     const io: Io = { cwd: repo, env: {}, interactive: false, color: false, out: (t) => (out += t), err: (t) => (out += t), ...extra };
@@ -132,7 +132,7 @@ describe("in the CLI (Phase 1 done when: unpublished renames make bridge check f
     return { code, out };
   }
 
-  it("bridge check fails on a field renamed without publishing, naming both the change and the frontend lines it breaks", async () => {
+  it("changehop check fails on a field renamed without publishing, naming both the change and the frontend lines it breaks", async () => {
     const { repo } = demo();
     expect((await run(repo, ["check"])).code).toBe(0);
     edit(repo, "backend/store.js", renameName);
@@ -144,7 +144,7 @@ describe("in the CLI (Phase 1 done when: unpublished renames make bridge check f
     expect(r.out).toContain("Exit code: 1");
   });
 
-  it("bridge check fails on a route renamed without publishing", async () => {
+  it("changehop check fails on a route renamed without publishing", async () => {
     const { repo } = demo();
     edit(repo, "backend/app.js", (t) => t.replace('app.get("/api/orders"', 'app.get("/api/purchases"'));
     const r = await run(repo, ["check"]);
@@ -154,18 +154,18 @@ describe("in the CLI (Phase 1 done when: unpublished renames make bridge check f
     expect(r.out).toContain("frontend/app.js:34  calls GET /api/orders, but the backend only has POST for that path (backend/app.js line 69).");
   });
 
-  it("bridge pending and bridge log show unpublished changes for every worktree, before anything is published", async () => {
+  it("changehop pending and changehop log show unpublished changes for every worktree, before anything is published", async () => {
     const { repo } = demo();
     edit(repo, "backend/store.js", renameName);
     for (const cmd of [["pending"], ["log"]]) {
       const r = await run(repo, cmd);
       expect(r.out).toContain(`Changed in the backend code but not published (${repo}, branch main):`);
       expect(r.out).toContain("POST /api/users changed in the code (backend/store.js)");
-      expect(r.out).toContain("Ask the agent that made it to publish it, or run `bridge accept` if it does not need publishing.");
+      expect(r.out).toContain("Ask the agent that made it to publish it, or run `changehop accept` if it does not need publishing.");
     }
   });
 
-  it("bridge accept is for a person at a terminal, and then the differences are gone", async () => {
+  it("changehop accept is for a person at a terminal, and then the differences are gone", async () => {
     const { repo } = demo();
     edit(repo, "backend/store.js", renameName);
     expect((await run(repo, ["accept"])).out).toMatch(/needs an interactive terminal/);

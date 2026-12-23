@@ -12,7 +12,7 @@ function isAdapter(value: unknown): value is AgentAdapter {
 /**
  * Every module in this folder whose default export is an adapter. Adding an
  * agent means adding one file here: nothing lists the agents by hand, and the
- * rest of bridge works with any agent id. Helper modules have no default export.
+ * rest of changehop works with any agent id. Helper modules have no default export.
  */
 async function loadAdapters(): Promise<AgentAdapter[]> {
   const here = dirname(fileURLToPath(import.meta.url));
@@ -30,7 +30,7 @@ async function loadAdapters(): Promise<AgentAdapter[]> {
   return found.sort((a, b) => (a.order ?? 1000) - (b.order ?? 1000) || a.id.localeCompare(b.id));
 }
 
-/** Every agent bridge has an adapter for, in their `order`. */
+/** Every agent changehop has an adapter for, in their `order`. */
 export const ADAPTERS: readonly AgentAdapter[] = await loadAdapters();
 
 /** The agent ids for help text: "a, b; c (untested) only when listed". */
@@ -46,7 +46,7 @@ export function adaptersFor(ids: string[]): AgentAdapter[] {
   return ids.map((id) => {
     const found = ADAPTERS.find((a) => a.id === id);
     if (!found) {
-      throw new BridgeError(`bridge does not know an agent called "${id}".`, `Use one or more of: ${ADAPTERS.map((a) => a.id).join(", ")} (comma-separated).`);
+      throw new BridgeError(`changehop does not know an agent called "${id}".`, `Use one or more of: ${ADAPTERS.map((a) => a.id).join(", ")} (comma-separated).`);
     }
     return found;
   });

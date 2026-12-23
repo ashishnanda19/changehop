@@ -1,8 +1,9 @@
+import { isDataPath } from "../location.js";
 /**
- * `bridge check`: do the frontend's API calls match the backend?
+ * `changehop check`: do the frontend's API calls match the backend?
  *
  * Paths and methods are checked against the routes found in the backend
- * code. Field names are checked against the shapes in approved bridge
+ * code. Field names are checked against the shapes in approved changehop
  * changes, the contract the human signed off. Whatever cannot be checked
  * is reported as such, never guessed.
  */
@@ -69,7 +70,7 @@ export interface Route {
   why: string | null;
 }
 
-/** Something in the backend bridge could not read. `paths`: some route paths are unknown because of it. */
+/** Something in the backend changehop could not read. `paths`: some route paths are unknown because of it. */
 export interface BackendUnread extends Unread {
   affects: "paths" | "methods" | "other";
 }
@@ -90,7 +91,7 @@ export interface CheckOptions {
   frontend?: string | undefined;
   /** Only files under this folder are backend. */
   backend?: string | undefined;
-  /** Lanes from bridge.config.json: used to sort files when neither folder is given. */
+  /** Lanes from changehop.config.json: used to sort files when neither folder is given. */
   lanes?: LanesConfig | null | undefined;
 }
 
@@ -103,7 +104,7 @@ export interface LaneSort {
 }
 
 export const LIMITS_NOTE =
-  "In the frontend, bridge follows a response through variables, loops, array callbacks and functions in the same file, but not into other files. In the backend, it follows handlers through variables, functions and imports until it reaches something it cannot read. It checks paths, methods and field names, not behaviour.";
+  "In the frontend, changehop follows a response through variables, loops, array callbacks and functions in the same file, but not into other files. In the backend, it follows handlers through variables, functions and imports until it reaches something it cannot read. It checks paths, methods and field names, not behaviour.";
 
 const MAX_FILE_BYTES = 512 * 1024;
 const TEST_FILE = /(\.(test|spec)\.[cm]?[jt]sx?$)|(^|\/)(__tests__|__mocks__|e2e)\//;
@@ -132,14 +133,14 @@ export function sourceFiles(worktree: string, opts: CheckOptions = {}): SourceFi
       .split("\0")
       .filter(Boolean);
   } catch (e) {
-    throw new BridgeError(`bridge could not list the files in ${worktree} (${(e as Error).message.split("\n")[0]}).`, "Run `bridge check` inside the git repository.");
+    throw new BridgeError(`changehop could not list the files in ${worktree} (${(e as Error).message.split("\n")[0]}).`, "Run `changehop check` inside the git repository.");
   }
   const frontend: string[] = [];
   const backend: string[] = [];
   const skipped: NotChecked[] = [];
   const candidates: string[] = [];
   for (const file of [...new Set(listed)].sort()) {
-    if (!CODE_FILE.test(file) || TEST_FILE.test(file) || CONFIG_FILE.test(file) || file.startsWith(".bridge/")) continue;
+    if (!CODE_FILE.test(file) || TEST_FILE.test(file) || CONFIG_FILE.test(file) || isDataPath(file)) continue;
     if (!under(file, opts.frontend) && !under(file, opts.backend)) continue;
     let size: number;
     try {
@@ -418,7 +419,7 @@ export function checkContract(input: CheckInput): ContractReport {
       let route: Route | undefined;
       if (routeHits.length === 0) {
         if (pathsUnknown) {
-          notChecked.push({ file, line: call.line, reason: `${file} line ${call.line}: could not verify ${method === "?" ? "" : `${method} `}${where}: no route bridge read has that path, but some routes could not be read (above).` });
+          notChecked.push({ file, line: call.line, reason: `${file} line ${call.line}: could not verify ${method === "?" ? "" : `${method} `}${where}: no route changehop read has that path, but some routes could not be read (above).` });
           continue;
         }
         if (routes.length) {
@@ -467,12 +468,12 @@ export function checkContract(input: CheckInput): ContractReport {
       const codeShape = route?.response && route.response !== "none" ? route.response : null;
       const where3 = route ? `${route.file} line ${route.line}` : "";
       const fromCodeText = !route
-        ? "no route bridge read matches it in the backend code"
+        ? "no route changehop read matches it in the backend code"
         : route.response === "none"
           ? "the backend code sends no body there"
           : codeShape
             ? `the shape read from the backend code (${codeShape}) does not list those fields`
-            : `bridge could not read its response from the backend code (${route.why ?? "no reason given"})`;
+            : `changehop could not read its response from the backend code (${route.why ?? "no reason given"})`;
       const notReadable = () =>
         current ? `Its approved shape (${current.response}) does not list fields, and ${fromCodeText}.` : `${fromCodeText[0]!.toUpperCase()}${fromCodeText.slice(1)}, and no approved change describes it.`;
       let checkedSomething = false;
@@ -518,7 +519,7 @@ export function checkContract(input: CheckInput): ContractReport {
         const approvedFields = req?.kind === "object" ? req.fields : null;
         const codeFields = codeReq?.kind === "object" ? codeReq.fields : null;
         if (approvedFields || codeFields) checkedSomething = true;
-        else miss(named, call.body.keys.length, current ? `bridge could not read the request it takes from its approved shape (${current.request}) or from the backend code.` : "bridge could not tell from the backend code which request fields it reads, and no approved change describes it.");
+        else miss(named, call.body.keys.length, current ? `changehop could not read the request it takes from its approved shape (${current.request}) or from the backend code.` : "changehop could not tell from the backend code which request fields it reads, and no approved change describes it.");
         for (const k of call.body.keys) {
           const notApproved = approvedFields && !approvedFields.has(k);
           const notRead = codeFields && !codeFields.has(k);
@@ -541,21 +542,21 @@ export function checkContract(input: CheckInput): ContractReport {
   }
 
   if (input.frontendFiles.length === 0) {
-    notChecked.unshift({ reason: "bridge found no frontend code (code files that are not backend), so there were no calls to check. Use --frontend <folder> to point at it." });
+    notChecked.unshift({ reason: "changehop found no frontend code (code files that are not backend), so there were no calls to check. Use --frontend <folder> to point at it." });
   }
   if (routes.length === 0) {
     notChecked.unshift({
       reason:
         input.backendFiles.length === 0
-          ? "bridge found no backend files (code that uses express, fastify, hono or koa-router, or Next.js route files), so no paths or methods were checked. Use --backend <folder> to point at it."
-          : `bridge found no route definitions it can read in ${input.backendFiles.join(", ")}, so no paths or methods were checked.`,
+          ? "changehop found no backend files (code that uses express, fastify, hono or koa-router, or Next.js route files), so no paths or methods were checked. Use --backend <folder> to point at it."
+          : `changehop found no route definitions it can read in ${input.backendFiles.join(", ")}, so no paths or methods were checked.`,
     });
   }
   for (const [endpoint, u] of unverified) {
     const what = u.why.startsWith("Its approved") ? `could not verify ${u.n === 1 ? "1 field read" : `${u.n} field reads`}.` : `could not verify ${u.n === 1 ? "the field it uses" : `the ${u.n} fields it uses`}.`;
     notChecked.push({ reason: `${endpoint}: ${what} ${u.why}` });
   }
-  if (unknownMethod) notChecked.push({ reason: `${unknownMethod === 1 ? "1 call does" : `${unknownMethod} calls do`} not say the method in a way bridge can read, so only the path was checked.` });
+  if (unknownMethod) notChecked.push({ reason: `${unknownMethod === 1 ? "1 call does" : `${unknownMethod} calls do`} not say the method in a way changehop can read, so only the path was checked.` });
   if (offScope.length) {
     notChecked.push({ reason: `${offScope.length === 1 ? "1 call goes" : `${offScope.length} calls go`} to paths no backend route starts with, probably static files or another server: ${offScope.slice(0, 3).join(", ")}${offScope.length > 3 ? ", ..." : ""}.` });
   }

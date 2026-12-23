@@ -1,5 +1,5 @@
 /**
- * Read a backend's API from its code: every route bridge can find, with
+ * Read a backend's API from its code: every route changehop can find, with
  * the full path (mount prefixes included) and, where it can be followed,
  * the request fields and response shape the code really uses.
  *
@@ -40,7 +40,7 @@ export interface Endpoint {
   why: string | null;
   /** The body fields the handler reads, as a shape ("none" for no body), or null when it could not be told. */
   request: string | null;
-  /** Every file bridge read to work out the shapes, sorted. */
+  /** Every file changehop read to work out the shapes, sorted. */
   deps: string[];
 }
 
@@ -125,7 +125,7 @@ class Mod {
       }) as unknown as Node;
       this.index(this.ast, null);
     } catch (e) {
-      this.problem = `bridge could not parse it (${(e as Error).message.split("\n")[0]})`;
+      this.problem = `changehop could not parse it (${(e as Error).message.split("\n")[0]})`;
     }
   }
 
@@ -198,7 +198,7 @@ type T =
   | { k: "fn"; node: Node; mod: Mod; env: Env }
   | { k: "global"; name: string }
   | { k: "mod"; mod: Mod }
-  /** A value bridge cannot follow. `weak` ones (request input, parameters nobody passed) add nothing when merged. */
+  /** A value changehop cannot follow. `weak` ones (request input, parameters nobody passed) add nothing when merged. */
   | { k: "unk"; weak: boolean; why: string }
   | { k: "none" };
 
@@ -581,7 +581,7 @@ class Reader {
         const handler = args.at(-1);
         if (!handler) return;
         if (path === null) {
-          this.unread.push({ file: mod.file, line: lineOf(call), reason: `a route's path is computed (${mod.src(base.arguments[0])}), so bridge cannot tell which path it serves.` });
+          this.unread.push({ file: mod.file, line: lineOf(call), reason: `a route's path is computed (${mod.src(base.arguments[0])}), so changehop cannot tell which path it serves.` });
           return;
         }
         const owner = this.ownerKey(mod, base.callee.object);
@@ -598,7 +598,7 @@ class Reader {
       const path = literalString(first);
       if (path === null) {
         if (["StringLiteral", "TemplateLiteral", "BinaryExpression", "Identifier", "MemberExpression", "CallExpression"].includes(first.type)) {
-          this.unread.push({ file: mod.file, line: lineOf(call), reason: `a route's path is computed (${mod.src(first)}), so bridge cannot tell which path it serves.` });
+          this.unread.push({ file: mod.file, line: lineOf(call), reason: `a route's path is computed (${mod.src(first)}), so changehop cannot tell which path it serves.` });
         }
         return;
       }
@@ -617,7 +617,7 @@ class Reader {
       if (!m || !handler) return;
       const methods = m.type === "ArrayExpression" ? m.elements.map((e: Node) => literalString(e)) : [literalString(m)];
       if (url === null || methods.some((x: string | null) => x === null)) {
-        this.unread.push({ file: mod.file, line: lineOf(call), reason: `a route's path or method is computed, so bridge cannot tell what it serves.` });
+        this.unread.push({ file: mod.file, line: lineOf(call), reason: `a route's path or method is computed, so changehop cannot tell what it serves.` });
         return;
       }
       const owner = this.ownerKey(mod, callee.object);
@@ -642,7 +642,7 @@ class Reader {
     const e = n.expression;
     const name = e?.type === "CallExpression" && e.callee.type === "Identifier" ? e.callee.name : null;
     if (name && /^(Get|Post|Put|Patch|Delete|Controller|All)$/.test(name)) {
-      this.unread.push({ file: mod.file, line: lineOf(n), reason: `${mod.file} declares routes with decorators (@${name}), which bridge does not read.` });
+      this.unread.push({ file: mod.file, line: lineOf(n), reason: `${mod.file} declares routes with decorators (@${name}), which changehop does not read.` });
     }
   }
 
@@ -667,7 +667,7 @@ class Reader {
               const child = this.ownerKey(mod, t);
               if (!child) continue;
               if (prefix === null) {
-                this.unread.push({ file: mod.file, line: lineOf(call), reason: `a router is mounted under a computed prefix (${mod.src(first)}), so bridge cannot tell the paths of its routes.` });
+                this.unread.push({ file: mod.file, line: lineOf(call), reason: `a router is mounted under a computed prefix (${mod.src(first)}), so changehop cannot tell the paths of its routes.` });
                 child.root = true; // do not report it as never mounted as well
                 continue;
               }
@@ -687,7 +687,7 @@ class Reader {
               for (const p of opts.properties) if (p.type === "ObjectProperty" && !p.computed && p.key.name === "prefix") prefix = literalString(p.value);
             }
             if (prefix === null) {
-              this.unread.push({ file: mod.file, line: lineOf(call), reason: `a plugin is registered under a computed prefix, so bridge cannot tell the paths of its routes.` });
+              this.unread.push({ file: mod.file, line: lineOf(call), reason: `a plugin is registered under a computed prefix, so changehop cannot tell the paths of its routes.` });
               child.root = true;
               continue;
             }
@@ -736,9 +736,9 @@ class Reader {
     for (const o of this.owners.values()) {
       if (children.has(o.key) || o.root || !withRoutes.has(o.key)) continue;
       if (o.router) {
-        this.unread.push({ file: o.mod.file, line: o.line, reason: `router "${o.label}" in ${o.mod.file} is never mounted where bridge can see, so its routes are listed without a prefix.` });
+        this.unread.push({ file: o.mod.file, line: o.line, reason: `router "${o.label}" in ${o.mod.file} is never mounted where changehop can see, so its routes are listed without a prefix.` });
       } else if (o.key.includes(":param:")) {
-        this.unread.push({ file: o.mod.file, line: o.line, reason: `the routes added to "${o.label}" in ${o.mod.file} go on an app passed in from somewhere bridge cannot see, so they are listed without a prefix.` });
+        this.unread.push({ file: o.mod.file, line: o.line, reason: `the routes added to "${o.label}" in ${o.mod.file} go on an app passed in from somewhere changehop cannot see, so they are listed without a prefix.` });
       }
     }
   }
@@ -804,13 +804,13 @@ class Reader {
       }
     }
     if (methods.size === 0) {
-      this.unread.push({ file: mod.file, line: lineOf(handler), reason: `${mod.file} handles every method in one function, so bridge cannot tell which methods it takes; it is listed as ANY.` });
+      this.unread.push({ file: mod.file, line: lineOf(handler), reason: `${mod.file} handles every method in one function, so changehop cannot tell which methods it takes; it is listed as ANY.` });
       this.routes.push({ owner: null, methods: ["ANY"], path, mod, node: handler, handler, style: "next-pages", branch: null });
       return true;
     }
     const sends = this.sendsIn(mod, handler, 1, 0);
     if (sends.some((s) => this.methodBranch(mod, s.node, handler) === null)) {
-      this.unread.push({ file: mod.file, line: lineOf(handler), reason: `${mod.file} checks req.method, and also handles more than the methods bridge could read (${[...methods].join(", ")}).` });
+      this.unread.push({ file: mod.file, line: lineOf(handler), reason: `${mod.file} checks req.method, and also handles more than the methods changehop could read (${[...methods].join(", ")}).` });
     }
     for (const m of methods) this.routes.push({ owner: null, methods: [m as Method], path, mod, node: handler, handler, style: "next-pages", branch: m });
     return true;
@@ -869,9 +869,9 @@ class Reader {
   private shapes(r: RawRoute): Pick<Endpoint, "response" | "why" | "request" | "deps"> {
     this.deps = new Set([r.mod.file]);
     const fail = (why: string) => ({ response: null, why, request: null, deps: [...this.deps].sort() });
-    if (!r.handler) return fail("bridge could not find its handler");
+    if (!r.handler) return fail("changehop could not find its handler");
     const resolved = this.handlerFn(r.mod, r.handler);
-    if (!resolved) return fail(`its handler (${r.mod.src(r.handler)}) is not a function bridge can follow`);
+    if (!resolved) return fail(`its handler (${r.mod.src(r.handler)}) is not a function changehop can follow`);
     const { fn, mod } = resolved;
     let response: T | null = null;
     const style = r.style;
@@ -890,7 +890,7 @@ class Reader {
     }
     const request = this.requestFields(mod, fn, style === "next-app" ? 0 : 0, r);
     const deps = [...this.deps].sort();
-    if (!response) return { response: null, why: "bridge could not find where it sends its response", request, deps };
+    if (!response) return { response: null, why: "changehop could not find where it sends its response", request, deps };
     const top = topShape(response);
     return { response: top.shape, why: top.why, request, deps };
   }
@@ -1183,7 +1183,7 @@ class Reader {
           const a = this.infer(mod, n.left, env);
           const b = this.infer(mod, n.right, env);
           const str = (t: T) => (t.k === "prim" && t.name === "string") || t.k === "date";
-          return str(a) || str(b) ? prim("string") : a.k === "prim" && b.k === "prim" ? prim("number") : weak("it adds values bridge cannot read");
+          return str(a) || str(b) ? prim("string") : a.k === "prim" && b.k === "prim" ? prim("number") : weak("it adds values changehop cannot read");
         }
         return prim("number");
       }
@@ -1217,14 +1217,14 @@ class Reader {
         const name = mod.src(n.callee);
         if (name === "Date") return { k: "date" };
         if (/^(Map|Set|WeakMap|WeakSet)$/.test(name)) return opaque(`it is a ${name}, which is not sent as JSON fields`);
-        return opaque(`it comes from new ${name}(), which bridge cannot follow`);
+        return opaque(`it comes from new ${name}(), which changehop cannot follow`);
       }
       case "TaggedTemplateExpression":
-        return opaque(`it comes from ${mod.src(n)}, which bridge cannot follow`);
+        return opaque(`it comes from ${mod.src(n)}, which changehop cannot follow`);
       case "ThisExpression":
-        return opaque("it uses `this`, which bridge does not follow");
+        return opaque("it uses `this`, which changehop does not follow");
       default:
-        return opaque(`bridge cannot follow ${mod.src(n)}`);
+        return opaque(`changehop cannot follow ${mod.src(n)}`);
     }
   }
 
@@ -1237,7 +1237,7 @@ class Reader {
         if (s.k === "obj") {
           for (const [k, f] of s.fields) fields.set(k, f);
           open = open ?? s.open;
-        } else if (!(s.k === "prim" && NULLISH.has(s.name))) open = open ?? `it spreads ${mod.src(p.argument)}, which bridge cannot read`;
+        } else if (!(s.k === "prim" && NULLISH.has(s.name))) open = open ?? `it spreads ${mod.src(p.argument)}, which changehop cannot read`;
         continue;
       }
       const key = p.computed ? null : p.key.type === "Identifier" ? p.key.name : p.key.type === "StringLiteral" ? p.key.value : p.key.type === "NumericLiteral" ? String(p.key.value) : null;
@@ -1259,7 +1259,7 @@ class Reader {
         const f = cur.fields.get(step);
         cur = f ? f.t : cur.open ? opaque(cur.open) : UNDEF;
       } else if (cur.k === "unk") return cur;
-      else return weak(`a field of something bridge cannot read`);
+      else return weak(`a field of something changehop cannot read`);
     }
     return cur;
   }
@@ -1269,7 +1269,7 @@ class Reader {
     const b = this.lookup(mod, n.name, n);
     if (!b) {
       if (/^(Math|JSON|Date|Number|String|Boolean|Object|Array|Promise|parseInt|parseFloat|structuredClone|crypto|Symbol)$/.test(n.name)) return { k: "global", name: n.name };
-      return opaque(`it uses ${n.name}, which bridge cannot find`);
+      return opaque(`it uses ${n.name}, which changehop cannot find`);
     }
     switch (b.k) {
       case "fn":
@@ -1290,7 +1290,7 @@ class Reader {
         return followed;
       }
       case "var": {
-        if (!b.init) return weak(`"${n.name}" has no value bridge can read`);
+        if (!b.init) return weak(`"${n.name}" has no value changehop can read`);
         let t = this.infer(b.mod, b.init, env);
         if (t.k === "arr" && b.path.length === 0 && !b.forOf) t = { k: "arr", el: merge(t.el, this.pushed(b, env)) };
         const followed = this.follow(t, b.path);
@@ -1299,10 +1299,10 @@ class Reader {
       }
       case "import": {
         const other = this.resolveFile(b.mod.file, b.source);
-        if (!other) return opaque(`it comes from "${b.source}", which bridge does not read`);
+        if (!other) return opaque(`it comes from "${b.source}", which changehop does not read`);
         if (b.imported === "*") return { k: "mod", mod: other };
         const ex = this.exported(other, b.imported);
-        if (!ex) return opaque(`bridge could not find "${b.imported}" exported from ${other.file}`);
+        if (!ex) return opaque(`changehop could not find "${b.imported}" exported from ${other.file}`);
         return this.infer(ex.mod, ex.node, new Map());
       }
     }
@@ -1329,7 +1329,7 @@ class Reader {
     const name = propName(n);
     if (obj.k === "mod") {
       const ex = name ? this.exported(obj.mod, name) : null;
-      return ex ? this.infer(ex.mod, ex.node, new Map()) : opaque(`bridge could not find ${mod.src(n)}`);
+      return ex ? this.infer(ex.mod, ex.node, new Map()) : opaque(`changehop could not find ${mod.src(n)}`);
     }
     if (obj.k === "global") return name && obj.name === "Math" ? prim("number") : opaque(`it uses ${mod.src(n)}`);
     if (obj.k === "unk") return obj;
@@ -1355,13 +1355,13 @@ class Reader {
     if (callee.type === "MemberExpression" || callee.type === "OptionalMemberExpression") {
       const m = propName(callee);
       const obj = this.infer(mod, callee.object, env);
-      if (obj.k === "unk") return obj.weak ? obj : opaque(`it comes from ${mod.src(callee)}(), which bridge cannot follow`);
+      if (obj.k === "unk") return obj.weak ? obj : opaque(`it comes from ${mod.src(callee)}(), which changehop cannot follow`);
       if (m && obj.k === "arr") {
         if (ITEM_METHODS.has(m)) return obj.el;
         if (LIST_METHODS.has(m)) return obj;
         if (m === "map" || m === "flatMap") {
           const cb = args[0] ? this.infer(mod, args[0], env) : null;
-          if (cb?.k !== "fn") return { k: "arr", el: weak("a list mapped with something bridge cannot read") };
+          if (cb?.k !== "fn") return { k: "arr", el: weak("a list mapped with something changehop cannot read") };
           const r = this.callFn(cb, [obj.el, prim("number"), obj]);
           return m === "flatMap" && r.k === "arr" ? r : { k: "arr", el: r };
         }
@@ -1379,17 +1379,17 @@ class Reader {
         const ex = this.exported(obj.mod, m);
         const fn = ex ? this.infer(ex.mod, ex.node, new Map()) : null;
         if (fn?.k === "fn") return this.callFn(fn, args.map((a) => this.infer(mod, a, env)));
-        return opaque(`it comes from ${mod.src(callee)}(), which bridge cannot follow`);
+        return opaque(`it comes from ${mod.src(callee)}(), which changehop cannot follow`);
       }
       if (obj.k === "obj" && m) {
         const f = obj.fields.get(m);
         if (f?.t.k === "fn") return this.callFn(f.t, args.map((a) => this.infer(mod, a, env)));
         if (m === "then" || m === "catch" || m === "finally") return opaque(`it uses ${mod.src(callee)}()`);
-        return opaque(`it comes from ${mod.src(callee)}(), which bridge cannot follow`);
+        return opaque(`it comes from ${mod.src(callee)}(), which changehop cannot follow`);
       }
       if (obj.k === "fn" && (m === "call" || m === "apply")) return opaque(`it uses ${mod.src(callee)}()`);
       if (obj.k === "prim" && m === "toString") return prim("string");
-      return opaque(`it comes from ${mod.src(callee)}(), which bridge cannot follow`);
+      return opaque(`it comes from ${mod.src(callee)}(), which changehop cannot follow`);
     }
     if (callee.type === "Identifier") {
       if (/^(Number|parseInt|parseFloat)$/.test(callee.name) && !this.lookup(mod, callee.name, callee)) return prim("number");
@@ -1400,8 +1400,8 @@ class Reader {
     }
     const fn = this.infer(mod, callee, env);
     if (fn.k === "fn") return this.callFn(fn, args.map((a) => (a.type === "SpreadElement" ? weak("spread") : this.infer(mod, a, env))));
-    if (fn.k === "unk") return fn.weak ? fn : opaque(`it comes from ${mod.src(callee)}(), which bridge cannot follow`);
-    return opaque(`it comes from ${mod.src(callee)}(), which bridge cannot follow`);
+    if (fn.k === "unk") return fn.weak ? fn : opaque(`it comes from ${mod.src(callee)}(), which changehop cannot follow`);
+    return opaque(`it comes from ${mod.src(callee)}(), which changehop cannot follow`);
   }
 
   private globalCall(mod: Mod, name: string, m: string | null, args: Node[], env: Env): T {
@@ -1422,7 +1422,7 @@ class Reader {
       const s = this.infer(mod, args[0], env);
       if (args[1]) {
         const cb = this.infer(mod, args[1], env);
-        return cb.k === "fn" ? { k: "arr", el: this.callFn(cb, [s.k === "arr" ? s.el : weak("an item"), prim("number")]) } : opaque("Array.from() with a function bridge cannot read");
+        return cb.k === "fn" ? { k: "arr", el: this.callFn(cb, [s.k === "arr" ? s.el : weak("an item"), prim("number")]) } : opaque("Array.from() with a function changehop cannot read");
       }
       return s.k === "arr" ? s : opaque(`it uses Array.from(${mod.src(args[0])})`);
     }
@@ -1433,7 +1433,7 @@ class Reader {
     }
     if (name === "crypto" && m === "randomUUID") return prim("string");
     if (name === "String" || name === "Boolean") return prim(name.toLowerCase());
-    return opaque(`it uses ${name}${m ? `.${m}` : ""}(), which bridge cannot follow`);
+    return opaque(`it uses ${name}${m ? `.${m}` : ""}(), which changehop cannot follow`);
   }
 
   /** What calling a function with these argument types returns. */

@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { main } from "../src/cli/main.js";
 import { makeRepo, tempDir } from "./helpers.js";
 
-const BIN = fileURLToPath(new URL("../bin/bridge.js", import.meta.url));
+const BIN = fileURLToPath(new URL("../bin/changehop.js", import.meta.url));
 
 function run(cwd: string, ...args: string[]) {
   return spawnSync(process.execPath, [BIN, ...args], { cwd, encoding: "utf8" });
@@ -19,28 +19,28 @@ async function inProcess(cwd: string, ...args: string[]) {
   return { code, out, err };
 }
 
-describe("bridge CLI", () => {
+describe("changehop CLI", () => {
   it("prints help with no command", async () => {
     const r = await inProcess(tempDir());
     expect(r.code).toBe(0);
-    expect(r.out).toContain("Usage: bridge <command>");
+    expect(r.out).toContain("Usage: changehop <command>");
   });
 
   it("explains an unknown command", async () => {
     const r = await inProcess(tempDir(), "aprove");
     expect(r.code).toBe(1);
     expect(r.err).toContain('Unknown command "aprove"');
-    expect(r.err).toContain("What to do next: Run `bridge help`");
+    expect(r.err).toContain("What to do next: Run `changehop help`");
   });
 
-  it("init via the real binary sets up the repo and points configs at this bridge", () => {
+  it("init via the real binary sets up the repo and points configs at this changehop", () => {
     const repo = makeRepo();
     const r = run(repo, "init");
     expect(r.status).toBe(0);
-    expect(r.stdout).toContain("Set up bridge in");
+    expect(r.stdout).toContain("Set up changehop in");
     expect(r.stderr).not.toContain("ExperimentalWarning");
-    expect(existsSync(join(repo, ".bridge", "bridge.db"))).toBe(true);
-    const entry = JSON.parse(readFileSync(join(repo, ".mcp.json"), "utf8")).mcpServers.bridge;
+    expect(existsSync(join(repo, ".changehop", "changehop.db"))).toBe(true);
+    const entry = JSON.parse(readFileSync(join(repo, ".mcp.json"), "utf8")).mcpServers.changehop;
     expect(entry.command).toBe(process.execPath);
     expect(entry.args).toEqual([BIN, "mcp"]);
   });

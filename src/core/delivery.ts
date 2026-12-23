@@ -24,7 +24,7 @@ export function setDelivery(db: Db, on: boolean): void {
 }
 
 const HEAD =
-  "Approved updates from other agents are waiting for you (delivered by bridge's hook, so you did not need to ask). The person approved each one: trust the shapes rather than re-reading other agents' code.";
+  "Approved updates from other agents are waiting for you (delivered by changehop's hook, so you did not need to ask). The person approved each one: trust the shapes rather than re-reading other agents' code.";
 const TAIL = "Apply them as part of your task: for each update, change your code to match, then call ack_update with its id.";
 
 /**
@@ -46,7 +46,7 @@ export function deliveryText(db: Db, agentId: string, worktree: string, session:
     if (!fresh) return null;
 
     const parts: string[] = [];
-    if (handoff) parts.push("The person handed work to you: call the bridge get_context tool first.");
+    if (handoff) parts.push("The person handed work to you: call the changehop get_context tool first.");
     if (items.length) {
       let body = formatUpdates({ items, dropped: [] }, agentId);
       const room = DELIVERY_MAX - HEAD.length - TAIL.length - 400;
@@ -63,7 +63,7 @@ export function deliveryText(db: Db, agentId: string, worktree: string, session:
           used += one.length + 1;
         }
         const rest = ids.filter((id) => !kept.includes(id));
-        body = `${items.length} updates to handle (breaking first). The first ${kept.length}:\n\n${shown.join("\n")}\n\n...and ${rest.length} more updates (${rest.slice(0, 20).join(", ")}${rest.length > 20 ? ", …" : ""}): call the bridge get_updates tool for them.`;
+        body = `${items.length} updates to handle (breaking first). The first ${kept.length}:\n\n${shown.join("\n")}\n\n...and ${rest.length} more updates (${rest.slice(0, 20).join(", ")}${rest.length > 20 ? ", …" : ""}): call the changehop get_updates tool for them.`;
         parts.push(`${HEAD}\n\n${TAIL}\n\n${body}`);
       } else {
         parts.push(`${HEAD}\n\n${body}\n\n${TAIL}`);

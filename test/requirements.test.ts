@@ -18,7 +18,7 @@ import {
 import { TOOLS } from "../src/mcp/server.js";
 import { makeRepo, tempDir } from "./helpers.js";
 
-const launch = { command: process.execPath, args: ["bridge", "mcp"] };
+const launch = { command: process.execPath, args: ["changehop", "mcp"] };
 const change = (summary: string, response: string) => ({
   summary,
   reason: "Profile page.",
@@ -29,7 +29,7 @@ const change = (summary: string, response: string) => ({
 function setup() {
   const repo = makeRepo();
   init({ cwd: repo, env: {}, launch });
-  const db = openDatabase(join(repo, ".bridge", "bridge.db"));
+  const db = openDatabase(join(repo, ".changehop", "changehop.db"));
   const publish = (raw: unknown) => publishChange({ db, agentId: "claude-code", worktree: repo, root: repo }, raw).change;
   return { repo, db, publish };
 }

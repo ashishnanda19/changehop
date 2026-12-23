@@ -115,7 +115,7 @@ function ackState(db: Db, me: string): Map<number, string | null> {
  */
 export function readerView(db: Db, me: string, record: boolean): ReaderView {
   const acks = ackState(db, me);
-  // "Applied" = the reader acknowledged it, or bridge marked it replaced by something the reader acknowledged.
+  // "Applied" = the reader acknowledged it, or changehop marked it replaced by something the reader acknowledged.
   const applied = (seq: number) => acks.has(seq) && acks.get(seq) !== "reverted";
 
   // With an approval passphrase, an approval counts only if its signature holds (approval.ts).
@@ -246,7 +246,7 @@ export function readerView(db: Db, me: string, record: boolean): ReaderView {
 
 export interface NotPickedUp {
   agentId: string;
-  /** When the agent last called a bridge tool; null if it never has. */
+  /** When the agent last called a changehop tool; null if it never has. */
   lastSeenAt: string | null;
   /** Approved updates it has not acknowledged, oldest approval first. */
   items: Array<{ id: string; approvedAt: string; breaking: boolean }>;

@@ -1,5 +1,5 @@
 ---
-name: bridge
+name: changehop
 description: A customs declaration for each change between agents, and the developer's stamp on it.
 colors:
   ground: "#e9eee6"
@@ -109,7 +109,7 @@ components:
     padding: "0.375rem 0.75rem"
 ---
 
-# Design System: bridge
+# Design System: changehop
 
 ## Overview
 
@@ -209,12 +209,12 @@ Square corners everywhere (0 radius, set on buttons and fields too). The form's 
 The stamp is the one shape that is not square to the page. It has a 2px border in its own colour and is turned by -1.5, -3, -4 or 2 degrees. The angle comes from the change number, so a stamp looks the same on every visit.
 
 ### Named Rules
-**The Stamp Means a Person Rule.** A stamp appears only where a person approved or rejected. Changes bridge closed itself (drafts, dropped) get a plain grey mark and the line "No stamp: bridge closed this, not you".
+**The Stamp Means a Person Rule.** A stamp appears only where a person approved or rejected. Changes changehop closed itself (drafts, dropped) get a plain grey mark and the line "No stamp: changehop closed this, not you".
 
 ## Components
 
 ### Top bar
-The customs green band. bridge in 800 weight, then Waiting (n), History, Agents and Requirements, then the repo and branch on the right in small type. Links are Bar Ink 2. The current page is Bar Ink, 700, with a 2px underline. Focus rings turn Bar Ink on the bar.
+The customs green band. changehop in 800 weight, then Waiting (n), History, Agents and Requirements, then the repo and branch on the right in small type. Links are Bar Ink 2. The current page is Bar Ink, 700, with a 2px underline. Focus rings turn Bar Ink on the bar.
 
 ### Declaration
 Form Stock with a 1.5px Ink rule. The head shows the change code, who sent it to whom, when, and "Breaking" in red capitals when it breaks. Below sit the numbered boxes: 1 What changed, 2 Why, 3 For requirement, 4 Net change, 5 What could break, 6 Your decision. Each box has a small capital label with its number in Ink and the label in Ink 2.
@@ -244,7 +244,7 @@ Four equal steps, each with a 3px top rule, a bold step name and a small detail 
 A closed disclosure under the strip. Inside, small capital headings over request and response shapes, net changes, merged drafts, git notes, files and the commit, in Plex Mono on Field White.
 
 ### Marks
-Small inline state words. Cleared is blue, Refused is red, Waiting is Ink with a dashed underline, and closed by bridge is Ink 3 at normal weight.
+Small inline state words. Cleared is blue, Refused is red, Waiting is Ink with a dashed underline, and closed by changehop is Ink 3 at normal weight.
 
 ### Rail, ledger and log
 The rail has two parts with small capital labels: what each agent did last, then recently stamped. The history ledger is a Form Stock table with Ink rules and small capital column heads. The agents log and the requirements list use the same rules and paper.
@@ -264,7 +264,7 @@ The rail has two parts with small capital labels: what each agent did last, then
 - **Don't** add shadows, blur or gradients.
 - **Don't** add a third type size. Use 1rem and 0.8125rem only.
 - **Don't** use monospace outside Show code.
-- **Don't** show a stamp where bridge closed a change by itself.
+- **Don't** show a stamp where changehop closed a change by itself.
 - **Don't** use Stamp Blue or Stamp Red for decoration, or let colour carry meaning alone.
 - **Don't** add cards, tiles, charts or anything that looks like SaaS analytics.
 - **Don't** add JavaScript or inline styles. The CSP forbids them; variation such as stamp tilt is done with classes.

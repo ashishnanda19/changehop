@@ -1,8 +1,9 @@
+import { isDataPath } from "./location.js";
 /**
  * Compare what an agent says it changed with what git says it changed.
  * The result is a list of warnings, never an error: the check is heuristic,
  * and a wrong warning must not stop an agent from publishing. Warnings are
- * shown to the agent at once and to the human in `bridge pending`.
+ * shown to the agent at once and to the human in `changehop pending`.
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -210,7 +211,7 @@ export function checkGit(input: CheckInput): GitCheck {
   } catch (e) {
     const why = (e as Error).message.split("\n")[0];
     return {
-      warnings: [{ kind: "not-checked", message: `bridge could not compare the listed files with git (${why}), so it did not check whether files or endpoints are missing from this change.` }],
+      warnings: [{ kind: "not-checked", message: `changehop could not compare the listed files with git (${why}), so it did not check whether files or endpoints are missing from this change.` }],
       changed: [],
       baseLabel: "",
       baseSeq: null,
@@ -222,7 +223,7 @@ export function checkGit(input: CheckInput): GitCheck {
 
 function check({ db, agentId, worktree, files, endpoints }: CheckInput): GitCheck {
   const base = pickBase(db, agentId, worktree, files, endpoints);
-  const ours = (f: string) => !f.startsWith(".bridge/");
+  const ours = (f: string) => !isDataPath(f);
   // git() throws when git fails, so a failure is reported, never read as "nothing changed".
   const tracked = lines(git(worktree, ["diff", "--name-only", "--no-renames", base.commit])).filter(ours);
   const untracked = new Set(lines(git(worktree, ["ls-files", "--others", "--exclude-standard"])).filter(ours));
@@ -276,7 +277,7 @@ export function readerHasFiles(worktree: string, change: { gitCommit: string | n
     if (change.gitSnapshot && exists(worktree, change.gitSnapshot)) {
       return tryGit(worktree, ["diff", "--quiet", change.gitSnapshot, "--", ...change.files]) !== null;
     }
-    if (!change.gitCommit) return null; // nothing to compare with, so bridge cannot tell
+    if (!change.gitCommit) return null; // nothing to compare with, so changehop cannot tell
     return isAncestor(worktree, change.gitCommit, "HEAD") && !change.gitDirty;
   } catch {
     return null;

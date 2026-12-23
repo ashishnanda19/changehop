@@ -70,7 +70,7 @@ app.listen(3000);`,
     expect(routes(api)).toEqual(["ANY /api/any", "DELETE /api/users/:id", "GET /api/users/:id", "POST /api/cart", "POST /api/hello"]);
     expect(endpoint(api, "GET /api/users/:id").response).toBe("{ id: number; fullName: string }");
     expect(endpoint(api, "POST /api/cart").response).toBe("{ items: Array<unknown> }");
-    expect(api.unread.map((u) => u.reason)).toEqual([expect.stringMatching(/pages\/api\/any\.js handles every method in one function/), expect.stringMatching(/pages\/api\/hello\.ts.*handles more than the methods bridge could read/)]);
+    expect(api.unread.map((u) => u.reason)).toEqual([expect.stringMatching(/pages\/api\/any\.js handles every method in one function/), expect.stringMatching(/pages\/api\/hello\.ts.*handles more than the methods changehop could read/)]);
   });
 
   it("lists what it cannot read", () => {

@@ -11,7 +11,7 @@ import { init } from "../src/core/init.js";
 import { setCommand } from "../src/core/projectcmds.js";
 import { git, makeRepo, writeFile } from "./helpers.js";
 
-export const BIN = fileURLToPath(new URL("../bin/bridge.js", import.meta.url));
+export const BIN = fileURLToPath(new URL("../bin/changehop.js", import.meta.url));
 export const launch = { command: process.execPath, args: [BIN, "mcp"] };
 
 export const FAKE = `#!/usr/bin/env node
@@ -21,7 +21,7 @@ if (args[0] === "auth") {
   console.log(JSON.stringify({ loggedIn: true, authMethod: process.env.FAKE_AUTH || "api_key", email: "someone@example.com" }));
   process.exit(0);
 }
-fs.writeFileSync(process.env.FAKE_LOG, JSON.stringify({ args, cwd: process.cwd(), bridgeVars: Object.keys(process.env).filter((k) => k.startsWith("BRIDGE_")) }));
+fs.writeFileSync(process.env.FAKE_LOG, JSON.stringify({ args, cwd: process.cwd(), bridgeVars: Object.keys(process.env).filter((k) => k.startsWith("CHANGEHOP_")) }));
 const finish = () => {
   if (process.env.FAKE_EDIT !== "no") {
     const f = "frontend/app.js";
@@ -46,25 +46,25 @@ export function setup(opts: { approve?: boolean; publish?: boolean } = {}) {
   git(repo, "add", "-A");
   git(repo, "commit", "-q", "-m", "app");
   init({ cwd: repo, env: {}, launch });
-  const db = openDatabase(join(repo, ".bridge", "bridge.db"));
+  const db = openDatabase(join(repo, ".changehop", "changehop.db"));
   // Cursor changes the backend (uncommitted) and publishes; the person approves.
   writeFile(join(repo, "backend/app.js"), readFileSync(join(repo, "backend/app.js"), "utf8").replace("name:", "fullName:"));
   const c = opts.publish === false ? null : publishChange({ db, agentId: "cursor", worktree: repo, root: repo }, RENAME).change;
   if (c && opts.approve !== false) approveChange(db, c.seq);
   setCommand(db, { kind: "test", folder: "", command: "grep -q u.fullName frontend/app.js && grep -q fullName backend/app.js", timeoutSec: 60 });
 
-  const tools = mkdtempSync(join(tmpdir(), "bridge-fake-"));
+  const tools = mkdtempSync(join(tmpdir(), "changehop-fake-"));
   mkdirSync(join(tools, "bin"));
   writeFileSync(join(tools, "bin", "claude"), FAKE);
   chmodSync(join(tools, "bin", "claude"), 0o755);
   const home = join(tools, "home");
   mkdirSync(home);
   const log = join(tools, "log.json");
-  const env = { PATH: `${join(tools, "bin")}:${process.env.PATH}`, HOME: home, FAKE_LOG: log, BRIDGE_NOTIFY_COMMAND: "true" };
+  const env = { PATH: `${join(tools, "bin")}:${process.env.PATH}`, HOME: home, FAKE_LOG: log, CHANGEHOP_NOTIFY_COMMAND: "true" };
   return { repo, db, env, home, log, change: c };
 }
 
-export async function bridge(repo: string, args: string[], env: Record<string, string>, answers: string[] = []) {
+export async function changehop(repo: string, args: string[], env: Record<string, string>, answers: string[] = []) {
   let out = "";
   const queue = [...answers];
   const io: Io = { cwd: repo, env, interactive: true, terminalInput: true, color: false, out: (t) => (out += t), err: (t) => (out += t), ask: async (q: string) => { out += q; return queue.shift() ?? "n"; } };

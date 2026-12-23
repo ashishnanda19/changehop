@@ -1,5 +1,5 @@
 /**
- * Every error bridge shows to a person or an agent says what went wrong
+ * Every error changehop shows to a person or an agent says what went wrong
  * and what to do next. Throw BridgeError for anything expected.
  */
 export class BridgeError extends Error {
@@ -20,6 +20,6 @@ export function describeError(err: unknown): string {
   const detail = err instanceof Error ? err.message : String(err);
   return (
     `Unexpected error: ${detail}\n` +
-    "What to do next: run the command again; if it keeps failing, run it with BRIDGE_DEBUG=1 and report the output."
+    "What to do next: run the command again; if it keeps failing, run it with CHANGEHOP_DEBUG=1 and report the output."
   );
 }

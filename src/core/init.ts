@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { captureEnabled } from "./work.js";
 import { deliveryEnabled } from "./delivery.js";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { ADAPTERS, type AgentAdapter } from "../adapters/index.js";
 import { upsertSection } from "../adapters/text-files.js";
 import type { FileChange } from "../adapters/types.js";
@@ -9,15 +9,18 @@ import { BridgeError } from "./errors.js";
 import { GUIDANCE_BODY, GUIDANCE_TITLE } from "./guidance.js";
 import { listAgents, registerAgent } from "./agents.js";
 import { openDatabase } from "./db.js";
-import { findMainRoot, findWorktree, BRIDGE_DIR, DB_FILE, type LocationEnv } from "./location.js";
+import { CHANGEHOP_DIR, dataDirOf, findMainRoot, findWorktree, type LocationEnv } from "./location.js";
 import { defaultLaunch, type LaunchCommand } from "./self.js";
 import { hasFullSnapshot, takeSnapshot } from "./unpublished.js";
+import { rememberProject } from "./install.js";
 
 export interface InitOptions {
   cwd: string;
   env?: LocationEnv;
   launch?: LaunchCommand;
   adapters?: readonly AgentAdapter[];
+  /** Add the folder to the list `changehop uninstall` works through (default true; runs' worktrees are not). */
+  remember?: boolean;
 }
 
 export interface InitResult {
@@ -30,40 +33,42 @@ export interface InitResult {
   adapters: readonly AgentAdapter[];
 }
 
-const IGNORE_LINE = `${BRIDGE_DIR}/`;
-
-/** Make sure the root .gitignore ignores the .bridge folder. */
-export function ensureGitignored(root: string): FileChange {
+/** Make sure the root .gitignore ignores the data folder (.changehop, or .bridge in a project bridge set up). */
+export function ensureGitignored(root: string, dirName: string = CHANGEHOP_DIR): FileChange {
+  const IGNORE_LINE = `${dirName}/`;
+  const CHANGEHOP_DIR_NAME = dirName;
   const file = join(root, ".gitignore");
   if (!existsSync(file)) {
-    writeFileSync(file, `# bridge (local agent updates database)\n${IGNORE_LINE}\n`);
+    writeFileSync(file, `# changehop (local agent updates database)\n${IGNORE_LINE}\n`);
     return { path: file, action: "created" };
   }
   const text = readFileSync(file, "utf8");
   const already = text
     .split(/\r?\n/)
     .map((l) => l.trim())
-    .some((l) => l === IGNORE_LINE || l === BRIDGE_DIR || l === `/${BRIDGE_DIR}` || l === `/${IGNORE_LINE}`);
+    .some((l) => l === IGNORE_LINE || l === CHANGEHOP_DIR_NAME || l === `/${CHANGEHOP_DIR_NAME}` || l === `/${IGNORE_LINE}`);
   if (already) return { path: file, action: "unchanged" };
   const sep = text === "" || text.endsWith("\n") ? "" : "\n";
-  writeFileSync(file, `${text}${sep}\n# bridge (local agent updates database)\n${IGNORE_LINE}\n`);
+  writeFileSync(file, `${text}${sep}\n# changehop (local agent updates database)\n${IGNORE_LINE}\n`);
   return { path: file, action: "updated" };
 }
 
 /**
- * Set bridge up for the repository that contains `cwd`. Safe to run again:
- * it keeps existing data and only rewrites bridge's own config entries.
+ * Set changehop up for the repository that contains `cwd`. Safe to run again:
+ * it keeps existing data and only rewrites changehop's own config entries.
  */
 export function init(options: InitOptions): InitResult {
   const env = options.env ?? process.env;
   const launch = options.launch ?? defaultLaunch();
 
   const worktree = findWorktree(options.cwd);
-  const root = env.BRIDGE_ROOT ? env.BRIDGE_ROOT : findMainRoot(worktree);
-  const dbPath = join(root, BRIDGE_DIR, DB_FILE);
+  const root = env.CHANGEHOP_ROOT ? env.CHANGEHOP_ROOT : findMainRoot(worktree);
+  // A project bridge set up keeps its data in .bridge (see location.ts).
+  const data = dataDirOf(root);
+  const dbPath = data.dbPath;
 
   // Ignore the folder before creating it, so it never shows up in git status.
-  const gitignore = ensureGitignored(root);
+  const gitignore = ensureGitignored(root, basename(data.dir));
 
   const databaseCreated = !existsSync(dbPath);
   let capture = false;
@@ -85,16 +90,18 @@ export function init(options: InitOptions): InitResult {
   }
 
   const files = adapters.flatMap((adapter) => adapter.install({ worktree, launch }));
-  // Prompt and edit hooks only once the person said yes (`bridge capture on`), for example in a new worktree.
+  // Prompt and edit hooks only once the person said yes (`changehop capture on`), for example in a new worktree.
   if (capture) for (const adapter of adapters) files.push(...(adapter.capture?.install({ worktree, launch }) ?? []));
   // Approved updates handed to each agent at session and task start, unless the person turned delivery off.
   if (deliver) for (const adapter of adapters) files.push(...(adapter.deliver?.install({ worktree, launch }) ?? []));
-  return { root, worktree, dbPath, databaseCreated, gitignore, files: oncePerFile(files), adapters };
+  // So `changehop uninstall` can find every folder it set up.
+  if (options.remember !== false) rememberProject({ ...process.env, ...(options.env as Record<string, string | undefined>) }, worktree, root);
+  return { root, worktree, dbPath, databaseCreated, gitignore, files: oncePerFile(files).filter((f) => f.action !== "unchanged" || existsSync(f.path)), adapters };
 }
 
 /** One line per file: several hooks may write the same file ("created" wins, then "updated"). */
 function oncePerFile(files: FileChange[]): FileChange[] {
-  const rank = { created: 2, updated: 1, unchanged: 0 } as const;
+  const rank = { created: 3, removed: 2, updated: 1, unchanged: 0 } as const;
   const byPath = new Map<string, FileChange>();
   for (const f of files) {
     const at = byPath.get(f.path);
@@ -112,7 +119,7 @@ export interface ConnectOptions {
   launch?: LaunchCommand;
   id: string;
   name?: string | undefined;
-  /** Write bridge's rules into AGENTS.md (default true). */
+  /** Write changehop's rules into AGENTS.md (default true). */
   rules?: boolean;
 }
 
@@ -128,21 +135,21 @@ export interface ConnectResult {
 /**
  * Set up an MCP agent that has no adapter: register its id and write the
  * rules to AGENTS.md. Its MCP settings are the person's to paste, since
- * bridge does not know where they live; the caller prints them.
+ * changehop does not know where they live; the caller prints them.
  */
 export function connectAgent(options: ConnectOptions): ConnectResult {
   const id = options.id;
   if (!AGENT_ID.test(id)) {
     throw new BridgeError(
       `"${id}" cannot be an agent id: use 2 to 32 lowercase letters, digits and dashes, starting with a letter or digit.`,
-      "For example: bridge connect my-agent --name \"My Agent\".",
+      "For example: changehop connect my-agent --name \"My Agent\".",
     );
   }
   if (ADAPTERS.some((a) => a.id === id)) {
-    throw new BridgeError(`bridge has an adapter for "${id}", which sets up more than \`bridge connect\` can (its hooks, for example).`, `Use \`bridge init --agents ${id}\`.`);
+    throw new BridgeError(`changehop has an adapter for "${id}", which sets up more than \`changehop connect\` can (its hooks, for example).`, `Use \`changehop init --agents ${id}\`.`);
   }
   const name = options.name?.trim() || id;
-  if (name.length > 40 || /[\r\n]/.test(name)) throw new BridgeError("The name must be one line of at most 40 characters.", `For example: bridge connect ${id} --name "My Agent".`);
+  if (name.length > 40 || /[\r\n]/.test(name)) throw new BridgeError("The name must be one line of at most 40 characters.", `For example: changehop connect ${id} --name "My Agent".`);
   const launch = options.launch ?? defaultLaunch();
   const base = init({ cwd: options.cwd, ...(options.env ? { env: options.env } : {}), launch, adapters: [] });
   const db = openDatabase(base.dbPath);

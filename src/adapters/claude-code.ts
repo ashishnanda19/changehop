@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { removeFiles } from "./remove.js";
 import { GUIDANCE_BODY, GUIDANCE_TITLE } from "../core/guidance.js";
 import { CAPTURE_HOOK_TIMEOUT, hookCommand, isBridgeHook, listAt, objectAt, setKey, STOP_HOOK_TIMEOUT, stopHookCommand, str, updateJsonFile, withGroup } from "./hooks.js";
 import { upsertMcpServer } from "./json-config.js";
@@ -17,8 +18,8 @@ export const claudeCode: AgentAdapter = {
       // Source: https://code.claude.com/docs/en/mcp (checked 2026-12-22).
       upsertMcpServer(
         join(worktree, ".mcp.json"),
-        "bridge",
-        { type: "stdio", ...launch, env: { BRIDGE_AGENT: "claude-code", BRIDGE_WORKTREE: worktree } },
+        "changehop",
+        { type: "stdio", ...launch, env: { CHANGEHOP_AGENT: "claude-code", CHANGEHOP_WORKTREE: worktree } },
         worktree,
       ),
       // Project instructions: ./CLAUDE.md is loaded at launch. HTML comments are
@@ -42,9 +43,10 @@ export const claudeCode: AgentAdapter = {
       }),
     ];
   },
+  remove: (worktree) => removeFiles(worktree, { json: [".mcp.json", ".claude/settings.local.json"], sections: ["CLAUDE.md"] }),
   // Stop input has stop_hook_active (true while continuing because of a
   // Stop hook); {"decision": "block", "reason"} makes Claude go on.
-  // Capture (only after `bridge capture on`): UserPromptSubmit has `prompt`
+  // Capture (only after `changehop capture on`): UserPromptSubmit has `prompt`
   // and `session_id`, no matcher, and adds context with
   // hookSpecificOutput.additionalContext. PostToolUse with a tool-name
   // matcher; Write and Edit give tool_input.file_path (always absolute).
@@ -114,8 +116,8 @@ export const claudeCode: AgentAdapter = {
   // CLAUDECODE=1 in the shells it runs commands in.
   // Source: https://code.claude.com/docs/en/mcp and /settings (checked 2026-12-22).
   projectDir: (env) => env.CLAUDE_PROJECT_DIR,
-  // Running Claude Code by itself (`bridge run`): `claude -p` with JSON
-  // output, edits allowed without prompts (acceptEdits), bridge's MCP server
+  // Running Claude Code by itself (`changehop run`): `claude -p` with JSON
+  // output, edits allowed without prompts (acceptEdits), changehop's MCP server
   // from the worktree's .mcp.json only, and a spending cap.
   // Flags checked against `claude --help` 2.1.350 and
   // https://code.claude.com/docs/en/headless (2026-12-23).
@@ -137,7 +139,7 @@ export const claudeCode: AgentAdapter = {
       return {
         ok: false,
         kind: said,
-        why: `Claude Code is signed in with ${said}. bridge starts Claude Code only with an API key, because Anthropic's terms do not let third-party tools route work through subscription logins. Set ANTHROPIC_API_KEY in the terminal you run bridge from (API usage is billed to that key), then try again.`,
+        why: `Claude Code is signed in with ${said}. changehop starts Claude Code only with an API key, because Anthropic's terms do not let third-party tools route work through subscription logins. Set ANTHROPIC_API_KEY in the terminal you run changehop from (API usage is billed to that key), then try again.`,
       };
     },
     args: (ctx) => [
@@ -148,7 +150,7 @@ export const claudeCode: AgentAdapter = {
       "--permission-mode",
       "acceptEdits",
       "--allowedTools",
-      "mcp__bridge",
+      "mcp__changehop",
       "--mcp-config",
       join(ctx.worktree, ".mcp.json"),
       "--strict-mcp-config",
@@ -170,7 +172,7 @@ export const claudeCode: AgentAdapter = {
     costNote: ({ budgetUsd }) =>
       `Claude Code runs on your API key: it is billed as API usage, capped at $${budgetUsd.toFixed(2)} for this run (--max-budget-usd; the cap is an estimate and a run can pass it a little).`,
     termsNote:
-      "Anthropic's docs describe `claude -p` for scripts and CI. Their terms do not let third-party tools route work through Pro, Max or Ultra logins, so bridge runs Claude Code only with an API key (checked 2026-12-23).",
+      "Anthropic's docs describe `claude -p` for scripts and CI. Their terms do not let third-party tools route work through Pro, Max or Ultra logins, so changehop runs Claude Code only with an API key (checked 2026-12-23).",
     powersNote: "Claude Code may edit files in the worktree without asking. Other commands it wants to run are refused, since nobody is there to approve them.",
   },
   // Project skills: .claude/skills/<name>/SKILL.md.
@@ -178,8 +180,8 @@ export const claudeCode: AgentAdapter = {
   skills: { install: ".claude/skills", reads: [".claude/skills"] },
   isAgentShell: (env) => env.CLAUDECODE === "1",
   afterInstall: [
-    "Run `claude` in this folder and approve the \"bridge\" server when it asks (check with `claude mcp list`).",
-    "Ask it: \"call the bridge ping tool\".",
+    "Run `claude` in this folder and approve the \"changehop\" server when it asks (check with `claude mcp list`).",
+    "Ask it: \"call the changehop ping tool\".",
   ],
 };
 

@@ -11,7 +11,7 @@ describe("resolveLocation", () => {
     const loc = resolveLocation(repo, {});
     expect(loc.worktree).toBe(repo);
     expect(loc.root).toBe(repo);
-    expect(loc.dbPath).toBe(join(repo, ".bridge", "bridge.db"));
+    expect(loc.dbPath).toBe(join(repo, ".changehop", "changehop.db"));
   });
 
   it("finds the top level from a subfolder", () => {
@@ -27,13 +27,13 @@ describe("resolveLocation", () => {
     const loc = resolveLocation(wt, {});
     expect(loc.worktree).toBe(wt);
     expect(loc.root).toBe(repo);
-    expect(loc.dbPath).toBe(join(repo, ".bridge", "bridge.db"));
+    expect(loc.dbPath).toBe(join(repo, ".changehop", "changehop.db"));
   });
 
-  it("prefers BRIDGE_WORKTREE over the current folder", () => {
+  it("prefers CHANGEHOP_WORKTREE over the current folder", () => {
     const repo = makeRepo();
     const elsewhere = tempDir();
-    expect(resolveLocation(elsewhere, { BRIDGE_WORKTREE: repo }).worktree).toBe(repo);
+    expect(resolveLocation(elsewhere, { CHANGEHOP_WORKTREE: repo }).worktree).toBe(repo);
   });
 
   it("falls back to a folder the agent names (an adapter hint), then cwd", () => {
@@ -42,10 +42,10 @@ describe("resolveLocation", () => {
     expect(resolveLocation(repo, {}, ["/no/such/folder"]).worktree).toBe(repo);
   });
 
-  it("lets BRIDGE_ROOT override the database location", () => {
+  it("lets CHANGEHOP_ROOT override the database location", () => {
     const repo = makeRepo();
     const root = tempDir();
-    expect(resolveLocation(repo, { BRIDGE_ROOT: root }).root).toBe(root);
+    expect(resolveLocation(repo, { CHANGEHOP_ROOT: root }).root).toBe(root);
   });
 
   it("explains what to do outside a git repo", () => {
@@ -54,7 +54,7 @@ describe("resolveLocation", () => {
     expect(() => resolveLocation(dir, {})).toThrow(/git init/);
   });
 
-  it("explains what to do when BRIDGE_WORKTREE no longer exists", () => {
-    expect(() => resolveLocation(tempDir(), { BRIDGE_WORKTREE: "/no/such/folder" })).toThrow(/bridge init/);
+  it("explains what to do when CHANGEHOP_WORKTREE no longer exists", () => {
+    expect(() => resolveLocation(tempDir(), { CHANGEHOP_WORKTREE: "/no/such/folder" })).toThrow(/changehop init/);
   });
 });

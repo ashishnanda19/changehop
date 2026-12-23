@@ -18,7 +18,7 @@ const S3 = "{ id: number; fullName: string; email: string; avatarUrl: string; cr
 
 function setup() {
   const repo = makeRepo();
-  const db = openDatabase(join(repo, ".bridge", "bridge.db"), { create: true });
+  const db = openDatabase(join(repo, ".changehop", "changehop.db"), { create: true });
   registerAgent(db, "claude-code", "Claude Code");
   registerAgent(db, "cursor", "Cursor");
   let n = 0;

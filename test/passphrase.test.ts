@@ -11,13 +11,13 @@ import { init } from "../src/core/init.js";
 import { listUpdates } from "../src/core/updates.js";
 import { makeRepo } from "./helpers.js";
 
-const launch = { command: process.execPath, args: ["bridge", "mcp"] };
+const launch = { command: process.execPath, args: ["changehop", "mcp"] };
 const PASS = "correct horse battery";
 
 function setup() {
   const repo = makeRepo();
   init({ cwd: repo, env: {}, launch });
-  const db = openDatabase(join(repo, ".bridge", "bridge.db"));
+  const db = openDatabase(join(repo, ".changehop", "changehop.db"));
   let n = 0;
   const publish = () =>
     publishChange(

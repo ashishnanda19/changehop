@@ -42,7 +42,7 @@ export function markSeen(db: Db, id: string): void {
 }
 
 /**
- * Check the BRIDGE_AGENT value an MCP server was started with. A typo here
+ * Check the CHANGEHOP_AGENT value an MCP server was started with. A typo here
  * would silently create a second identity that never gets updates, so an
  * unknown or missing name is always an error.
  */
@@ -52,8 +52,8 @@ export function resolveAgent(db: Db, name: string | undefined): AgentRecord {
 
   if (!name || name.trim() === "") {
     throw new BridgeError(
-      "BRIDGE_AGENT is not set, so bridge does not know which agent is calling.",
-      `Run \`bridge init\` in the repository to rewrite the agent configs, or add "BRIDGE_AGENT" to the env of the bridge server in your MCP config. Known agents: ${knownList}.`,
+      "CHANGEHOP_AGENT is not set, so changehop does not know which agent is calling.",
+      `Run \`changehop init\` in the repository to rewrite the agent configs, or add "CHANGEHOP_AGENT" to the env of the changehop server in your MCP config. Known agents: ${knownList}.`,
     );
   }
   const match = known.find((a) => a.id === name);
@@ -61,8 +61,8 @@ export function resolveAgent(db: Db, name: string | undefined): AgentRecord {
     const caseOnly = known.find((a) => a.id.toLowerCase() === name.toLowerCase());
     const hint = caseOnly ? ` Did you mean "${caseOnly.id}"? Names are case-sensitive.` : "";
     throw new BridgeError(
-      `BRIDGE_AGENT is "${name}", which is not a registered agent.${hint}`,
-      `Set BRIDGE_AGENT to one of: ${knownList}, in the env of the bridge server in your MCP config. Running \`bridge init\` rewrites the configs for you.`,
+      `CHANGEHOP_AGENT is "${name}", which is not a registered agent.${hint}`,
+      `Set CHANGEHOP_AGENT to one of: ${knownList}, in the env of the changehop server in your MCP config. Running \`changehop init\` rewrites the configs for you.`,
     );
   }
   return match;

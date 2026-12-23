@@ -1,4 +1,4 @@
-// Phase 1, item 9: places where bridge stayed quiet, or said all was well, without having checked (DECISIONS #125).
+// Phase 1, item 9: places where changehop stayed quiet, or said all was well, without having checked (DECISIONS #125).
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -15,39 +15,39 @@ import { startDashboard } from "../src/dashboard/server.js";
 import { request } from "node:http";
 import { makeRepo, tempDir, writeFile } from "./helpers.js";
 
-const launch = { command: process.execPath, args: ["bridge", "mcp"] };
+const launch = { command: process.execPath, args: ["changehop", "mcp"] };
 const change = { summary: "Users get a nickname.", reason: "Test.", files: ["README.md"], endpoints: [{ method: "GET", path: "/api/users", request_shape: "none", response_shape: "{ nickname: string }", breaking: false }] };
 
 function setup() {
   const repo = makeRepo();
   init({ cwd: repo, env: {}, launch });
-  const db = openDatabase(join(repo, ".bridge", "bridge.db"));
+  const db = openDatabase(join(repo, ".changehop", "changehop.db"));
   const publish = (raw: unknown = change) => publishChange({ db, agentId: "claude-code", worktree: repo, root: repo }, raw);
   return { repo, db, publish };
 }
 
-describe("audit: bridge says when it did not check", () => {
+describe("audit: changehop says when it did not check", () => {
   it("the git check says it could not run, instead of returning no warnings", () => {
     const { db } = setup();
-    const notGit = tempDir("bridge-not-git-");
+    const notGit = tempDir("changehop-not-git-");
     const r = checkGit({ db, agentId: "claude-code", worktree: notGit, files: ["a.js"], endpoints: [] });
     expect(r.warnings.map((w) => w.kind)).toEqual(["not-checked"]);
-    expect(r.warnings[0]!.message).toMatch(/^bridge could not compare the listed files with git \(.+\), so it did not check whether files or endpoints are missing from this change\.$/);
+    expect(r.warnings[0]!.message).toMatch(/^changehop could not compare the listed files with git \(.+\), so it did not check whether files or endpoints are missing from this change\.$/);
   });
 
-  it("a broken bridge.config.json is a publish warning, not silence", () => {
+  it("a broken changehop.config.json is a publish warning, not silence", () => {
     const { repo, publish } = setup();
-    writeFileSync(join(repo, "bridge.config.json"), "{ nope");
+    writeFileSync(join(repo, "changehop.config.json"), "{ nope");
     const warnings = publish().change.warnings;
-    expect(warnings).toContainEqual({ kind: "not-checked", message: expect.stringMatching(/^bridge\.config\.json is not valid JSON .*Lanes were not checked for this change\.$/) });
+    expect(warnings).toContainEqual({ kind: "not-checked", message: expect.stringMatching(/^changehop\.config\.json is not valid JSON .*Lanes were not checked for this change\.$/) });
   });
 
-  it("an .env file bridge cannot read is a publish warning", () => {
+  it("an .env file changehop cannot read is a publish warning", () => {
     const { repo, publish } = setup();
     writeFileSync(join(repo, ".env"), "API_KEY=abc123abc123\n");
     chmodSync(join(repo, ".env"), 0o000);
     try {
-      expect(publish().change.warnings).toContainEqual({ kind: "not-checked", message: "bridge could not read .env, so this change was not checked against the values in it." });
+      expect(publish().change.warnings).toContainEqual({ kind: "not-checked", message: "changehop could not read .env, so this change was not checked against the values in it." });
     } finally {
       chmodSync(join(repo, ".env"), 0o600);
     }
@@ -59,7 +59,7 @@ describe("audit: bridge says when it did not check", () => {
     chmodSync(join(repo, "server.js"), 0o000);
     try {
       const warnings = publish().change.warnings;
-      expect(warnings).toContainEqual({ kind: "not-checked", message: expect.stringMatching(/^bridge could not read the backend code \(.+\) to record the API at this publish, so `bridge pending` and `bridge check` may still list these endpoints as unpublished\.$/) });
+      expect(warnings).toContainEqual({ kind: "not-checked", message: expect.stringMatching(/^changehop could not read the backend code \(.+\) to record the API at this publish, so `changehop pending` and `changehop check` may still list these endpoints as unpublished\.$/) });
     } finally {
       chmodSync(join(repo, "server.js"), 0o644);
     }
@@ -69,12 +69,12 @@ describe("audit: bridge says when it did not check", () => {
     const { db, publish } = setup();
     const c = publish().change;
     approveChange(db, c.seq);
-    expect(readerHasFiles(tempDir("bridge-not-git-"), { ...c, gitSnapshot: null, gitCommit: null })).toBeNull();
+    expect(readerHasFiles(tempDir("changehop-not-git-"), { ...c, gitSnapshot: null, gitCommit: null })).toBeNull();
     const text = formatUpdates(getUpdates(db, "cursor"), "cursor", () => null);
-    expect(text).toContain("bridge could not tell whether your checkout has these files as published, so do not rely on them; the shapes above are complete.");
+    expect(text).toContain("changehop could not tell whether your checkout has these files as published, so do not rely on them; the shapes above are complete.");
   });
 
-  it("`bridge log` with no changes at all says so, not \"No changes match\"", async () => {
+  it("`changehop log` with no changes at all says so, not \"No changes match\"", async () => {
     const { repo } = setup();
     let out = "";
     await main(["log"], { cwd: repo, env: {}, interactive: true, color: false, out: (t) => (out += t), err: (t) => (out += t) });
@@ -82,14 +82,14 @@ describe("audit: bridge says when it did not check", () => {
     expect(out).not.toContain("No changes match.");
   });
 
-  it("a skill source folder bridge cannot read is listed as skipped", () => {
-    const source = tempDir("bridge-skill-src-");
+  it("a skill source folder changehop cannot read is listed as skipped", () => {
+    const source = tempDir("changehop-skill-src-");
     mkdirSync(join(source, "locked"));
     writeFileSync(join(source, "locked", "x.md"), "x");
     chmodSync(join(source, "locked"), 0o000);
     try {
       const found = findSkills(source, { seq: 1, location: source, kind: "folder", addedAt: "", fetchedAt: null, commit: null });
-      expect(found.filter((s) => !isSkill(s))).toContainEqual(expect.objectContaining({ pathInSource: "locked", reason: expect.stringMatching(/^bridge could not read this folder/) }));
+      expect(found.filter((s) => !isSkill(s))).toContainEqual(expect.objectContaining({ pathInSource: "locked", reason: expect.stringMatching(/^changehop could not read this folder/) }));
     } finally {
       chmodSync(join(source, "locked"), 0o755);
     }
@@ -114,7 +114,7 @@ describe("audit: bridge says when it did not check", () => {
       const url = new URL(d.url);
       const { cookie } = await get(url.pathname + url.search);
       const page = (await get("/agents", cookie)).body;
-      expect(page).toContain("bridge could not read the skill folders");
+      expect(page).toContain("changehop could not read the skill folders");
     } finally {
       await d.close();
     }

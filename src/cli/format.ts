@@ -76,36 +76,36 @@ export interface PendingContext {
   net: Map<number, NetEndpoint[]>;
   names: Names;
   now?: number;
-  /** bridge.config.json is broken: lanes are not being checked. */
+  /** changehop.config.json is broken: lanes are not being checked. */
   lanesError?: string | null;
-  /** For changes with files bridge cannot read: the person's commands on that code. */
+  /** For changes with files changehop cannot read: the person's commands on that code. */
   verified?: Map<number, VerifyNote | null>;
-  /** In automatic mode: why bridge left each change for the person. */
+  /** In automatic mode: why changehop left each change for the person. */
   asked?: Map<number, string>;
 }
 
-/** `bridge check`: the code bridge did not read, and what covers it. */
+/** `changehop check`: the code changehop did not read, and what covers it. */
 export function unreadLine(c: CodeCoverage): string {
   const n = c.files.length;
   const top = [...new Set(c.files.map((f) => (f.includes("/") ? `${f.split("/")[0]}/` : "the top folder")))].sort();
   const what = c.languages.includes(" and ") ? `${n} files in ${c.languages}` : `${n} ${c.languages} ${n === 1 ? "file" : "files"}`;
   const it = n === 1 ? "it" : "them";
-  const parts = [`bridge reads JavaScript and TypeScript only. Not read: ${what} (${top.join(", ")}).`];
-  if (c.covering.length) parts.push(`Your commands cover ${c.uncoveredFolders.length ? "some of them" : it}: ${c.covering.map(commandLabel).join(", ")}. Run \`bridge verify\` to run them.`);
-  if (c.uncoveredFolders.length) parts.push(`No command covers ${c.uncoveredFolders.map(folderText).join(", ")}, so bridge could not verify ${it}.`);
+  const parts = [`changehop reads JavaScript and TypeScript only. Not read: ${what} (${top.join(", ")}).`];
+  if (c.covering.length) parts.push(`Your commands cover ${c.uncoveredFolders.length ? "some of them" : it}: ${c.covering.map(commandLabel).join(", ")}. Run \`changehop verify\` to run them.`);
+  if (c.uncoveredFolders.length) parts.push(`No command covers ${c.uncoveredFolders.map(folderText).join(", ")}, so changehop could not verify ${it}.`);
   return parts.join(" ");
 }
 
-/** One line on code bridge cannot read: what covers it, and whether it ran on this code. */
+/** One line on code changehop cannot read: what covers it, and whether it ran on this code. */
 export function verifyLine(note: VerifyNote, now?: number): string {
   const { coverage, run } = note;
   const shown = coverage.files.slice(0, 3).join(", ") + (coverage.files.length > 3 ? `, and ${coverage.files.length - 3} more` : "");
-  const parts = [`bridge cannot read ${coverage.languages} (${shown}).`];
+  const parts = [`changehop cannot read ${coverage.languages} (${shown}).`];
   if (coverage.uncoveredFolders.length) {
-    parts.push(`No command covers ${coverage.uncoveredFolders.map(folderText).join(", ")}, so bridge could not verify ${coverage.files.length === 1 ? "it" : "them"}.`);
+    parts.push(`No command covers ${coverage.uncoveredFolders.map(folderText).join(", ")}, so changehop could not verify ${coverage.files.length === 1 ? "it" : "them"}.`);
   }
   if (coverage.covering.length) {
-    if (!run) parts.push("Your commands have not run on this code yet: run `bridge verify`.");
+    if (!run) parts.push("Your commands have not run on this code yet: run `changehop verify`.");
     else {
       const said = coverage.covering.map((c) => {
         const r = run.results.find((x) => x.kind === c.kind && x.folder === c.folder);
@@ -128,7 +128,7 @@ export function netLine(e: NetEndpoint, plain: boolean): string {
   if (e.same) return `${route}: no change in shape (${since}).`;
   const req = diffShapes(e.base.requestShape, e.requestShape);
   const res = diffShapes(e.base.responseShape, e.responseShape);
-  if (!req || !res) return `${route}: shapes differ from ${e.base.id}, the last version they got; bridge could not compare them field by field.`;
+  if (!req || !res) return `${route}: shapes differ from ${e.base.id}, the last version they got; changehop could not compare them field by field.`;
   const say = (d: ShapeDiff) => (plain ? describeDiffPlain(d) : describeDiff(d));
   const parts = [...(isEmptyDiff(req) ? [] : [`request ${say(req)}`]), ...(isEmptyDiff(res) ? [] : [`response ${say(res)}`])];
   return `${route}: ${parts.length ? parts.join("; ") : "same fields, written differently"} (${since}).`;
@@ -200,7 +200,7 @@ export function formatPendingOne(c: Change, ctx: PendingContext, s: Style): stri
   if (asked) lines.push(`  ${s.bold("Automatic mode left it for you:")} ${asked}`);
   const skills = [...new Set([...drafts, c].flatMap((m) => m.skillsUsed))].sort();
   if (skills.length) lines.push(`  ${s.bold("Skills used:")} ${skills.join(", ")}`);
-  lines.push(s.dim(`  Details: bridge show ${c.id}   Approve: bridge approve ${c.id}   Reject: bridge reject ${c.id} "why"`));
+  lines.push(s.dim(`  Details: changehop show ${c.id}   Approve: changehop approve ${c.id}   Reject: changehop reject ${c.id} "why"`));
   return lines.join("\n");
 }
 
@@ -231,7 +231,7 @@ export function formatShow(c: Change, ctx: ShowContext, s: Style): string {
     approved: s.green(`approved${c.decidedAt ? ` on ${localTime(c.decidedAt)}` : ""}: other agents can see it`),
     rejected: s.red(`rejected${c.decidedAt ? ` on ${localTime(c.decidedAt)}` : ""}: only ${ctx.names(c.fromAgent)} sees it, with your note`),
     superseded: c.droppedReason
-      ? s.dim("dropped by bridge: with its drafts it left the API as the other agents already had it, so nothing was sent")
+      ? s.dim("dropped by changehop: with its drafts it left the API as the other agents already had it, so nothing was sent")
       : c.draftOf !== null
         ? s.dim(`merged into c${c.draftOf}, a newer pending change to the same endpoints; it is reviewed and sent as part of that`)
         : s.dim(`superseded by c${c.supersededBy}: other agents now get that one instead`),
@@ -279,7 +279,7 @@ export function formatShow(c: Change, ctx: ShowContext, s: Style): string {
     const waiting = (ctx.receivers ?? []).filter((id) => !ctx.acks.some((a) => a.agentId === id));
     if (c.status === "approved" && ctx.acks.length && waiting.length) lines.push(`${s.bold("Not yet:")} ${waiting.map(ctx.names).join(", ")}`);
   }
-  if (c.status === "pending") lines.push("", s.dim(`Approve: bridge approve ${c.id}   Reject: bridge reject ${c.id} "why"`));
+  if (c.status === "pending") lines.push("", s.dim(`Approve: changehop approve ${c.id}   Reject: changehop reject ${c.id} "why"`));
   return lines.join("\n") + "\n";
 }
 
@@ -298,7 +298,7 @@ export function formatLog(changes: Change[], names: Names, s: Style, hidePending
     changes
       .map((c) =>
         hidePending && c.status === "pending"
-          ? [c.id.padEnd(idWidth), s.yellow("pending, details hidden"), localTime(c.createdAt), s.dim("(run `bridge log` in your own terminal to see it)")].join("  ")
+          ? [c.id.padEnd(idWidth), s.yellow("pending, details hidden"), localTime(c.createdAt), s.dim("(run `changehop log` in your own terminal to see it)")].join("  ")
           : [
           c.id.padEnd(idWidth),
           colour[c.status]((c.droppedReason ? "dropped" : c.draftOf !== null ? "merged" : c.status).padEnd(10)),
@@ -318,11 +318,11 @@ export function formatNotPickedUp(list: NotPickedUp[], names: Names, s: Style, n
   const lines = [s.yellow(s.bold("Approved but not picked up yet:"))];
   for (const w of list) {
     const what = w.items.map((i) => `${i.id} (${i.breaking ? "breaking, " : ""}approved ${ago(i.approvedAt, now)})`).join(", ");
-    const seen = w.lastSeenAt ? `It last connected ${ago(w.lastSeenAt, now)}.` : "It has never connected to bridge.";
+    const seen = w.lastSeenAt ? `It last connected ${ago(w.lastSeenAt, now)}.` : "It has never connected to changehop.";
     const delivered = w.deliveredAt ? ` Its hook delivered ${w.items.length === 1 ? "it" : "them"} ${ago(w.deliveredAt, now)}; not acknowledged yet.` : "";
     lines.push(`  ${names(w.agentId)} has not picked up ${what}. ${seen}${delivered}`);
   }
-  lines.push(s.dim("  An agent gets updates from its hook when a session or task starts (`bridge delivery`), or when it calls get_updates. It acknowledges each after applying it."), "");
+  lines.push(s.dim("  An agent gets updates from its hook when a session or task starts (`changehop delivery`), or when it calls get_updates. It acknowledges each after applying it."), "");
   return lines.join("\n") + "\n";
 }
 
@@ -338,7 +338,7 @@ export function formatUntrusted(list: Untrusted[], s: Style): string {
     );
   }
   lines.push(
-    s.dim("  If you did not do this, something wrote to bridge's database directly. To send one anyway, review it and approve it with `bridge approve <id>`."),
+    s.dim("  If you did not do this, something wrote to changehop's database directly. To send one anyway, review it and approve it with `changehop approve <id>`."),
     "",
   );
   return lines.join("\n") + "\n";
@@ -357,7 +357,7 @@ export function formatUnpublished(list: WorktreeUnpublished[], s: Style): string
     if (!w.items.length) continue;
     lines.push(s.red(s.bold(`Changed in the backend code but not published (${where}):`)));
     for (const i of w.items) lines.push(`  ${i.kind === "unknown" ? s.yellow("?") : s.red("!")} ${i.message}`);
-    lines.push(s.dim(`  Compared with ${w.base}. Ask the agent that made it to publish it, or run \`bridge accept\` if it does not need publishing.`), "");
+    lines.push(s.dim(`  Compared with ${w.base}. Ask the agent that made it to publish it, or run \`changehop accept\` if it does not need publishing.`), "");
   }
   return lines.length ? lines.join("\n") + "\n" : "";
 }
@@ -367,7 +367,7 @@ export function formatCheck(r: ContractReport, s: Style): string {
   const files = (n: number) => plural(n, "file");
   lines.push(
     `Checked ${plural(r.calls, "API call")} in ${files(r.frontendFiles.length)} of frontend code against ${plural(r.routes, "backend route")}` +
-      ` (${files(r.backendFiles.length)}), using the shapes in the backend code and in approved bridge changes. Field names checked for ${r.callsWithShapes} of the calls.`,
+      ` (${files(r.backendFiles.length)}), using the shapes in the backend code and in approved changehop changes. Field names checked for ${r.callsWithShapes} of the calls.`,
   );
   if (r.byLanes) lines.push(lanesLine(r.byLanes));
   lines.push("");
@@ -404,8 +404,8 @@ export function formatLanes(v: LanesView, s: Style): string {
         "",
         ...lanesExample(v.agentIds).split("\n").map((l) => `  ${l}`),
         "",
-        `Agent ids: ${v.agentIds.join(", ") || "none yet (run \`bridge init\`)"}. Folders are relative to the repository; the most specific folder wins, and files in no lane are shared.`,
-        "bridge then warns you when a change touches another agent's folder. It never blocks anything.",
+        `Agent ids: ${v.agentIds.join(", ") || "none yet (run \`changehop init\`)"}. Folders are relative to the repository; the most specific folder wins, and files in no lane are shared.`,
+        "changehop then warns you when a change touches another agent's folder. It never blocks anything.",
       );
     }
     return lines.join("\n") + "\n";
@@ -428,14 +428,14 @@ export function formatLanes(v: LanesView, s: Style): string {
     for (const warning of w.warnings) lines.push(`  ${s.red("!")} ${warning}`);
     lines.push(`  ${s.dim(w.authorNote)}`);
   }
-  lines.push("", s.dim("Lanes only warn; nothing is blocked. Changes that touch another agent's folders are marked in `bridge pending`."));
+  lines.push("", s.dim("Lanes only warn; nothing is blocked. Changes that touch another agent's folders are marked in `changehop pending`."));
   return lines.join("\n") + "\n";
 }
 
 /** How the contract check sorted backend from frontend by lanes. */
 export function lanesLine(by: LaneSort): string {
-  if (by.unused) return "The lanes in bridge.config.json do not separate backend from frontend, so files were sorted by their code.";
+  if (by.unused) return "The lanes in changehop.config.json do not separate backend from frontend, so files were sorted by their code.";
   const say = (list: LaneSort["backend"]) =>
     [...new Set(list.map((l) => l.agent))].map((a) => `${a} (${list.filter((l) => l.agent === a).map((l) => l.folder).join(", ")})`).join(", ");
-  return `Backend and frontend from the lanes in bridge.config.json: backend = ${say(by.backend)}, frontend = ${say(by.frontend)}.`;
+  return `Backend and frontend from the lanes in changehop.config.json: backend = ${say(by.backend)}, frontend = ${say(by.frontend)}.`;
 }

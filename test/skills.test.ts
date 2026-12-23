@@ -17,11 +17,11 @@ import { activity } from "../src/dashboard/model.js";
 import { agentsBody } from "../src/dashboard/render.js";
 import { skillsOnDisk, skillsUsed } from "../src/core/skills.js";
 
-const launch = { command: process.execPath, args: ["bridge", "mcp"] };
+const launch = { command: process.execPath, args: ["changehop", "mcp"] };
 
 /** A folder of skills: one that fits an Express API, one that does not, one with risky parts, and broken ones. */
 function skillsFolder(marker: string): string {
-  const dir = tempDir("bridge-skills-");
+  const dir = tempDir("changehop-skills-");
   writeFile(
     join(dir, "api-design/SKILL.md"),
     `---
@@ -60,9 +60,9 @@ function setup() {
   init({ cwd: repo, env: {}, launch });
   const marker = join(tempDir(), "script-ran");
   const source = skillsFolder(marker);
-  const db = () => openDatabase(join(repo, ".bridge", "bridge.db"));
+  const db = () => openDatabase(join(repo, ".changehop", "changehop.db"));
 
-  const bridge = async (args: string[], opts: { answers?: string[]; interactive?: boolean; env?: NodeJS.ProcessEnv } = {}) => {
+  const changehop = async (args: string[], opts: { answers?: string[]; interactive?: boolean; env?: NodeJS.ProcessEnv } = {}) => {
     let out = "";
     let err = "";
     const questions: string[] = [];
@@ -83,7 +83,7 @@ function setup() {
     return { code, out, err, questions };
   };
   const approveSource = async () => {
-    const r = await bridge(["skills", "sources", "add", source], { answers: ["y"] });
+    const r = await changehop(["skills", "sources", "add", source], { answers: ["y"] });
     expect(r.out).toContain("Added source 1.");
   };
   /** Every file under the agents' skill folders. */
@@ -98,15 +98,15 @@ function setup() {
       walk(join(repo, d));
       return out;
     });
-  return { repo, source, marker, db, bridge, approveSource, installed };
+  return { repo, source, marker, db, changehop, approveSource, installed };
 }
 
 describe("done when: nothing is installed without your yes", () => {
   it("installs nothing when the answer is no, empty, or anything but yes", async () => {
-    const { bridge, approveSource, installed, db } = setup();
+    const { changehop, approveSource, installed, db } = setup();
     await approveSource();
     for (const answer of ["n", "", "maybe", "yes please"]) {
-      const r = await bridge(["skills", "install", "api-design"], { answers: [answer] });
+      const r = await changehop(["skills", "install", "api-design"], { answers: [answer] });
       expect(r.questions).toEqual(["Install api-design for Claude Code, Cursor and Antigravity (6 files)? [y/N] "]);
       expect(r.out).toContain("Not installed. Nothing was written.");
     }
@@ -117,35 +117,35 @@ describe("done when: nothing is installed without your yes", () => {
   });
 
   it("refuses without a person at a terminal: no prompt, nothing written", async () => {
-    const { bridge, approveSource, installed } = setup();
+    const { changehop, approveSource, installed } = setup();
     await approveSource();
-    const piped = await bridge(["skills", "install", "api-design"], { interactive: false, answers: ["y"] });
+    const piped = await changehop(["skills", "install", "api-design"], { interactive: false, answers: ["y"] });
     expect(piped.code).toBe(1);
     expect(piped.err).toContain("needs an interactive terminal");
-    const agent = await bridge(["skills", "install", "api-design"], { env: { CLAUDECODE: "1" }, answers: ["y"] });
+    const agent = await changehop(["skills", "install", "api-design"], { env: { CLAUDECODE: "1" }, answers: ["y"] });
     expect(agent.code).toBe(1);
     expect(agent.err).toContain("was run from a coding agent's shell. Only a person can install skills.");
-    const viaMcpEnv = await bridge(["skills", "install", "api-design"], { env: { BRIDGE_AGENT: "antigravity" }, answers: ["y"] });
+    const viaMcpEnv = await changehop(["skills", "install", "api-design"], { env: { CHANGEHOP_AGENT: "antigravity" }, answers: ["y"] });
     expect(viaMcpEnv.code).toBe(1);
     expect(piped.questions.concat(agent.questions, viaMcpEnv.questions)).toEqual([]);
     expect(installed()).toEqual([]);
   });
 
   it("does not approve a source without a yes either", async () => {
-    const { bridge, source, db } = setup();
-    const r = await bridge(["skills", "sources", "add", source], { answers: ["n"] });
+    const { changehop, source, db } = setup();
+    const r = await changehop(["skills", "sources", "add", source], { answers: ["n"] });
     expect(r.questions).toEqual([`Approve ${source} as a skill source? [y/N] `]);
     expect(r.out).toContain("Not added.");
     const d = db();
     expect(listSources(d)).toEqual([]);
     d.close();
-    expect((await bridge(["skills", "sources", "add", source], { interactive: false })).code).toBe(1);
+    expect((await changehop(["skills", "sources", "add", source], { interactive: false })).code).toBe(1);
   });
 
   it("with a yes, copies the files, runs nothing, and records which agent has it", async () => {
-    const { repo, bridge, approveSource, installed, marker } = setup();
+    const { repo, changehop, approveSource, installed, marker } = setup();
     await approveSource();
-    const r = await bridge(["skills", "install", "api-design"], { answers: ["y"] });
+    const r = await changehop(["skills", "install", "api-design"], { answers: ["y"] });
     expect(r.code).toBe(0);
     expect(r.out).toContain("Installed api-design: 6 files in .claude/skills/api-design/ and .agents/skills/api-design/. Nothing in it was run.");
     expect(installed().sort()).toEqual([
@@ -159,29 +159,29 @@ describe("done when: nothing is installed without your yes", () => {
     expect(existsSync(marker)).toBe(false); // the script was copied, never run
     expect(statSync(join(repo, ".claude/skills/api-design/scripts/check.sh")).mode & 0o111).not.toBe(0);
 
-    const agents = await bridge(["skills", "agents"]);
-    expect(agents.out).toMatch(/Claude Code\n {2}api-design {2}\.claude\/skills\/api-design\/, installed by bridge \d{4}-\d\d-\d\d from /);
+    const agents = await changehop(["skills", "agents"]);
+    expect(agents.out).toMatch(/Claude Code\n {2}api-design {2}\.claude\/skills\/api-design\/, installed by changehop \d{4}-\d\d-\d\d from /);
     expect(agents.out).toContain("Cursor\n  api-design  .agents/skills/api-design/");
     expect(agents.out).toContain("Antigravity\n  api-design  .agents/skills/api-design/");
 
-    const again = await bridge(["skills", "install", "api-design"], { answers: ["y"] });
+    const again = await changehop(["skills", "install", "api-design"], { answers: ["y"] });
     expect(again.out).toContain("Every agent you asked for already has api-design. Nothing to install.");
     expect(again.questions).toEqual([]);
   });
 });
 
-describe("bridge skills: suggestions", () => {
+describe("changehop skills: suggestions", () => {
   it("explains how to start when no source is approved", async () => {
-    const { bridge } = setup();
-    const r = await bridge(["skills"]);
+    const { changehop } = setup();
+    const r = await changehop(["skills"]);
     expect(r.out).toContain("No skill sources are approved yet, so there is nothing to suggest.");
-    expect(r.out).toContain("bridge skills sources add https://github.com/<owner>/<repo>");
+    expect(r.out).toContain("changehop skills sources add https://github.com/<owner>/<repo>");
   });
 
   it("shows what each fitting skill does, where it comes from, why it fits and which files it would add", async () => {
-    const { bridge, approveSource, source } = setup();
+    const { changehop, approveSource, source } = setup();
     await approveSource();
-    const r = await bridge(["skills"]);
+    const r = await changehop(["skills"]);
     expect(r.out).toMatch(/^Looked at 3 skills in 1 approved source\. This project: .*express.*\./);
     expect(r.out).toContain(`api-design  from ${source}, api-design/`);
     expect(r.out).toContain("What it does: Design and review REST API endpoints for Express servers: naming, status codes and error bodies.");
@@ -191,31 +191,31 @@ describe("bridge skills: suggestions", () => {
     expect(r.out).toContain("  .agents/skills/api-design/  (Cursor and Antigravity load skills from here)");
     expect(r.out).toContain("    scripts/check.sh  (script)");
     expect(r.out).toContain("Cursor will see two identical copies, because it reads both folders.");
-    expect(r.out).toContain("Contains scripts: scripts/check.sh. bridge never runs them; an agent may run them when it uses the skill.");
-    expect(r.out).toContain("Install: bridge skills install api-design");
+    expect(r.out).toContain("Contains scripts: scripts/check.sh. changehop never runs them; an agent may run them when it uses the skill.");
+    expect(r.out).toContain("Install: changehop skills install api-design");
     // Risky parts are named.
     expect(r.out).toContain("express-errors  from");
     expect(r.out).toContain("Runs commands when loaded: its SKILL.md has `!`command`` lines");
     expect(r.out).toContain("Pre-approves tools: Bash(npm:*) Read");
     // Skills that do not fit are counted, not shown; broken ones say why.
     expect(r.out).not.toContain("pdf-forms  from");
-    expect(r.out).toContain("1 other skill in your sources does not mention anything bridge sees in this project: `bridge skills --all` lists them.");
+    expect(r.out).toContain("1 other skill in your sources does not mention anything changehop sees in this project: `changehop skills --all` lists them.");
     expect(r.out).toContain("no-description (");
-    expect(r.out).toContain("it has no description, so bridge cannot say what it does.");
+    expect(r.out).toContain("it has no description, so changehop cannot say what it does.");
     expect(r.out).toContain('its name "Bad_Name" is not a valid skill name');
-    expect(r.out).toContain("it contains symbolic links (hosts), which bridge does not copy.");
-    expect((await bridge(["skills", "--all"])).out).toContain("pdf-forms");
+    expect(r.out).toContain("it contains symbolic links (hosts), which changehop does not copy.");
+    expect((await changehop(["skills", "--all"])).out).toContain("pdf-forms");
   });
 
   it("counts the backend's routes as a reason before any change is published", async () => {
-    const { repo, bridge, approveSource } = setup();
+    const { repo, changehop, approveSource } = setup();
     writeFile(join(repo, "backend/server.js"), 'const express = require("express");\nconst app = express();\napp.get("/api/users", list);\napp.post("/api/users", create);\n');
     await approveSource();
-    expect((await bridge(["skills"])).out).toContain("Fits because: express (package.json); API (2 API routes in backend/server.js)");
+    expect((await changehop(["skills"])).out).toContain("Fits because: express (package.json); API (2 API routes in backend/server.js)");
   });
 
-  it("counts API changes published through bridge as a reason", async () => {
-    const { repo, bridge, approveSource, db } = setup();
+  it("counts API changes published through changehop as a reason", async () => {
+    const { repo, changehop, approveSource, db } = setup();
     const d = db();
     publishChange({ db: d, agentId: "claude-code", worktree: repo, root: repo }, {
       summary: "Users list.",
@@ -225,28 +225,28 @@ describe("bridge skills: suggestions", () => {
     });
     d.close();
     await approveSource();
-    expect((await bridge(["skills"])).out).toContain("API (1 API change published through bridge)");
+    expect((await changehop(["skills"])).out).toContain("API (1 API change published through changehop)");
   });
 
-  it("reads a git source only after `bridge skills fetch`, and says which commit", async () => {
-    const { bridge, source } = setup();
+  it("reads a git source only after `changehop skills fetch`, and says which commit", async () => {
+    const { changehop, source } = setup();
     git(source, "init", "-q", "-b", "main");
     git(source, "add", "-A");
     git(source, "commit", "-q", "-m", "skills");
     const head = git(source, "rev-parse", "HEAD");
     const url = `file://${source}`;
-    expect((await bridge(["skills", "sources", "add", url], { answers: ["y"] })).out).toContain("Run `bridge skills fetch` to download it");
-    expect((await bridge(["skills"])).out).toContain(`Not downloaded yet: ${url}. Run \`bridge skills fetch\`.`);
-    const fetched = await bridge(["skills", "fetch"]);
+    expect((await changehop(["skills", "sources", "add", url], { answers: ["y"] })).out).toContain("Run `changehop skills fetch` to download it");
+    expect((await changehop(["skills"])).out).toContain(`Not downloaded yet: ${url}. Run \`changehop skills fetch\`.`);
+    const fetched = await changehop(["skills", "fetch"]);
     expect(fetched.out).toContain(`Downloaded ${url} at ${head.slice(0, 7)}.`);
-    expect((await bridge(["skills"])).out).toContain(`api-design  from ${url} at ${head.slice(0, 7)}, api-design/`);
-    expect((await bridge(["skills", "sources"])).out).toMatch(new RegExp(`1\\. ${url}  git, downloaded \\d{4}-\\d\\d-\\d\\d at ${head.slice(0, 7)}`));
+    expect((await changehop(["skills"])).out).toContain(`api-design  from ${url} at ${head.slice(0, 7)}, api-design/`);
+    expect((await changehop(["skills", "sources"])).out).toMatch(new RegExp(`1\\. ${url}  git, downloaded \\d{4}-\\d\\d-\\d\\d at ${head.slice(0, 7)}`));
   });
 });
 
-/** Skills read from a folder, as bridge reads a source: name -> description. */
+/** Skills read from a folder, as changehop reads a source: name -> description. */
 function catalog(entries: Record<string, string>): Skill[] {
-  const dir = tempDir("bridge-catalog-");
+  const dir = tempDir("changehop-catalog-");
   for (const [name, description] of Object.entries(entries)) writeFile(join(dir, name, "SKILL.md"), `---\nname: ${name}\ndescription: ${JSON.stringify(description)}\n---\n`);
   return findSkills(dir, { seq: 1, location: dir, kind: "folder", addedAt: "", fetchedAt: null, commit: null }).filter(isSkill);
 }
@@ -379,7 +379,7 @@ describe("matching skills to the project", () => {
     expect(leftOut).toEqual([]);
   });
 
-  it("leaves out skills about a product bridge has no entry for, but not ones that mention one in passing", () => {
+  it("leaves out skills about a product changehop has no entry for, but not ones that mention one in passing", () => {
     const project = [...express, signal("sql", "SQL database"), signal("postgresql", "PostgreSQL"), signal("vitest"), signal("prisma")];
     const skills = catalog({
       "planetscale-insights": "Query PlanetScale Insights to find slow queries in your SQL database.",
@@ -427,7 +427,7 @@ describe("matching skills to the project", () => {
       "anthropic-api": ["the Anthropic API"],
     });
 
-    // "All SQL databases" is about SQL, not one database; a PostgreSQL-only skill is not, for a project whose database bridge cannot tell.
+    // "All SQL databases" is about SQL, not one database; a PostgreSQL-only skill is not, for a project whose database changehop cannot tell.
     const python = [signal("python", "Python"), signal("sql", "SQL database"), signal("api", "API"), signal("pip")];
     const sql = catalog({
       "sql-everywhere": "Review SQL for MySQL, PostgreSQL, SQL Server and Oracle.",
@@ -437,14 +437,14 @@ describe("matching skills to the project", () => {
     expect(suggest(sql, python).leftOut.map((k) => [k.skill.name, k.foreign])).toEqual([["pg-tables", ["PostgreSQL"]]]);
   });
 
-  it("tells you in `bridge skills` what it left out and why", async () => {
-    const { bridge, approveSource, source } = setup();
+  it("tells you in `changehop skills` what it left out and why", async () => {
+    const { changehop, approveSource, source } = setup();
     writeFile(join(source, "fastapi-service/SKILL.md"), "---\nname: fastapi-service\ndescription: Serve web pages from Python with FastAPI.\n---\n");
     await approveSource();
-    const r = await bridge(["skills"]);
+    const r = await changehop(["skills"]);
     expect(r.out).not.toContain("fastapi-service  from");
-    expect(r.out).toContain("1 skill mentions this project but is about another stack (Python and FastAPI): `bridge skills --all` lists it.");
-    expect((await bridge(["skills", "--all"])).out).toMatch(/fastapi-service {2}\(.*\) {2}about Python and FastAPI; mentions frontend/);
+    expect(r.out).toContain("1 skill mentions this project but is about another stack (Python and FastAPI): `changehop skills --all` lists it.");
+    expect((await changehop(["skills", "--all"])).out).toMatch(/fastapi-service {2}\(.*\) {2}about Python and FastAPI; mentions frontend/);
   });
 });
 
@@ -479,11 +479,11 @@ describe("where a skill goes", () => {
   it("refuses to write over a file that appeared after the plan was made", () => {
     const repo = makeRepo();
     init({ cwd: repo, env: {}, launch });
-    const db = openDatabase(join(repo, ".bridge", "bridge.db"));
+    const db = openDatabase(join(repo, ".changehop", "changehop.db"));
     const skill = skillFrom(skillsFolder("/nowhere"), "pdf-forms");
     const plan = planInstall(skill, repo, skillDirs(), ["cursor"]);
     writeFile(join(repo, ".cursor/skills/pdf-forms/SKILL.md"), "someone else's\n");
-    expect(() => install(db, plan)).toThrow(/already exists, so bridge did not install anything/);
+    expect(() => install(db, plan)).toThrow(/already exists, so changehop did not install anything/);
     expect(db.prepare("SELECT count(*) AS n FROM skill_installs").get()).toEqual({ n: 0 });
     db.close();
   });
@@ -498,7 +498,7 @@ describe("skills used in published changes", () => {
   };
 
   it("records them, shows them to the human, and lists them per agent", async () => {
-    const { repo, bridge, db } = setup();
+    const { repo, changehop, db } = setup();
     const d = db();
     const c = publishChange({ db: d, agentId: "claude-code", worktree: repo, root: repo }, { ...change, skills_used: ["api-design", "api-design"] }).change;
     expect(loadChange(d, c.seq)!.skillsUsed).toEqual(["api-design"]);
@@ -506,15 +506,15 @@ describe("skills used in published changes", () => {
       /skills_used\[0\].*must be a skill name like "api-design"/,
     );
     d.close();
-    expect((await bridge(["pending"])).out).toContain("Skills used: api-design");
-    expect((await bridge(["show", "c1"])).out).toContain("Skills used: api-design");
-    expect((await bridge(["skills", "agents"])).out).toContain("Used in its changes: api-design (c1)");
+    expect((await changehop(["pending"])).out).toContain("Skills used: api-design");
+    expect((await changehop(["show", "c1"])).out).toContain("Skills used: api-design");
+    expect((await changehop(["skills", "agents"])).out).toContain("Used in its changes: api-design (c1)");
   });
 
   it("shows each agent's skills and the skills used in its changes on the dashboard", async () => {
-    const { repo, bridge, approveSource, db } = setup();
+    const { repo, changehop, approveSource, db } = setup();
     await approveSource();
-    await bridge(["skills", "install", "api-design", "--agents", "cursor"], { answers: ["y"] });
+    await changehop(["skills", "install", "api-design", "--agents", "cursor"], { answers: ["y"] });
     const d = db();
     publishChange({ db: d, agentId: "claude-code", worktree: repo, root: repo }, { ...change, skills_used: ["api-design"] });
     const ctx = { names: (id: string) => ({ "claude-code": "Claude Code", cursor: "Cursor", antigravity: "Antigravity" })[id] ?? id, csrf: "", pendingCount: 0, where: "", flash: null, now: Date.now() };
@@ -528,7 +528,7 @@ describe("skills used in published changes", () => {
     const repo = makeRepo();
     init({ cwd: repo, env: {}, launch });
     expect(readFile(join(repo, "CLAUDE.md"))).toContain("list their names in `skills_used`");
-    expect(readFile(join(repo, ".agents/rules/bridge.md"))).toContain("list their names in `skills_used`");
+    expect(readFile(join(repo, ".agents/rules/changehop.md"))).toContain("list their names in `skills_used`");
   });
 });
 

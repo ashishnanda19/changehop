@@ -1,3 +1,4 @@
+import { isDataPath } from "./location.js";
 import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -53,7 +54,7 @@ export function currentCommit(worktree: string): string | null {
  * cannot do it.
  */
 export function worktreeTree(worktree: string): string | null {
-  const dir = mkdtempSync(join(tmpdir(), "bridge-index-"));
+  const dir = mkdtempSync(join(tmpdir(), "changehop-index-"));
   try {
     const index = join(dir, "index");
     const real = tryGit(worktree, ["rev-parse", "--git-path", "index"]);
@@ -73,5 +74,5 @@ export function worktreeTree(worktree: string): string | null {
 export function changedBetween(worktree: string, from: string, to: string): string[] | null {
   if (from === to) return [];
   const out = tryGit(worktree, ["diff-tree", "-r", "--name-only", "--no-renames", from, to]);
-  return out === null ? null : out.split("\n").filter((l) => l !== "" && !l.startsWith(".bridge/")).sort();
+  return out === null ? null : out.split("\n").filter((l) => l !== "" && !isDataPath(l)).sort();
 }

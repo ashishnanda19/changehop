@@ -9,12 +9,12 @@ import { init } from "../src/core/init.js";
 import { ackUpdate, notPickedUp } from "../src/core/updates.js";
 import { makeRepo } from "./helpers.js";
 
-const launch = { command: process.execPath, args: ["bridge", "mcp"] };
+const launch = { command: process.execPath, args: ["changehop", "mcp"] };
 
 function setup() {
   const repo = makeRepo();
   init({ cwd: repo, env: {}, launch });
-  const db = openDatabase(join(repo, ".bridge", "bridge.db"));
+  const db = openDatabase(join(repo, ".changehop", "changehop.db"));
   const c = publishChange(
     { db, agentId: "claude-code", worktree: repo, root: repo },
     { summary: "fullName.", reason: "Profile.", files: ["README.md"], endpoints: [{ method: "GET", path: "/api/users", request_shape: "none", response_shape: "{ fullName: string }", breaking: true }] },
@@ -43,7 +43,7 @@ describe("approved changes an agent has not picked up", () => {
     expect(notPickedUp(db).map((w) => w.agentId)).toEqual(["antigravity"]);
   });
 
-  it("shows in bridge pending and bridge log, with how long it has waited", async () => {
+  it("shows in changehop pending and changehop log, with how long it has waited", async () => {
     const { repo, db, c } = setup();
     markSeen(db, "cursor");
     for (const cmd of ["pending", "log"]) {
@@ -52,7 +52,7 @@ describe("approved changes an agent has not picked up", () => {
       await main([cmd], io);
       expect(out).toContain("Approved but not picked up yet:");
       expect(out).toContain(`Cursor has not picked up ${c.id} (breaking, approved 3 hours ago). It last connected just now.`);
-      expect(out).toContain(`Antigravity has not picked up ${c.id} (breaking, approved 3 hours ago). It has never connected to bridge.`);
+      expect(out).toContain(`Antigravity has not picked up ${c.id} (breaking, approved 3 hours ago). It has never connected to changehop.`);
     }
   });
 });

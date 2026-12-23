@@ -1,8 +1,8 @@
-// Skill fit: how well `bridge skills` picks the skills a project would want.
+// Skill fit: how well `changehop skills` picks the skills a project would want.
 //
 //   npm run build && node eval/bench/skillfit.mjs            every set
 //   node eval/bench/skillfit.mjs dev                          one set: dev, heldout, real, real2 or real3
-//   BRIDGE_DIST=/other/checkout/dist node eval/bench/skillfit.mjs   another build
+//   CHANGEHOP_DIST=/other/checkout/dist node eval/bench/skillfit.mjs   another build
 //
 // Five sets:
 // - dev (skills.json): 40 skills labelled for the demo app. The matcher is
@@ -11,7 +11,7 @@
 //   committed before the matcher changed and not used to tune it. Its misses
 //   have been looked at since, so it is no longer fully held out.
 // - real (skills-real.json): 195 real skills by other people, labelled
-//   yes / no / any for the same three projects before bridge's matcher ever
+//   yes / no / any for the same three projects before changehop's matcher ever
 //   saw them. "any" skills (useful in every project) count neither way. The
 //   matcher was patched from its mistakes since (DECISIONS #112).
 // - real2 (skills-real2.json): 219 real skills from other repositories,
@@ -58,7 +58,7 @@ function writeSkills(dir, skills) {
   }
 }
 
-/** Signals for a project, with a fresh bridge database (and published changes, if the project says so). */
+/** Signals for a project, with a fresh changehop database (and published changes, if the project says so). */
 function signalsFor(b, work, name, dir, spec) {
   const db = b.openDatabase(join(work, `${name}.db`), { create: true });
   if (spec.publishedChanges) {
@@ -104,7 +104,7 @@ function totals(results) {
 
 export async function evaluate({ dist = join(REPO, "dist"), sets = ["dev", "heldout", "real", "real2", "real3"] } = {}) {
   const b = await load(dist);
-  const work = mkdtempSync(join(tmpdir(), "bridge-skillfit-"));
+  const work = mkdtempSync(join(tmpdir(), "changehop-skillfit-"));
   const source = (loc) => ({ seq: 1, location: loc, kind: "folder", addedAt: "", fetchedAt: null, commit: null });
   const catalogOf = (name, skills) => {
     const dir = join(work, "skills", name);
@@ -136,7 +136,7 @@ export async function evaluate({ dist = join(REPO, "dist"), sets = ["dev", "held
       const held = JSON.parse(readFileSync(join(HERE, "skills-heldout.json"), "utf8"));
       const real = JSON.parse(readFileSync(join(HERE, file), "utf8"));
       const catalog = catalogOf(set, real.skills);
-      // Check that bridge read every description exactly as stored.
+      // Check that changehop read every description exactly as stored.
       const read = new Map(catalog.map((k) => [k.name, k.description]));
       const bad = real.skills.filter((s) => read.get(s.name) !== s.description.replace(/\s+/g, " ").trim() && read.get(s.name) !== s.description);
       if (catalog.length !== real.skills.length || bad.length) throw new Error(`${file}: ${real.skills.length - catalog.length} not read, ${bad.length} read differently (${bad.slice(0, 3).map((s) => s.name).join(", ")})`);
@@ -176,7 +176,7 @@ export function report(result) {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const sets = process.argv[2] ? [process.argv[2]] : ["dev", "heldout", "real", "real2", "real3"];
-  const result = await evaluate({ dist: process.env.BRIDGE_DIST ? resolve(process.env.BRIDGE_DIST) : undefined, sets });
+  const result = await evaluate({ dist: process.env.CHANGEHOP_DIST ? resolve(process.env.CHANGEHOP_DIST) : undefined, sets });
   if (process.env.SKILLFIT_JSON) writeFileSync(process.env.SKILLFIT_JSON, JSON.stringify(result, null, 2) + "\n");
   console.log(report(result));
 }

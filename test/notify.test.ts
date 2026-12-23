@@ -9,10 +9,10 @@ import { init } from "../src/core/init.js";
 import { lastNotification, notifyCommand, setNotify } from "../src/core/notify.js";
 import { makeRepo, tempDir, writeFile } from "./helpers.js";
 
-const launch = { command: process.execPath, args: ["bridge", "mcp"] };
-const original = process.env.BRIDGE_NOTIFY_COMMAND;
+const launch = { command: process.execPath, args: ["changehop", "mcp"] };
+const original = process.env.CHANGEHOP_NOTIFY_COMMAND;
 afterEach(() => {
-  process.env.BRIDGE_NOTIFY_COMMAND = original;
+  process.env.CHANGEHOP_NOTIFY_COMMAND = original;
 });
 
 /** A notifier that writes its two arguments to a file. */
@@ -22,7 +22,7 @@ function fakeNotifier(exitCode = 0): string {
   const script = join(dir, "notify.sh");
   writeFileSync(script, `#!/bin/sh\nprintf '%s|%s\\n' "$1" "$2" >> "${log}"\nexit ${exitCode}\n`);
   chmodSync(script, 0o755);
-  process.env.BRIDGE_NOTIFY_COMMAND = script;
+  process.env.CHANGEHOP_NOTIFY_COMMAND = script;
   return log;
 }
 
@@ -37,14 +37,14 @@ function setup() {
   const repo = makeRepo();
   writeFile(join(repo, "backend/app.js"), "// app\n");
   init({ cwd: repo, env: {}, launch });
-  const db = openDatabase(join(repo, ".bridge", "bridge.db"));
+  const db = openDatabase(join(repo, ".changehop", "changehop.db"));
   const publish = (raw: unknown = change) => publishChange({ db, agentId: "claude-code", worktree: repo, root: repo }, raw);
   return { repo, db, publish };
 }
 
 async function cli(repo: string, args: string[], extra: Partial<Io> = {}) {
   let out = "";
-  const code = await main(args, { cwd: repo, env: { BRIDGE_NOTIFY_COMMAND: process.env.BRIDGE_NOTIFY_COMMAND }, interactive: true, color: false, out: (t) => (out += t), err: (t) => (out += t), ...extra });
+  const code = await main(args, { cwd: repo, env: { CHANGEHOP_NOTIFY_COMMAND: process.env.CHANGEHOP_NOTIFY_COMMAND }, interactive: true, color: false, out: (t) => (out += t), err: (t) => (out += t), ...extra });
   return { code, out };
 }
 
@@ -54,7 +54,7 @@ describe("a desktop notification when a change is waiting", () => {
     const { db, publish } = setup();
     publish();
     expect(readFileSync(log, "utf8")).toBe(
-      "bridge: a change is waiting|c1 from Claude Code (breaking): Users now have fullName instead of name. Review it with bridge pending or the dashboard.\n",
+      "changehop: a change is waiting|c1 from Claude Code (breaking): Users now have fullName instead of name. Review it with changehop pending or the dashboard.\n",
     );
     expect(lastNotification(db)).toMatchObject({ ok: true, error: null });
   });
@@ -73,7 +73,7 @@ describe("a desktop notification when a change is waiting", () => {
     expect(readFileSync(log, "utf8").trim().split("\n").map((l) => l.split("|")[1]!.split(" ")[0])).toEqual(["c2"]);
   });
 
-  it("records a failure, and bridge pending says so", async () => {
+  it("records a failure, and changehop pending says so", async () => {
     fakeNotifier(3);
     const { db, repo, publish } = setup();
     publish();
@@ -87,18 +87,18 @@ describe("a desktop notification when a change is waiting", () => {
     const args = mac.args("t \"x\"", "b'y");
     expect(args.slice(-2)).toEqual(["t \"x\"", "b'y"]);
     expect(args.join(" ")).toContain("display notification (item 2 of argv) with title (item 1 of argv)");
-    expect(notifyCommand({}, "linux")!.args("t", "b")).toEqual(["--app-name=bridge", "t", "b"]);
+    expect(notifyCommand({}, "linux")!.args("t", "b")).toEqual(["--app-name=changehop", "t", "b"]);
     expect(notifyCommand({}, "win32")).toBeNull();
-    expect(notifyCommand({ BRIDGE_NOTIFY_COMMAND: "/x/y" }, "win32")!.command).toBe("/x/y");
+    expect(notifyCommand({ CHANGEHOP_NOTIFY_COMMAND: "/x/y" }, "win32")!.command).toBe("/x/y");
   });
 
-  it("`bridge notify` shows the state; only a person turns it off or sends a test", async () => {
+  it("`changehop notify` shows the state; only a person turns it off or sends a test", async () => {
     const log = fakeNotifier();
     const { repo } = setup();
     expect((await cli(repo, ["notify"])).out).toMatch(/Desktop notifications are on/);
     expect((await cli(repo, ["notify", "off"], { env: { CLAUDECODE: "1" } })).out).toMatch(/coding agent's shell/);
-    expect((await cli(repo, ["notify", "test"])).out).toContain("bridge sent a test notification");
-    expect(readFileSync(log, "utf8")).toContain("bridge: test|");
+    expect((await cli(repo, ["notify", "test"])).out).toContain("changehop sent a test notification");
+    expect(readFileSync(log, "utf8")).toContain("changehop: test|");
     expect((await cli(repo, ["notify", "off"])).out).toContain("Desktop notifications are off");
     expect((await cli(repo, ["notify"])).out).toMatch(/Desktop notifications are off/);
   });

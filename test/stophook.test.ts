@@ -1,4 +1,4 @@
-// Phase 1, item 4: a Stop hook, installed by `bridge init`, asks the agent to publish backend changes nobody published.
+// Phase 1, item 4: a Stop hook, installed by `changehop init`, asks the agent to publish backend changes nobody published.
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,10 +10,10 @@ import { init } from "../src/core/init.js";
 import { git, tempDir } from "./helpers.js";
 
 const DEMO = fileURLToPath(new URL("../demo/", import.meta.url));
-const launch = { command: process.execPath, args: ["/opt/my tools/bridge/bin/bridge.js", "mcp"] };
+const launch = { command: process.execPath, args: ["/opt/my tools/changehop/bin/changehop.js", "mcp"] };
 
 function demo(before?: (repo: string) => void) {
-  const repo = tempDir("bridge-stop-");
+  const repo = tempDir("changehop-stop-");
   cpSync(DEMO, repo, { recursive: true, filter: (src) => !src.includes("node_modules") });
   before?.(repo);
   git(repo, "init", "-q", "-b", "main");
@@ -45,11 +45,11 @@ async function stop(repo: string, agent: string, input: unknown) {
 
 const claudeInput = (extra = {}) => ({ session_id: "s1", hook_event_name: "Stop", stop_hook_active: false, cwd: "/x", ...extra });
 
-describe("bridge init installs a Stop hook for each agent", () => {
+describe("changehop init installs a Stop hook for each agent", () => {
   it("writes each agent's hook file in its documented format", () => {
     const { repo } = demo();
-    const command = `"${process.execPath}" "/opt/my tools/bridge/bin/bridge.js" hook stop`;
-    const deliver = (agent: string) => `"${process.execPath}" "/opt/my tools/bridge/bin/bridge.js" hook deliver --agent ${agent} --worktree "${repo}"`;
+    const command = `"${process.execPath}" "/opt/my tools/changehop/bin/changehop.js" hook stop`;
+    const deliver = (agent: string) => `"${process.execPath}" "/opt/my tools/changehop/bin/changehop.js" hook deliver --agent ${agent} --worktree "${repo}"`;
     const claudeDeliver = [{ hooks: [{ type: "command", command: deliver("claude-code"), timeout: 10 }] }];
     expect(json(repo, ".claude/settings.local.json")).toEqual({
       hooks: { Stop: [{ hooks: [{ type: "command", command: `${command} --agent claude-code --worktree "${repo}"`, timeout: 30 }] }], SessionStart: claudeDeliver, UserPromptSubmit: claudeDeliver },
@@ -64,8 +64,8 @@ describe("bridge init installs a Stop hook for each agent", () => {
     });
     const agDeliver = [{ type: "command", command: deliver("antigravity"), timeout: 10 }];
     expect(json(repo, ".agents/hooks.json")).toEqual({
-      "bridge-publish-check": { Stop: [{ type: "command", command: `${command} --agent antigravity --worktree "${repo}"`, timeout: 30 }] },
-      "bridge-deliver": { SessionStart: agDeliver, PreInvocation: agDeliver },
+      "changehop-publish-check": { Stop: [{ type: "command", command: `${command} --agent antigravity --worktree "${repo}"`, timeout: 30 }] },
+      "changehop-deliver": { SessionStart: agDeliver, PreInvocation: agDeliver },
     });
   });
 
@@ -85,7 +85,7 @@ describe("bridge init installs a Stop hook for each agent", () => {
     const cursor = json(repo, ".cursor/hooks.json");
     expect(cursor.hooks.afterFileEdit).toEqual([{ command: "./fmt.sh" }]);
     expect(cursor.hooks.stop.map((h: { command: string }) => h.command)).toEqual(["./mine.sh", expect.stringContaining("hook stop --agent cursor")]);
-    expect(Object.keys(json(repo, ".agents/hooks.json"))).toEqual(["lint", "bridge-publish-check", "bridge-deliver"]);
+    expect(Object.keys(json(repo, ".agents/hooks.json"))).toEqual(["lint", "changehop-publish-check", "changehop-deliver"]);
 
     const again = init({ cwd: repo, env: {}, launch });
     for (const file of [".claude/settings.local.json", ".cursor/hooks.json", ".agents/hooks.json"]) {
@@ -95,7 +95,7 @@ describe("bridge init installs a Stop hook for each agent", () => {
   });
 
   it("refuses a hook file that is not valid JSON instead of overwriting it", () => {
-    const repo = tempDir("bridge-stop-bad-");
+    const repo = tempDir("changehop-stop-bad-");
     git(repo, "init", "-q", "-b", "main");
     mkdirSync(join(repo, ".cursor"), { recursive: true });
     writeFileSync(join(repo, ".cursor/hooks.json"), "{ nope");
@@ -104,7 +104,7 @@ describe("bridge init installs a Stop hook for each agent", () => {
   });
 });
 
-describe("bridge hook stop", () => {
+describe("changehop hook stop", () => {
   it("stays quiet when nothing changed", async () => {
     const { repo } = demo();
     expect(await stop(repo, "claude-code", claudeInput())).toEqual({ code: 0, out: "", err: "" });
@@ -120,7 +120,7 @@ describe("bridge hook stop", () => {
     expect(reply.reason).toContain("The backend code changed, but no published change says so:");
     expect(reply.reason).toContain("GET /api/users changed in the code (backend/store.js): its response removes name and adds fullName.");
     expect(reply.reason).toContain("publish_change");
-    expect(reply.reason).toContain("bridge will not ask again about these same changes.");
+    expect(reply.reason).toContain("changehop will not ask again about these same changes.");
     expect((await stop(repo, "claude-code", claudeInput())).out).toBe("");
   });
 
@@ -164,7 +164,7 @@ describe("bridge hook stop", () => {
   it("stays quiet once the change is published", async () => {
     const { repo } = demo();
     renameField(repo);
-    const db = openDatabase(join(repo, ".bridge", "bridge.db"));
+    const db = openDatabase(join(repo, ".changehop", "changehop.db"));
     publishChange(
       { db, agentId: "claude-code", worktree: repo, root: repo },
       {

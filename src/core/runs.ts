@@ -1,7 +1,7 @@
 /**
  * Phase 6 B: start the other agent's own command-line tool on an approved
  * change, on its own branch and worktree, then run the person's commands
- * and report. bridge never reads the agent's login, never merges and never
+ * and report. changehop never reads the agent's login, never merges and never
  * pushes. The agent-specific parts (command line, login check, output
  * format) are in the adapter's `runner`.
  */
@@ -116,13 +116,18 @@ export function loadRun(db: Db, seq: number): RunRecord | null {
   return r ? toRecord(r) : null;
 }
 
-/** Where bridge keeps its worktrees for this repository: outside it, so the person's tools never see them. */
-export function worktreesHome(root: string, env: Readonly<Record<string, string | undefined>>): string {
+/** Where changehop keeps its worktrees for this repository: outside it, so the person's tools never see them. */
+export function worktreesHome(root: string, env: Readonly<Record<string, string | undefined>>, folder = ".changehop"): string {
   const given = env.HOME || homedir();
-  // Resolved, so every path bridge hands out matches what the agent's CLI sees (macOS: /var is /private/var).
+  // Resolved, so every path changehop hands out matches what the agent's CLI sees (macOS: /var is /private/var).
   const home = existsSync(given) ? realpathSync(given) : given;
   const hash = createHash("sha256").update(root).digest("hex").slice(0, 8);
-  return join(home, ".bridge", "worktrees", `${basename(root)}-${hash}`);
+  return join(home, folder, "worktrees", `${basename(root)}-${hash}`);
+}
+
+/** Where bridge, before the rename, made its run worktrees. */
+export function legacyWorktreesHome(root: string, env: Readonly<Record<string, string | undefined>>): string {
+  return worktreesHome(root, env, ".bridge");
 }
 
 function branchTaken(root: string, branch: string): boolean {
@@ -130,7 +135,7 @@ function branchTaken(root: string, branch: string): boolean {
 }
 
 function freeBranch(root: string, agentId: string, changeId: string): string {
-  const base = `bridge/${agentId}-${changeId}`;
+  const base = `changehop/${agentId}-${changeId}`;
   if (!branchTaken(root, base)) return base;
   for (let n = 2; ; n++) if (!branchTaken(root, `${base}-${n}`)) return `${base}-${n}`;
 }
@@ -147,25 +152,25 @@ export function acceptTerms(db: Db, agentId: string): void {
 
 /**
  * The environment the agent's CLI runs with: the person's own (runs start
- * only from a person's terminal), minus bridge's variables, so the agent's
+ * only from a person's terminal), minus changehop's variables, so the agent's
  * MCP server takes its identity and worktree from its config.
  */
 export function childEnv(env: Readonly<Record<string, string | undefined>>): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const [k, v] of Object.entries(env)) if (v !== undefined && !k.startsWith("BRIDGE_")) out[k] = v;
+  for (const [k, v] of Object.entries(env)) if (v !== undefined && !k.startsWith("CHANGEHOP_") && !k.startsWith("BRIDGE_")) out[k] = v;
   return out;
 }
 
 /** The brief: the update exactly as get_updates gives it, and the rules of a run. */
 function briefFor(text: string, change: Change, updateId: string, from: string, branch: string): string {
-  const head = `The person approved ${change.id} from ${from} and asked bridge to have you apply it now, on your own branch.`;
+  const head = `The person approved ${change.id} from ${from} and asked changehop to have you apply it now, on your own branch.`;
   const rules = [
-    `You are working in a separate git worktree on the branch ${branch}. Work only in this folder. Do not merge, push or switch branches; bridge commits your changes when you finish, and the person reviews them.`,
-    `Change your code to match the update below, then call the bridge ack_update tool with id "${updateId}". If you also change an API, publish it with publish_change.`,
+    `You are working in a separate git worktree on the branch ${branch}. Work only in this folder. Do not merge, push or switch branches; changehop commits your changes when you finish, and the person reviews them.`,
+    `Change your code to match the update below, then call the changehop ack_update tool with id "${updateId}". If you also change an API, publish it with publish_change.`,
     "When you are done, say in one or two sentences what you changed.",
   ].join("\n");
   const room = BRIEF_MAX - head.length - rules.length - 10;
-  const body = text.length > room ? `${text.slice(0, room - 80)}\n...(cut: call the bridge get_updates tool for the rest)` : text;
+  const body = text.length > room ? `${text.slice(0, room - 80)}\n...(cut: call the changehop get_updates tool for the rest)` : text;
   return `${head}\n\n${rules}\n\n${body}`;
 }
 
@@ -175,7 +180,7 @@ const programKey = (agentId: string) => `run_program_${agentId}`;
 
 /**
  * Remember where the agent's CLI is, as found from the person's terminal:
- * an agent app may start bridge with a shorter PATH. A path, never a login.
+ * an agent app may start changehop with a shorter PATH. A path, never a login.
  */
 export function rememberProgram(db: Db, agentId: string, program: string): void {
   db.prepare("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(programKey(agentId), program);
@@ -205,13 +210,13 @@ export function programEnv(env: Readonly<Record<string, string | undefined>>, pr
   return out;
 }
 
-/** Can bridge start this agent's CLI now: does it have a runner, is the program there, is its login one bridge may use? */
+/** Can changehop start this agent's CLI now: does it have a runner, is the program there, is its login one changehop may use? */
 export function runnerReady(adapter: AgentAdapter, env: Readonly<Record<string, string | undefined>>, db?: Db): Readiness {
   const runner = adapter.runner;
   if (!runner) {
     return {
       ok: false,
-      why: `bridge cannot start ${adapter.displayName} by itself: there is no checked, allowed way to run its command-line tool non-interactively.`,
+      why: `changehop cannot start ${adapter.displayName} by itself: there is no checked, allowed way to run its command-line tool non-interactively.`,
       fix: `Ask ${adapter.displayName} yourself to apply the update (it gets it from get_updates and its hooks).`,
     };
   }
@@ -225,13 +230,13 @@ export function runnerReady(adapter: AgentAdapter, env: Readonly<Record<string, 
       const r = spawnSync(program, args, { env: programEnv(env, program), encoding: "utf8", timeout: 20_000 });
       return { status: r.status, stdout: r.stdout ?? "" };
     });
-    if (!result.ok) return { ok: false, why: result.why ?? `${adapter.displayName} is not signed in in a way bridge may use.`, fix: "Fix the sign-in, then run this again." };
+    if (!result.ok) return { ok: false, why: result.why ?? `${adapter.displayName} is not signed in in a way changehop may use.`, fix: "Fix the sign-in, then run this again." };
     login = result.kind;
   }
   return { ok: true, runner, program, login };
 }
 
-/** Everything bridge will do, worked out before anything starts. Throws with the reason when it cannot run. */
+/** Everything changehop will do, worked out before anything starts. Throws with the reason when it cannot run. */
 export function planRun(db: Db, opts: PlanOptions): RunPlan {
   const { adapter, root, env } = opts;
   const ready = runnerReady(adapter, env, db);
@@ -245,15 +250,15 @@ export function planRun(db: Db, opts: PlanOptions): RunPlan {
   if (!item) {
     if (opts.changeSeq !== undefined) {
       const c = loadChange(db, opts.changeSeq);
-      if (!c) throw new BridgeError(`There is no change c${opts.changeSeq}.`, "Run `bridge log` to see the changes.");
+      if (!c) throw new BridgeError(`There is no change c${opts.changeSeq}.`, "Run `changehop log` to see the changes.");
       if (c.fromAgent === adapter.id) throw new BridgeError(`${c.id} is ${adapter.displayName}'s own change, so there is nothing for it to apply.`, "Run it for one of the other agents.");
-      if (c.status !== "approved") throw new BridgeError(`${c.id} is ${c.status}, not approved. bridge runs an agent only on a change you approved.`, `Approve it first with \`bridge approve ${c.id}\`.`);
-      throw new BridgeError(`${adapter.displayName} has already applied ${c.id}, or it was replaced by a newer change.`, `Run \`bridge show ${c.id}\` to see who handled it.`);
+      if (c.status !== "approved") throw new BridgeError(`${c.id} is ${c.status}, not approved. changehop runs an agent only on a change you approved.`, `Approve it first with \`changehop approve ${c.id}\`.`);
+      throw new BridgeError(`${adapter.displayName} has already applied ${c.id}, or it was replaced by a newer change.`, `Run \`changehop show ${c.id}\` to see who handled it.`);
     }
     throw new BridgeError(`${adapter.displayName} has no approved update waiting.`, "Approve a change from another agent first.");
   }
   const change = loadChange(db, item.latest.seq)!;
-  if (!change.gitCommit) throw new BridgeError(`${change.id} was published without a git commit, so bridge cannot tell what code to start the branch from.`, "Commit the code once, publish again, then run this.");
+  if (!change.gitCommit) throw new BridgeError(`${change.id} was published without a git commit, so changehop cannot tell what code to start the branch from.`, "Commit the code once, publish again, then run this.");
 
   const branch = freeBranch(root, adapter.id, change.id);
   const worktree = join(worktreesHome(root, env), branch.replace(/\//g, "-"));
@@ -264,7 +269,7 @@ export function planRun(db: Db, opts: PlanOptions): RunPlan {
   const brief = briefFor(formatUpdates({ items: [item], dropped: [] }, adapter.id), change, item.id, names(change.fromAgent)?.display_name ?? change.fromAgent, branch);
   const timeoutSec = opts.timeoutSec ?? DEFAULT_RUN_TIMEOUT_SEC;
   const budgetUsd = opts.budgetUsd ?? DEFAULT_RUN_BUDGET_USD;
-  const args = runner.args({ brief, worktree, timeoutSec, budgetUsd, outputFile: join(worktree, ".bridge-run-output.txt") });
+  const args = runner.args({ brief, worktree, timeoutSec, budgetUsd, outputFile: join(worktree, ".changehop-run-output.txt") });
   return { adapter, runner, program: ready.program, change, updateId: item.id, branch, worktree, startCommit: null, startNote, brief, args, timeoutSec, budgetUsd, login, firstRun: !termsAccepted(db, adapter.id) };
 }
 
@@ -273,7 +278,7 @@ function startCommit(root: string, change: Change): string {
   if (!change.gitDirty || !change.gitSnapshot) return change.gitCommit!;
   const tree = tryGit(root, ["rev-parse", "--verify", "--quiet", `${change.gitSnapshot}^{tree}`]);
   if (!tree) return change.gitCommit!;
-  const made = spawnSync("git", ["commit-tree", tree, "-p", change.gitCommit!, "-m", `bridge: ${change.id} as published`], { cwd: root, encoding: "utf8" });
+  const made = spawnSync("git", ["commit-tree", tree, "-p", change.gitCommit!, "-m", `changehop: ${change.id} as published`], { cwd: root, encoding: "utf8" });
   if (made.status !== 0) throw new BridgeError(`git could not make the start commit for the branch: ${made.stderr.trim()}`, "Check that git works in this repository, then run this again.");
   return made.stdout.trim();
 }
@@ -292,7 +297,7 @@ export interface RunReport {
   verify: VerifyResult | null;
   /** The last lines the agent wrote to stderr, when it failed. */
   stderrTail: string;
-  /** True when `bridge stop` or `bridge undo` stopped it. */
+  /** True when `changehop stop` or `changehop undo` stopped it. */
   stopped?: boolean;
 }
 
@@ -314,8 +319,8 @@ export async function startRun(db: Db, plan: RunPlan, opts: StartOptions): Promi
   mkdirSync(join(plan.worktree, ".."), { recursive: true });
   const added = git(root, ["worktree", "add", "-b", plan.branch, plan.worktree, start]);
   if (!added.ok) throw new BridgeError(`git could not create the worktree: ${added.out}`, "Check `git worktree list`, then run this again.");
-  // bridge's own setup for this agent in that worktree: its MCP server, rules and hooks.
-  const setup = init({ cwd: plan.worktree, env: { ...env, BRIDGE_ROOT: root }, launch: opts.launch ?? defaultLaunch(), adapters: [plan.adapter] });
+  // changehop's own setup for this agent in that worktree: its MCP server, rules and hooks.
+  const setup = init({ cwd: plan.worktree, env: { ...env, CHANGEHOP_ROOT: root }, launch: opts.launch ?? defaultLaunch(), adapters: [plan.adapter], remember: false });
   // Paths relative to the worktree as init resolved it (on macOS /var is really /private/var).
   const setupFiles = setup.files.filter((f) => f.action !== "unchanged").map((f) => relative(setup.worktree, f.path));
 
@@ -324,13 +329,13 @@ export async function startRun(db: Db, plan: RunPlan, opts: StartOptions): Promi
     .run(plan.change.seq, plan.adapter.id, opts.mode ?? "manual", plan.branch, plan.worktree, start, now());
   const seq = Number(inserted.lastInsertRowid);
 
-  const outputFile = join(plan.worktree, ".bridge-run-output.txt");
+  const outputFile = join(plan.worktree, ".changehop-run-output.txt");
   const args = plan.runner.args({ brief: plan.brief, worktree: plan.worktree, timeoutSec: plan.timeoutSec, budgetUsd: plan.budgetUsd, outputFile });
   const ran = await runProcess(plan.program, args, plan.worktree, programEnv(env, plan.program), plan.timeoutSec, (pid) => {
-    // So `bridge stop` can find and stop it.
+    // So `changehop stop` can find and stop it.
     db.prepare("UPDATE agent_runs SET pid = ? WHERE seq = ?").run(pid, seq);
   });
-  // Stopped meanwhile by `bridge stop` or `bridge undo`, which recorded it: leave the record and the worktree as they are.
+  // Stopped meanwhile by `changehop stop` or `changehop undo`, which recorded it: leave the record and the worktree as they are.
   const after = loadRun(db, seq)!;
   if (after.finishedAt) return { run: after, agentOk: false, summary: after.summary ?? "", files: [], verify: null, stderrTail: "", stopped: true };
   let outputFileText: string | null = null;
@@ -341,14 +346,14 @@ export async function startRun(db: Db, plan: RunPlan, opts: StartOptions): Promi
   const parsed = ran.timedOut ? { ok: false, summary: "", costUsd: null } : plan.runner.parse({ stdout: ran.stdout, exitCode: ran.exitCode, outputFileText });
   const status: RunStatus = ran.timedOut ? "timeout" : parsed.ok ? "done" : "failed";
 
-  // Commit what the agent left, without bridge's own setup files.
+  // Commit what the agent left, without changehop's own setup files.
   let commitHash: string | null = null;
   let commitNote: string | null = null;
   git(plan.worktree, ["add", "-A"]);
   if (setupFiles.length) git(plan.worktree, ["reset", "-q", "--", ...setupFiles]);
   const staged = git(plan.worktree, ["diff", "--cached", "--name-only"]).out;
   if (staged) {
-    const committed = git(plan.worktree, ["commit", "-q", "-m", `bridge run r${seq}: ${plan.adapter.displayName} applied ${plan.change.id}`]);
+    const committed = git(plan.worktree, ["commit", "-q", "-m", `changehop run r${seq}: ${plan.adapter.displayName} applied ${plan.change.id}`]);
     if (committed.ok) commitHash = tryGit(plan.worktree, ["rev-parse", "HEAD"]);
     else commitNote = `git could not commit the changes, so they are left uncommitted in the worktree: ${committed.out.split("\n").slice(-3).join(" ")}`;
   } else {

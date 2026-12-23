@@ -25,7 +25,7 @@ function shownArgs(plan: RunPlan): string {
 export function formatPlan(plan: RunPlan): string {
   const name = plan.adapter.displayName;
   const lines = [
-    `bridge will start ${name} on ${plan.change.id} (${plan.change.summary}):`,
+    `changehop will start ${name} on ${plan.change.id} (${plan.change.summary}):`,
     `  Branch: ${plan.branch}, starting at ${plan.startNote}`,
     `  Worktree: ${plan.worktree}`,
     ...(plan.login ? [`  Login: ${plan.login}`] : []),
@@ -33,8 +33,8 @@ export function formatPlan(plan: RunPlan): string {
     `  Command: ${shownArgs(plan)}`,
     `  Cost: ${plan.runner.costNote({ budgetUsd: plan.budgetUsd })}`,
     `  What it may do: ${plan.runner.powersNote}`,
-    ...(plan.runner.untested ? [`  Untested: bridge has not been run with the real ${name} CLI yet; tell me what fails.`] : []),
-    "  Afterwards bridge commits its changes to that branch and runs your commands there. It never merges or pushes.",
+    ...(plan.runner.untested ? [`  Untested: changehop has not been run with the real ${name} CLI yet; tell me what fails.`] : []),
+    "  Afterwards changehop commits its changes to that branch and runs your commands there. It never merges or pushes.",
     "",
     "The brief it gets:",
     indent(plan.brief),
@@ -61,17 +61,17 @@ export function formatReport(report: RunReport, plan: RunPlan): string {
   } else {
     lines.push(`Review it with \`git diff ${r.baseCommit.slice(0, 7)}..${r.branch}\` and merge it yourself if you want it.`);
   }
-  lines.push(`bridge did not merge anything. Remove the worktree and branch with \`bridge run --clean ${r.id}\`.`);
+  lines.push(`changehop did not merge anything. Remove the worktree and branch with \`changehop run --clean ${r.id}\`.`);
   return lines.join("\n") + "\n";
 }
 
 function runId(raw: string | undefined): number {
   const m = raw?.match(/^r?(\d+)$/);
-  if (!m) throw new BridgeError("`bridge run --clean` needs a run id, like r3.", "Run `bridge runs` to see them.");
+  if (!m) throw new BridgeError("`changehop run --clean` needs a run id, like r3.", "Run `changehop runs` to see them.");
   return Number(m[1]);
 }
 
-/** `bridge run <agent> [<change>] [--timeout s] [--budget usd]`, or `bridge run --clean <run>`. Returns the exit code. */
+/** `changehop run <agent> [<change>] [--timeout s] [--budget usd]`, or `changehop run --clean <run>`. Returns the exit code. */
 export async function run(io: CommandIo, args: string[]): Promise<number> {
   const location = resolveLocation(io.cwd, io.env);
   const db = openDatabase(location.dbPath);
@@ -79,7 +79,7 @@ export async function run(io: CommandIo, args: string[]): Promise<number> {
     if (args[0] === "--clean") {
       requirePerson(io, "run --clean", "remove a run's worktree and branch");
       const record = loadRun(db, runId(args[1]));
-      if (!record) throw new BridgeError(`There is no run ${args[1]}.`, "Run `bridge runs` to see them.");
+      if (!record) throw new BridgeError(`There is no run ${args[1]}.`, "Run `changehop runs` to see them.");
       if (!yes(await io.ask(`Remove the worktree ${record.worktree} and the branch ${record.branch} (kept if you merged it)? [y/N] `))) {
         io.out("Nothing was removed.\n");
         return 0;
@@ -105,19 +105,19 @@ export async function run(io: CommandIo, args: string[]): Promise<number> {
       } else if (a === "--budget") {
         budgetUsd = Number(args[++i]);
         if (!(budgetUsd > 0 && budgetUsd <= 100)) throw new BridgeError("--budget takes US dollars, more than 0 and at most 100.", "For example: --budget 1.50");
-      } else if (a.startsWith("--")) throw new BridgeError(`Unknown option ${a}.`, "Run `bridge help` to see the options.");
+      } else if (a.startsWith("--")) throw new BridgeError(`Unknown option ${a}.`, "Run `changehop help` to see the options.");
       else positionals.push(a);
     }
     const [agentId, changeRaw, ...extra] = positionals;
-    if (!agentId || extra.length) throw new BridgeError("`bridge run` needs an agent id, and optionally a change id.", `For example: bridge run ${ADAPTERS.find((x) => x.runner)?.id ?? "<agent>"} c3`);
+    if (!agentId || extra.length) throw new BridgeError("`changehop run` needs an agent id, and optionally a change id.", `For example: changehop run ${ADAPTERS.find((x) => x.runner)?.id ?? "<agent>"} c3`);
     requirePerson(io, "run", "start an agent");
     const [adapter] = adaptersFor([agentId]);
-    const changeSeq = changeRaw === undefined ? undefined : parseId(changeRaw, "bridge run", "Run `bridge log` to see the ids.");
+    const changeSeq = changeRaw === undefined ? undefined : parseId(changeRaw, "changehop run", "Run `changehop log` to see the ids.");
     const plan = planRun(db, { root: location.root, env: io.env, adapter: adapter!, changeSeq, timeoutSec, budgetUsd });
     io.out(formatPlan(plan));
     rememberProgram(db, adapter!.id, plan.program);
     if (plan.firstRun) {
-      io.out(`This is the first time bridge would start ${adapter!.displayName} in this project. ${plan.runner.termsNote}\n`);
+      io.out(`This is the first time changehop would start ${adapter!.displayName} in this project. ${plan.runner.termsNote}\n`);
       if ((await io.ask("Type yes to go on: ")).trim().toLowerCase() !== "yes") {
         io.out("Nothing was started.\n");
         return 0;
@@ -145,14 +145,14 @@ function verifyWords(r: RunRecord): string {
   return "your commands did not run";
 }
 
-/** `bridge runs`: every run bridge started. */
+/** `changehop runs`: every run changehop started. */
 export function runs(io: CommandIo): void {
   const location = resolveLocation(io.cwd, io.env);
   const db = openDatabase(location.dbPath);
   try {
     const list = listRuns(db);
     if (!list.length) {
-      io.out("bridge has not started any agent yet. See `bridge run`.\n");
+      io.out("changehop has not started any agent yet. See `changehop run`.\n");
       return;
     }
     const names = (id: string) => (db.prepare("SELECT display_name FROM agents WHERE id = ?").get(id) as { display_name: string } | undefined)?.display_name ?? id;

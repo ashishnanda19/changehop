@@ -1,9 +1,9 @@
 {
-  "name": "bridge-demo",
+  "name": "changehop-demo",
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "A small Express API and plain frontend for trying bridge with Claude Code (backend) and Cursor (frontend).",
+  "description": "A small Express API and plain frontend for trying changehop with Claude Code (backend) and Cursor (frontend).",
   "scripts": {
     "start": "node backend/server.js"
   },

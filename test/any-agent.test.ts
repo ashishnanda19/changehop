@@ -1,5 +1,5 @@
 // Phase 5 "done when": a new agent can be added with one adapter file and no core changes.
-// A copy of the built bridge gets one new adapter file and nothing else; that copy must
+// A copy of the built changehop gets one new adapter file and nothing else; that copy must
 // set the agent up, serve it over MCP, pass it approved changes and run its deliver hook.
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
@@ -43,7 +43,7 @@ export default {
   displayName: "Nova",
   order: 90,
   install: ({ worktree, launch }) => [
-    upsertMcpServer(join(worktree, ".nova", "mcp.json"), "bridge", { ...launch, env: { BRIDGE_AGENT: "nova", BRIDGE_WORKTREE: worktree } }, worktree),
+    upsertMcpServer(join(worktree, ".nova", "mcp.json"), "changehop", { ...launch, env: { CHANGEHOP_AGENT: "nova", CHANGEHOP_WORKTREE: worktree } }, worktree),
     upsertSection(join(worktree, "NOVA.md"), GUIDANCE_BODY, worktree),
   ],
   afterInstall: ["Open this folder in Nova."],
@@ -57,9 +57,9 @@ export default {
 };
 `;
 
-/** A copy of the built bridge with one more file: dist/adapters/nova.js. */
+/** A copy of the built changehop with one more file: dist/adapters/nova.js. */
 function bridgeWithNova(): string {
-  const copy = mkdtempSync(join(tmpdir(), "bridge-copy-"));
+  const copy = mkdtempSync(join(tmpdir(), "changehop-copy-"));
   for (const part of ["bin", "dist", "assets", "package.json"]) if (existsSync(join(ROOT, part))) cpSync(join(ROOT, part), join(copy, part), { recursive: true });
   symlinkSync(join(ROOT, "node_modules"), join(copy, "node_modules"));
   writeFileSync(join(copy, "dist", "adapters", "nova.js"), NOVA);
@@ -67,12 +67,12 @@ function bridgeWithNova(): string {
 }
 
 function run(copy: string, cwd: string, args: string[], input?: string) {
-  const r = spawnSync(process.execPath, [join(copy, "bin", "bridge.js"), ...args], { cwd, input, encoding: "utf8", env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", BRIDGE_NOTIFY_COMMAND: "true" } });
+  const r = spawnSync(process.execPath, [join(copy, "bin", "changehop.js"), ...args], { cwd, input, encoding: "utf8", env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", CHANGEHOP_NOTIFY_COMMAND: "true", CHANGEHOP_STATE_DIR: process.env.CHANGEHOP_STATE_DIR ?? "" } });
   return { code: r.status, out: r.stdout + r.stderr };
 }
 
 describe("done when: a new agent needs one adapter file and no core changes", () => {
-  it("a copy of bridge with only nova.js added sets Nova up, serves it, and delivers it approved changes", async () => {
+  it("a copy of changehop with only nova.js added sets Nova up, serves it, and delivers it approved changes", async () => {
     const copy = bridgeWithNova();
     const repo = makeRepo();
 
@@ -83,7 +83,7 @@ describe("done when: a new agent needs one adapter file and no core changes", ()
     expect(readFileSync(join(repo, "NOVA.md"), "utf8")).toContain("get_updates");
 
     // Nova starts the server exactly as its config says.
-    const entry = JSON.parse(readFileSync(join(repo, ".nova", "mcp.json"), "utf8")).mcpServers.bridge;
+    const entry = JSON.parse(readFileSync(join(repo, ".nova", "mcp.json"), "utf8")).mcpServers.changehop;
     const client = new Client({ name: "nova", version: "0" });
     await client.connect(new StdioClientTransport({ command: entry.command, args: entry.args, env: { PATH: process.env.PATH ?? "", ...entry.env }, stderr: "pipe" }));
     clients.push(client);
@@ -91,7 +91,7 @@ describe("done when: a new agent needs one adapter file and no core changes", ()
     expect(await call("ping")).toMatch(/Nova/);
 
     // Another agent publishes; the person approves; Nova gets it both ways.
-    const db = openDatabase(join(repo, ".bridge", "bridge.db"));
+    const db = openDatabase(join(repo, ".changehop", "changehop.db"));
     const c = publishChange(
       { db, agentId: "claude-code", worktree: repo, root: repo },
       { summary: "Users now have fullName instead of name.", reason: "Full names.", endpoints: [{ method: "GET", path: "/api/users/:id", request_shape: "none", response_shape: "{ id: number; fullName: string }", breaking: true }], files: ["backend/app.js"] },

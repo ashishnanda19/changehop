@@ -7,12 +7,12 @@ import { BridgeError } from "../src/core/errors.js";
 import { tempDir } from "./helpers.js";
 
 function freshDb() {
-  return join(tempDir(), ".bridge", "bridge.db");
+  return join(tempDir(), ".changehop", "changehop.db");
 }
 
 describe("openDatabase", () => {
   it("refuses to create a database unless asked, and says to run init", () => {
-    expect(() => openDatabase(freshDb())).toThrow(/bridge init/);
+    expect(() => openDatabase(freshDb())).toThrow(/changehop init/);
   });
 
   it("creates the database in WAL mode at the current schema", () => {
@@ -30,13 +30,13 @@ describe("openDatabase", () => {
     db.close();
   });
 
-  it("refuses a database from a newer bridge", () => {
+  it("refuses a database from a newer changehop", () => {
     const path = freshDb();
     openDatabase(path, { create: true }).close();
     const raw = new DatabaseSync(path);
     raw.exec(`PRAGMA user_version = ${SCHEMA_VERSION + 1}`);
     raw.close();
-    expect(() => openDatabase(path)).toThrow(/Update bridge/);
+    expect(() => openDatabase(path)).toThrow(/Update changehop/);
   });
 
   it("lets two connections write to the same file", () => {
@@ -70,11 +70,11 @@ describe("agents", () => {
     db.close();
   });
 
-  it("rejects a missing BRIDGE_AGENT with a next step", () => {
+  it("rejects a missing CHANGEHOP_AGENT with a next step", () => {
     const db = openDatabase(freshDb(), { create: true });
     registerAgent(db, "cursor", "Cursor");
     expect(() => resolveAgent(db, undefined)).toThrow(BridgeError);
-    expect(() => resolveAgent(db, "  ")).toThrow(/BRIDGE_AGENT is not set[\s\S]*bridge init/);
+    expect(() => resolveAgent(db, "  ")).toThrow(/CHANGEHOP_AGENT is not set[\s\S]*changehop init/);
     db.close();
   });
 

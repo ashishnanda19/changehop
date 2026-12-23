@@ -32,16 +32,16 @@ function options(args: string[]): { positionals: string[]; folder: string; timeo
       const n = Number(args[++i]);
       if (!Number.isInteger(n) || n < 1 || n > 24 * 3600) throw new BridgeError("--timeout takes a whole number of seconds, from 1 to 86400.", "For example: --timeout 300");
       timeout = n;
-    } else if (a.startsWith("--")) throw new BridgeError(`Unknown option ${a}.`, "Run `bridge help` to see the options.");
+    } else if (a.startsWith("--")) throw new BridgeError(`Unknown option ${a}.`, "Run `changehop help` to see the options.");
     else positionals.push(a);
   }
   return { positionals, folder, timeout };
 }
 
 const USAGE =
-  'Use `bridge commands`, `bridge commands detect`, `bridge commands set <test|build|typecheck> "<command>" [--in <folder>] [--timeout <seconds>]` or `bridge commands remove <kind> [--in <folder>]`.';
+  'Use `changehop commands`, `changehop commands detect`, `changehop commands set <test|build|typecheck> "<command>" [--in <folder>] [--timeout <seconds>]` or `changehop commands remove <kind> [--in <folder>]`.';
 
-/** `bridge commands [detect|set|remove]`: the person's own test, build and type-check commands. */
+/** `changehop commands [detect|set|remove]`: the person's own test, build and type-check commands. */
 export async function commands(io: CommandIo, args: string[]): Promise<void> {
   const [action, ...rest] = args;
   const location = resolveLocation(io.cwd, io.env);
@@ -50,27 +50,27 @@ export async function commands(io: CommandIo, args: string[]): Promise<void> {
     if (action === undefined) {
       const list = listCommands(db);
       if (!list.length) {
-        io.out("No commands are set, so bridge cannot verify code it does not read. Run `bridge commands detect` to have bridge suggest some, or set one with `bridge commands set test \"npm test\"`.\n");
+        io.out("No commands are set, so changehop cannot verify code it does not read. Run `changehop commands detect` to have changehop suggest some, or set one with `changehop commands set test \"npm test\"`.\n");
         return;
       }
-      io.out("Your commands (bridge runs only these, with `bridge verify`):\n");
+      io.out("Your commands (changehop runs only these, with `changehop verify`):\n");
       for (const c of list) io.out(`  ${commandLabel(c)}: ${c.command} (stops after ${c.timeoutSec} s)\n`);
       return;
     }
     if (action === "detect") {
-      if (rest.length) throw new BridgeError(`\`bridge commands detect\` takes no arguments (got: ${rest.join(" ")}).`, USAGE);
+      if (rest.length) throw new BridgeError(`\`changehop commands detect\` takes no arguments (got: ${rest.join(" ")}).`, USAGE);
       const found = detectCommands(location.worktree);
       if (!found.length) {
-        io.out('bridge found nothing to suggest here. Set a command yourself: bridge commands set test "<command>" [--in <folder>].\n');
+        io.out('changehop found nothing to suggest here. Set a command yourself: changehop commands set test "<command>" [--in <folder>].\n');
         return;
       }
-      if (inAgentShell(io.env) || io.env.BRIDGE_AGENT || !io.interactive) {
-        io.out("bridge found these in the project's files. Nothing has run. To let bridge run one, type its line yourself, in your own terminal:\n");
-        for (const sg of found) io.out(`  bridge commands set ${sg.kind} ${JSON.stringify(sg.command)}${sg.folder ? ` --in ${sg.folder}` : ""}   (from ${sg.from})\n`);
-        io.out("Nothing was saved: only a person can choose which commands bridge runs.\n");
+      if (inAgentShell(io.env) || io.env.CHANGEHOP_AGENT || !io.interactive) {
+        io.out("changehop found these in the project's files. Nothing has run. To let changehop run one, type its line yourself, in your own terminal:\n");
+        for (const sg of found) io.out(`  changehop commands set ${sg.kind} ${JSON.stringify(sg.command)}${sg.folder ? ` --in ${sg.folder}` : ""}   (from ${sg.from})\n`);
+        io.out("Nothing was saved: only a person can choose which commands changehop runs.\n");
         return;
       }
-      io.out("bridge found these in the project's files. Nothing has run. Answer y for each one bridge may run with `bridge verify`:\n");
+      io.out("changehop found these in the project's files. Nothing has run. Answer y for each one changehop may run with `changehop verify`:\n");
       let saved = 0;
       for (const s of found) {
         if (yes(await io.ask(`  ${commandLabel(s)}: ${s.command}   (from ${s.from}) [y/N] `))) {
@@ -78,31 +78,31 @@ export async function commands(io: CommandIo, args: string[]): Promise<void> {
           saved++;
         }
       }
-      io.out(saved ? `Saved ${saved} ${saved === 1 ? "command" : "commands"}. Run \`bridge verify\` to run them.\n` : "Nothing was saved.\n");
+      io.out(saved ? `Saved ${saved} ${saved === 1 ? "command" : "commands"}. Run \`changehop verify\` to run them.\n` : "Nothing was saved.\n");
       return;
     }
     if (action === "set") {
       const { positionals, folder, timeout } = options(rest);
       const [kind, command, ...extra] = positionals;
-      if (!kind || !isKind(kind) || !command || extra.length) throw new BridgeError(`\`bridge commands set\` needs a kind (${KINDS.join(", ")}) and the command in quotes.`, USAGE);
-      requirePerson(io, "commands set", "choose which commands bridge runs");
+      if (!kind || !isKind(kind) || !command || extra.length) throw new BridgeError(`\`changehop commands set\` needs a kind (${KINDS.join(", ")}) and the command in quotes.`, USAGE);
+      requirePerson(io, "commands set", "choose which commands changehop runs");
       const label = commandLabel({ kind, folder });
-      if (!yes(await io.ask(`bridge will run this with \`bridge verify\`${folder ? `, in ${folder}/` : ""}, stopping it after ${timeout} s:\n  ${label}: ${command}\nSave it? [y/N] `))) {
+      if (!yes(await io.ask(`changehop will run this with \`changehop verify\`${folder ? `, in ${folder}/` : ""}, stopping it after ${timeout} s:\n  ${label}: ${command}\nSave it? [y/N] `))) {
         io.out("Nothing was saved.\n");
         return;
       }
       setCommand(db, { kind, folder, command, timeoutSec: timeout });
-      io.out(`Saved ${label}. Run \`bridge verify\` to run your commands.\n`);
+      io.out(`Saved ${label}. Run \`changehop verify\` to run your commands.\n`);
       return;
     }
     if (action === "remove") {
       const { positionals, folder } = options(rest);
       const [kind, ...extra] = positionals;
-      if (!kind || !isKind(kind) || extra.length) throw new BridgeError(`\`bridge commands remove\` needs a kind (${KINDS.join(", ")}).`, USAGE);
-      requirePerson(io, "commands remove", "choose which commands bridge runs");
+      if (!kind || !isKind(kind) || extra.length) throw new BridgeError(`\`changehop commands remove\` needs a kind (${KINDS.join(", ")}).`, USAGE);
+      requirePerson(io, "commands remove", "choose which commands changehop runs");
       const label = commandLabel({ kind, folder });
       if (!listCommands(db).some((c) => c.kind === kind && c.folder === folder)) {
-        io.out(`There is no ${label} command. Run \`bridge commands\` to see them.\n`);
+        io.out(`There is no ${label} command. Run \`changehop commands\` to see them.\n`);
         return;
       }
       if (!yes(await io.ask(`Remove ${label}? [y/N] `))) {
@@ -113,7 +113,7 @@ export async function commands(io: CommandIo, args: string[]): Promise<void> {
       io.out(`Removed ${label}.\n`);
       return;
     }
-    throw new BridgeError(`Unknown \`bridge commands\` action: ${action}.`, USAGE);
+    throw new BridgeError(`Unknown \`changehop commands\` action: ${action}.`, USAGE);
   } finally {
     db.close();
   }
@@ -134,7 +134,7 @@ function resultLine(r: CommandResult): string {
 export function formatVerify(v: VerifyResult): string {
   const lines: string[] = [];
   if (!v.commands.length) {
-    lines.push("You have not set any commands, so bridge could not verify anything. Run `bridge commands detect`, or `bridge commands set test \"<command>\"`.");
+    lines.push("You have not set any commands, so changehop could not verify anything. Run `changehop commands detect`, or `changehop commands set test \"<command>\"`.");
   } else {
     lines.push(`Ran your ${v.commands.length === 1 ? "command" : `${v.commands.length} commands`}:`);
     for (const r of v.commands) {
@@ -148,22 +148,22 @@ export function formatVerify(v: VerifyResult): string {
       lines.push("Could not verify:");
       for (const f of v.uncovered) {
         const top = f.includes("/") ? f.split("/")[0]! : "";
-        lines.push(`  ${f}: no command runs in ${folderText(top)}, so bridge could not verify it.`);
+        lines.push(`  ${f}: no command runs in ${folderText(top)}, so changehop could not verify it.`);
       }
     } else if (v.commands.length) {
       lines.push("Every changed file is under a folder one of your commands runs in.");
     }
   }
-  lines.push("", v.exitCode === 0 ? "All passed." : v.exitCode === 1 ? "Something failed: see above." : "Nothing failed, but bridge could not verify everything: see above.");
+  lines.push("", v.exitCode === 0 ? "All passed." : v.exitCode === 1 ? "Something failed: see above." : "Nothing failed, but changehop could not verify everything: see above.");
   return lines.join("\n") + "\n";
 }
 
-/** `bridge verify [--only <kind>]`: run the confirmed commands. Returns the exit code. */
+/** `changehop verify [--only <kind>]`: run the confirmed commands. Returns the exit code. */
 export function verify(io: CommandIo, args: string[]): number {
   let only: (typeof KINDS)[number] | undefined;
   for (let i = 0; i < args.length; i++) {
     if (args[i] === "--only" && args[i + 1] && isKind(args[i + 1]!)) only = args[++i] as (typeof KINDS)[number];
-    else throw new BridgeError(`Unknown \`bridge verify\` arguments: ${args.join(" ")}.`, `Use \`bridge verify\` or \`bridge verify --only ${KINDS.join("|")}\`.`);
+    else throw new BridgeError(`Unknown \`changehop verify\` arguments: ${args.join(" ")}.`, `Use \`changehop verify\` or \`changehop verify --only ${KINDS.join("|")}\`.`);
   }
   const location = resolveLocation(io.cwd, io.env);
   const db = openDatabase(location.dbPath);

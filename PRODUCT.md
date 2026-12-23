@@ -10,14 +10,14 @@ web
 One developer running several coding agents (today Claude Code on the backend and Cursor on the frontend) on one git repository. They review what the agents changed, locally, in a browser window next to their terminal and editor, usually between agent tasks. Their job: understand each change in plain English, decide whether it may reach the other agents, and check it against what they asked for.
 
 ## Product Purpose
-bridge passes short, human-approved updates between coding agents so each agent gets what it needs instead of the whole history. The long-term goal is one control room that shows, in plain English, what each agent did and why, compared with what the developer asked for. Success: the developer can understand and approve a change without reading code, and agents need fewer corrections.
+changehop passes short, human-approved updates between coding agents so each agent gets what it needs instead of the whole history. The long-term goal is one control room that shows, in plain English, what each agent did and why, compared with what the developer asked for. Success: the developer can understand and approve a change without reading code, and agents need fewer corrections.
 
 ## Positioning
 Every update between agents passes a human, and the human sees it in plain English next to the requirement it was meant to meet. It works with any agent through a neutral format plus a small adapter per agent.
 
 ## Operating Context
-- Local only: a Node CLI (`bridge`), a stdio MCP server per agent, and a SQLite database in the repository's main checkout (`.bridge/bridge.db`). No accounts, no telemetry, no cloud.
-- The developer approves in the terminal (`bridge pending`, `show`, `approve`, `reject`, `log`) or, from Feature 1, in the dashboard (`bridge dashboard`, bound to 127.0.0.1).
+- Local only: a Node CLI (`changehop`), a stdio MCP server per agent, and a SQLite database in the repository's main checkout (`.changehop/changehop.db`). No accounts, no telemetry, no cloud.
+- The developer approves in the terminal (`changehop pending`, `show`, `approve`, `reject`, `log`) or, from Feature 1, in the dashboard (`changehop dashboard`, bound to 127.0.0.1).
 - Agents have shell access, so anything they could run or fetch is treated as reachable by them.
 
 ## Capabilities and Constraints
@@ -30,7 +30,7 @@ Every update between agents passes a human, and the human sees it in plain Engli
 - Terminology: change, pending, approved, rejected, superseded, draft (merged into a newer change), dropped (no net change), breaking, update (what an agent receives), acknowledge (an agent applied an update), requirement.
 
 ## Brand Commitments
-Name: `bridge`, lower case. Voice: plain English, short sentences, no jargon beyond the terms above; errors end with "What to do next".
+Name: `changehop`, lower case. Voice: plain English, short sentences, no jargon beyond the terms above; errors end with "What to do next".
 
 ## Evidence on Hand
 Demo app in `demo/`; stand-in evaluation results in `EVAL.md` and `eval/standin/`. No user testimonials or usage data exist; do not invent any.

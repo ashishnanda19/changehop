@@ -1,11 +1,13 @@
 import { join } from "node:path";
+import { removeFiles } from "./remove.js";
 import { GUIDANCE_BODY, GUIDANCE_DESCRIPTION, GUIDANCE_TITLE } from "../core/guidance.js";
 import { CAPTURE_HOOK_TIMEOUT, hookCommand, isBridgeHook, listAt, objectAt, setKey, STOP_HOOK_TIMEOUT, stopHookCommand, str, updateJsonFile, withEntry } from "./hooks.js";
 import { upsertMcpServer } from "./json-config.js";
-import { writeOwnedFile } from "./text-files.js";
+import { removeOwnedFile, writeOwnedFile } from "./text-files.js";
 import type { AgentAdapter } from "./types.js";
 
-const RULE_MARKER = "<!-- managed by `bridge init`; edits are replaced -->";
+const RULE_MARKER = "<!-- managed by `changehop init`; edits are replaced -->";
+const LEGACY_RULE_MARKER = "<!-- managed by `bridge init`; edits are replaced -->";
 
 /** Cursor project rule: .cursor/rules/*.mdc with YAML frontmatter; alwaysApply puts it in every chat. */
 export function cursorRule(): string {
@@ -30,13 +32,15 @@ export const cursor: AgentAdapter = {
       // Source: cursor.com/docs/mcp, which now redirects to docs.grok.com/build/agents-window/mcp (checked 2026-12-22).
       upsertMcpServer(
         join(worktree, ".cursor", "mcp.json"),
-        "bridge",
-        { type: "stdio", ...launch, env: { BRIDGE_AGENT: "cursor", BRIDGE_WORKTREE: worktree } },
+        "changehop",
+        { type: "stdio", ...launch, env: { CHANGEHOP_AGENT: "cursor", CHANGEHOP_WORKTREE: worktree } },
         worktree,
       ),
       // Rules: .cursor/rules/<name>.mdc (plain .md is ignored there).
       // Source: docs.grok.com/build/agents-window/rules (via cursor.com redirect, checked 2026-12-22).
-      writeOwnedFile(join(worktree, ".cursor", "rules", "bridge.mdc"), cursorRule(), RULE_MARKER, worktree),
+      writeOwnedFile(join(worktree, ".cursor", "rules", "changehop.mdc"), cursorRule(), RULE_MARKER, worktree),
+      // The same rules under their name from before the rename: one copy, not two.
+      removeOwnedFile(join(worktree, ".cursor", "rules", "bridge.mdc"), LEGACY_RULE_MARKER),
       // Stop hook: {"version": 1, "hooks": {"stop": [{"command", "timeout" (seconds), "loop_limit"}]}},
       // run from the project root. loop_limit 1: at most one follow-up from this hook.
       // Source: https://docs.grok.com/build/agents-window/hooks.md, where cursor.com/docs now redirects (checked 2026-12-23).
@@ -48,9 +52,10 @@ export const cursor: AgentAdapter = {
       }),
     ];
   },
+  remove: (worktree) => removeFiles(worktree, { json: [".cursor/mcp.json", ".cursor/hooks.json"], owned: [{ file: ".cursor/rules/changehop.mdc", markers: [RULE_MARKER] }, { file: ".cursor/rules/bridge.mdc", markers: [LEGACY_RULE_MARKER] }] }),
   // Stop input: status ("completed", "aborted" or "error") and loop_count
   // (follow-ups already sent); {"followup_message"} is sent as the next message.
-  // Capture (only after `bridge capture on`): beforeSubmitPrompt has `prompt`
+  // Capture (only after `changehop capture on`): beforeSubmitPrompt has `prompt`
   // and `conversation_id` and answers {"continue", "user_message"}; it cannot
   // add context, so Cursor learns request ids from get_updates. afterFileEdit
   // has `file_path` (absolute); it fires for the Agent's edits, not for
@@ -117,8 +122,8 @@ export const cursor: AgentAdapter = {
   // docs.grok.com/build/agents-window/skills (checked 2026-12-22).
   skills: { install: ".cursor/skills", reads: [".cursor/skills", ".agents/skills", ".claude/skills"] },
   afterInstall: [
-    "Open this folder in Cursor, open Customize in the sidebar (older versions: Cursor Settings > MCP) and turn \"bridge\" on.",
-    "In Agent chat, ask: \"call the bridge ping tool\" and click Run tool. Logs: Output panel > MCP Logs.",
+    "Open this folder in Cursor, open Customize in the sidebar (older versions: Cursor Settings > MCP) and turn \"changehop\" on.",
+    "In Agent chat, ask: \"call the changehop ping tool\" and click Run tool. Logs: Output panel > MCP Logs.",
   ],
 };
 

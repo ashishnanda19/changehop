@@ -10,7 +10,7 @@ import { main, type Io } from "../src/cli/main.js";
 import { init } from "../src/core/init.js";
 import { git, makeRepo, writeFile } from "./helpers.js";
 
-const BIN = fileURLToPath(new URL("../bin/bridge.js", import.meta.url));
+const BIN = fileURLToPath(new URL("../bin/changehop.js", import.meta.url));
 const clients: Client[] = [];
 afterEach(async () => {
   await Promise.all(clients.splice(0).map((c) => c.close()));
@@ -22,7 +22,7 @@ async function agent(name: string, repo: string) {
     new StdioClientTransport({
       command: process.execPath,
       args: [BIN, "mcp"],
-      env: { ...(process.env as Record<string, string>), BRIDGE_AGENT: name, BRIDGE_WORKTREE: repo },
+      env: { ...(process.env as Record<string, string>), CHANGEHOP_AGENT: name, CHANGEHOP_WORKTREE: repo },
     }),
   );
   clients.push(client);
@@ -32,7 +32,7 @@ async function agent(name: string, repo: string) {
   };
 }
 
-async function bridge(repo: string, args: string[]) {
+async function changehop(repo: string, args: string[]) {
   let out = "";
   const io: Io = { cwd: repo, env: {}, interactive: true, color: false, out: (t) => (out += t), err: (t) => (out += t), ask: async () => "y" };
   await main(args, io);
@@ -102,12 +102,12 @@ describe("done when: only the final shape arrives", () => {
     expect(third.text).toContain("It includes your earlier pending c1, c2 for the same endpoints");
 
     // The human reviews one change, still marked breaking because c1 was.
-    const pending = await bridge(repo, ["pending"]);
+    const pending = await changehop(repo, ["pending"]);
     expect(pending).toContain("1 change waiting for your approval, 1 breaking.");
     expect(pending).toContain("c1 (breaking): GET /api/users/:id returns fullName instead of name.");
     expect(pending).toContain("GET /api/users/:id: new to the other agents");
-    expect(await bridge(repo, ["approve", "c1"])).toContain("c1 was merged into the newer change c3");
-    const approved = await bridge(repo, ["approve", "c3"]);
+    expect(await changehop(repo, ["approve", "c1"])).toContain("c1 was merged into the newer change c3");
+    const approved = await changehop(repo, ["approve", "c3"]);
     expect(approved).toContain("Approved c3.");
     expect(approved).toContain("It includes c1, c2, which go out with it as one update.");
 
@@ -141,7 +141,7 @@ describe("done when: only the final shape arrives", () => {
       endpoints: [endpoint("{ id: number; fullName: string; email: string }", true)],
       files: ["backend/app.js"],
     });
-    await bridge(repo, ["approve", "c1"]);
+    await changehop(repo, ["approve", "c1"]);
     git(repo, "commit", "-qam", "rename");
     edit('fullName: "Ada"', 'name: "Ada"');
     const undo = await claude("publish_change", {
@@ -152,13 +152,13 @@ describe("done when: only the final shape arrives", () => {
       reverts: ["c1"],
     });
     expect(undo.text).toContain("It undoes c1. Agents that never applied those will get neither.");
-    expect(await bridge(repo, ["pending"])).toContain("Undoes: c1. Agents that never applied it will get neither.");
-    await bridge(repo, ["approve", "c2"]);
+    expect(await changehop(repo, ["pending"])).toContain("Undoes: c1. Agents that never applied it will get neither.");
+    await changehop(repo, ["approve", "c2"]);
 
     const updates = await cursor("get_updates");
     expect(updates.text).toContain("No new updates.");
     expect(updates.text).toContain("- c2 undid c1, which you never applied, so nothing changed for you.");
-    expect(await bridge(repo, ["show", "c1"])).toContain("Handled by: Cursor (skipped: undone before they applied it)");
+    expect(await changehop(repo, ["show", "c1"])).toContain("Handled by: Cursor (skipped: undone before they applied it)");
   });
 
   it("the agent and the human are told about a route that changed but was not published", async () => {
@@ -174,7 +174,7 @@ describe("done when: only the final shape arrives", () => {
     });
     expect(published.text).toContain("Check against git (the user will see these too):");
     expect(published.text).toContain("- POST /api/users changed in backend/app.js (line 6) but is not in endpoints.");
-    const pending = await bridge(repo, ["pending"]);
+    const pending = await changehop(repo, ["pending"]);
     expect(pending).toContain("Check against git:");
     expect(pending).toContain("? POST /api/users changed in backend/app.js (line 6) but is not in endpoints.");
   });
@@ -192,7 +192,7 @@ describe("done when: only the final shape arrives", () => {
       endpoints: [endpoint("{ id: number; fullName: string; email: string }", true)],
       files: ["backend/app.js"],
     });
-    await bridge(repo, ["approve", "c1"]);
+    await changehop(repo, ["approve", "c1"]);
 
     const elsewhere = await (await agent("cursor", frontend))("get_updates");
     expect(elsewhere.text).toMatch(/Files changed \(on branch main, commit [0-9a-f]{7}\): backend\/app\.js\. Your checkout's copies differ from what was published/);
@@ -214,7 +214,7 @@ describe("done when: only the final shape arrives", () => {
       files: ["backend/app.js"],
     });
     git(repo, "commit", "-qam", "rename");
-    await bridge(repo, ["approve", "c1"]);
+    await changehop(repo, ["approve", "c1"]);
     expect((await (await agent("cursor", frontend))("get_updates")).text).toContain("+ uncommitted edits): backend/app.js. Your checkout's copies differ");
     expect((await (await agent("cursor", repo))("get_updates")).text).toContain("Files, only if you need more than the shapes above: backend/app.js");
   });

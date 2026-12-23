@@ -1,9 +1,10 @@
+import { isDataPath } from "./location.js";
 /**
  * Phase 3: the project map and the brief a fresh agent starts from. The
  * brief points to files and lines; it never pastes code, and the agent asks
  * for more with get_context.
  *
- * The approval rule holds here too: a brief contains facts bridge reads from
+ * The approval rule holds here too: a brief contains facts changehop reads from
  * the code and git, approved changes, the person's own decisions, and the
  * calling agent's own requests. Other agents' pending changes, requests and
  * reports appear only in a handoff, which the person reads and confirms first.
@@ -48,9 +49,9 @@ interface MapCall extends ApiCall {
 export interface ProjectMap {
   branch: string;
   commit: string | null;
-  /** Uncommitted files, without bridge's own setup files. */
+  /** Uncommitted files, without changehop's own setup files. */
   uncommitted: string[];
-  /** Uncommitted files that only hold bridge's setup (agent configs, rules, hooks, the .gitignore line). */
+  /** Uncommitted files that only hold changehop's setup (agent configs, rules, hooks, the .gitignore line). */
   setupFiles: number;
   routes: CodeEndpoint[];
   unread: Unread[];
@@ -68,7 +69,7 @@ const ENV_EXAMPLE = /(^|\/)\.env\.(example|sample|template)$/;
 
 function allFiles(worktree: string): string[] {
   const out = tryGit(worktree, ["ls-files", "--cached", "--others", "--exclude-standard"]);
-  return out ? [...new Set(out.split("\n").filter(Boolean))].filter((f) => !f.startsWith(".bridge/")).sort() : [];
+  return out ? [...new Set(out.split("\n").filter(Boolean))].filter((f) => !isDataPath(f)).sort() : [];
 }
 
 export const routeLabel = (r: { method: string; path: string }) => `${r.method} ${r.path}`;
@@ -99,7 +100,7 @@ export function projectMap(worktree: string): ProjectMap {
         calls.push({ ...call, routes: routes.filter((r) => callMatches(call, r)).map(routeLabel) });
       }
     } catch {
-      // A file bridge cannot parse simply has no calls in the map.
+      // A file changehop cannot parse simply has no calls in the map.
     }
   }
   const lineCache = new Map<string, number | null>();
@@ -142,15 +143,15 @@ export function projectMap(worktree: string): ProjectMap {
     .filter(Boolean)
     // tryGit trims the output, so the first line may have lost the leading space of its status.
     .map((l) => (l.match(/^[ MADRCUT?!]{1,2} (.+)$/)?.[1] ?? l).replace(/^.* -> /, "").replace(/^"|"$/g, ""))
-    .filter((f) => !f.startsWith(".bridge/"));
+    .filter((f) => !isDataPath(f));
   const setup = changed.filter((f) => isBridgeSetup(worktree, f));
   const uncommitted = changed.filter((f) => !setup.includes(f));
   return { branch: currentBranch(worktree), commit: currentCommit(worktree), uncommitted, setupFiles: setup.length, routes, unread: api.unread, calls, backend: files.backend, frontend: files.frontend, other, packages, lines };
 }
 
 /**
- * A file \`bridge init\` wrote or changed: it names bridge's server, hooks or
- * rules, or (.gitignore) its only change is ignoring .bridge/. Read by
+ * A file \`changehop init\` wrote or changed: it names changehop's server, hooks or
+ * rules, or (.gitignore) its only change is ignoring .changehop/. Read by
  * content, so the core does not need to know each agent's file names.
  */
 function isBridgeSetup(worktree: string, file: string): boolean {
@@ -160,10 +161,10 @@ function isBridgeSetup(worktree: string, file: string): boolean {
     const added = tracked
       ? (diff ?? "").split("\n").filter((l) => /^[+-](?![+-])/.test(l)).map((l) => l.slice(1).trim())
       : readText(join(worktree, file)).split("\n").map((l) => l.trim());
-    return added.length > 0 && added.every((l) => l === "" || l.startsWith("#") || l === ".bridge/" || l === ".bridge");
+    return added.length > 0 && added.every((l) => l === "" || l.startsWith("#") || l === ".changehop/" || l === ".changehop" || l === ".bridge/" || l === ".bridge");
   }
   const text = readText(join(worktree, file));
-  return /BRIDGE_AGENT|\bbridge(\.js)?\\?"? (hook (stop|prompt|edit)|mcp)\b|"bridge" MCP server/.test(text);
+  return /(?:CHANGEHOP|BRIDGE)_AGENT|\b(?:changehop|bridge)(\.js)?\\?"? (hook (stop|prompt|edit|deliver)|mcp)\b|"(?:changehop|bridge)" MCP server/.test(text);
 }
 
 function readText(path: string): string {
@@ -207,7 +208,7 @@ export function addDecision(db: Db, raw: { decision: string; why?: string | null
     worktree ? readEnvValues([worktree]) : [],
   );
   if (secret) {
-    throw new BridgeError(`The decision was not saved: ${secret.field} looks like it contains ${secret.kind}. bridge never stores secrets or .env values.`, "Say it without the value, then run it again.");
+    throw new BridgeError(`The decision was not saved: ${secret.field} looks like it contains ${secret.kind}. changehop never stores secrets or .env values.`, "Say it without the value, then run it again.");
   }
   const result = db
     .prepare("INSERT INTO decisions (change_seq, decision, why, files, created_at) VALUES (NULL, ?, ?, ?, ?)")
@@ -345,7 +346,7 @@ function unfinished(scope: ContextScope, map: ProjectMap): Unfinished {
     const unpublished = findUnpublished(db, root, worktree);
     if (unpublished.items.length) lines.push(`Backend changes in this checkout not published yet: ${grouped(unpublished.items.map((i) => i.endpoint), 5)} (publish them with publish_change).`);
   } catch {
-    // Not knowing is not unfinished work; bridge pending reports it.
+    // Not knowing is not unfinished work; changehop pending reports it.
   }
   if (map.uncommitted.length) lines.push(`Uncommitted files: ${grouped(map.uncommitted, 8)}.`);
   return { lines };
@@ -355,15 +356,15 @@ function unfinished(scope: ContextScope, map: ProjectMap): Unfinished {
 export function projectBrief(scope: ContextScope, map: ProjectMap = projectMap(scope.worktree)): string {
   const { db, agentId } = scope;
   const out: string[] = [];
-  out.push(`Project brief for ${name(db, agentId)}, from bridge. It points to files and lines instead of pasting code: open only what you need, and call get_context for more (see the end).`);
+  out.push(`Project brief for ${name(db, agentId)}, from changehop. It points to files and lines instead of pasting code: open only what you need, and call get_context for more (see the end).`);
   out.push("");
   const commit = map.commit ? `commit ${map.commit.slice(0, 7)}` : "no commit yet";
-  const setup = map.setupFiles ? ` (${map.uncommitted.length ? "and " : ""}${plural(map.setupFiles, "bridge setup file")}${map.uncommitted.length ? "" : " not committed"})` : "";
+  const setup = map.setupFiles ? ` (${map.uncommitted.length ? "and " : ""}${plural(map.setupFiles, "changehop setup file")}${map.uncommitted.length ? "" : " not committed"})` : "";
   out.push(`Where: branch ${map.branch}, ${commit}; ${map.uncommitted.length ? plural(map.uncommitted.length, "uncommitted file") : "no uncommitted work"}${setup}.`);
 
   out.push("", "What is built");
   const routeFiles = [...new Set(map.routes.map((r) => r.file))];
-  out.push(map.routes.length ? `- Backend: ${plural(map.routes.length, "route")} in ${grouped(routeFiles)}.` : "- Backend: bridge found no API routes in the code.");
+  out.push(map.routes.length ? `- Backend: ${plural(map.routes.length, "route")} in ${grouped(routeFiles)}.` : "- Backend: changehop found no API routes in the code.");
   const callFiles = [...new Set(map.calls.map((c) => c.file))];
   if (map.calls.length) out.push(`- Frontend: ${plural(map.calls.length, "API call")} in ${grouped(callFiles)}.`);
   if (map.packages.length) out.push(`- Packages: ${grouped(map.packages.map((p) => `${p.name} ${p.version}`), 8)}.`);
@@ -372,7 +373,7 @@ export function projectBrief(scope: ContextScope, map: ProjectMap = projectMap(s
   const work = agentWork(db, agentId);
   const done = (work?.requests ?? []).flatMap((q) => q.items).slice(0, 3);
   if (done.length) out.push(`- What you reported doing: ${done.map((i) => cut(i.did, 80)).join("; ")}`);
-  if (map.unread.length) out.push(`- bridge could not read ${plural(map.unread.length, "part")} of the backend; get_context section "api" lists them.`);
+  if (map.unread.length) out.push(`- changehop could not read ${plural(map.unread.length, "part")} of the backend; get_context section "api" lists them.`);
 
   const words = taskWords(scope.task);
   if (words.length) {
@@ -462,7 +463,7 @@ function sectionText(scope: ContextScope, map: ProjectMap, section: string): str
       return ["Key files, most important first.", ...keyFiles(map).map((f) => `- ${f.file}${map.lines(f.file) === null ? "" : ` (${plural(map.lines(f.file)!, "line")})`}: ${f.why}`)].join("\n");
     case "decisions": {
       const list = listDecisions(db);
-      if (!list.length) return "No decisions recorded yet. The person adds them with `bridge decision add`; agents add them to publish_change.";
+      if (!list.length) return "No decisions recorded yet. The person adds them with `changehop decision add`; agents add them to publish_change.";
       return ["Decisions, newest first.", ...list.map((d) => `- ${d.id}: ${d.decision.replace(/\.$/, "")}.${d.why ? ` Why: ${d.why}` : ""}${d.files.length ? ` Files: ${d.files.join(", ")}` : ""}`)].join("\n");
     }
     case "work": {
@@ -504,9 +505,9 @@ function endpointText(scope: ContextScope, map: ProjectMap, raw: string): string
   lines.push(`Request (from the code): ${route.request ?? "(could not be told)"}`);
   lines.push(`Response (from the code): ${route.response ?? `(not readable: ${route.why ?? "unknown"})`}`);
   const approved = approvedShapes(scope.db).find((s) => routeKey(s.method, s.path) === key);
-  lines.push(approved ? `Last approved version (${approved.id}): request ${approved.request}; response ${approved.response}` : "No approved version yet: no agent has published this endpoint through bridge.");
+  lines.push(approved ? `Last approved version (${approved.id}): request ${approved.request}; response ${approved.response}` : "No approved version yet: no agent has published this endpoint through changehop.");
   const callers = map.calls.filter((c) => c.routes.includes(routeLabel(route)));
-  lines.push(callers.length ? `Called from: ${callers.map((c) => `${c.file}:${c.line}`).join(", ")}` : "Called from: no frontend call bridge could find.");
+  lines.push(callers.length ? `Called from: ${callers.map((c) => `${c.file}:${c.line}`).join(", ")}` : "Called from: no frontend call changehop could find.");
   const uses = route.deps.filter((d) => d !== route.file);
   if (uses.length) lines.push(`Uses: ${uses.join(", ")}`);
   return lines.join("\n");
@@ -530,7 +531,7 @@ function fileText(scope: ContextScope, map: ProjectMap, raw: string): string {
   if (changes.length) lines.push(`Approved changes that list it: ${changes.slice(0, 10).map((c) => `${c.id} ${cut(c.summary, 80)}`).join("; ")}`);
   const decisions = listDecisions(scope.db).filter((d) => d.files.includes(file));
   if (decisions.length) lines.push(`Decisions that name it: ${decisions.map((d) => `${d.id} ${d.decision}`).join("; ")}`);
-  if (lines.length === 1) lines.push("bridge knows nothing else about it: no routes, API calls, approved changes or decisions.");
+  if (lines.length === 1) lines.push("changehop knows nothing else about it: no routes, API calls, approved changes or decisions.");
   return lines.join("\n");
 }
 
@@ -583,7 +584,7 @@ function fromSession(db: Db, from: string, root: string): string[] {
       for (const i of q.items) lines.push(`    did: ${cut(i.did, 160)}${i.files.length ? ` (${i.files.map((f) => f.path).join(", ")})` : ""}`);
       if (!q.items.length) lines.push("    nothing reported for it");
     }
-  } else lines.push(`- bridge has no record of what you asked ${who}.`);
+  } else lines.push(`- changehop has no record of what you asked ${who}.`);
   for (const f of (work?.flags ?? []).slice(0, 5)) lines.push(`- Flag: ${f.text}`);
   const pending = db.prepare("SELECT seq, summary FROM changes WHERE from_agent = ? AND status = 'pending' ORDER BY seq").all(from) as Array<{ seq: number; summary: string }>;
   if (pending.length) lines.push(`- ${who}'s changes still waiting for your approval: ${pending.map((p) => `${formatId(p.seq)} ${cut(p.summary, 80)}`).join("; ")}`);
@@ -605,7 +606,7 @@ export function handoffBrief(input: HandoffInput): string {
   const agents = listAgents(db);
   for (const id of [input.to, input.from].filter((x): x is string => Boolean(x))) {
     if (!agents.some((a) => a.id === id)) {
-      throw new BridgeError(`There is no agent called "${id}".`, `Use one of: ${agents.map((a) => a.id).join(", ") || "none yet; run `bridge init`"}.`);
+      throw new BridgeError(`There is no agent called "${id}".`, `Use one of: ${agents.map((a) => a.id).join(", ") || "none yet; run `changehop init`"}.`);
     }
   }
   if (input.from === input.to) throw new BridgeError("--from and the receiving agent are the same.", "Hand off from one agent to another.");

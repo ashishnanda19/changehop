@@ -1,8 +1,8 @@
-# bridge — Specification
+# changehop — Specification
 
 ## PRODUCT
 
-bridge lets one developer run several coding agents on one git repo. When one agent changes something another depends on, the other gets a short, human-approved update instead of the whole history. The long-term goal is a control room for all agents. Version 1 covers only API changes made by Claude Code (backend) and consumed by Cursor (frontend).
+changehop lets one developer run several coding agents on one git repo. When one agent changes something another depends on, the other gets a short, human-approved update instead of the whole history. The long-term goal is a control room for all agents. Version 1 covers only API changes made by Claude Code (backend) and consumed by Cursor (frontend).
 
 ## STACK
 
@@ -10,10 +10,10 @@ TypeScript, Node, a stdio MCP server using the official MCP SDK, SQLite, a CLI i
 
 ## DATA
 
-- Database at `.bridge/bridge.db` in the repo root, gitignored, safe for two processes at once.
+- Database at `.changehop/changehop.db` in the repo root, gitignored, safe for two processes at once.
 - A change has: id, from_agent, created_at, summary (plain English, one or two sentences), reason, endpoints (method, path, request shape, response shape, breaking yes/no), files, git_commit, status (pending, approved, rejected, superseded).
 - Read state is stored per agent.
-- Each agent is identified by a `BRIDGE_AGENT` environment variable set in its MCP config.
+- Each agent is identified by a `CHANGEHOP_AGENT` environment variable set in its MCP config.
 
 ## MCP TOOLS
 
@@ -24,7 +24,7 @@ TypeScript, Node, a stdio MCP server using the official MCP SDK, SQLite, a CLI i
 
 ## CLI
 
-`bridge init`, `pending`, `show`, `approve`, `reject`, `log`, `dashboard`, `check`.
+`changehop init`, `pending`, `show`, `approve`, `reject`, `log`, `dashboard`, `check`.
 
 ## RULES
 
@@ -42,9 +42,9 @@ Vector store, skills, file locking, cloud sync, a third agent. (The dashboard wa
 Where these conflict with the sections above, these win.
 
 ### Storage and identity
-- **Shared database across worktrees.** The database lives in the main checkout of the repo (see DECISIONS.md, step 1, item 1). Every worktree of the repo uses the same `.bridge/bridge.db`. `BRIDGE_ROOT` overrides this.
+- **Shared database across worktrees.** The database lives in the main checkout of the repo (see DECISIONS.md, step 1, item 1). Every worktree of the repo uses the same `.changehop/changehop.db`. `CHANGEHOP_ROOT` overrides this.
 - **SQLite driver.** Use the built-in `node:sqlite` and require Node 22.13 or later. Turn on WAL mode and a busy timeout so two processes can share the database.
-- **Agent names are registered.** `bridge init` records the allowed agent names (`claude-code`, `cursor`). A missing or unknown `BRIDGE_AGENT` is an error that says how to fix it.
+- **Agent names are registered.** `changehop init` records the allowed agent names (`claude-code`, `cursor`). A missing or unknown `CHANGEHOP_AGENT` is an error that says how to fix it.
 - **IDs** are short and readable, for example `c12`.
 
 ### Publishing
@@ -70,16 +70,16 @@ Where these conflict with the sections above, these win.
 - An approved change stays visible until the newer change is also approved. A pending change never hides an approved one.
 
 ### Approval
-- `bridge approve` requires an interactive terminal confirmation and refuses to run without a TTY.
-- `bridge reject` takes an optional reason.
+- `changehop approve` requires an interactive terminal confirmation and refuses to run without a TTY.
+- `changehop reject` takes an optional reason.
 - There is no editing before approval. To change the wording, reject the change and have the agent publish again.
-- The agent rules forbid agents from running `bridge approve` or `bridge reject`.
+- The agent rules forbid agents from running `changehop approve` or `changehop reject`.
 - The README states that this is not a full security boundary: an agent with shell access could still bypass it.
-- The human finds pending changes with `bridge pending`. Version 1 has no notifications.
+- The human finds pending changes with `changehop pending`. Version 1 has no notifications.
 
 ### Setup
-- `bridge init` writes the MCP config and a short rule for each agent (Claude Code and Cursor). The rule tells the agent to call `get_updates` at the start of a task, call `publish_change` after changing an API, and never approve or reject changes.
-- `bridge log` lists all changes, newest first, with optional `--status` and `--agent` filters.
+- `changehop init` writes the MCP config and a short rule for each agent (Claude Code and Cursor). The rule tells the agent to call `get_updates` at the start of a task, call `publish_change` after changing an API, and never approve or reject changes.
+- `changehop log` lists all changes, newest first, with optional `--status` and `--agent` filters.
 
 ### Package and tests
 - The package stays local and unpublished for now.
@@ -87,10 +87,10 @@ Where these conflict with the sections above, these win.
 
 ## FEATURE 1: DASHBOARD (2026-12-22)
 
-`bridge dashboard` serves a local web page for reviewing changes. It shows pending changes, history and what each agent did, in plain English, next to the requirement each change was meant to meet. The developer can record requirements, link changes to them, and approve or reject from the page. Done when: you can understand and approve a change without reading code.
+`changehop dashboard` serves a local web page for reviewing changes. It shows pending changes, history and what each agent did, in plain English, next to the requirement each change was meant to meet. The developer can record requirements, link changes to them, and approve or reject from the page. Done when: you can understand and approve a change without reading code.
 
 ### What it shows
-- **Waiting** (the start page): every pending change as a declaration with numbered boxes, oldest first. The boxes are what changed, why, the requirement, the net change for the other agents, what could break, and your decision. The same plain-English wording as `bridge pending`: field names only, no shapes or types. A strip at the foot shows where the change is: published, drafts merged, stamped, applied by each other agent.
+- **Waiting** (the start page): every pending change as a declaration with numbered boxes, oldest first. The boxes are what changed, why, the requirement, the net change for the other agents, what could break, and your decision. The same plain-English wording as `changehop pending`: field names only, no shapes or types. A strip at the foot shows where the change is: published, drafts merged, stamped, applied by each other agent.
 - **A change** (`/c/c12`): the same declaration, for any change, including decided ones with their stamp, your note and which agents applied it.
 - **History**: every change, newest first, with its decision, requirement, publisher and time, filterable by decision.
 - **Agents**: what each agent did, newest first. That covers changes it published, updates it applied, and updates it skipped because they were undone or replaced. Each event is shown next to the linked requirement.
@@ -105,7 +105,7 @@ Where these conflict with the sections above, these win.
 
 ### Who can use it
 - It binds to 127.0.0.1 only. `--port N` picks a port; by default it picks a free one.
-- Like `bridge approve`, it starts only from an interactive terminal that is not a coding agent's shell.
+- Like `changehop approve`, it starts only from an interactive terminal that is not a coding agent's shell.
 - It prints a one-time link with a random key. The first browser to open it gets a session cookie (HttpOnly, SameSite=Strict) and the key stops working. Every page needs that session.
 - Requests addressed to any host other than `127.0.0.1:PORT` or `localhost:PORT` are refused, which stops DNS-rebinding pages.
 - Actions need a form post with the page's own Origin, a per-session form token, and, to approve or reject, the "I have read this change" box ticked.
@@ -117,11 +117,11 @@ Notifications, editing a change before approval, remote access, and agents readi
 
 ## FEATURE 2: CONTRACT CHECK (2026-12-22)
 
-`bridge check` compares the API calls in the frontend with the backend's routes and shapes. It reports wrong paths, methods and field names, with file and line. It says clearly what it could not check instead of guessing. Results show in the CLI and in the dashboard. Done when: a renamed field that the frontend still uses is reported.
+`changehop check` compares the API calls in the frontend with the backend's routes and shapes. It reports wrong paths, methods and field names, with file and line. It says clearly what it could not check instead of guessing. Results show in the CLI and in the dashboard. Done when: a renamed field that the frontend still uses is reported.
 
 ### What is compared with what
 - **Paths and methods** are checked against the route definitions found in the backend code (`app.get("/path", ...)` style, as the git check already reads them).
-- **Field names** are checked against the newest *approved* bridge change for each endpoint: the contract the developer signed off. Pending changes are not the contract yet. A field the frontend reads that the response does not list is a problem. So is a field it sends that the request does not take, or a required request field it leaves out (only when the body is a plain object literal).
+- **Field names** are checked against the newest *approved* changehop change for each endpoint: the contract the developer signed off. Pending changes are not the contract yet. A field the frontend reads that the response does not list is a problem. So is a field it sends that the request does not take, or a required request field it leaves out (only when the body is a plain object literal).
 - When a field is missing, the report names the approved change that removed it and what that change added, for example "c4 removed it and added "fullName"".
 
 ### Which files
@@ -139,29 +139,29 @@ A URL built at run time; a method it cannot read; endpoints with no approved sha
 ### Output
 - **CLI:** a summary line, problems as `file:line  message`, then "Not checked", then what the check cannot see. It exits with 1 when problems are found and 0 otherwise.
 - **Dashboard:** a **Check** page with the same report; each problem's line of code is under a closed "Show code". On each pending change, box 5 lists the frontend lines that approving it would break: problems that appear when the change's shapes replace the approved ones.
-- Agents may run `bridge check` too: it only reads.
+- Agents may run `changehop check` too: it only reads.
 
 ## FEATURE 3: LANE LOCK (2026-12-22)
 
-The developer assigns folders to each agent in a config file. bridge warns, in the CLI and the dashboard, when a change touches another agent's folder. It finds this from what the agent publishes and from git. When it cannot know who made an edit, it says so. It only warns and never blocks. Done when: an edit that Cursor publishes in a backend folder raises a warning.
+The developer assigns folders to each agent in a config file. changehop warns, in the CLI and the dashboard, when a change touches another agent's folder. It finds this from what the agent publishes and from git. When it cannot know who made an edit, it says so. It only warns and never blocks. Done when: an edit that Cursor publishes in a backend folder raises a warning.
 
 ### The config
-- `bridge.config.json` at the top of the repository (the main checkout; every worktree uses that copy):
+- `changehop.config.json` at the top of the repository (the main checkout; every worktree uses that copy):
   `{ "lanes": { "claude-code": ["backend"], "cursor": ["frontend"] } }`
 - Keys are agent ids. Values are folders relative to the repository. A file belongs to the agent with the most specific matching folder (`backend/client` beats `backend`). Files in no lane are shared, and no one is warned about them.
 - The file is optional. Without it there are no lane warnings.
-- A broken file (invalid JSON, an unknown agent id, a folder outside the repository, the same folder given to two agents) turns lanes off. It never blocks publishing. `bridge pending`, `bridge lanes` and the dashboard say what is wrong and show an example.
+- A broken file (invalid JSON, an unknown agent id, a folder outside the repository, the same folder given to two agents) turns lanes off. It never blocks publishing. `changehop pending`, `changehop lanes` and the dashboard say what is wrong and show an example.
 
 ### What is detected, at publish time
 - **Listed:** a file the change lists is in another agent's lane. The author is known: the agent that published it.
-- **Found in git:** git shows a file changed since the publisher's previous publish. The change does not list it, and it is in another agent's lane. bridge cannot know who edited it (the other agent, the developer, or the publisher without saying so), and the warning says so. It is left out when the lane's owner has already published a change listing that file on the same branch since then.
+- **Found in git:** git shows a file changed since the publisher's previous publish. The change does not list it, and it is in another agent's lane. changehop cannot know who edited it (the other agent, the developer, or the publisher without saying so), and the warning says so. It is left out when the lane's owner has already published a change listing that file on the same branch since then.
 - Warnings are stored with the change, like the git check's. A later edit to the config does not change old warnings.
 
 ### Where it shows
 - **The agent:** its publish reply says the change is outside its lane and that the developer will see the warning.
-- **CLI:** `bridge pending` and `bridge show` have an "Outside its lane" section. `bridge log` marks the change `[outside its lane]`.
+- **CLI:** `changehop pending` and `changehop show` have an "Outside its lane" section. `changehop log` marks the change `[outside its lane]`.
 - **Dashboard:** on a waiting change, box 5 has an "Outside its lane" note, one plain line per folder, with exact file names under Show code. History marks the change. The Agents page lists the lanes and the uncommitted edits in each worktree.
-- **`bridge lanes`:** the lanes, config problems, and each worktree's uncommitted edits grouped by lane. It warns when a lane's owner has never published from that branch. It always says that it cannot tell who made the edits.
+- **`changehop lanes`:** the lanes, config problems, and each worktree's uncommitted edits grouped by lane. It warns when a lane's owner has never published from that branch. It always says that it cannot tell who made the edits.
 
 ### Not in this feature
 Blocking, or git hooks that refuse commits. Watching files between publishes. The contract check still guesses which code is frontend and backend (DECISIONS #78); it does not use lanes yet.
@@ -173,61 +173,61 @@ Everything agent-specific lives in one adapter per agent, and the core stays neu
 ### What an adapter holds
 - Its id and display name.
 - The MCP config files it writes, in the agent's own format, and its rule file.
-- The steps the developer follows after `bridge init`.
-- Optionally, environment variables the agent sets: the project folder it gives its MCP servers (Claude Code: `CLAUDE_PROJECT_DIR`), and how to tell that a command runs in the agent's shell, so `bridge approve` refuses it (Claude Code: `CLAUDECODE=1`).
+- The steps the developer follows after `changehop init`.
+- Optionally, environment variables the agent sets: the project folder it gives its MCP servers (Claude Code: `CLAUDE_PROJECT_DIR`), and how to tell that a command runs in the agent's shell, so `changehop approve` refuses it (Claude Code: `CLAUDECODE=1`).
 
 The core, the MCP server, the CLI and the dashboard never name an agent. They get these through `src/adapters/index.ts`, the only list of agents. A test fails if any file outside `src/adapters/` names one.
 
 ### Antigravity (per antigravity.google/docs/mcp and /docs/rules, checked 2026-12-22)
-- MCP: `.agents/mcp_config.json`, `{"mcpServers": {"bridge": {"command", "args", "env", "cwd"}}}`. There is no `type` field: a `command` means a local stdio server. The developer must trust the workspace before Antigravity starts it.
-- Rules: `.agents/rules/bridge.md`, starting with `trigger: always_on` frontmatter (without frontmatter the file is ignored). It holds the same guidance as the other agents. `AGENTS.md` is not used, because other tools read it too.
-- Antigravity documents no variable that marks its shell, so only `BRIDGE_AGENT` (set in the MCP server's environment) and the interactive-terminal check stop it from approving.
+- MCP: `.agents/mcp_config.json`, `{"mcpServers": {"changehop": {"command", "args", "env", "cwd"}}}`. There is no `type` field: a `command` means a local stdio server. The developer must trust the workspace before Antigravity starts it.
+- Rules: `.agents/rules/changehop.md`, starting with `trigger: always_on` frontmatter (without frontmatter the file is ignored). It holds the same guidance as the other agents. `AGENTS.md` is not used, because other tools read it too.
+- Antigravity documents no variable that marks its shell, so only `CHANGEHOP_AGENT` (set in the MCP server's environment) and the interactive-terminal check stop it from approving.
 
 ### Several receivers
 - An approved change goes to every agent except its publisher. Each one gets it, acknowledges it and skips it on its own.
-- `bridge show` lists who handled the change and who has not yet. The dashboard has one "Applied by" step per receiving agent. Approve messages name every receiver.
-- `bridge init` sets up every supported agent. `bridge init --agents claude-code,cursor` sets up only those listed.
-- An existing two-agent setup changes only when `bridge init` runs again. Then Antigravity's files are added and it is registered. Existing files, data and acknowledgements stay. The new agent receives the approved API so far, grouped by endpoint, like any agent that has not applied it.
+- `changehop show` lists who handled the change and who has not yet. The dashboard has one "Applied by" step per receiving agent. Approve messages name every receiver.
+- `changehop init` sets up every supported agent. `changehop init --agents claude-code,cursor` sets up only those listed.
+- An existing two-agent setup changes only when `changehop init` runs again. Then Antigravity's files are added and it is registered. Existing files, data and acknowledgements stay. The new agent receives the approved API so far, grouped by endpoint, like any agent that has not applied it.
 
 ## FEATURE 5: SKILL SUGGESTIONS (2026-12-22)
 
-bridge suggests Agent Skills (folders with a `SKILL.md`, per the open standard) that fit this project, taken only from sources the developer approved. For each, it shows what the skill does, where it comes from and which files it would add. It installs one only after the developer says yes in a terminal, and it never runs a skill's scripts. It records which agent has which skill, including skills the agents say they used in published changes. Done when: nothing is installed without the developer's yes.
+changehop suggests Agent Skills (folders with a `SKILL.md`, per the open standard) that fit this project, taken only from sources the developer approved. For each, it shows what the skill does, where it comes from and which files it would add. It installs one only after the developer says yes in a terminal, and it never runs a skill's scripts. It records which agent has which skill, including skills the agents say they used in published changes. Done when: nothing is installed without the developer's yes.
 
 ### Sources
-- A source is a git repository URL or a local folder. `bridge skills sources add <location>` asks the developer to confirm, in a terminal and not from an agent's shell, like `bridge approve`. Approved sources are stored in the database, not in a file an agent could edit and commit.
-- Git sources are downloaded only by `bridge skills fetch`, into `.bridge/skill-sources/`. git runs with hooks, submodules, LFS filters and symlinks turned off. Folders are read in place. No other command uses the network.
+- A source is a git repository URL or a local folder. `changehop skills sources add <location>` asks the developer to confirm, in a terminal and not from an agent's shell, like `changehop approve`. Approved sources are stored in the database, not in a file an agent could edit and commit.
+- Git sources are downloaded only by `changehop skills fetch`, into `.changehop/skill-sources/`. git runs with hooks, submodules, LFS filters and symlinks turned off. Folders are read in place. No other command uses the network.
 
-### Suggestions (`bridge skills`)
-- bridge reads what it can see about the project: file types, `package.json` dependencies (including package scopes, without the project's own workspace packages), Python dependencies (`requirements*.txt`, `pyproject.toml`), Docker files, CI configs (GitHub Actions, GitLab CI, Jenkins, CircleCI, Azure Pipelines), lockfiles (pnpm, Yarn, Bun, uv, Poetry; none means npm or pip), hosting configs (Vercel, Netlify, Cloudflare), API routes in the backend, and API changes published through bridge. Its database comes from ORM and driver dependencies, the Prisma `provider` and docker-compose images. bridge never reads `.env` files or connection strings for this.
-- A skill fits when its name, description or metadata mentions one of those, or a plural of it, or a word for it. For an API: route, endpoint, HTTP, request body, backend. For a frontend: website, browser, UI, accessibility, design system. For CI: CI/CD. For a SQL database: database, ORM, schema migration. A JavaScript skill fits a TypeScript project. Phrases that only look like a fact ("plugin API", "container queries", "express checkout") do not count. The reasons are listed, each with where bridge saw it.
-- A skill that mentions the project but is about a stack bridge does not see in it (for example Python and FastAPI, for an Express app) is left out. `bridge skills` counts these, and `--all` lists each one with the stack it is about. Stack names that are also everyday words ("React", "Go", "Express") count only when capitalised mid-sentence or as a part of the skill's name.
+### Suggestions (`changehop skills`)
+- changehop reads what it can see about the project: file types, `package.json` dependencies (including package scopes, without the project's own workspace packages), Python dependencies (`requirements*.txt`, `pyproject.toml`), Docker files, CI configs (GitHub Actions, GitLab CI, Jenkins, CircleCI, Azure Pipelines), lockfiles (pnpm, Yarn, Bun, uv, Poetry; none means npm or pip), hosting configs (Vercel, Netlify, Cloudflare), API routes in the backend, and API changes published through changehop. Its database comes from ORM and driver dependencies, the Prisma `provider` and docker-compose images. changehop never reads `.env` files or connection strings for this.
+- A skill fits when its name, description or metadata mentions one of those, or a plural of it, or a word for it. For an API: route, endpoint, HTTP, request body, backend. For a frontend: website, browser, UI, accessibility, design system. For CI: CI/CD. For a SQL database: database, ORM, schema migration. A JavaScript skill fits a TypeScript project. Phrases that only look like a fact ("plugin API", "container queries", "express checkout") do not count. The reasons are listed, each with where changehop saw it.
+- A skill that mentions the project but is about a stack changehop does not see in it (for example Python and FastAPI, for an Express app) is left out. `changehop skills` counts these, and `--all` lists each one with the stack it is about. Stack names that are also everyday words ("React", "Go", "Express") count only when capitalised mid-sentence or as a part of the skill's name.
   - Stacks are languages, frameworks, databases and ORMs, test runners, CSS frameworks, package managers, CI systems, clouds, and products such as Stripe or Hugging Face. Each has a kind.
   - A skill is kept if it also names the project's own stack of that kind ("Express/Fastify" for a Fastify app), or names three or more of one kind ("all SQL databases"). A stack in the skill's own name is what the skill is about, so it is always left out.
   - Test runners, CI systems, bundlers and API styles are "another stack" only for a project that has one of that kind.
-- A skill about a product bridge has no entry for is left out the same way, with the name. bridge treats a word as a product name when it is mixed case (PlanetScale, tRPC), has letters around digits (n8n), or is a ".js" library (Three.js). A capitalised everyday word written alone mid-sentence counts too, but only when it is also a part of the skill's name ("Neon" in `neon-postgres`).
+- A skill about a product changehop has no entry for is left out the same way, with the name. changehop treats a word as a product name when it is mixed case (PlanetScale, tRPC), has letters around digits (n8n), or is a ".js" library (Three.js). A capitalised everyday word written alone mid-sentence counts too, but only when it is also a part of the skill's name ("Neon" in `neon-postgres`).
   - The name must look like the skill's subject: it is in the skill's name, in the first sentence, or used twice.
-  - A name in a list next to something bridge knows ("Jest, Pytest, JUnit or Vitest") does not count, and nor do the project's own dependencies or general names such as GitHub or OAuth.
+  - A name in a list next to something changehop knows ("Jest, Pytest, JUnit or Vitest") does not count, and nor do the project's own dependencies or general names such as GitHub or OAuth.
 - Quality is measured in `eval/bench/skillfit.mjs`. On real skills by other people that no version of the matcher was built from, it scores **37% precision and 82% recall** (154 skills; Feature 5's matcher: 15% and 65%). The earlier version scored 38% and 72% on another 219. In a random real catalog about one suggestion in six fits: most of the rest are about other kinds of work, or about tools for AI agents. Sets the matcher was built from score higher and flatter it (EVAL.md "Leaving out skills about unknown product names").
 - For each skill that fits: its name, source and commit, what it does, why it fits, and the files it would add, in which folders and for which agents. It also lists scripts it contains, `!`command`` lines that some agents run when they load a skill, pre-approved tools, and its license.
-- Skills that fit nothing are counted (`--all` lists them). Folders bridge cannot install are listed with the reason: no description, an invalid name, symbolic links, too large.
+- Skills that fit nothing are counted (`--all` lists them). Folders changehop cannot install are listed with the reason: no description, an invalid name, symbolic links, too large.
 
-### Install (`bridge skills install <name> [--agents a,b] [--source N]`)
-- A person at a terminal only. bridge shows the same details, then asks `[y/N]`. Anything but yes writes nothing.
+### Install (`changehop skills install <name> [--agents a,b] [--source N]`)
+- A person at a terminal only. changehop shows the same details, then asks `[y/N]`. Anything but yes writes nothing.
 - Each agent's skill folders come from its adapter:
   - Claude Code: `.claude/skills`.
   - Cursor: `.cursor/skills`; it also reads `.agents/skills` and `.claude/skills`.
   - Antigravity: `.agents/skills`; it also reads the legacy `.agent/skills`.
-- bridge picks the fewest folders that reach every agent asked for, and names any other agent that will load the skill too.
+- changehop picks the fewest folders that reach every agent asked for, and names any other agent that will load the skill too.
 - Install copies bytes only. It never overwrites a file, and it runs nothing from the skill.
 
 ### Records
-- `bridge skills agents` lists, per agent, the skills it loads from this checkout. Each one says whether bridge installed it (from which source and commit), and which of the agent's changes used it.
-- `publish_change` takes an optional `skills_used` list. It shows in `bridge pending`, `bridge show`, the dashboard and the Agents page.
+- `changehop skills agents` lists, per agent, the skills it loads from this checkout. Each one says whether changehop installed it (from which source and commit), and which of the agent's changes used it.
+- `publish_change` takes an optional `skills_used` list. It shows in `changehop pending`, `changehop show`, the dashboard and the Agents page.
 
 ## FEATURE 6: VECTOR STORE, ONLY IF NEEDED (2026-12-22)
 
 Measured, not built. See EVAL.md "Feature 6: storage and search benchmark" and `eval/bench/`. Result: **no vector store.**
-- bridge's searches are exact lookups by agent, endpoint, status and id. At 1,000 and 10,000 changes they return exactly the right changes (100% precision and recall, nothing unapproved leaked).
+- changehop's searches are exact lookups by agent, endpoint, status and id. At 1,000 and 10,000 changes they return exactly the right changes (100% precision and recall, nothing unapproved leaked).
 - The slow paths (up to 0.25 s for an up-to-date agent at 10,000 changes, 1 s for one that joins late) come from loading every approved change in full, which SQL fixes. Searching is not the cost.
 - The C++ engine is not proposed, because nothing needs it. It would become worth proposing for a semantic search over about a million items.
 
@@ -238,7 +238,7 @@ Fixes made after the measurement (DECISIONS #106, #107):
 
 ## PHASE 1: NO SILENT MISSES (2026-12-23)
 
-From ROADMAP.md. bridge must never stay quiet, or say all is well, about something it did not check. Done when: in the demo, renaming `name` to `fullName` without publishing, and renaming a route without publishing, both produce clear warnings and a non-zero exit from `bridge check`.
+From ROADMAP.md. changehop must never stay quiet, or say all is well, about something it did not check. Done when: in the demo, renaming `name` to `fullName` without publishing, and renaming a route without publishing, both produce clear warnings and a non-zero exit from `changehop check`.
 
 ### Reading the backend (items 2 and 5)
 - **What it reads:** backend files are parsed with `@babel/parser`, and routes are found from the syntax tree, so a route written across several lines counts. The forms it reads:
@@ -247,35 +247,35 @@ From ROADMAP.md. bridge must never stay quiet, or say all is well, about somethi
   - Fastify's `x.route({ method, url })`;
   - routers mounted with a prefix: Express and Koa `use("/prefix", router)`, Hono `route("/prefix", app)` and Fastify `register(plugin, { prefix })`. This includes routers imported from another file and functions that are handed the app;
   - Next.js file routes: `app/**/route.(js|ts)` exporting `GET`, `POST` and so on, and `pages/api/**`.
-- **Response shapes from the code:** for each route, bridge works out the request and response shape from the code itself. It follows the handler through:
+- **Response shapes from the code:** for each route, changehop works out the request and response shape from the code itself. It follows the handler through:
   - `res.json(...)`, `res.send(...)`, `reply.send(...)` and returned values, `c.json(...)`, `ctx.body = ...`, and `NextResponse.json(...)`/`Response.json(...)`;
   - variables, functions and object methods, including in imported files. Example: `res.json(store.listUsers())` reads the user objects in `store.js`.
   - Only success responses (2xx or no status) make the response shape. Request fields are the ones the handler reads from the body.
 - **Where it stops:** at values it cannot follow, such as a database library, an unknown function or a spread of something unknown. Such a route's shape is "could not verify", with the reason.
 - **What it cannot read is listed:**
-  - backend files bridge cannot parse, and route-like calls it cannot read (decorators, a method name or router it cannot resolve);
+  - backend files changehop cannot parse, and route-like calls it cannot read (decorators, a method name or router it cannot resolve);
   - routes whose path is computed;
-  - routers that are never mounted where bridge can see;
+  - routers that are never mounted where changehop can see;
   - Next.js API routes that handle every method in one function.
 
 ### Unpublished changes (item 1)
-- **API snapshots:** bridge records what the API looked like in the code at three moments:
-  - at `bridge init`;
+- **API snapshots:** changehop records what the API looked like in the code at three moments:
+  - at `changehop init`;
   - at each publish, for the endpoints that change lists;
-  - when you run `bridge accept`, which says "these differences are fine, nothing needs publishing". Only a person at a terminal can run it.
+  - when you run `changehop accept`, which says "these differences are fine, nothing needs publishing". Only a person at a terminal can run it.
 - **The comparison:** an endpoint has an unpublished change when its route, response fields or request fields in the code now differ from the newest snapshot that covers it. Rejected changes don't cover anything. Each worktree is compared with snapshots from its own branch, or from the newest snapshot whose commit is in its history.
 - **What is reported:**
   - a route that was added;
   - a route that was removed or renamed;
   - fields added or removed in a response or request;
-  - "could not tell": a backend file changed that feeds a route whose shape bridge cannot read, or a changed backend file whose effect bridge cannot follow.
-  - With no snapshot for a branch yet, bridge takes one and says that changes made before then were not seen.
+  - "could not tell": a backend file changed that feeds a route whose shape changehop cannot read, or a changed backend file whose effect changehop cannot follow.
+  - With no snapshot for a branch yet, changehop takes one and says that changes made before then were not seen.
 - **Where it shows:**
-  - `bridge pending`, `bridge log` and the dashboard show it for every worktree of the repository.
-  - `bridge check` shows it for its own worktree.
+  - `changehop pending`, `changehop log` and the dashboard show it for every worktree of the repository.
+  - `changehop check` shows it for its own worktree.
   - Nothing needs to be published first.
 
-### `bridge check` (items 2 and 3)
+### `changehop check` (items 2 and 3)
 - **Field names:** checked against the shapes read from the backend code, and against the newest approved change. Problems from the code say "the backend code does not send it"; problems from the approved change say what they do today.
 - **Could not verify:** a call whose endpoint's shape could not be read from the code, and that has no approved shape either, is listed under "Could not verify" with the reason.
 - **Exit codes:**
@@ -284,37 +284,37 @@ From ROADMAP.md. bridge must never stay quiet, or say all is well, about somethi
   - `2` when there are no problems but something could not be verified.
 
 ### Stop hooks (item 4)
-- **What `bridge init` installs:** a hook that runs when the agent is about to stop. It is checked against each agent's docs (DECISIONS):
+- **What `changehop init` installs:** a hook that runs when the agent is about to stop. It is checked against each agent's docs (DECISIONS):
   - Claude Code: `Stop` in `.claude/settings.local.json`;
   - Cursor: `stop` in `.cursor/hooks.json`;
   - Antigravity: `Stop` in `.agents/hooks.json`.
-- **What the hook does:** it runs `bridge hook stop --agent <id> --worktree <dir>`, which reads the agent's hook input on stdin. When the worktree has unpublished API changes, or backend changes bridge could not judge, it asks the agent once to publish them, or to tell the person why not. Replies:
+- **What the hook does:** it runs `changehop hook stop --agent <id> --worktree <dir>`, which reads the agent's hook input on stdin. When the worktree has unpublished API changes, or backend changes changehop could not judge, it asks the agent once to publish them, or to tell the person why not. Replies:
   - Claude Code `{"decision":"block","reason"}`;
   - Cursor `{"followup_message"}`;
   - Antigravity `{"decision":"continue","reason"}`.
 - **No loops:** it asks again only when the unpublished changes are different (table `hook_prompts`, migration 11, per agent and worktree). It never asks while the agent is already continuing because of a hook (`stop_hook_active`, `continuationActive`, `loop_count` > 0). Cursor's entry also has `loop_limit: 1`. It does not ask when the run was aborted or cancelled (Cursor `status`, Antigravity `terminationReason`).
-- **Failures:** bad input, or code bridge cannot read at all, give exit 1 and a message on stderr. All three agents treat that as no answer (fail open), so the agent stops normally.
-- **Existing hooks are kept.** bridge adds or replaces only its own entry (a command running `bridge.js" hook stop`). A hook file that is not a JSON object is refused, not overwritten.
+- **Failures:** bad input, or code changehop cannot read at all, give exit 1 and a message on stderr. All three agents treat that as no answer (fail open), so the agent stops normally.
+- **Existing hooks are kept.** changehop adds or replaces only its own entry (a command running `changehop.js" hook stop`). A hook file that is not a JSON object is refused, not overwritten.
 
 ### Approved but not picked up (item 6)
-`bridge pending`, `bridge log` and the dashboard list, per agent, the approved updates it has not acknowledged, with how long ago each was approved. An agent that has never connected is shown as such.
+`changehop pending`, `changehop log` and the dashboard list, per agent, the approved updates it has not acknowledged, with how long ago each was approved. An agent that has never connected is shown as such.
 
 ### Pending changes stay with the person (item 7)
 - **What an agent's shell can see:** in a shell that is an agent's, or that has no terminal on its input, the CLI shows no content of pending changes: not their summary, endpoints, shapes or files.
-  - This covers `bridge pending`, `bridge show` and `bridge log`.
+  - This covers `changehop pending`, `changehop show` and `changehop log`.
   - It still shows how many are waiting, and says why the rest is hidden.
 - The dashboard already refuses to start in such a shell.
 
 ### Approval passphrase (item 8)
-- **Setting it:** optional. `bridge passphrase set`, run by a person at a terminal, derives an Ed25519 key from the passphrase with scrypt. It stores only the public key and the salt.
+- **Setting it:** optional. `changehop passphrase set`, run by a person at a terminal, derives an Ed25519 key from the passphrase with scrypt. It stores only the public key and the salt.
 - **What it changes:** when it is set:
-  - `bridge approve` and the dashboard ask for the passphrase and sign each approval. The signature covers the change's id, content and approval time.
+  - `changehop approve` and the dashboard ask for the passphrase and sign each approval. The signature covers the change's id, content and approval time.
   - Only changes with a valid signature reach other agents or count as the contract.
-  - An approval written straight into the database, or a change edited after approval, is not delivered. `bridge pending` and the dashboard warn about it.
+  - An approval written straight into the database, or a change edited after approval, is not delivered. `changehop pending` and the dashboard warn about it.
 - **When it is first set:** changes that are already approved are signed then, after you confirm. Approvals that already did not hold stay unsigned.
-- **Where the key is kept:** in the database (table `approval_key`, migration 10) and in `~/.config/bridge/approval-keys.json`, keyed by the database's path (`BRIDGE_KEYS_DIR` overrides the folder). Either copy keeps the passphrase on; the file wins. If the file cannot be read, bridge says so instead of treating the passphrase as off.
-- **Commands:** `bridge passphrase` (status), `set` (changing needs the current one), `off` (needs the current one; approvals that did not hold go back to pending first). `bridge approve <id>` on a change marked approved whose approval does not hold shows it and signs it after you confirm.
-- **Warnings:** `bridge pending`, `show`, `log` and the dashboard's Waiting page list "Approvals that do not hold".
+- **Where the key is kept:** in the database (table `approval_key`, migration 10) and in `~/.config/changehop/approval-keys.json`, keyed by the database's path (`CHANGEHOP_KEYS_DIR` overrides the folder). Either copy keeps the passphrase on; the file wins. If the file cannot be read, changehop says so instead of treating the passphrase as off.
+- **Commands:** `changehop passphrase` (status), `set` (changing needs the current one), `off` (needs the current one; approvals that did not hold go back to pending first). `changehop approve <id>` on a change marked approved whose approval does not hold shows it and signs it after you confirm.
+- **Warnings:** `changehop pending`, `show`, `log` and the dashboard's Waiting page list "Approvals that do not hold".
 - **Limits:** the README states what this does not protect against.
 
 ### Audit (item 9)
@@ -332,13 +332,13 @@ Goal: for each thing the person asked an agent, the person sees what the agent s
   - the source (`hook` or `typed`);
   - the agent's conversation id when a hook gives one;
   - the time;
-  - a git tree of the whole worktree at that moment, untracked files included. bridge writes it with a temporary copy of the index, so the real index is never touched.
-- **Consent:** capturing prompts is off until the person runs `bridge capture on`, in a terminal, and confirms. That command installs the prompt and edit hooks for every agent and records the consent. `bridge capture off` removes the hooks and the consent. `bridge capture` says which it is. Hook commands left behind do nothing while consent is off. `bridge init` installs them only once capture is on, for example in a new worktree.
+  - a git tree of the whole worktree at that moment, untracked files included. changehop writes it with a temporary copy of the index, so the real index is never touched.
+- **Consent:** capturing prompts is off until the person runs `changehop capture on`, in a terminal, and confirms. That command installs the prompt and edit hooks for every agent and records the consent. `changehop capture off` removes the hooks and the consent. `changehop capture` says which it is. Hook commands left behind do nothing while consent is off. `changehop init` installs them only once capture is on, for example in a new worktree.
 - **Captured through hooks** (each checked against the agent's docs on 2026-12-23):
   - **Claude Code:** `UserPromptSubmit` (`prompt`, `session_id`). It answers with `hookSpecificOutput.additionalContext`, which tells the agent the request id.
   - **Cursor:** `beforeSubmitPrompt` (`prompt`, `conversation_id`). It always answers `{"continue": true}`. Cursor has no way to add context to a prompt, so Cursor learns the id from `get_updates`.
-  - **Antigravity:** `PreInvocation` (`lastUserInput`, `conversationId`). It fires before every model call, so bridge records a prompt only when it differs from the last one recorded for that conversation. It answers `{}`, or `injectSteps` with a `systemMessage` naming the id when it records one.
-- **Typed in:** `bridge request add --agent <id> "text"`, or the form on the dashboard's Requests page, for an agent with no hook or capture off.
+  - **Antigravity:** `PreInvocation` (`lastUserInput`, `conversationId`). It fires before every model call, so changehop records a prompt only when it differs from the last one recorded for that conversation. It answers `{}`, or `injectSteps` with a `systemMessage` naming the id when it records one.
+- **Typed in:** `changehop request add --agent <id> "text"`, or the form on the dashboard's Requests page, for an agent with no hook or capture off.
 - **Kept local, scanned for secrets:** each request's text is checked with the same patterns as published changes, plus the `.env` values. Anything that matches is replaced with `[removed: looked like …]` before it is stored. The request is marked as edited, so the person knows.
 - **A hook never blocks the person's prompt.** Errors exit 1, which every agent treats as "go on".
 
@@ -359,10 +359,10 @@ Goal: for each thing the person asked an agent, the person sees what the agent s
 
   `did` is scanned for secrets; a match refuses the report, and nothing is stored. Each item's files must be inside the worktree. A request must be one of this agent's.
 - **The reply** says, per item, which files git confirms changed and which it does not. It lists the files git shows changed since the agent's requests that no item mentions, and asks for them to be reported too.
-- **`get_updates`** ends with the agent's open requests and their ids (asked, and no work reported yet), and asks it to call `report_work` when it finishes. The rules installed by `bridge init` say the same.
+- **`get_updates`** ends with the agent's open requests and their ids (asked, and no work reported yet), and asks it to call `report_work` when it finishes. The rules installed by `changehop init` say the same.
 - **The stop hook** also asks once, per set of files: when files changed since the agent's latest request and it has not reported since, it asks for `report_work`.
 
-### What the person sees (CLI `bridge requests`, dashboard "Asked" page)
+### What the person sees (CLI `changehop requests`, dashboard "Asked" page)
 - **Per agent, newest request first:** the request text, then:
   - **The agent says:** each item, with its files;
   - **Git confirms:** which of those files changed after the request; a file the agent named that git shows unchanged is marked "git shows no change".
@@ -370,9 +370,9 @@ Goal: for each thing the person asked an agent, the person sees what the agent s
   - **Not part of any request:** items the agent reported with `request: null`.
   - **Changed, but the agent did not say why:** files git shows changed in a request's window that no item of the agent's names.
     - Attribution: when only one agent has requests in a worktree, its window's changes are its own; the person may also have edited them, and the page says so.
-    - When several agents share a worktree, a file is the agent's only if its edit hook recorded the edit. Other changed files are listed as "changed in this checkout; bridge cannot tell by whom".
+    - When several agents share a worktree, a file is the agent's only if its edit hook recorded the edit. Other changed files are listed as "changed in this checkout; changehop cannot tell by whom".
   - **No work reported:** a request with no item and no change in git, once a newer request exists or the agent reported since.
-- **In an agent's shell** (the same test as for pending changes), `bridge requests` shows how many requests there are and the flags, but not what the person asked. What the person asked one agent is not for the others.
+- **In an agent's shell** (the same test as for pending changes), `changehop requests` shows how many requests there are and the flags, but not what the person asked. What the person asked one agent is not for the others.
 - **The Waiting page** shows a short "Work nobody asked for" section with the first two flags, linking to the Asked page. The Asked page also has a form to type a request in. That is the "done when": the extra change shows without reading code.
 - What the agent claims (its items) and what git confirms are always shown apart, never merged.
 
@@ -384,7 +384,7 @@ Migration 13 adds:
 - `file_edits`;
 - `settings` (the capture consent).
 
-Request text stays in `.bridge/bridge.db`, which is git-ignored. Nothing is sent anywhere.
+Request text stays in `.changehop/changehop.db`, which is git-ignored. Nothing is sent anywhere.
 
 ## PHASE 3: HANDOFF AND PROJECT MAP (2026-12-23)
 
@@ -392,18 +392,18 @@ Goal: a fresh agent starts from a short brief that points to the right files, in
 
 ### What may go into a brief (the approval rule)
 Nothing reaches an agent without the person's approval. A brief therefore contains only:
-- facts bridge reads from the code and git itself: routes, shapes, files, branch;
+- facts changehop reads from the code and git itself: routes, shapes, files, branch;
 - approved changes;
 - the person's own decisions;
 - the calling agent's own requests.
 
-Other agents' pending changes, reports and requests stay out. The exception is `bridge handoff`, where the person reads the brief and says yes before the agent gets it.
+Other agents' pending changes, reports and requests stay out. The exception is `changehop handoff`, where the person reads the brief and says yes before the agent gets it.
 
-### The brief (`get_context`, and `bridge handoff`)
+### The brief (`get_context`, and `changehop handoff`)
 Short (about 100 lines at most). It points to files and lines and does not paste code. Sections:
 1. **Where:** repository, branch, commit, and the number of uncommitted files.
 2. **What is built:**
-   - the stacks bridge recognises (backend framework, frontend);
+   - the stacks changehop recognises (backend framework, frontend);
    - the number of routes and frontend API calls;
    - the last approved changes (id and summary).
 3. **API map, from the code:** one line per route: method, path, `file:line`, and the response shape, cut to 100 characters. Up to 40 routes; past that it says how many more there are.
@@ -440,17 +440,17 @@ Short (about 100 lines at most). It points to files and lines and does not paste
   - the decisions that name it.
 - **Handoffs:** when a handoff from the person is waiting for this agent, the first call returns it, prefixed "Handoff from the person", and marks it picked up. `get_updates` says when one is waiting.
 
-### `bridge handoff <agent> [--from <agent>] [--task "..."]`
+### `changehop handoff <agent> [--from <agent>] [--task "..."]`
 - **Who can run it:** a person at a terminal (`requirePerson`).
 - **What it does:**
   1. It builds the brief for `<agent>`.
   2. With `--from`, the brief adds what the person asked that agent, what it reported, and its unfinished work. These are the claims that only a handoff may pass on.
   3. It prints the brief and asks "Give this brief to Cursor? [y/N]".
-  4. On yes it stores the brief (table `handoffs`) and prints what to say in a fresh chat: "Call the bridge get_context tool and continue from the handoff."
+  4. On yes it stores the brief (table `handoffs`) and prints what to say in a fresh chat: "Call the changehop get_context tool and continue from the handoff."
 - **Secrets:** the brief is passed through `redactSecrets` before it is stored.
 
 ### Decision log
-- **The person:** `bridge decision add "Use integer cents for money" --why "No float rounding" [--files a,b]`, and `bridge decisions`.
+- **The person:** `changehop decision add "Use integer cents for money" --why "No float rounding" [--files a,b]`, and `changehop decisions`.
 - **Agents:** a `decisions` field in `publish_change` (`[{decision, why}]`). These reach other agents only when the change is approved.
 - **What briefs use:** the person's decisions; approved changes' decisions and reasons. Table `decisions`: `by` = `person`, or the change it came with.
 
@@ -465,7 +465,7 @@ Short (about 100 lines at most). It points to files and lines and does not paste
   - The text is scanned for secrets and `.env` values, like every field.
 
 They are stored in `change_items` and shown wherever endpoints are:
-- `bridge pending` and `show`;
+- `changehop pending` and `show`;
 - the dashboard;
 - `get_updates` and `get_details`.
 
@@ -486,7 +486,7 @@ Migration 14:
 ### As built (differences from the plan above)
 - `endpoints` is optional in the tool schema and defaults to an empty list. Leaving it out with no other items gives "Missing field: endpoints (…; for a change with no API endpoints, list schema, types, dependencies or env items instead)".
 - `get_context` takes one of `section`, `endpoint` or `file` at a time.
-- In the brief, uncommitted files that only hold bridge's setup (agent configs, rules, hooks, the `.gitignore` line) are counted apart, not listed as unfinished work.
+- In the brief, uncommitted files that only hold changehop's setup (agent configs, rules, hooks, the `.gitignore` line) are counted apart, not listed as unfinished work.
 - The `unlisted` warning is skipped when git can only compare with an empty repository.
 - There is no `record_decision` tool: agents send decisions with `publish_change`, so a person approves them with the change.
 
@@ -498,20 +498,20 @@ Goal: the person hears about a waiting change without watching a terminal, and a
 ### Desktop notification when a change is waiting
 - **When:** each publish that leaves a change waiting for approval sends one notification. A dropped change sends none. A change that absorbed earlier drafts sends one, for the newer change.
 - **Text:**
-  - title: "bridge: a change is waiting";
-  - body: "c3 from Claude Code (breaking): <summary, cut at 120 characters>. Review it with bridge pending or the dashboard."
+  - title: "changehop: a change is waiting";
+  - body: "c3 from Claude Code (breaking): <summary, cut at 120 characters>. Review it with changehop pending or the dashboard."
 
   Summaries already passed the secret check.
 - **How:** on this computer only, with no service.
   - macOS: `osascript` (`display notification`), with the text passed as arguments, never pasted into the script.
   - Linux: `notify-send`.
-  - Windows: not yet. `bridge notify` says so.
-  - `BRIDGE_NOTIFY_COMMAND`: a program run with the title and the body as its two arguments, without a shell. This is for tests and other systems.
+  - Windows: not yet. `changehop notify` says so.
+  - `CHANGEHOP_NOTIFY_COMMAND`: a program run with the title and the body as its two arguments, without a shell. This is for tests and other systems.
 - **The run:** synchronous, with a 3-second limit. The result is kept in `settings` (`notify_last`: time, ok or the error).
-- **Control:** `bridge notify` shows whether it is on, how it notifies here, and the last result. `bridge notify on|off`. `bridge notify test` sends one. It is on by default.
+- **Control:** `changehop notify` shows whether it is on, how it notifies here, and the last result. `changehop notify on|off`. `changehop notify test` sends one. It is on by default.
   - The publish reply never claims the person was notified.
-  - When the last notification failed, `bridge pending` says so.
-- **Tests:** the runs never notify for real. test/setup.ts sets `BRIDGE_NOTIFY_COMMAND` to `true`.
+  - When the last notification failed, `changehop pending` says so.
+- **Tests:** the runs never notify for real. test/setup.ts sets `CHANGEHOP_NOTIFY_COMMAND` to `true`.
 
 ### The dashboard refreshes by itself (no JavaScript)
 - **Pages with nothing to type in:** a page whose HTML has no text or password field and no textarea gets `<meta http-equiv="refresh" content="5">`. Examples: Waiting with nothing waiting, History, Agents, and one change's page once it is decided.
@@ -521,31 +521,31 @@ Goal: the person hears about a waiting change without watching a terminal, and a
 - **Headers:** only `/live` may be framed, by this origin (`frame-ancestors 'self'`, `X-Frame-Options: SAMEORIGIN`). Pages allow `frame-src 'self'`. `script-src` stays absent. `page` must be a dashboard path starting with "/".
 
 ### Updates delivered by hooks at session and task start
-- **The hook:** a new neutral command, `bridge hook deliver --agent A --worktree W`.
-- **What it delivers:** exactly what `get_updates` would give the agent now (approved updates only), headed "Approved updates from other agents are waiting for you (delivered by bridge's hook, so you did not need to ask)…", and ending "apply each, then call ack_update with its id". It also says when a handoff is waiting.
+- **The hook:** a new neutral command, `changehop hook deliver --agent A --worktree W`.
+- **What it delivers:** exactly what `get_updates` would give the agent now (approved updates only), headed "Approved updates from other agents are waiting for you (delivered by changehop's hook, so you did not need to ask)…", and ending "apply each, then call ack_update with its id". It also says when a handoff is waiting.
 - **Limits:** at most 8,000 characters. Past that it lists the ids and says to call get_updates.
 - **Once:** delivered once per agent, session and set of update ids (the `hook_prompts` fingerprint). The same updates are not repeated in the same session, and a new session gets them again until they are acknowledged.
 - **What is recorded:** each delivery goes in `deliveries` (agent, change, time). "Approved but not picked up" then says "its hook delivered it at 14:02; not acknowledged yet". Delivery never acknowledges.
 - **Where each agent gets it** (docs checked 2026-12-23):
   - **Claude Code:** `SessionStart` (every source) and `UserPromptSubmit`. It answers with `hookSpecificOutput {hookEventName, additionalContext}`. The prompt text in the input is ignored, never stored.
   - **Cursor:** `sessionStart` answers `{additional_context}`; the docs call it fire-and-forget. `postToolUse` answers `{additional_context}` after the first tool call of a task. `beforeSubmitPrompt` cannot add context, so delivery mid-session waits for the agent's first tool call. Said in the README.
-  - **Antigravity:** `SessionStart` and `PreInvocation` answer `injectSteps [{systemMessage}]`, under the hook name `bridge-deliver`. `PreInvocation` fires before each model call, so the once rule keeps it to one delivery per conversation.
-- **Control:** `bridge delivery on|off` (on by default). Off removes the hooks, and hooks left behind print nothing. `bridge init` installs them while delivery is on. The delivery hook is separate from capture: it never records the prompt.
+  - **Antigravity:** `SessionStart` and `PreInvocation` answer `injectSteps [{systemMessage}]`, under the hook name `changehop-deliver`. `PreInvocation` fires before each model call, so the once rule keeps it to one delivery per conversation.
+- **Control:** `changehop delivery on|off` (on by default). Off removes the hooks, and hooks left behind print nothing. `changehop init` installs them while delivery is on. The delivery hook is separate from capture: it never records the prompt.
 
 ### The contract check uses lanes
-- **When it applies:** `bridge check` without `--frontend` or `--backend`, with lanes in `bridge.config.json`.
+- **When it applies:** `changehop check` without `--frontend` or `--backend`, with lanes in `changehop.config.json`.
 - **Which lanes are backend:** a lane with server code in it (`looksLikeServerCode`) is backend, and every code file in it is backend. Code files in other lanes are frontend. Files in no lane are sorted as before.
 - **When it does not apply:** if no lane has server code, or no other lane has code, the lanes do not decide.
-- **The report says how files were sorted:** "Backend and frontend from lanes in bridge.config.json: backend = claude-code (backend), frontend = cursor (frontend)."
+- **The report says how files were sorted:** "Backend and frontend from lanes in changehop.config.json: backend = claude-code (backend), frontend = cursor (frontend)."
 
 ### Storage
 Migration 15: `deliveries (agent_id, change_seq, delivered_at)`.
 
 ### As built (differences from the plan above)
-- **Lanes are sorted by agent, not by folder.** One agent's folders are all backend or all frontend. An agent counts as backend when more of its code files look like server code than make API calls to this app. A frontend lane that holds a mock server (an `app.get(...)` for tests) stays frontend, which is the case the plan was for. When the lanes do not split agents into backend and frontend, the report says: "The lanes in bridge.config.json do not separate backend from frontend, so files were sorted by their code."
-- **The line reads** "Backend and frontend from the lanes in bridge.config.json: backend = claude-code (backend), frontend = cursor (frontend)." It appears in `bridge check` and on the dashboard's Check page, which uses the lanes too. Snapshots of the backend's API (`bridge accept`, unpublished differences) are not sorted by lanes, so turning lanes on does not make old snapshots look changed.
+- **Lanes are sorted by agent, not by folder.** One agent's folders are all backend or all frontend. An agent counts as backend when more of its code files look like server code than make API calls to this app. A frontend lane that holds a mock server (an `app.get(...)` for tests) stays frontend, which is the case the plan was for. When the lanes do not split agents into backend and frontend, the report says: "The lanes in changehop.config.json do not separate backend from frontend, so files were sorted by their code."
+- **The line reads** "Backend and frontend from the lanes in changehop.config.json: backend = claude-code (backend), frontend = cursor (frontend)." It appears in `changehop check` and on the dashboard's Check page, which uses the lanes too. Snapshots of the backend's API (`changehop accept`, unpublished differences) are not sorted by lanes, so turning lanes on does not make old snapshots look changed.
 - **Cursor's session id** is `session_id`, or `conversation_id` when that is missing. If one Cursor task ever sends different values on different events, it can get the same updates twice. That is harmless, because delivery never acknowledges.
-- **Fixed while building:** `bridge accept` treated an error message from taking the snapshot as success. It now stops with that message. This fix has no test of its own.
+- **Fixed while building:** `changehop accept` treated an error message from taking the snapshot as success. It now stops with that message. This fix has no test of its own.
 
 ## PHASE 5: ANY AGENT (2026-12-23)
 
@@ -554,7 +554,7 @@ Goal: adding an agent takes one adapter file and no core change. Agents with no 
 ### Adapters are found, not listed
 - `src/adapters/index.ts` loads every module in its own folder whose default export is an adapter (it has `id`, `displayName` and `install`). Helper modules have no default export.
 - Order: the adapter's `order` number, then its id. Claude Code is 10, Cursor 20, Antigravity 30, Codex 40.
-- **The "done when" test.** A copy of the built bridge gets one new adapter file, written by the test. Nothing else in the copy changes. In a new repository, that copy's `bridge init --agents <new id>` must:
+- **The "done when" test.** A copy of the built changehop gets one new adapter file, written by the test. Nothing else in the copy changes. In a new repository, that copy's `changehop init --agents <new id>` must:
   - write the new agent's config;
   - register it;
   - start an MCP server that answers `ping` as that agent;
@@ -565,30 +565,30 @@ Goal: adding an agent takes one adapter file and no core change. Agents with no 
 
 ### Adapter interface additions (made once now, so a future agent needs none)
 - `order?: number`, described above.
-- `untested?: true`: `bridge init` prints "Codex: untested. bridge has not been tried with a real Codex; tell me what fails." and the help lists the agent as "codex (untested)".
-- `optIn?: true`: a plain `bridge init` does not set this agent up. It is set up when listed (`bridge init --agents codex`), and refreshed by later plain `bridge init` runs once it is registered.
+- `untested?: true`: `changehop init` prints "Codex: untested. changehop has not been tried with a real Codex; tell me what fails." and the help lists the agent as "codex (untested)".
+- `optIn?: true`: a plain `changehop init` does not set this agent up. It is set up when listed (`changehop init --agents codex`), and refreshed by later plain `changehop init` runs once it is registered.
 - `editPath` may return several paths, for agents whose edit hook gives a patch rather than one file.
 
-### Agents without an adapter: `bridge connect <id> [--name "Name"]`
-- **The id:** lowercase letters, digits and dashes, 2 to 32 characters. If the id belongs to an adapter, it says "Use `bridge init --agents <id>`".
+### Agents without an adapter: `changehop connect <id> [--name "Name"]`
+- **The id:** lowercase letters, digits and dashes, 2 to 32 characters. If the id belongs to an adapter, it says "Use `changehop init --agents <id>`".
 - **What it does:**
-  - registers the agent, so `BRIDGE_AGENT=<id>` is accepted;
-  - writes bridge's rules into `AGENTS.md`, in a marked section (`--no-rules` skips this). Many agents read that file.
-- **What it prints, to paste into the agent's own MCP settings, since bridge does not know where those live:**
+  - registers the agent, so `CHANGEHOP_AGENT=<id>` is accepted;
+  - writes changehop's rules into `AGENTS.md`, in a marked section (`--no-rules` skips this). Many agents read that file.
+- **What it prints, to paste into the agent's own MCP settings, since changehop does not know where those live:**
   - the `mcpServers` JSON entry;
   - the same entry as TOML;
-  - the bare command and environment (`BRIDGE_AGENT`, `BRIDGE_WORKTREE`).
+  - the bare command and environment (`CHANGEHOP_AGENT`, `CHANGEHOP_WORKTREE`).
 - **What it says such an agent cannot do:**
-  - there is no stop reminder, no delivery at task start, and no request capture, because bridge knows none of its hooks;
-  - bridge cannot tell its shell from yours, so `bridge approve` cannot refuse it (the passphrase still protects approvals);
+  - there is no stop reminder, no delivery at task start, and no request capture, because changehop knows none of its hooks;
+  - changehop cannot tell its shell from yours, so `changehop approve` cannot refuse it (the passphrase still protects approvals);
   - it gets updates only when it calls `get_updates`, which the rules tell it to do at the start of each task.
-- **Running it again** changes nothing, except that `--name` updates the name. It runs from any shell, as `bridge init` does.
+- **Running it again** changes nothing, except that `--name` updates the name. It runs from any shell, as `changehop init` does.
 
 ### Codex adapter (untested, opt-in)
 Docs checked 2026-12-23 at learn.chatgpt.com/docs, where developers.openai.com/codex now redirects.
-- **MCP:** `.codex/config.toml`, with a `[mcp_servers.bridge]` table (`command`, `args`, `env`).
-  - It is written between `# bridge:start` and `# bridge:end` comment lines, and the rest of the file is kept. An unmarked `[mcp_servers.bridge]` is refused.
-  - Codex loads project `.codex/` files only in trusted projects. The docs do not say outright that a project file may define MCP servers. If `/mcp` does not list bridge, the README gives the `codex mcp add` line.
+- **MCP:** `.codex/config.toml`, with a `[mcp_servers.changehop]` table (`command`, `args`, `env`).
+  - It is written between `# changehop:start` and `# changehop:end` comment lines, and the rest of the file is kept. An unmarked `[mcp_servers.changehop]` is refused.
+  - Codex loads project `.codex/` files only in trusted projects. The docs do not say outright that a project file may define MCP servers. If `/mcp` does not list changehop, the README gives the `codex mcp add` line.
 - **Rules:** a marked section in `AGENTS.md`. Codex reads at most 32 KiB of AGENTS.md text in total.
 - **Hooks:** `.codex/hooks.json`, in Claude Code's group format, with the timeout in seconds.
   - **Stop:** answers `{"decision":"block","reason"}`, and is skipped while `stop_hook_active` is set.
@@ -601,8 +601,8 @@ Docs checked 2026-12-23 at learn.chatgpt.com/docs, where developers.openai.com/c
 ### Docs: `ADAPTERS.md`
 - **The neutral format:**
   - what an agent sends (`publish_change`, `report_work`, `ack_update`) and what it gets back (the `get_updates` text and the delivered text);
-  - the environment (`BRIDGE_AGENT`, `BRIDGE_WORKTREE`, `BRIDGE_ROOT`);
-  - the hook protocol: `bridge hook stop|prompt|edit|deliver --agent A --worktree W`, with the agent's JSON on stdin, and the adapter choosing what goes to stdout.
+  - the environment (`CHANGEHOP_AGENT`, `CHANGEHOP_WORKTREE`, `CHANGEHOP_ROOT`);
+  - the hook protocol: `changehop hook stop|prompt|edit|deliver --agent A --worktree W`, with the agent's JSON on stdin, and the adapter choosing what goes to stdout.
 - **The adapter interface,** field by field, with a short example adapter.
 - **A checklist:** check the agent's docs and write the date in comments, add tests, and run the neutral-core test.
 
@@ -610,7 +610,7 @@ Docs checked 2026-12-23 at learn.chatgpt.com/docs, where developers.openai.com/c
 None.
 
 ### As built (differences from the plan above)
-- **`bridge connect` works in a fresh repository.** It does what `bridge init` does when no agent is listed: it creates the database, ignores `.bridge/` in git and takes the first API snapshot. Then it registers the agent.
+- **`changehop connect` works in a fresh repository.** It does what `changehop init` does when no agent is listed: it creates the database, ignores `.changehop/` in git and takes the first API snapshot. Then it registers the agent.
 - **Hook errors:** a failing hook exits with code 1 and explains on stderr. Claude Code, Cursor and Antigravity treat that as no answer. Codex's docs do not say what a non-zero exit does for most events. ADAPTERS.md says so, and asks anyone adding an agent to check this.
 - **Printed help:** `init` lists "claude-code, cursor, antigravity; codex (untested) only when listed".
 
@@ -620,21 +620,21 @@ Three parts, built in order. Each starts only once the one before passes. B and 
 
 ### A. Any language
 
-**What bridge reads.** bridge reads JavaScript and TypeScript (routes, shapes, calls). For every other language it relies on git and on the person's own commands, and it says so instead of guessing.
+**What changehop reads.** changehop reads JavaScript and TypeScript (routes, shapes, calls). For every other language it relies on git and on the person's own commands, and it says so instead of guessing.
 
-**Changed code in languages bridge cannot read.**
+**Changed code in languages changehop cannot read.**
 - Snapshots (`init`, `publish`, `accept`, `first-look`) also record a hash of each "API-looking" code file in another language. Test files are left out. A file looks like API code when either:
   - its text has a route or handler pattern: Python `@app.get(` and `@router.post(` (FastAPI and Flask), Django `path(`, Go `HandleFunc(` and `.GET(`, Java and Kotlin `@GetMapping` and `@RequestMapping`, C# `[HttpGet` and `MapGet(`, Ruby `get '/'` in routes, PHP `Route::get(`, Rust `#[get(` and `.route("`, Elixir `get "/"`;
   - a folder in its path is named `api`, `routes`, `controllers`, `handlers`, `models`, `schemas`, `serializers`, `dto` or `migrations`.
-- `findUnpublished` compares those hashes with the snapshot, in the same way it compares backend files. A file a later publish listed, with the same hash, is covered. The item reads: "backend/app.py changed (Python). bridge cannot read Python, so it cannot tell whether the API changed. If it did, publish it; if not, `bridge accept`."
-  - It then appears wherever unpublished changes do: the stop hook (once per set), `bridge pending`, `bridge check` and the dashboard.
+- `findUnpublished` compares those hashes with the snapshot, in the same way it compares backend files. A file a later publish listed, with the same hash, is covered. The item reads: "backend/app.py changed (Python). changehop cannot read Python, so it cannot tell whether the API changed. If it did, publish it; if not, `changehop accept`."
+  - It then appears wherever unpublished changes do: the stop hook (once per set), `changehop pending`, `changehop check` and the dashboard.
   - At most 10 files are named; the rest are counted.
 - Snapshots from before this phase have no hashes. Nothing is compared until the next snapshot, so there are no false alarms.
 
 **The person's commands.**
 - **Kinds:** `test`, `build`, `typecheck`, each optionally for one folder (`--in backend`). A command runs in its folder, at the worktree root by default, and **covers** the files under that folder.
-- **`bridge commands`** lists them.
-- **`bridge commands detect`** suggests commands and asks `[y/N]` for each. In a terminal that cannot answer, it only prints them. Only confirmed commands are stored. It looks at the root and each top-level folder:
+- **`changehop commands`** lists them.
+- **`changehop commands detect`** suggests commands and asks `[y/N]` for each. In a terminal that cannot answer, it only prints them. Only confirmed commands are stored. It looks at the root and each top-level folder:
   - `package.json` scripts `test`, `build`, `typecheck` / `type-check` / `tsc`, run with the package manager its lockfile names. With a `tsconfig.json` but no such script, it suggests `npx tsc --noEmit`.
   - Python: `pyproject.toml` / `pytest.ini` / `setup.cfg` / `tox.ini` suggest `python -m pytest`, and a mypy config suggests `mypy .`.
   - Go: `go.mod` suggests `go test ./...`, `go build ./...` and `go vet ./...`.
@@ -642,51 +642,51 @@ Three parts, built in order. Each starts only once the one before passes. B and 
   - Ruby: a `Gemfile` with `spec/` suggests `bundle exec rspec`.
   - Java and Kotlin: Maven suggests `mvn -q test`; Gradle suggests `./gradlew test` and `./gradlew build`.
   - `Makefile`: the targets `test` and `build`.
-- **`bridge commands set <kind> "<command>" [--in <folder>] [--timeout <seconds>]`** shows the command and asks `[y/N]`. `bridge commands remove <kind> [--in <folder>]` removes one.
+- **`changehop commands set <kind> "<command>" [--in <folder>] [--timeout <seconds>]`** shows the command and asks `[y/N]`. `changehop commands remove <kind> [--in <folder>]` removes one.
 - **Person only:** setting, detecting and removing use `requirePerson`, so an agent's shell is refused. Automatic mode (part C) will run these commands without asking.
-- **Storage:** commands live in the database, not in a repository file, so an agent editing a file cannot change what bridge runs.
+- **Storage:** commands live in the database, not in a repository file, so an agent editing a file cannot change what changehop runs.
 
-**`bridge verify`.**
+**`changehop verify`.**
 - **The run:** each confirmed command, one after another, with `sh -c`, in the current worktree. Each has a time limit (600 s by default).
 - **For each command:** passed or failed (exit code, or "stopped after 600 s"), its time, and on failure the last 30 lines of output.
-- **Coverage:** the files changed on this branch are listed. On a branch other than the main one, that means since the merge base with it; on the main branch, uncommitted changes. A changed file under no command's folder is reported as **"could not verify"**: "frontend/app.dart: no command runs in frontend/, so bridge could not verify it."
+- **Coverage:** the files changed on this branch are listed. On a branch other than the main one, that means since the merge base with it; on the main branch, uncommitted changes. A changed file under no command's folder is reported as **"could not verify"**: "frontend/app.dart: no command runs in frontend/, so changehop could not verify it."
 - **Exit code:** 0 when everything passed and is covered, 1 when a command failed, 2 when nothing failed but something could not be verified (no commands, or files not covered).
 - **The record:** each run is stored in `verify_runs`, with the worktree, branch, commit, worktree tree, time and per-command results. The output tail is stored with secrets removed (`redactSecrets`).
 - Any shell may run it, agents included, because it runs only confirmed commands.
 
 **Where it shows.**
-- **`bridge pending` and `bridge show`:** for a change whose files include a language bridge cannot read, one line:
+- **`changehop pending` and `changehop show`:** for a change whose files include a language changehop cannot read, one line:
   - "Your commands on this code: test (backend/) passed 2 min ago", when the latest run matches the change's tree;
-  - or "not run on this code yet: run `bridge verify`";
+  - or "not run on this code yet: run `changehop verify`";
   - or "no command covers backend/: could not verify".
-- **`bridge check`:** "bridge reads JavaScript and TypeScript only. Not read: 12 Python files in backend/." This is followed by which commands cover them, or "could not verify".
+- **`changehop check`:** "changehop reads JavaScript and TypeScript only. Not read: 12 Python files in backend/." This is followed by which commands cover them, or "could not verify".
 
 **Storage.** Migration 16:
 - `project_commands (kind, folder, command, timeout_sec, confirmed_at, PRIMARY KEY (kind, folder))`;
 - `verify_runs (id, worktree, branch, git_commit, tree, started_at, finished_at, ok, results)`.
 
 ### B. Run the other agent (to be detailed before building)
-After an approved change, bridge starts the affected agent's official CLI in non-interactive mode. The agent gets a short brief, on its own branch and worktree. bridge then runs the person's commands and reports. Each vendor's docs and terms are checked first, and the person sees the cost before the first run.
+After an approved change, changehop starts the affected agent's official CLI in non-interactive mode. The agent gets a short brief, on its own branch and worktree. changehop then runs the person's commands and reports. Each vendor's docs and terms are checked first, and the person sees the cost before the first run.
 
 ### C. Manual and automatic modes (to be detailed before building)
 Manual is the default. Automatic mode approves ordinary changes by rules in code, and still asks about risky ones. It limits runs and time, logs every decision, and has a stop command and an undo. It never merges into the main branch.
 
 ### A as built (differences from the plan above)
 - **Python commands use `python3`** (`python3 -m pytest`), because macOS has no `python` outside a virtual environment.
-- **A command with a secret is refused** by `bridge commands set`, because commands are stored in the database.
-- **`bridge commands detect` in an agent's shell, or where nobody can answer,** prints each suggestion as the `bridge commands set …` line for the person to type, and saves nothing.
-- **Coverage in `pending` counts test files too.** They are code bridge cannot read, so whether a command covers them still matters.
-- **`bridge check`** exits with 2 when code bridge cannot read is not covered by any command.
+- **A command with a secret is refused** by `changehop commands set`, because commands are stored in the database.
+- **`changehop commands detect` in an agent's shell, or where nobody can answer,** prints each suggestion as the `changehop commands set …` line for the person to type, and saves nothing.
+- **Coverage in `pending` counts test files too.** They are code changehop cannot read, so whether a command covers them still matters.
+- **`changehop check`** exits with 2 when code changehop cannot read is not covered by any command.
 - **A command that runs past its time limit** is killed with SIGKILL. Processes it started in the background may outlive it.
 
 ### B. Run the other agent (detailed 2026-12-24, before building)
 
 **Docs and terms checked 2026-12-23:**
 
-| Agent | Command-line tool and mode | Terms | What bridge does |
+| Agent | Command-line tool and mode | Terms | What changehop does |
 | ----- | -------------------------- | ----- | ---------------- |
-| Claude Code | `claude -p` (`--output-format json`, `--permission-mode acceptEdits`, `--mcp-config`, `--strict-mcp-config`, `--max-budget-usd`), checked against `claude --help` 2.1.350 | Scripting your own CLI is allowed. Third-party products may not route work through Pro/Max/Ultra logins on their users' behalf, and bridge may count as one once shipped. | **Runs only when `claude auth status` reports an API key** (`api_key` or `api_key_helper`), the person's choice on 2026-12-24. With a subscription login it refuses and says why. |
-| Cursor | Docs now redirect to "Grok Build". The CLI name and headless flags could not be confirmed, and it is not installed here. | Silent on automation. | **Not run**, the person's choice on 2026-12-24. bridge says it cannot start Cursor yet. |
+| Claude Code | `claude -p` (`--output-format json`, `--permission-mode acceptEdits`, `--mcp-config`, `--strict-mcp-config`, `--max-budget-usd`), checked against `claude --help` 2.1.350 | Scripting your own CLI is allowed. Third-party products may not route work through Pro/Max/Ultra logins on their users' behalf, and changehop may count as one once shipped. | **Runs only when `claude auth status` reports an API key** (`api_key` or `api_key_helper`), the person's choice on 2026-12-24. With a subscription login it refuses and says why. |
+| Cursor | Docs now redirect to "Grok Build". The CLI name and headless flags could not be confirmed, and it is not installed here. | Silent on automation. | **Not run**, the person's choice on 2026-12-24. changehop says it cannot start Cursor yet. |
 | Antigravity | `agy -p` (`--output-format json`, `--print-timeout`, `--dangerously-skip-permissions`) | Explicitly allows "using the Antigravity CLI in headless mode" from another harness. | Runs. **Untested** (not installed here). |
 | Codex | `codex exec` (`--sandbox workspace-write`, `-C`, `--json`, `-o`) | The docs encourage scripted use. The terms do not address a local tool. | Runs. **Untested**. |
 
@@ -699,14 +699,14 @@ Manual is the default. Automatic mode approves ordinary changes by rules in code
 
 The core stays neutral.
 
-**`bridge run <agent> [<change id>]`:** for the person only. The change defaults to the newest approved change that agent has not acknowledged.
+**`changehop run <agent> [<change id>]`:** for the person only. The change defaults to the newest approved change that agent has not acknowledged.
 1. **Refusals, each with the reason:**
    - the agent has no runner;
    - its program is not on PATH;
    - its login is not allowed (Claude Code: an API key is needed);
    - the change is not approved, or is the agent's own.
 2. **The plan, before anything starts:**
-   - the branch `bridge/<agent>-<id>` (with `-2`, `-3`… if it is taken), and the worktree path;
+   - the branch `changehop/<agent>-<id>` (with `-2`, `-3`… if it is taken), and the worktree path;
    - the exact command line;
    - the brief;
    - the time limit (`run_timeout_sec`, default 1,200 s);
@@ -715,83 +715,83 @@ The core stays neutral.
 
    The first run of each agent in a project also shows the terms note and asks for `yes`. Every run asks `[y/N]`.
 3. **The worktree:**
-   - It goes under `~/.bridge/worktrees/<repo>-<hash>/<branch>`, outside the repository, so the person's own test tools never pick it up.
-   - The branch starts at the code the change was published from: its commit, or, when the publish had uncommitted edits, a new commit with that tree and the publish commit as parent ("bridge: c1 as published").
-   - bridge runs its own `init` there for that agent, so the agent gets bridge's MCP server and rules for that worktree.
+   - It goes under `~/.changehop/worktrees/<repo>-<hash>/<branch>`, outside the repository, so the person's own test tools never pick it up.
+   - The branch starts at the code the change was published from: its commit, or, when the publish had uncommitted edits, a new commit with that tree and the publish commit as parent ("changehop: c1 as published").
+   - changehop runs its own `init` there for that agent, so the agent gets changehop's MCP server and rules for that worktree.
 4. **The run:**
-   - The agent's CLI starts in that worktree, in its own process group, without `BRIDGE_*`, `CLAUDECODE` or `ANTHROPIC_*` variables. The exception is `ANTHROPIC_API_KEY`, which is passed through untouched for Claude Code, because its CLI needs it.
+   - The agent's CLI starts in that worktree, in its own process group, without `CHANGEHOP_*`, `CLAUDECODE` or `ANTHROPIC_*` variables. The exception is `ANTHROPIC_API_KEY`, which is passed through untouched for Claude Code, because its CLI needs it.
    - It is killed when the time limit is reached.
 5. **The brief,** at most 8,000 characters. It covers:
-   - "The person approved this change from <agent> and asked bridge to have you apply it";
+   - "The person approved this change from <agent> and asked changehop to have you apply it";
    - the update in the same format as `get_updates`;
    - "Work only in this folder, on this branch. Do not merge, push or switch branches";
    - "Change your code to match, then call ack_update with <id>".
 6. **After the agent exits:**
-   - bridge commits everything left in the worktree to the branch (`bridge run r3: <agent> applied c1`). The person's git hooks run. If the commit fails, the changes stay uncommitted and the report says so.
+   - changehop commits everything left in the worktree to the branch (`changehop run r3: <agent> applied c1`). The person's git hooks run. If the commit fails, the changes stay uncommitted and the report says so.
    - It runs the person's commands there, with `runVerify` measured from the branch start.
 7. **The report:**
    - the agent's result and its cost, when the CLI reports one;
    - the files changed on the branch;
    - each command's result, and "could not verify";
-   - the next step: `git diff <base>..bridge/<branch>`, merging yourself, or `bridge run --clean <run>`.
+   - the next step: `git diff <base>..changehop/<branch>`, merging yourself, or `changehop run --clean <run>`.
 
-   bridge never merges or pushes.
+   changehop never merges or pushes.
 8. **The record:** an `agent_runs` row for every run (migration 17), with:
    - id `r<n>`, the change, the agent, the branch, the worktree, the base commit and the start and end times;
    - the status: `done`, `failed`, `timeout` or `refused`;
    - the agent's exit code, its cost, a summary, the verify run and the commit.
 
-   `bridge runs` lists them. `bridge run --clean r3` asks, then removes that worktree and, if it was never merged, the branch.
+   `changehop runs` lists them. `changehop run --clean r3` asks, then removes that worktree and, if it was never merged, the branch.
 
 ### B as built (differences from the plan above)
-- **Refusals are not recorded as runs.** `bridge run` stops with the reason and nothing is created. `agent_runs` holds only runs that started, with the status `running`, `done`, `failed` or `timeout`.
-- **The child environment** is the person's own, minus `BRIDGE_*`. Dropping other agents' variables is not needed, because `bridge run` refuses an agent's shell.
-- **Claude Code** also gets `--allowedTools mcp__bridge`, so it may call bridge's tools (`ack_update`) without a prompt.
-- **Paths are resolved** (`realpath` of the home folder and the worktree), because on macOS `/var` is `/private/var`. Without that, bridge's own setup files were committed to the run branch. A test caught it.
+- **Refusals are not recorded as runs.** `changehop run` stops with the reason and nothing is created. `agent_runs` holds only runs that started, with the status `running`, `done`, `failed` or `timeout`.
+- **The child environment** is the person's own, minus `CHANGEHOP_*`. Dropping other agents' variables is not needed, because `changehop run` refuses an agent's shell.
+- **Claude Code** also gets `--allowedTools mcp__changehop`, so it may call changehop's tools (`ack_update`) without a prompt.
+- **Paths are resolved** (`realpath` of the home folder and the worktree), because on macOS `/var` is `/private/var`. Without that, changehop's own setup files were committed to the run branch. A test caught it.
 - **Exit code:** 0 when the agent finished and the commands passed and covered everything; 2 when not everything could be verified; 1 otherwise.
 - **The real `claude auth status`** on this machine (a subscription login) is refused with the reason. Only the login kind was read.
 
 ### C. Manual and automatic modes (detailed 2026-12-24, before building)
 
 **The mode** is per project, kept in its database (`settings.mode`). It is `manual` by default.
-- **`bridge mode`** shows the mode, the rules, the limits and the latest automatic decisions.
-- **`bridge mode automatic`**, for the person only, lists the rules and limits and needs `yes`. It is refused in two cases:
+- **`changehop mode`** shows the mode, the rules, the limits and the latest automatic decisions.
+- **`changehop mode automatic`**, for the person only, lists the rules and limits and needs `yes`. It is refused in two cases:
   - an approval passphrase is set, because only the person can unlock it;
   - no `test` command is set, because then nothing could be verified.
-- **`bridge mode manual`** switches back at once.
+- **`changehop mode manual`** switches back at once.
 
 **Manual:** nothing changes. Nothing is sent or run without the person.
 
-**Automatic:** when a change is published and waits, bridge checks it against rules written in code (`src/core/auto.ts`, `autoRules`). If **any** rule matches, the change waits for the person as usual, and the notification says why ("c3 waits for you: it changes the database schema"). The change is asked about when:
+**Automatic:** when a change is published and waits, changehop checks it against rules written in code (`src/core/auto.ts`, `autoRules`). If **any** rule matches, the change waits for the person as usual, and the notification says why ("c3 waits for you: it changes the database schema"). The change is asked about when:
 - **it deletes data:** a `DELETE` endpoint; or words like delete, drop, truncate, wipe or purge in its summary, reason or schema items; or a removed schema item;
 - **it changes the database schema:** a `schema` item; or a listed file under `migrations/` or `schema/`, a `*.sql` file or `schema.prisma`;
 - **it touches authentication, payments or secrets:** an endpoint path, file, summary, reason or item that names auth, login, logout, session, token, password, OAuth, JWT, SSO, permission, role, payment, billing, Stripe, checkout, invoice, subscription, card, secret, credential or API key; or any `env` item;
 - **it changes dependencies:** a `dependencies` item; or a listed manifest or lockfile (`package.json`, `*-lock*`, `requirements*.txt`, `pyproject.toml`, `go.mod`, `go.sum`, `Cargo.*`, `Gemfile*`, `pom.xml`, `build.gradle*`);
 - **it cannot be verified:**
   - a "check against git" or lane warning;
-  - code bridge cannot read that no command covers;
+  - code changehop cannot read that no command covers;
   - no `test` command;
-- **it came from a run bridge started automatically:** published from a worktree under `~/.bridge/worktrees`. Agents must not keep waking each other;
+- **it came from a run changehop started automatically:** published from a worktree under `~/.changehop/worktrees`. Agents must not keep waking each other;
 - **a limit is reached:** 6 automatic runs in the past hour.
 
-Otherwise the change is **ordinary**: bridge approves it (`auto_approved = 1`), logs it, notifies, and starts a background `bridge auto-run <change>` process. That process:
+Otherwise the change is **ordinary**: changehop approves it (`auto_approved = 1`), logs it, notifies, and starts a background `changehop auto-run <change>` process. That process:
 1. **Starts each receiving agent that has a runner,** one after another. Each starts once per change, with part B's plan, time limit and budget, in mode `automatic`.
    - An agent without a runner, or one whose login is refused, is logged as `could-not-run` with the reason.
    - Those agents still get the update through `get_updates` and their hooks.
 2. **After each run:**
-   - **If the commands passed,** it notifies: "r3: Claude Code applied c1 on bridge/claude-code-c1; your tests passed. Review and merge it yourself."
-   - **If the commands failed or the agent did not finish,** bridge **stops**. It switches the project to manual, logs `stopped`, and notifies: "bridge stopped automatic mode: r3 failed your tests on bridge/…". No further runs happen.
+   - **If the commands passed,** it notifies: "r3: Claude Code applied c1 on changehop/claude-code-c1; your tests passed. Review and merge it yourself."
+   - **If the commands failed or the agent did not finish,** changehop **stops**. It switches the project to manual, logs `stopped`, and notifies: "changehop stopped automatic mode: r3 failed your tests on changehop/…". No further runs happen.
 
-**Never:** bridge never merges into any branch and never pushes, in any mode.
+**Never:** changehop never merges into any branch and never pushes, in any mode.
 
-**The log:** `auto_decisions` (migration 18), one row per automatic decision. Each row has the time, the change, the run, the action (`approved`, `asked`, `ran`, `could-not-run`, `stopped`, `undone` or `mode`), the reason in plain words, and a JSON detail. `bridge auto` lists them.
+**The log:** `auto_decisions` (migration 18), one row per automatic decision. Each row has the time, the change, the run, the action (`approved`, `asked`, `ran`, `could-not-run`, `stopped`, `undone` or `mode`), the reason in plain words, and a JSON detail. `changehop auto` lists them.
 
-**`bridge stop`** works from any shell, because stopping is always safe:
+**`changehop stop`** works from any shell, because stopping is always safe:
 - it switches the project to manual;
 - it kills running automatic runs (each run's process group, recorded as `agent_runs.pid`) and the `auto-run` process;
-- it marks those runs `failed` with "Stopped by `bridge stop`", and logs it.
+- it marks those runs `failed` with "Stopped by `changehop stop`", and logs it.
 
-**`bridge undo <change>`,** for the person only, applies only to a change bridge approved automatically. After a `[y/N]`:
+**`changehop undo <change>`,** for the person only, applies only to a change changehop approved automatically. After a `[y/N]`:
 - the change becomes `rejected` with the note "Approved automatically, then undone by the person". Agents that have not applied it no longer get it; the publisher sees the note;
 - the changes it replaced get back the status they had, which was recorded in the `approved` log entry, and its drafts lose their approval;
 - running runs are killed, and its runs' worktrees and unmerged branches are removed;
@@ -803,15 +803,15 @@ Otherwise the change is **ordinary**: bridge approves it (`auto_approved = 1`), 
 - `agent_runs.pid`.
 
 ### C as built (differences from the plan above)
-- **"Came from a run bridge started" covers any run, manual or automatic.** It covers any publish from a worktree under `~/.bridge/worktrees`, or from the worktree of any recorded run. A change made inside a run always waits for the person.
-- **More "cannot be verified" cases:** no git commit, and no receiving agent that bridge can start now. "Can start" means three things: it has a runner, its CLI is there, and its login passes the check. An approval with nobody to run would be checked by nothing.
-- **The CLI the person confirmed is remembered** (`settings.run_program_<agent>`, a path, never a login). `bridge mode automatic` and `bridge run` save it. bridge uses it before searching PATH, because an agent app may start the MCP server with a shorter PATH. The CLI's own folder goes first on its PATH.
+- **"Came from a run changehop started" covers any run, manual or automatic.** It covers any publish from a worktree under `~/.changehop/worktrees`, or from the worktree of any recorded run. A change made inside a run always waits for the person.
+- **More "cannot be verified" cases:** no git commit, and no receiving agent that changehop can start now. "Can start" means three things: it has a runner, its CLI is there, and its login passes the check. An approval with nobody to run would be checked by nothing.
+- **The CLI the person confirmed is remembered** (`settings.run_program_<agent>`, a path, never a login). `changehop mode automatic` and `changehop run` save it. changehop uses it before searching PATH, because an agent app may start the MCP server with a shorter PATH. The CLI's own folder goes first on its PATH.
 - **The order of checks in `auto-run`:** each agent is checked once per change (no runner, then the CLI and login check, then the terms, then the hourly limit). Each failed check is logged as `could-not-run`, and that agent still gets the update the usual way.
-- **Notifications in automatic mode are always sent,** even with `bridge notify` off: approved, asked, ran, could not run, stopped. The mode text says so.
-- **A run stopped by `bridge stop` or `bridge undo` keeps that record.** When its process ends, `startRun` sees the run already finished and leaves it alone, with no commit and no verify.
+- **Notifications in automatic mode are always sent,** even with `changehop notify` off: approved, asked, ran, could not run, stopped. The mode text says so.
+- **A run stopped by `changehop stop` or `changehop undo` keeps that record.** When its process ends, `startRun` sees the run already finished and leaves it alone, with no commit and no verify.
 - **Stopping checks the process first:** a recorded process id is killed only if `ps` shows the expected program (`auto-run`, or the agent's CLI). A reused id is never killed.
-- **`bridge undo`** also clears the approval time of the change and of its drafts. A taken-back approval then never counts as "what the other agents last received".
-- **`bridge auto-run`** is not in the help and works from any shell. It acts only on a change bridge approved automatically, in automatic mode, once per agent, so calling it gains an agent nothing.
+- **`changehop undo`** also clears the approval time of the change and of its drafts. A taken-back approval then never counts as "what the other agents last received".
+- **`changehop auto-run`** is not in the help and works from any shell. It acts only on a change changehop approved automatically, in automatic mode, once per agent, so calling it gains an agent nothing.
 - **The dashboard** shows a line on every page while automatic mode is on.
 
 ## PHASE 7: READY TO SHIP (detailed 2026-12-24, before building)

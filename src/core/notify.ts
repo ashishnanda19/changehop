@@ -12,14 +12,14 @@ import { now, type Db } from "./db.js";
 export interface NotifyCommand {
   command: string;
   args: (title: string, body: string) => string[];
-  /** How it notifies, in words, for `bridge notify`. */
+  /** How it notifies, in words, for `changehop notify`. */
   how: string;
 }
 
-/** How this system shows a notification; null when bridge does not know one. */
+/** How this system shows a notification; null when changehop does not know one. */
 export function notifyCommand(env: NodeJS.ProcessEnv | Record<string, string | undefined> = process.env, platform: NodeJS.Platform = process.platform): NotifyCommand | null {
-  const custom = env.BRIDGE_NOTIFY_COMMAND;
-  if (custom) return { command: custom, args: (title, body) => [title, body], how: `${custom} (from BRIDGE_NOTIFY_COMMAND)` };
+  const custom = env.CHANGEHOP_NOTIFY_COMMAND;
+  if (custom) return { command: custom, args: (title, body) => [title, body], how: `${custom} (from CHANGEHOP_NOTIFY_COMMAND)` };
   if (platform === "darwin") {
     // AppleScript's run handler gets the arguments as a list, so the text is never part of the script.
     return {
@@ -28,7 +28,7 @@ export function notifyCommand(env: NodeJS.ProcessEnv | Record<string, string | u
       how: "macOS notifications (osascript)",
     };
   }
-  if (platform === "linux") return { command: "notify-send", args: (title, body) => ["--app-name=bridge", title, body], how: "notify-send" };
+  if (platform === "linux") return { command: "notify-send", args: (title, body) => ["--app-name=changehop", title, body], how: "notify-send" };
   return null;
 }
 
@@ -66,7 +66,7 @@ export function sendNotification(db: Db, title: string, body: string, env: NodeJ
   const cmd = notifyCommand(env);
   let result: NotifyResult;
   if (!cmd) {
-    result = { at: now(), ok: false, error: `bridge has no desktop notifier for ${process.platform} yet` };
+    result = { at: now(), ok: false, error: `changehop has no desktop notifier for ${process.platform} yet` };
   } else {
     const run = spawnSync(cmd.command, cmd.args(title, body), { stdio: ["ignore", "ignore", "pipe"], timeout: 3000, encoding: "utf8" });
     const error = run.error
@@ -91,8 +91,8 @@ export function notifyWaiting(db: Db, change: Change, autoReasons?: string[], en
     if (!notifyEnabled(db) && !autoReasons) return;
     const name = listAgents(db).find((a) => a.id === change.fromAgent)?.displayName ?? change.fromAgent;
     const why = autoReasons?.length ? ` Automatic mode did not approve it: it ${autoReasons[0]}.` : "";
-    const body = `${change.id} from ${name}${isBreaking(change) ? " (breaking)" : ""}: ${cut(change.summary, 120)}${cut(why, 160)} Review it with bridge pending or the dashboard.`;
-    sendNotification(db, "bridge: a change is waiting", body, env);
+    const body = `${change.id} from ${name}${isBreaking(change) ? " (breaking)" : ""}: ${cut(change.summary, 120)}${cut(why, 160)} Review it with changehop pending or the dashboard.`;
+    sendNotification(db, "changehop: a change is waiting", body, env);
   } catch {
     // The result is recorded when the notifier ran; anything else must not break the publish.
   }

@@ -3,3 +3,5 @@ dist/
 .bridge/
 *.log
 .DS_Store
+prompt.md
+.changehop/

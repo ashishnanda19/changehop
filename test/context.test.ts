@@ -10,7 +10,7 @@ import { init } from "../src/core/init.js";
 import { recordRequest } from "../src/core/work.js";
 import { git, makeRepo } from "./helpers.js";
 
-const launch = { command: process.execPath, args: ["bridge", "mcp"] };
+const launch = { command: process.execPath, args: ["changehop", "mcp"] };
 const DEMO = join(import.meta.dirname, "..", "demo");
 
 function setup() {
@@ -19,7 +19,7 @@ function setup() {
   git(repo, "add", "-A");
   git(repo, "commit", "-q", "-m", "demo");
   init({ cwd: repo, env: {}, launch });
-  const db = openDatabase(join(repo, ".bridge", "bridge.db"));
+  const db = openDatabase(join(repo, ".changehop", "changehop.db"));
   const as = (agentId: string) => ({ db, root: repo, worktree: repo, agentId });
   const publish = (raw: Record<string, unknown>) =>
     publishChange({ db, agentId: "claude-code", worktree: repo, root: repo }, { summary: "Orders can be paid.", reason: "Checkout.", files: ["backend/app.js"], endpoints: [], ...raw }).change;
@@ -97,14 +97,14 @@ describe("the brief", () => {
 });
 
 describe("uncommitted files in the brief", () => {
-  it("lists real edits as unfinished, and counts bridge's own setup files apart", () => {
+  it("lists real edits as unfinished, and counts changehop's own setup files apart", () => {
     const { repo, as } = setup();
     let brief = projectBrief(as("cursor"));
-    expect(brief).toMatch(/Where: branch main, commit [0-9a-f]{7}; no uncommitted work \(\d+ bridge setup files not committed\)\./);
+    expect(brief).toMatch(/Where: branch main, commit [0-9a-f]{7}; no uncommitted work \(\d+ changehop setup files not committed\)\./);
     expect(brief).not.toContain("Uncommitted files:");
     writeFileSync(join(repo, "frontend/app.js"), readFileSync(join(repo, "frontend/app.js"), "utf8") + "\n// pay button\n");
     brief = projectBrief(as("cursor"));
-    expect(brief).toMatch(/; 1 uncommitted file \(and \d+ bridge setup files\)\./);
+    expect(brief).toMatch(/; 1 uncommitted file \(and \d+ changehop setup files\)\./);
     expect(brief).toContain("- Uncommitted files: frontend/app.js.");
   });
 });
@@ -144,7 +144,7 @@ describe("get_context: ask for more", () => {
 });
 
 describe("the decision log", () => {
-  it("`bridge decision add` records a person's decision; `bridge decisions` lists it", async () => {
+  it("`changehop decision add` records a person's decision; `changehop decisions` lists it", async () => {
     const { repo, db } = setup();
     const r = await cli(repo, ["decision", "add", "Money is integer cents", "--why", "No float rounding", "--files", "backend/store.js"]);
     expect(r.code).toBe(0);
@@ -160,7 +160,7 @@ describe("the decision log", () => {
   });
 });
 
-describe("bridge handoff", () => {
+describe("changehop handoff", () => {
   it("shows the brief, asks, and the next agent's first get_context returns it once", async () => {
     const { repo, db, as } = setup();
     recordRequest(db, { agentId: "claude-code", worktree: repo, text: "Start the payments backend", source: "typed" });
@@ -170,7 +170,7 @@ describe("bridge handoff", () => {
     expect(r.out).toContain("Project brief for Cursor");
     expect(r.out).toContain('Claude Code\'s session: q1 "Start the payments backend"');
     expect(asked).toEqual(["Give this brief to Cursor? [y/N] "]);
-    expect(r.out).toContain("Call the bridge get_context tool and continue from the handoff.");
+    expect(r.out).toContain("Call the changehop get_context tool and continue from the handoff.");
     const first = getContext(as("cursor"), {});
     expect(first).toMatch(/^Handoff from the person/);
     expect(first).toContain("Task: Add a pay button to each order");
@@ -196,7 +196,7 @@ describe("the get_context MCP tool", () => {
     const { callTool, setUp, TOOLS } = await import("../src/mcp/server.js");
     const { saveHandoff } = await import("../src/core/context.js");
     expect(TOOLS.map((t) => t.tool.name)).toContain("get_context");
-    const s = setUp(repo, { BRIDGE_AGENT: "cursor", BRIDGE_ROOT: repo, BRIDGE_WORKTREE: repo });
+    const s = setUp(repo, { CHANGEHOP_AGENT: "cursor", CHANGEHOP_ROOT: repo, CHANGEHOP_WORKTREE: repo });
     const say = (name: string, args: unknown = {}) => (callTool(s, name, args).content[0] as { text: string }).text;
     expect(say("get_context", { endpoint: "GET /api/users" })).toContain("GET /api/users: defined in backend/app.js lines 42-42.");
     saveHandoff(db, { to: "cursor", brief: "the brief" });

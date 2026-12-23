@@ -11,7 +11,7 @@ import { describeError } from "../core/errors.js";
 import { currentBranch } from "../core/git.js";
 import { resolveLocation, type Location } from "../core/location.js";
 import { projectDirHints } from "../adapters/index.js";
-import { BRIDGE_VERSION } from "../core/version.js";
+import { CHANGEHOP_VERSION } from "../core/version.js";
 import { readerHasFiles } from "../core/diffcheck.js";
 import { formatAck, formatDetails, formatOpenRequests, formatPublished, formatReport, formatUpdates } from "./format.js";
 import { openRequests, reportInputSchema, reportWork } from "../core/work.js";
@@ -25,16 +25,16 @@ export interface ToolContext {
 }
 
 /**
- * The server starts even when setup is wrong (missing BRIDGE_AGENT, no
+ * The server starts even when setup is wrong (missing CHANGEHOP_AGENT, no
  * database, ...). Every tool then returns the setup error, so the agent can
  * show the person what to fix instead of the server silently failing.
  */
 export type Setup = { ok: true; ctx: ToolContext } | { ok: false; error: string };
 
 export interface ServerEnv {
-  BRIDGE_AGENT?: string | undefined;
-  BRIDGE_ROOT?: string | undefined;
-  BRIDGE_WORKTREE?: string | undefined;
+  CHANGEHOP_AGENT?: string | undefined;
+  CHANGEHOP_ROOT?: string | undefined;
+  CHANGEHOP_WORKTREE?: string | undefined;
   /** Anything else the agent sets; adapters may read it (AgentAdapter.projectDir). */
   [name: string]: string | undefined;
 }
@@ -44,7 +44,7 @@ export function setUp(cwd: string, env: ServerEnv): Setup {
   try {
     const location = resolveLocation(cwd, env, projectDirHints(env));
     db = openDatabase(location.dbPath);
-    const agent = resolveAgent(db, env.BRIDGE_AGENT);
+    const agent = resolveAgent(db, env.CHANGEHOP_AGENT);
     return { ok: true, ctx: { db, agent, location } };
   } catch (err) {
     db?.close();
@@ -58,7 +58,7 @@ export function pingText(ctx: ToolContext): string {
     ? others.map((a) => `  - ${a.id} (${a.displayName}): ${a.lastSeenAt ? `last seen ${a.lastSeenAt}` : "not connected yet"}`)
     : ["  - none registered"];
   return [
-    `pong: bridge ${BRIDGE_VERSION} is connected.`,
+    `pong: changehop ${CHANGEHOP_VERSION} is connected.`,
     `You are: ${ctx.agent.id} (${ctx.agent.displayName})`,
     `Repo root: ${ctx.location.root}`,
     `Your checkout: ${ctx.location.worktree} (branch ${currentBranch(ctx.location.worktree)})`,
@@ -92,9 +92,9 @@ export const TOOLS: ToolDef[] = [
   {
     tool: {
       name: "ping",
-      title: "Ping bridge",
+      title: "Ping changehop",
       description:
-        "Check that bridge is connected. Returns which agent you are, the repo root bridge sees, your checkout and branch, the shared database, and the other agents.",
+        "Check that changehop is connected. Returns which agent you are, the repo root changehop sees, your checkout and branch, the shared database, and the other agents.",
       inputSchema: { type: "object", properties: {} },
       annotations: { readOnlyHint: false, idempotentHint: true, openWorldHint: false },
     },
@@ -194,12 +194,12 @@ export const TOOLS: ToolDef[] = [
 ];
 
 const INSTRUCTIONS =
-  "bridge passes short, human-approved updates between the coding agents on this repo. " +
+  "changehop passes short, human-approved updates between the coding agents on this repo. " +
   "Before a task (always before frontend work), call get_updates; apply each update (it has the new shapes and files; get_details has the reasons), then ack_update. " +
   "After changing any API route, request or response, call publish_change with the complete new shapes (if it undoes an earlier change of yours, list that id in reverts). " +
   "At the start of a fresh chat, call get_context for a short brief of the project (it points to files; open only those you need). " +
   "When you finish a task, call report_work: what you did, the files, and the request each change serves. " +
-  "Never run `bridge approve` or `bridge reject`; approval is the human's job.";
+  "Never run `changehop approve` or `changehop reject`; approval is the human's job.";
 
 function text(body: string, isError = false): CallToolResult {
   return { content: [{ type: "text", text: body }], ...(isError ? { isError: true } : {}) };
@@ -210,7 +210,7 @@ export function callTool(setup: Setup, name: string, args: unknown): CallToolRes
   const def = TOOLS.find((t) => t.tool.name === name);
   if (!def) {
     return text(
-      `There is no bridge tool called "${name}".\nWhat to do next: use one of ${TOOLS.map((t) => t.tool.name).join(", ")}.`,
+      `There is no changehop tool called "${name}".\nWhat to do next: use one of ${TOOLS.map((t) => t.tool.name).join(", ")}.`,
       true,
     );
   }
@@ -226,9 +226,9 @@ export function callTool(setup: Setup, name: string, args: unknown): CallToolRes
 
 export function createServer(setup: Setup): Server {
   // The low-level Server is used on purpose: McpServer validates input
-  // itself and returns raw zod errors, but bridge must name the missing
+  // itself and returns raw zod errors, but changehop must name the missing
   // field and say what to do next.
-  const server = new Server({ name: "bridge", version: BRIDGE_VERSION }, { capabilities: { tools: {} }, instructions: INSTRUCTIONS });
+  const server = new Server({ name: "changehop", version: CHANGEHOP_VERSION }, { capabilities: { tools: {} }, instructions: INSTRUCTIONS });
   server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: TOOLS.map((t) => t.tool) }));
   server.setRequestHandler(CallToolRequestSchema, async (request) =>
     callTool(setup, request.params.name, request.params.arguments ?? {}),
@@ -236,12 +236,12 @@ export function createServer(setup: Setup): Server {
   return server;
 }
 
-/** Entry point for `bridge mcp`: serve over stdio until the client disconnects. */
+/** Entry point for `changehop mcp`: serve over stdio until the client disconnects. */
 export async function runStdioServer(cwd = process.cwd(), env: ServerEnv = process.env): Promise<void> {
   const setup = setUp(cwd, env);
   if (!setup.ok) {
     // stdout belongs to the MCP protocol; diagnostics go to stderr.
-    process.stderr.write(`[bridge] setup problem, every tool will report it:\n${setup.error}\n`);
+    process.stderr.write(`[changehop] setup problem, every tool will report it:\n${setup.error}\n`);
   }
   const server = createServer(setup);
   await server.connect(new StdioServerTransport());

@@ -7,13 +7,13 @@ import { openDatabase } from "../src/core/db.js";
 import { init } from "../src/core/init.js";
 import { makeRepo } from "./helpers.js";
 
-const launch = { command: process.execPath, args: ["bridge", "mcp"] };
+const launch = { command: process.execPath, args: ["changehop", "mcp"] };
 const SECRET_SUMMARY = "Users now have fullName instead of name.";
 
 function setup() {
   const repo = makeRepo();
   init({ cwd: repo, env: {}, launch });
-  const db = openDatabase(join(repo, ".bridge", "bridge.db"));
+  const db = openDatabase(join(repo, ".changehop", "changehop.db"));
   const publish = (summary: string) =>
     publishChange(
       { db, agentId: "claude-code", worktree: repo, root: repo },
@@ -30,7 +30,7 @@ async function run(repo: string, args: string[], extra: Partial<Io>) {
 
 const agentShells: Array<[string, Partial<Io>]> = [
   ["a Claude Code shell", { env: { CLAUDECODE: "1" }, terminalInput: true }],
-  ["a shell with BRIDGE_AGENT set", { env: { BRIDGE_AGENT: "cursor" }, terminalInput: true }],
+  ["a shell with CHANGEHOP_AGENT set", { env: { CHANGEHOP_AGENT: "cursor" }, terminalInput: true }],
   ["a command with no terminal on its input", { terminalInput: false }],
 ];
 
@@ -71,7 +71,7 @@ describe("pending changes stay with the person", () => {
     expect((await run(repo, ["log"], person)).out).toContain(SECRET_SUMMARY);
   });
 
-  it("leaves pending changes out of `bridge skills agents` in an agent's shell", async () => {
+  it("leaves pending changes out of `changehop skills agents` in an agent's shell", async () => {
     const { repo, db } = setup();
     const c = publishChange(
       { db, agentId: "claude-code", worktree: repo, root: repo },

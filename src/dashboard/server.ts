@@ -1,5 +1,5 @@
 /**
- * `bridge dashboard`: a local web page for reviewing changes, bound to
+ * `changehop dashboard`: a local web page for reviewing changes, bound to
  * 127.0.0.1 only.
  *
  * Who may act: the person who started it. The terminal prints a link with a
@@ -35,7 +35,7 @@ import * as model from "./model.js";
 import { approvedShapes, checkContract, scanWorktree, segmentsOf, type Finding, type Scanned, type ShapeVersion } from "../core/contract/check.js";
 import { agentsBody, changeBody, checkBody, errorPage, historyBody, livePage, page, rail, requirementsBody, requestsBody, waitingBody, type Flash, type PageContext } from "./render.js";
 
-export const SESSION_COOKIE = "bridge_session";
+export const SESSION_COOKIE = "changehop_session";
 const MAX_BODY = 16 * 1024;
 const ASSETS = fileURLToPath(new URL("../../assets/dashboard/", import.meta.url));
 
@@ -459,7 +459,7 @@ export function startDashboard(opts: DashboardOptions): Promise<Dashboard> {
       throw new HttpError(
         403,
         "This dashboard only opens from the link printed in your terminal.",
-        "That link works once, in one browser. If you already used it elsewhere, stop the dashboard (Ctrl+C) and run `bridge dashboard` again.",
+        "That link works once, in one browser. If you already used it elsewhere, stop the dashboard (Ctrl+C) and run `changehop dashboard` again.",
       );
     }
     if (req.method === "GET" || req.method === "HEAD") return getPage(req, res, url, s);
@@ -475,7 +475,7 @@ export function startDashboard(opts: DashboardOptions): Promise<Dashboard> {
         return;
       }
       const message = e instanceof Error ? e.message : String(e);
-      send(res, 500, errorPage(500, `Something went wrong: ${message}`, "Reload the page. If it keeps happening, check the terminal running `bridge dashboard`."));
+      send(res, 500, errorPage(500, `Something went wrong: ${message}`, "Reload the page. If it keeps happening, check the terminal running `changehop dashboard`."));
     });
   });
 
@@ -483,7 +483,7 @@ export function startDashboard(opts: DashboardOptions): Promise<Dashboard> {
     server.once("error", (e: NodeJS.ErrnoException) => {
       reject(
         e.code === "EADDRINUSE"
-          ? new BridgeError(`Port ${opts.port} is already in use.`, "Run `bridge dashboard` without --port to pick a free one, or choose another port.")
+          ? new BridgeError(`Port ${opts.port} is already in use.`, "Run `changehop dashboard` without --port to pick a free one, or choose another port.")
           : e,
       );
     });

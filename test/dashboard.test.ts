@@ -1,5 +1,5 @@
-// bridge dashboard: a local review page. Who may use it, what it shows,
-// and that its actions do what `bridge approve` and `bridge reject` do.
+// changehop dashboard: a local review page. Who may use it, what it shows,
+// and that its actions do what `changehop approve` and `changehop reject` do.
 import { request as httpRequest } from "node:http";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -13,7 +13,7 @@ import { ackUpdate, getUpdates, listUpdates } from "../src/core/updates.js";
 import { startDashboard, type Dashboard } from "../src/dashboard/server.js";
 import { makeRepo, writeFile } from "./helpers.js";
 
-const launch = { command: process.execPath, args: ["bridge", "mcp"] };
+const launch = { command: process.execPath, args: ["changehop", "mcp"] };
 
 const rename = {
   summary: "Users now have fullName instead of name.",
@@ -42,7 +42,7 @@ afterEach(async () => {
 async function setup() {
   const repo = makeRepo();
   init({ cwd: repo, env: {}, launch });
-  const db = openDatabase(join(repo, ".bridge", "bridge.db"));
+  const db = openDatabase(join(repo, ".changehop", "changehop.db"));
   const d = await startDashboard({ db, root: repo, worktree: repo });
   open.push({ d, db });
   const publish = (raw: unknown = rename) => publishChange({ db, agentId: "claude-code", worktree: repo, root: repo }, raw).change;
@@ -96,7 +96,7 @@ function shownByDefault(html: string): string {
   return html.replace(/<details(?![^>]*\bopen\b)[^>]*>[\s\S]*?<\/details>/g, "");
 }
 
-describe("bridge dashboard: who can use it", () => {
+describe("changehop dashboard: who can use it", () => {
   it("listens on 127.0.0.1 only", async () => {
     const { d } = await setup();
     expect(d.server.address()).toMatchObject({ address: "127.0.0.1" });
@@ -108,7 +108,7 @@ describe("bridge dashboard: who can use it", () => {
     for (const path of ["/", "/c/c1", "/history", "/agents", "/requirements"]) {
       const r = await send("GET", path);
       expect(r.status).toBe(403);
-      expect(text(r.body)).toMatch(/only opens from the link printed in your terminal.*run `bridge dashboard` again/);
+      expect(text(r.body)).toMatch(/only opens from the link printed in your terminal.*run `changehop dashboard` again/);
     }
     expect((await send("GET", "/assets/style.css")).status).toBe(200);
   });
@@ -118,7 +118,7 @@ describe("bridge dashboard: who can use it", () => {
     const { reply, cookie } = await signIn();
     expect(reply.status).toBe(303);
     expect(reply.headers.location).toBe("/");
-    expect(String(reply.headers["set-cookie"])).toMatch(/^bridge_session=[^;]+; HttpOnly; SameSite=Strict; Path=\/$/);
+    expect(String(reply.headers["set-cookie"])).toMatch(/^changehop_session=[^;]+; HttpOnly; SameSite=Strict; Path=\/$/);
     expect((await send("GET", "/", { headers: { cookie } })).status).toBe(200);
 
     // Someone else (an agent with curl, another browser) using the same link afterwards gets nothing.
@@ -126,7 +126,7 @@ describe("bridge dashboard: who can use it", () => {
     expect(again.status).toBe(403);
     expect(again.headers["set-cookie"]).toBeUndefined();
     expect((await send("GET", "/?key=guess")).status).toBe(403);
-    expect((await send("GET", "/", { headers: { cookie: "bridge_session=guess" } })).status).toBe(403);
+    expect((await send("GET", "/", { headers: { cookie: "changehop_session=guess" } })).status).toBe(403);
   });
 
   it("refuses requests addressed to another host name (DNS rebinding)", async () => {
@@ -194,15 +194,15 @@ describe("bridge dashboard: who can use it", () => {
   });
 });
 
-describe("bridge dashboard: reviewing a change", () => {
+describe("changehop dashboard: reviewing a change", () => {
   it("says when the project is in automatic mode, and how to stop it", async () => {
     const { db, browser } = await setup();
     const b = await browser();
     expect((await b.get("/")).body).not.toContain("Automatic mode is on");
     db.prepare("INSERT INTO settings (key, value) VALUES ('mode', 'automatic')").run();
     const page = (await b.get("/")).body;
-    expect(page).toContain("Automatic mode is on: bridge approves ordinary changes itself and starts the agents that receive them.");
-    expect(page).toContain("<code>bridge stop</code>");
+    expect(page).toContain("Automatic mode is on: changehop approves ordinary changes itself and starts the agents that receive them.");
+    expect(page).toContain("<code>changehop stop</code>");
   });
 
   it("approves: Cursor gets the update, and the page shows the stamp", async () => {
@@ -320,7 +320,7 @@ describe("bridge dashboard: reviewing a change", () => {
   });
 });
 
-describe("bridge dashboard: requirements, history and agents", () => {
+describe("changehop dashboard: requirements, history and agents", () => {
   it("records a requirement and links a change to it, by picking one or typing a new one", async () => {
     const { browser, publish, db } = await setup();
     const c = publish();
@@ -369,7 +369,7 @@ describe("bridge dashboard: requirements, history and agents", () => {
   });
 });
 
-describe("bridge dashboard: the contract check", () => {
+describe("changehop dashboard: the contract check", () => {
   const listUsers = (response: string, breaking = false) => ({
     summary: "Users list.",
     reason: "Profile page.",
@@ -385,7 +385,7 @@ describe("bridge dashboard: the contract check", () => {
     for (const path of ["/", "/agents"]) {
       const t = text((await b.get(path)).body);
       expect(t).toContain("Approved but not picked up yet");
-      expect(t).toContain(`Cursor has not picked up ${c.id} (breaking, approved just now). It has never connected to bridge.`);
+      expect(t).toContain(`Cursor has not picked up ${c.id} (breaking, approved just now). It has never connected to changehop.`);
     }
   });
 
@@ -397,11 +397,11 @@ describe("bridge dashboard: the contract check", () => {
       const t = text((await b.get(path)).body);
       expect(t).toContain("Changed in the backend code but not published");
       expect(t).toContain("GET /api/users is new in the code (backend/app.js line 3). No published change says so.");
-      expect(t).toContain("bridge accept");
+      expect(t).toContain("changehop accept");
     }
   });
 
-  it("shows bridge check's problems on the Check page, with the code hidden", async () => {
+  it("shows changehop check's problems on the Check page, with the code hidden", async () => {
     const { repo, browser, publish, db } = await setup();
     writeFile(join(repo, "backend/app.js"), 'import express from "express";\nconst app = express();\napp.get("/api/users", (req, res) => res.json([]));\n');
     writeFile(join(repo, "frontend/app.js"), 'const users = await (await fetch("/api/users")).json();\nfor (const u of users) li.textContent = u.name;\n');
@@ -434,7 +434,7 @@ describe("bridge dashboard: the contract check", () => {
   });
 });
 
-describe("bridge dashboard: the command", () => {
+describe("changehop dashboard: the command", () => {
   function run(args: string[], opts: { env?: NodeJS.ProcessEnv; interactive?: boolean; cwd: string; onOut?: (t: string) => void }) {
     let out = "";
     let err = "";
@@ -494,7 +494,7 @@ describe("bridge dashboard: the command", () => {
   });
 });
 
-describe("bridge dashboard: done when you can understand and approve a change without reading code", () => {
+describe("changehop dashboard: done when you can understand and approve a change without reading code", () => {
   it("a breaking change, its drafts and its requirement read in plain English, and one tick and click sends it", async () => {
     const { browser, publish, db } = await setup();
     // An earlier version Cursor already has.
@@ -537,11 +537,11 @@ describe("bridge dashboard: done when you can understand and approve a change wi
     expect(page).toContain("Beyond the API:");
     expect(page).toContain("BREAKING. Database: orders: Column total renamed to total_cents.");
     expect(page).toContain("Breaks: the orders table.");
-    expect(page).toContain("New environment variable names: Cursor and Antigravity will need the values from you; bridge never carries them.");
+    expect(page).toContain("New environment variable names: Cursor and Antigravity will need the values from you; changehop never carries them.");
   });
 });
 
-describe("bridge dashboard: refreshes by itself (Phase 4)", () => {
+describe("changehop dashboard: refreshes by itself (Phase 4)", () => {
   it("reloads a page with nothing to type in, and never one with a form", async () => {
     const { browser, publish } = await setup();
     const b = await browser();
@@ -588,14 +588,14 @@ describe("bridge dashboard: refreshes by itself (Phase 4)", () => {
 
 
 describe("the Check page uses lanes (Phase 4)", () => {
-  it("sorts backend from frontend by bridge.config.json and says so", async () => {
+  it("sorts backend from frontend by changehop.config.json and says so", async () => {
     const { repo, browser } = await setup();
     writeFile(join(repo, "backend/app.js"), 'import express from "express";\nconst app = express();\napp.get("/api/users", (req, res) => res.json([]));\napp.listen(3000);\n');
     writeFile(join(repo, "frontend/mock.js"), 'import express from "express";\nconst app = express();\napp.get("/api/legacy", (req, res) => res.json({}));\napp.listen(4000);\n');
     writeFile(join(repo, "frontend/app.js"), 'const old = await (await fetch("/api/legacy")).json();\n');
-    writeFile(join(repo, "bridge.config.json"), JSON.stringify({ lanes: { "claude-code": ["backend"], cursor: ["frontend"] } }));
+    writeFile(join(repo, "changehop.config.json"), JSON.stringify({ lanes: { "claude-code": ["backend"], cursor: ["frontend"] } }));
     const t = text((await (await browser()).get("/check")).body);
-    expect(t).toContain("Backend and frontend from the lanes in bridge.config.json: backend = claude-code (backend), frontend = cursor (frontend).");
+    expect(t).toContain("Backend and frontend from the lanes in changehop.config.json: backend = claude-code (backend), frontend = cursor (frontend).");
     expect(t).toContain("/api/legacy");
   });
 });

@@ -91,7 +91,7 @@ export function parseFields(shape: string): Map<string, Field> | null {
 
 /**
  * Field-by-field difference, or null when it cannot be told that way: a
- * shape bridge cannot read, or a change outside the fields (an object
+ * shape changehop cannot read, or a change outside the fields (an object
  * that became an array, `| null` added, ...).
  */
 export function diffShapes(before: string, after: string): ShapeDiff | null {
@@ -137,7 +137,7 @@ export function describeDiffPlain(d: ShapeDiff): string {
   return parts.join("; ") || "no field changes";
 }
 
-/** What a type string describes, as far as bridge can tell. */
+/** What a type string describes, as far as changehop can tell. */
 export type ShapeNode =
   | { kind: "object"; fields: Map<string, Field> }
   | { kind: "array"; element: string }

@@ -1,43 +1,50 @@
 import type { LaunchCommand } from "../core/self.js";
 
 /**
- * An adapter connects one kind of agent (Claude Code, Cursor, ...) to bridge.
+ * An adapter connects one kind of agent (Claude Code, Cursor, ...) to changehop.
  * Everything agent-specific lives in its adapter; the core only knows the
  * agent's id. Adding a new agent means adding one adapter.
  */
 export interface AgentAdapter {
-  /** Value of BRIDGE_AGENT for this agent, e.g. "cursor". */
+  /** Value of CHANGEHOP_AGENT for this agent, e.g. "cursor". */
   id: string;
   /** Human-facing name, e.g. "Cursor". */
   displayName: string;
   /** Where it comes in lists and examples: lower first. Without it, after those that have one. */
   order?: number;
-  /** Nobody has tried it with the real agent yet. `bridge init` and the help say so. */
+  /** Nobody has tried it with the real agent yet. `changehop init` and the help say so. */
   untested?: true;
-  /** A plain `bridge init` leaves it out until it is listed in `--agents` once; after that it is refreshed like the others. */
+  /** A plain `changehop init` leaves it out until it is listed in `--agents` once; after that it is refreshed like the others. */
   optIn?: true;
   /** Write this agent's config files into the worktree. */
   install(ctx: InstallContext): FileChange[];
-  /** Plain-English steps the person must do after `bridge init`. */
+  /**
+   * Take out everything install, capture and deliver wrote, under changehop's
+   * name or bridge's (its old name), keeping the rest of each file.
+   * Optional for adapters written outside changehop; without it, `changehop
+   * remove` says which agent's files it left.
+   */
+  remove?(worktree: string): FileChange[];
+  /** Plain-English steps the person must do after `changehop init`. */
   afterInstall: string[];
   /**
    * The project folder, if this agent names it in the environment of the
-   * MCP servers it starts. Used only when BRIDGE_WORKTREE is not set.
+   * MCP servers it starts. Used only when CHANGEHOP_WORKTREE is not set.
    */
   projectDir?(env: AgentEnv): string | undefined;
   /**
    * True when `env` is a shell this agent runs commands in, so a person did
-   * not type the command. Lets `bridge approve` refuse an agent.
+   * not type the command. Lets `changehop approve` refuse an agent.
    */
   isAgentShell?(env: AgentEnv): boolean;
   /**
-   * Agent Skills folders in a project, relative to the worktree: where bridge
+   * Agent Skills folders in a project, relative to the worktree: where changehop
    * installs a skill for this agent, and every folder the agent loads skills
    * from (some agents read other agents' folders too).
    */
   skills: { install: string; reads: string[] };
   /**
-   * How this agent's stop hook talks to `bridge hook stop`. `install` writes
+   * How this agent's stop hook talks to `changehop hook stop`. `install` writes
    * the hook entry (as part of `install`). The core decides what to ask; the
    * adapter knows the agent's input and output format.
    */
@@ -45,14 +52,14 @@ export interface AgentAdapter {
   capture?: CaptureHooks;
   deliver?: DeliverHooks;
   /**
-   * How bridge starts this agent's own command-line tool, non-interactively,
-   * to apply an approved change on its own branch (`bridge run`). Leave it
+   * How changehop starts this agent's own command-line tool, non-interactively,
+   * to apply an approved change on its own branch (`changehop run`). Leave it
    * out when the agent's docs or terms do not allow it.
    */
   runner?: AgentRunner;
 }
 
-/** What bridge gives a runner to build the command line. */
+/** What changehop gives a runner to build the command line. */
 export interface RunContext {
   brief: string;
   worktree: string;
@@ -77,7 +84,7 @@ export interface AgentRunner {
   /** Nobody has run it with the real CLI yet. */
   untested?: true;
   /**
-   * Is the CLI signed in in a way bridge may use? Runs the CLI's own status
+   * Is the CLI signed in in a way changehop may use? Runs the CLI's own status
    * command through `run` and returns only the kind of login, never the account.
    */
   auth?(run: (args: string[]) => { status: number | null; stdout: string }): { ok: boolean; kind: string; why?: string };
@@ -95,7 +102,7 @@ export interface AgentRunner {
 
 /**
  * Hooks that hand the agent its approved updates when a session or task
- * starts (`bridge hook deliver`). Installed while delivery is on. They
+ * starts (`changehop hook deliver`). Installed while delivery is on. They
  * never record the prompt.
  */
 export interface DeliverHooks {
@@ -111,12 +118,12 @@ export interface DeliverHooks {
 
 /**
  * Prompt and edit hooks, installed only with the person's consent
- * (`bridge capture on`). The core records; the adapter knows the formats.
+ * (`changehop capture on`). The core records; the adapter knows the formats.
  */
 export interface CaptureHooks {
   /** Add the prompt and edit hooks to this agent's hook file, keeping every other hook. */
   install(ctx: InstallContext): FileChange[];
-  /** Take bridge's prompt and edit hooks out again. */
+  /** Take changehop's prompt and edit hooks out again. */
   remove(worktree: string): FileChange[];
   /** The person's prompt from the hook input, or null. */
   prompt(input: Record<string, unknown>): { text: string; conversation: string | null; onlyIfNew: boolean } | null;
@@ -129,7 +136,7 @@ export interface CaptureHooks {
 }
 
 export interface StopHook {
-  /** True when bridge must not ask now: the agent is already continuing because of a stop hook, or the run did not end normally. */
+  /** True when changehop must not ask now: the agent is already continuing because of a stop hook, or the run did not end normally. */
   skip(input: Record<string, unknown>): boolean;
   /** What to print on stdout so the agent goes on with `message`. */
   reply(message: string): string;
@@ -142,7 +149,7 @@ export interface InstallContext {
   launch: LaunchCommand;
 }
 
-export type FileAction = "created" | "updated" | "unchanged";
+export type FileAction = "created" | "updated" | "unchanged" | "removed";
 
 export interface FileChange {
   path: string;

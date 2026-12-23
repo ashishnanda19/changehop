@@ -103,7 +103,7 @@ export function scanSource(file: string, text: string): FileScan {
       plugins: [...(typescript ? (["typescript"] as const) : []), ...(jsx ? (["jsx"] as const) : [])],
     }) as unknown as Node;
   } catch (e) {
-    return { calls: [], problems: [{ file, reason: `bridge could not parse it (${(e as Error).message.split("\n")[0]})` }] };
+    return { calls: [], problems: [{ file, reason: `changehop could not parse it (${(e as Error).message.split("\n")[0]})` }] };
   }
   return new Scanner(file, text, ast).run();
 }

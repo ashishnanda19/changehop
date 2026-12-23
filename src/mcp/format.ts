@@ -46,7 +46,7 @@ const NONE = /^\s*(none|-|n\/a|empty)?\s*$/i;
 /**
  * What changed in one endpoint since the version the reader had, field by
  * field, or null when that cannot be worked out (no earlier version, shapes
- * bridge cannot read, or no field changed).
+ * changehop cannot read, or no field changed).
  */
 export function fieldChanges(e: MergedEndpoint): string | null {
   if (!e.before) return null;
@@ -67,7 +67,7 @@ export function fieldChanges(e: MergedEndpoint): string | null {
  * files to read. Reasons and the change-by-change history stay in
  * get_details. Breaking endpoints are always marked.
  */
-/** Does the reader's checkout have this change's files as published? null: bridge cannot tell. */
+/** Does the reader's checkout have this change's files as published? null: changehop cannot tell. */
 export type HasFiles = (change: Change) => boolean | null;
 
 function filesLine(item: UpdateItem, has: HasFiles): string {
@@ -75,7 +75,7 @@ function filesLine(item: UpdateItem, has: HasFiles): string {
   const files = item.files.join(", ");
   const have = has(c);
   if (have === null) {
-    return `    Files changed: ${files}. bridge could not tell whether your checkout has these files as published, so do not rely on them; the shapes above are complete.`;
+    return `    Files changed: ${files}. changehop could not tell whether your checkout has these files as published, so do not rely on them; the shapes above are complete.`;
   }
   if (!have) {
     const at = `branch ${c.gitBranch}${c.gitCommit ? `, commit ${c.gitCommit.slice(0, 7)}` : ""}${c.gitDirty ? " + uncommitted edits" : ""}`;
@@ -194,18 +194,18 @@ export function formatPublished(result: PublishResult): string {
   if (result.dropped) {
     const since = result.dropped.since ? ` (as of ${result.dropped.since})` : "";
     return [
-      `Published ${c.id}, and bridge dropped it: together with ${result.drafts.length ? `your pending ${result.drafts.join(", ")}` : "what it undoes"}, it leaves the API exactly as the other agents already have it${since}.`,
+      `Published ${c.id}, and changehop dropped it: together with ${result.drafts.length ? `your pending ${result.drafts.join(", ")}` : "what it undoes"}, it leaves the API exactly as the other agents already have it${since}.`,
       "Nothing waits for approval and nothing is sent. If the API really did change (for example its behaviour, not its shapes), publish a change that says so.",
-      `Tell the user: "bridge dropped ${[...result.drafts, c.id].join(", ")}: no net API change."`,
+      `Tell the user: "changehop dropped ${[...result.drafts, c.id].join(", ")}: no net API change."`,
     ].join("\n");
   }
   const auto = result.auto;
   const lines = [
     AUTO_APPROVE || auto?.action === "approved"
-      ? `Published ${c.id}. ${auto ? "This project is in automatic mode and the change matched none of its rules, so bridge approved it" : "It was approved automatically"}: other agents now see it in get_updates.${auto ? " bridge is starting the agents it can run on their own branches; it never merges. Tell the user: \"bridge approved " + c.id + " automatically; see \`bridge auto\`.\"" : ""}`
+      ? `Published ${c.id}. ${auto ? "This project is in automatic mode and the change matched none of its rules, so changehop approved it" : "It was approved automatically"}: other agents now see it in get_updates.${auto ? " changehop is starting the agents it can run on their own branches; it never merges. Tell the user: \"changehop approved " + c.id + " automatically; see \`changehop auto\`.\"" : ""}`
       : auto
-        ? `Published ${c.id}. This project is in automatic mode, but ${c.id} waits for human approval because it ${auto.reasons.join("; it ")}. Tell the user: "Published ${c.id}; it needs your review (\`bridge pending\`)."`
-        : `Published ${c.id}. It is waiting for human approval; other agents see it only after it is approved. Tell the user: "Published ${c.id}; review it with \`bridge pending\`."`,
+        ? `Published ${c.id}. This project is in automatic mode, but ${c.id} waits for human approval because it ${auto.reasons.join("; it ")}. Tell the user: "Published ${c.id}; it needs your review (\`changehop pending\`)."`
+        : `Published ${c.id}. It is waiting for human approval; other agents see it only after it is approved. Tell the user: "Published ${c.id}; review it with \`changehop pending\`."`,
     `Recorded: ${where(c)}; ${c.endpoints.length} endpoint${c.endpoints.length === 1 ? "" : "s"}; ${c.items.length ? `${c.items.length} other item${c.items.length === 1 ? "" : "s"}; ` : ""}${c.files.length} file${c.files.length === 1 ? "" : "s"}.`,
   ];
   if (c.gitDirty) lines.push("Some listed files are not committed yet. That is fine; readers are told the commit may not contain them.");
@@ -220,7 +220,7 @@ export function formatPublished(result: PublishResult): string {
   if (lane.length) {
     lines.push(
       "",
-      "Outside your lane (bridge.config.json assigns these folders to another agent; the user will see this warning):",
+      "Outside your lane (changehop.config.json assigns these folders to another agent; the user will see this warning):",
       ...lane.map((w) => `- ${w.message}`),
       "If you meant to change another agent's files, tell the user why. Otherwise leave those files to their owner and publish a corrected change.",
     );
@@ -238,7 +238,7 @@ export function formatPublished(result: PublishResult): string {
       "If a route above really changed its request or response, publish another change for it. If a listed file is wrong, that is fine to mention to the user.",
     );
   }
-  if (!AUTO_APPROVE) lines.push("", "Do not run `bridge approve` or `bridge reject` yourself; only the user approves changes.");
+  if (!AUTO_APPROVE) lines.push("", "Do not run `changehop approve` or `changehop reject` yourself; only the user approves changes.");
   return lines.join("\n");
 }
 
@@ -268,7 +268,7 @@ export function formatReport(r: ReportResult): string {
     const unknown = it.files.filter((f) => f.confirmed === null).map((f) => f.path);
     if (yes.length) parts.push(`git confirms ${yes.join(", ")} changed`);
     for (const f of no) parts.push(`git shows no change to ${f} since ${it.request ?? "your latest request"}`);
-    if (unknown.length) parts.push(`bridge could not check ${unknown.join(", ")} with git`);
+    if (unknown.length) parts.push(`changehop could not check ${unknown.join(", ")} with git`);
     lines.push(`- "${it.did}" ${it.request ? `for ${it.request}` : "for no request: the person will see it as not part of any request"}${parts.length ? `; ${parts.join("; ")}` : ""}.`);
   }
   if (r.notReported.length) {

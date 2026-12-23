@@ -1,6 +1,6 @@
 /**
  * What the dashboard shows, as plain data. Everything here comes from the
- * same core functions as the CLI, so the page and `bridge pending` agree.
+ * same core functions as the CLI, so the page and `changehop pending` agree.
  */
 import { listAgents, type AgentRecord } from "../core/agents.js";
 import {

@@ -72,7 +72,7 @@ export function unlistedWarnings(worktree: string, git: GitCheck, listed: Listed
   try {
     return check(worktree, git, listed);
   } catch (e) {
-    return [{ kind: "not-checked", message: `bridge could not check for unlisted dependencies, environment variables or schema files (${(e as Error).message.split("\n")[0]}).` }];
+    return [{ kind: "not-checked", message: `changehop could not check for unlisted dependencies, environment variables or schema files (${(e as Error).message.split("\n")[0]}).` }];
   }
 }
 

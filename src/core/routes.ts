@@ -1,5 +1,5 @@
 /**
- * Find HTTP route definitions in server code, so bridge can tell which
+ * Find HTTP route definitions in server code, so changehop can tell which
  * routes a git diff touched. Routes are read from the syntax tree
  * (src/core/backend.ts), so a definition written across several lines
  * counts. Paths are as written in the file, without mount prefixes. It

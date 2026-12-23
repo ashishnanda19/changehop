@@ -12,7 +12,7 @@ import { defaultLaunch } from "../src/core/self.js";
 import { setCapture } from "../src/core/work.js";
 import { makeRepo, writeFile } from "./helpers.js";
 
-const launch = { command: process.execPath, args: ["/opt/my tools/bridge/bin/bridge.js", "mcp"] };
+const launch = { command: process.execPath, args: ["/opt/my tools/changehop/bin/changehop.js", "mcp"] };
 const json = (repo: string, file: string) => JSON.parse(readFileSync(join(repo, file), "utf8"));
 
 const rename = {
@@ -26,7 +26,7 @@ function setup(useLaunch = launch) {
   const repo = makeRepo();
   writeFile(join(repo, "backend/app.js"), "// app\n");
   init({ cwd: repo, env: {}, launch: useLaunch });
-  const db = openDatabase(join(repo, ".bridge", "bridge.db"));
+  const db = openDatabase(join(repo, ".changehop", "changehop.db"));
   const publishApproved = (from = "claude-code") => {
     const c = publishChange({ db, agentId: from, worktree: repo, root: repo }, rename).change;
     approveChange(db, c.seq);
@@ -58,17 +58,17 @@ const commands = (list: unknown[]): string[] => list.flatMap((x) => {
   return e.hooks ? e.hooks.map((h) => h.command) : e.command ? [e.command] : [];
 });
 
-describe("bridge init installs delivery hooks, separate from capture", () => {
+describe("changehop init installs delivery hooks, separate from capture", () => {
   it("adds a deliver hook at session and task start for each agent, and no prompt capture", () => {
     const { repo } = setup();
     const claude = json(repo, ".claude/settings.local.json").hooks;
-    expect(commands(claude.SessionStart)).toEqual([expect.stringMatching(/bridge\.js" hook deliver --agent claude-code --worktree /)]);
+    expect(commands(claude.SessionStart)).toEqual([expect.stringMatching(/changehop\.js" hook deliver --agent claude-code --worktree /)]);
     expect(commands(claude.UserPromptSubmit)).toEqual([expect.stringMatching(/hook deliver --agent claude-code/)]);
     const cursor = json(repo, ".cursor/hooks.json").hooks;
     expect(commands(cursor.sessionStart)).toEqual([expect.stringMatching(/hook deliver --agent cursor/)]);
     expect(commands(cursor.postToolUse)).toEqual([expect.stringMatching(/hook deliver --agent cursor/)]);
     expect(cursor.beforeSubmitPrompt).toBeUndefined();
-    const ag = json(repo, ".agents/hooks.json")["bridge-deliver"];
+    const ag = json(repo, ".agents/hooks.json")["changehop-deliver"];
     expect(commands(ag.SessionStart)).toEqual([expect.stringMatching(/hook deliver --agent antigravity/)]);
     expect(commands(ag.PreInvocation)).toEqual([expect.stringMatching(/hook deliver --agent antigravity/)]);
     for (const file of [".claude/settings.local.json", ".cursor/hooks.json", ".agents/hooks.json"]) {
@@ -84,7 +84,7 @@ describe("delivering approved updates", () => {
     const c = publishApproved();
     const first = await hook(repo, "cursor", { session_id: "s1", hook_event_name: "sessionStart" });
     const context = JSON.parse(first.out).additional_context as string;
-    expect(context).toMatch(/^Approved updates from other agents are waiting for you \(delivered by bridge's hook, so you did not need to ask\)/);
+    expect(context).toMatch(/^Approved updates from other agents are waiting for you \(delivered by changehop's hook, so you did not need to ask\)/);
     expect(context).toContain(`${c.id}  BREAKING  from claude-code`);
     expect(context).toContain("New response: { id: number; fullName: string }");
     expect(context).toContain(`call ack_update with its id`);
@@ -132,7 +132,7 @@ describe("delivering approved updates", () => {
     const { repo, db } = setup();
     const { saveHandoff } = await import("../src/core/context.js");
     saveHandoff(db, { to: "cursor", brief: "b" });
-    expect(JSON.parse((await hook(repo, "cursor", { session_id: "s1" })).out).additional_context).toContain("The person handed work to you: call the bridge get_context tool first.");
+    expect(JSON.parse((await hook(repo, "cursor", { session_id: "s1" })).out).additional_context).toContain("The person handed work to you: call the changehop get_context tool first.");
   });
 
   it("caps a long delivery and says to call get_updates", async () => {
@@ -143,11 +143,11 @@ describe("delivering approved updates", () => {
     }
     const context = JSON.parse((await hook(repo, "cursor", { session_id: "s1" })).out).additional_context as string;
     expect(context.length).toBeLessThanOrEqual(8000);
-    expect(context).toMatch(/and \d+ more updates \(c\d+.*\): call the bridge get_updates tool for them\.$/s);
+    expect(context).toMatch(/and \d+ more updates \(c\d+.*\): call the changehop get_updates tool for them\.$/s);
   });
 });
 
-describe("bridge delivery on|off", () => {
+describe("changehop delivery on|off", () => {
   it("only a person turns it off; off removes the hooks and old hooks print nothing", async () => {
     const { repo, publishApproved } = setup();
     expect((await cli(repo, ["delivery"])).out).toContain("Delivery is on");
@@ -156,7 +156,7 @@ describe("bridge delivery on|off", () => {
     expect(off.out).toContain("Delivery is off.");
     expect(json(repo, ".claude/settings.local.json").hooks.SessionStart).toBeUndefined();
     expect(json(repo, ".cursor/hooks.json").hooks.sessionStart).toBeUndefined();
-    expect(json(repo, ".agents/hooks.json")["bridge-deliver"]).toBeUndefined();
+    expect(json(repo, ".agents/hooks.json")["changehop-deliver"]).toBeUndefined();
     expect(json(repo, ".claude/settings.local.json").hooks.Stop).toBeDefined(); // other hooks stay
     publishApproved();
     expect((await hook(repo, "cursor", { session_id: "s1" })).out).toBe("{}");
@@ -177,10 +177,10 @@ describe("the installed command, run the way the agent runs it", () => {
 });
 
 describe("approved but not picked up, after a hook delivered it", () => {
-  it("bridge pending says when the hook delivered it", async () => {
+  it("changehop pending says when the hook delivered it", async () => {
     const { repo, publishApproved } = setup();
     publishApproved();
     await hook(repo, "cursor", { session_id: "s1" });
-    expect((await cli(repo, ["pending"])).out).toMatch(/Cursor has not picked up c1 \(breaking, approved just now\)\. It has never connected to bridge\. Its hook delivered it just now; not acknowledged yet\./);
+    expect((await cli(repo, ["pending"])).out).toMatch(/Cursor has not picked up c1 \(breaking, approved just now\)\. It has never connected to changehop\. Its hook delivered it just now; not acknowledged yet\./);
   });
 });

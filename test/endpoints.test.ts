@@ -10,13 +10,13 @@ import { routeKey } from "../src/core/routes.js";
 import { ackUpdate, listUpdates } from "../src/core/updates.js";
 import { makeRepo, tempDir, writeFile } from "./helpers.js";
 
-const launch = { command: process.execPath, args: ["bridge", "mcp"] };
+const launch = { command: process.execPath, args: ["changehop", "mcp"] };
 
 function setup() {
   const repo = makeRepo();
   writeFile(join(repo, "backend/app.js"), "app.get('/api/users/:id', show);\n");
   init({ cwd: repo, env: {}, launch });
-  const db = openDatabase(join(repo, ".bridge", "bridge.db"));
+  const db = openDatabase(join(repo, ".changehop", "changehop.db"));
   const publish = (path: string, response: string, extra: Record<string, unknown> = {}) =>
     publishChange({ db, agentId: "claude-code", worktree: repo, root: repo }, {
       summary: `GET ${path} returns ${response}.`,

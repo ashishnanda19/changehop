@@ -1,4 +1,4 @@
-// Phase 6 A: code in languages bridge cannot read is found with git and said plainly.
+// Phase 6 A: code in languages changehop cannot read is found with git and said plainly.
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { approveChange, publishChange } from "../src/core/changes.js";
@@ -9,7 +9,7 @@ import { stopHookMessage } from "../src/core/stophook.js";
 import { findUnpublished, takeSnapshot } from "../src/core/unpublished.js";
 import { git, makeRepo, writeFile } from "./helpers.js";
 
-const launch = { command: process.execPath, args: ["/x/bridge.js", "mcp"] };
+const launch = { command: process.execPath, args: ["/x/changehop.js", "mcp"] };
 const FASTAPI = 'from fastapi import FastAPI\napp = FastAPI()\n\n@app.get("/api/users/{id}")\ndef user(id: int):\n    return {"id": id, "name": "Ada"}\n';
 
 function setup() {
@@ -22,12 +22,12 @@ function setup() {
   git(repo, "add", "-A");
   git(repo, "commit", "-q", "-m", "app");
   init({ cwd: repo, env: {}, launch, adapters: [] });
-  const db = openDatabase(join(repo, ".bridge", "bridge.db"));
+  const db = openDatabase(join(repo, ".changehop", "changehop.db"));
   db.prepare("INSERT INTO agents (id, display_name, registered_at) VALUES ('claude-code', 'Claude Code', '2026-12-23T00:00:00Z'), ('cursor', 'Cursor', '2026-12-23T00:00:00Z')").run();
   return { repo, db };
 }
 
-describe("languages bridge cannot read", () => {
+describe("languages changehop cannot read", () => {
   it("knows the language of a file and whether it looks like API code", () => {
     expect(languageOf("backend/app.py")).toBe("Python");
     expect(languageOf("svc/main.go")).toBe("Go");
@@ -46,11 +46,11 @@ describe("languages bridge cannot read", () => {
     writeFile(join(repo, "scripts/tool.py"), "print('bye')\n");
     const found = findUnpublished(db, repo, repo);
     expect(found.items.map((i) => i.message)).toEqual([
-      "backend/app.py changed (Python). bridge cannot read Python, so it cannot tell whether the API changed. If it did, publish it; if not, run `bridge accept`.",
+      "backend/app.py changed (Python). changehop cannot read Python, so it cannot tell whether the API changed. If it did, publish it; if not, run `changehop accept`.",
     ]);
   });
 
-  it("a new file in a models folder counts; the stop hook asks once; bridge accept clears it", () => {
+  it("a new file in a models folder counts; the stop hook asks once; changehop accept clears it", () => {
     const { repo, db } = setup();
     writeFile(join(repo, "backend/models/order.py"), "class Order:\n    total: int\n");
     const first = stopHookMessage(db, repo, repo, "claude-code");
@@ -87,6 +87,6 @@ describe("languages bridge cannot read", () => {
     for (let i = 0; i < 13; i++) writeFile(join(repo, `backend/models/m${String(i).padStart(2, "0")}.py`), `class M${i}: pass\n`);
     const items = findUnpublished(db, repo, repo).items;
     expect(items).toHaveLength(11);
-    expect(items.at(-1)!.message).toBe("3 more files in languages bridge cannot read changed (Python). Run `git status` to see them.");
+    expect(items.at(-1)!.message).toBe("3 more files in languages changehop cannot read changed (Python). Run `git status` to see them.");
   });
 });

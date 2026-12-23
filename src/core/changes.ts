@@ -16,7 +16,7 @@ import { notifyWaiting } from "./notify.js";
 
 /**
  * Nothing reaches another agent without human approval: publish_change
- * stores changes as pending until a person runs `bridge approve`. (Step 2
+ * stores changes as pending until a person runs `changehop approve`. (Step 2
  * of the plan approved changes straight away; that switch is now off.)
  */
 export const AUTO_APPROVE = false;
@@ -137,7 +137,7 @@ const dependencySchema = z
 
 const envItemSchema = z
   .object({
-    name: envName.describe("The variable NAME only, e.g. STRIPE_SECRET_KEY. Never its value: bridge refuses values."),
+    name: envName.describe("The variable NAME only, e.g. STRIPE_SECRET_KEY. Never its value: changehop refuses values."),
     action: z.enum(["added", "removed", "renamed"], { error: "must be added, removed or renamed" }),
     renamed_from: envName.optional().describe("For renamed: the old name."),
     why: text(500).optional().describe("Optional. What it is for (never its value)."),
@@ -198,7 +198,7 @@ export const publishInputSchema = z
       .array(envItemSchema)
       .max(30, "must list at most 30 items")
       .optional()
-      .describe("Optional. Environment variables this change added, removed or renamed: NAMES only. Never put a value here; bridge refuses values."),
+      .describe("Optional. Environment variables this change added, removed or renamed: NAMES only. Never put a value here; changehop refuses values."),
     decisions: z
       .array(decisionSchema)
       .max(10, "must list at most 10 decisions")
@@ -421,7 +421,7 @@ export interface Change {
   supersededBy: number | null;
   /** Set when this pending change was merged into a newer pending one (its seq). */
   draftOf: number | null;
-  /** Set when bridge closed it because it changed nothing for the other agents. */
+  /** Set when changehop closed it because it changed nothing for the other agents. */
   droppedReason: "no-net-change" | null;
   endpoints: Endpoint[];
   files: string[];
@@ -642,7 +642,7 @@ export interface PublishResult {
   superseded: string[];
   /** Your earlier pending changes now merged into this one, oldest first. */
   drafts: string[];
-  /** Set when bridge dropped the change: with its drafts it ended where the other agents already are. */
+  /** Set when changehop dropped the change: with its drafts it ended where the other agents already are. */
   dropped: { since: string | null } | null;
   /** Set in automatic mode. */
   auto?: AutoOutcome;
@@ -694,7 +694,7 @@ function checkLanes(ctx: PublishContext, branch: string, listed: string[], git: 
     return laneWarnings({ db: ctx.db, config, publisher: ctx.agentId, names, branch, listed, gitChanged: git.changed, baseLabel: git.baseLabel, baseSeq: git.baseSeq });
   } catch (e) {
     // Advisory: never let it break publishing, but say it did not run.
-    return [{ kind: "not-checked", message: `bridge could not check lanes (${(e as Error).message.split("\n")[0]}). Lanes were not checked for this change.` }];
+    return [{ kind: "not-checked", message: `changehop could not check lanes (${(e as Error).message.split("\n")[0]}). Lanes were not checked for this change.` }];
   }
 }
 
@@ -717,7 +717,7 @@ function publishOnly(ctx: PublishContext, raw: unknown): PublishResult {
   const secret = findSecret(textFields(input), env.values);
   if (secret) {
     throw new BridgeError(
-      `publish_change was not saved: ${secret.field} looks like it contains ${secret.kind}. bridge never stores secrets or .env values.`,
+      `publish_change was not saved: ${secret.field} looks like it contains ${secret.kind}. changehop never stores secrets or .env values.`,
       `describe ${secret.field} with types or placeholders instead of real values (for example "apiKey: string"), then call publish_change again. Nothing was stored.`,
     );
   }
@@ -730,7 +730,7 @@ function publishOnly(ctx: PublishContext, raw: unknown): PublishResult {
   const warnings = [...git.warnings, ...unlistedWarnings(ctx.worktree, git, input), ...checkLanes(ctx, branch, input.files, git)];
   if (env.unreadable.length) {
     const names = env.unreadable.join(", ");
-    warnings.push({ kind: "not-checked", message: `bridge could not read ${names}, so this change was not checked against the values in ${env.unreadable.length === 1 ? "it" : "them"}.` });
+    warnings.push({ kind: "not-checked", message: `changehop could not read ${names}, so this change was not checked against the values in ${env.unreadable.length === 1 ? "it" : "them"}.` });
   }
   const gitSnapshot = snapshot(ctx.worktree);
 
@@ -777,7 +777,7 @@ function publishOnly(ctx: PublishContext, raw: unknown): PublishResult {
     ctx.db.prepare("INSERT INTO change_warnings (change_seq, position, kind, message) VALUES (?, ?, 'not-checked', ?)").run(
       seq,
       position,
-      `bridge could not read the backend code (${snap}) to record the API at this publish, so \`bridge pending\` and \`bridge check\` may still list these endpoints as unpublished.`,
+      `changehop could not read the backend code (${snap}) to record the API at this publish, so \`changehop pending\` and \`changehop check\` may still list these endpoints as unpublished.`,
     );
     return { ...published, change: loadChange(ctx.db, seq)! };
   }
@@ -917,20 +917,20 @@ export function wouldSupersede(db: Db, change: Change): Change[] {
 export function requirePending(db: Db, seq: number, action: "approved" | "rejected"): Change {
   const change = loadChange(db, seq);
   if (!change) {
-    throw new BridgeError(`There is no change ${formatId(seq)}.`, "Run `bridge pending` to see the changes waiting for you.");
+    throw new BridgeError(`There is no change ${formatId(seq)}.`, "Run `changehop pending` to see the changes waiting for you.");
   }
   if (change.draftOf !== null && change.status === "superseded") {
     let top = loadChange(db, change.draftOf)!;
     while (top.draftOf !== null) top = loadChange(db, top.draftOf)!;
     throw new BridgeError(
       `${change.id} was merged into the newer change ${top.id}, so it cannot be ${action} on its own.`,
-      `Review ${top.id} instead: \`bridge show ${top.id}\` lists ${change.id} as one of its drafts.`,
+      `Review ${top.id} instead: \`changehop show ${top.id}\` lists ${change.id} as one of its drafts.`,
     );
   }
   if (change.droppedReason) {
     throw new BridgeError(
       `${change.id} was dropped automatically: with its drafts it changed nothing for the other agents, so there is nothing to ${action === "approved" ? "approve" : "reject"}.`,
-      "Run `bridge pending` to see the changes waiting for you.",
+      "Run `changehop pending` to see the changes waiting for you.",
     );
   }
   if (change.status !== "pending") {
@@ -939,7 +939,7 @@ export function requirePending(db: Db, seq: number, action: "approved" | "reject
       `${change.id} is already ${change.status}${when}, so it cannot be ${action}.`,
       change.status === "approved" && action === "rejected"
         ? "Other agents may already have it. Ask the publishing agent to publish a correcting change, then approve that."
-        : "Run `bridge pending` to see the changes waiting for you.",
+        : "Run `changehop pending` to see the changes waiting for you.",
     );
   }
   return change;
@@ -949,7 +949,7 @@ export function requirePending(db: Db, seq: number, action: "approved" | "reject
 export function approveWithin(db: Db, seq: number, signer?: Signer): string[] {
   const change = requirePending(db, seq, "approved");
   if (!signer && approvalKey(db)) {
-    throw new BridgeError("An approval passphrase is set, so an approval needs it.", "Approve with `bridge approve` in your terminal, or from the dashboard, and give the passphrase when asked.");
+    throw new BridgeError("An approval passphrase is set, so an approval needs it.", "Approve with `changehop approve` in your terminal, or from the dashboard, and give the passphrase when asked.");
   }
   const at = now();
   db.prepare("UPDATE changes SET status = 'approved', decided_at = ?, approved_at = ? WHERE seq = ?").run(at, at, seq);

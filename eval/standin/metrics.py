@@ -8,7 +8,7 @@ for line in open(sys.argv[1]):
     if d.get("type") == "assistant":
         for c in d["message"]["content"]:
             if c.get("type") == "tool_use":
-                name = c["name"].replace("mcp__bridge__", "bridge:")
+                name = c["name"].replace("mcp__changehop__", "changehop:")
                 tools[name] += 1
                 inp = json.dumps(c["input"])
                 if name in ("Read", "Grep", "Glob") and "backend" in inp: backend_reads.append(name)

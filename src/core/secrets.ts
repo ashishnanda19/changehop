@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 
 /**
- * bridge never stores secrets. Published text is checked against known
+ * changehop never stores secrets. Published text is checked against known
  * token formats, credential assignments, long random strings and the values
  * in the repo's .env files. A hit refuses the whole change; nothing is
  * silently redacted. The secret itself is never repeated in the message.

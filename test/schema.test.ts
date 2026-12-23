@@ -7,7 +7,7 @@ import { MIGRATIONS, openDatabase, type Db } from "../src/core/db.js";
 import { tempDir } from "./helpers.js";
 
 function setup(): Db {
-  const db = openDatabase(join(tempDir(), "bridge.db"), { create: true });
+  const db = openDatabase(join(tempDir(), "changehop.db"), { create: true });
   registerAgent(db, "claude-code", "Claude Code");
   registerAgent(db, "cursor", "Cursor");
   return db;

@@ -11,7 +11,7 @@ import { listUpdates, getUpdates } from "../src/core/updates.js";
 import { formatUpdates } from "../src/mcp/format.js";
 import { git, makeRepo, writeFile } from "./helpers.js";
 
-const launch = { command: process.execPath, args: ["bridge", "mcp"] };
+const launch = { command: process.execPath, args: ["changehop", "mcp"] };
 
 function setup() {
   const repo = makeRepo();
@@ -20,7 +20,7 @@ function setup() {
   git(repo, "add", "-A");
   git(repo, "commit", "-q", "-m", "base");
   init({ cwd: repo, env: {}, launch });
-  const db = openDatabase(join(repo, ".bridge", "bridge.db"));
+  const db = openDatabase(join(repo, ".changehop", "changehop.db"));
   const publish = (raw: Record<string, unknown>, agentId = "claude-code") =>
     publishChange({ db, agentId, worktree: repo, root: repo }, { summary: "Payments.", reason: "Checkout needs payments.", files: ["backend/pay.js"], endpoints: [], ...raw });
   return { repo, db, publish };
@@ -55,7 +55,7 @@ describe("publishing more than API changes", () => {
     expect(text).toContain("Database: payments: New table: id, order_id, amount_cents, status.");
     expect(text).toContain("Type: Payment (shared/types.ts): { id: number; orderId: number; amountCents: number; status: string }");
     expect(text).toContain("Dependency added: stripe ^14.0.0. Payment provider SDK.");
-    expect(text).toContain("Environment variable added: STRIPE_SECRET_KEY. The payment provider's key. bridge never carries values: ask the person for it.");
+    expect(text).toContain("Environment variable added: STRIPE_SECRET_KEY. The payment provider's key. changehop never carries values: ask the person for it.");
   });
 
   it("marks the change breaking when an item is breaking", () => {
@@ -85,7 +85,7 @@ describe("publishing more than API changes", () => {
     expect(untrustedApprovals(db).map((u) => u.id)).toEqual([c.id]);
   });
 
-  it("shows the items in bridge pending", async () => {
+  it("shows the items in changehop pending", async () => {
     const { repo, publish } = setup();
     publish({ env: [envItem], schema: [{ table: "payments", change: "New table.", breaking: false }] });
     let out = "";
@@ -117,7 +117,7 @@ describe("the publish check notices what a change does not list", () => {
     git(repo, "add", "-A");
     git(repo, "commit", "-q", "--amend", "-m", "only");
     init({ cwd: repo, env: {}, launch });
-    const db = openDatabase(join(repo, ".bridge", "bridge.db"));
+    const db = openDatabase(join(repo, ".changehop", "changehop.db"));
     const c = publishChange({ db, agentId: "claude-code", worktree: repo, root: repo }, { summary: "s", reason: "r", files: ["package.json"], env: [envItem] }).change;
     expect(c.warnings.filter((w) => w.kind === "unlisted")).toEqual([]);
   });

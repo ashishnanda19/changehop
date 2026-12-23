@@ -67,7 +67,7 @@ export const MIGRATIONS: readonly string[] = [
 
   // 3: less noise. approved_at marks changes that were ever approved (a
   // superseded change may or may not have been). acks.auto_reason is set
-  // when bridge, not the agent, marked a change as handled (it was reverted
+  // when changehop, not the agent, marked a change as handled (it was reverted
   // or replaced). Reverts and git-diff warnings are stored per change.
   // git_snapshot is a commit of the publisher's working tree at publish time
   // (`git stash create`), so the next diff starts exactly where this one ended.
@@ -94,7 +94,7 @@ export const MIGRATIONS: readonly string[] = [
    ) STRICT;`,
   // 4: one pending change per endpoint. draft_of links a pending change to
   // the newer pending change it was merged into; approving that one approves
-  // its drafts too. dropped_reason marks a change bridge closed by itself
+  // its drafts too. dropped_reason marks a change changehop closed by itself
   // because, with its drafts, it ended where the other agents already are.
   `ALTER TABLE changes ADD COLUMN draft_of INTEGER REFERENCES changes (seq);
    ALTER TABLE changes ADD COLUMN dropped_reason TEXT CHECK (dropped_reason IS NULL OR dropped_reason = 'no-net-change');
@@ -127,7 +127,7 @@ export const MIGRATIONS: readonly string[] = [
    INSERT INTO change_warnings_v6 SELECT change_seq, position, kind, message FROM change_warnings;
    DROP TABLE change_warnings;
    ALTER TABLE change_warnings_v6 RENAME TO change_warnings;`,
-  // 7: skills. Sources the developer approved, what bridge installed, and
+  // 7: skills. Sources the developer approved, what changehop installed, and
   // the skills an agent says it used for a change.
   `CREATE TABLE skill_sources (
      seq         INTEGER PRIMARY KEY,
@@ -154,7 +154,7 @@ export const MIGRATIONS: readonly string[] = [
    ) STRICT;`,
   // 8: endpoint identity ignores how a path parameter is spelled
   // (":id", "{id}", ":userId") and a trailing slash. route_key is
-  // routeKey(method, path), filled by bridge (SQLite calls bridge's own
+  // routeKey(method, path), filled by changehop (SQLite calls changehop's own
   // function for the rows that already exist).
   `ALTER TABLE change_endpoints ADD COLUMN route_key TEXT;
    UPDATE change_endpoints SET route_key = bridge_route_key(method, path);
@@ -293,7 +293,7 @@ export const MIGRATIONS: readonly string[] = [
      delivered_at TEXT NOT NULL,
      PRIMARY KEY (agent_id, change_seq, delivered_at)
    ) STRICT;`,
-  // 16: the person's own test, build and type-check commands, and each \`bridge verify\` run (Phase 6).
+  // 16: the person's own test, build and type-check commands, and each \`changehop verify\` run (Phase 6).
   `CREATE TABLE project_commands (
      kind         TEXT NOT NULL CHECK (kind IN ('test', 'build', 'typecheck')),
      folder       TEXT NOT NULL,
@@ -314,7 +314,7 @@ export const MIGRATIONS: readonly string[] = [
      results     TEXT NOT NULL
    ) STRICT;
    CREATE INDEX verify_runs_by_tree ON verify_runs (tree, id);`,
-  // 17: agent runs that bridge started on their own branch and worktree (Phase 6 B).
+  // 17: agent runs that changehop started on their own branch and worktree (Phase 6 B).
   `CREATE TABLE agent_runs (
      seq           INTEGER PRIMARY KEY,
      change_seq    INTEGER NOT NULL REFERENCES changes (seq),
@@ -337,7 +337,7 @@ export const MIGRATIONS: readonly string[] = [
    ) STRICT;
    CREATE INDEX agent_runs_by_change ON agent_runs (change_seq, agent_id);`,
   // 18: automatic mode (Phase 6 C): the log of every automatic decision,
-  // which changes bridge approved by itself, and each run's process group.
+  // which changes changehop approved by itself, and each run's process group.
   `CREATE TABLE auto_decisions (
      id          INTEGER PRIMARY KEY,
      at          TEXT NOT NULL,
@@ -359,7 +359,7 @@ export const SCHEMA_VERSION = MIGRATIONS.length;
 export const BUSY_TIMEOUT_MS = 5_000;
 
 export interface OpenOptions {
-  /** Create the file if it is missing. Only `bridge init` does this. */
+  /** Create the file if it is missing. Only `changehop init` does this. */
   create?: boolean;
 }
 
@@ -367,8 +367,8 @@ export function openDatabase(dbPath: string, options: OpenOptions = {}): Db {
   if (!existsSync(dbPath)) {
     if (!options.create) {
       throw new BridgeError(
-        `bridge is not set up for this repository (no database at ${dbPath}).`,
-        "Run `bridge init` in the repository, then restart your agents.",
+        `changehop is not set up for this repository (no database at ${dbPath}).`,
+        "Run `changehop init` in the repository, then restart your agents.",
       );
     }
     mkdirSync(dirname(dbPath), { recursive: true });
@@ -379,8 +379,8 @@ export function openDatabase(dbPath: string, options: OpenOptions = {}): Db {
     db = new DatabaseSync(dbPath);
   } catch (err) {
     throw new BridgeError(
-      `Could not open the bridge database at ${dbPath}: ${(err as Error).message}`,
-      "Check that the file is readable and writable. If it is damaged, move it aside and run `bridge init` again.",
+      `Could not open the changehop database at ${dbPath}: ${(err as Error).message}`,
+      "Check that the file is readable and writable. If it is damaged, move it aside and run `changehop init` again.",
     );
   }
 
@@ -401,7 +401,7 @@ function userVersion(db: Db): number {
 export function migrate(db: Db, dbPath = "the database"): void {
   if (userVersion(db) === SCHEMA_VERSION) return;
 
-  // Migration 8 computes endpoint keys with bridge's own normalization.
+  // Migration 8 computes endpoint keys with changehop's own normalization.
   db.function("bridge_route_key", { deterministic: true }, (method, path) => routeKey(String(method), String(path)));
 
   // IMMEDIATE takes the write lock up front, so two processes starting at
@@ -411,8 +411,8 @@ export function migrate(db: Db, dbPath = "the database"): void {
     const current = userVersion(db);
     if (current > SCHEMA_VERSION) {
       throw new BridgeError(
-        `${dbPath} was written by a newer version of bridge (schema ${current}, this bridge understands ${SCHEMA_VERSION}).`,
-        "Update bridge to the latest version, then try again.",
+        `${dbPath} was written by a newer version of changehop (schema ${current}, this changehop understands ${SCHEMA_VERSION}).`,
+        "Update changehop to the latest version, then try again.",
       );
     }
     for (let i = current; i < SCHEMA_VERSION; i++) {

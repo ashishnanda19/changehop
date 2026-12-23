@@ -1,5 +1,5 @@
 /**
- * The person's own test, build and type-check commands (Phase 6 A). bridge
+ * The person's own test, build and type-check commands (Phase 6 A). changehop
  * may suggest them, but it stores and runs only the ones the person
  * confirmed, and it says "could not verify" for changes they do not cover.
  */
@@ -57,11 +57,11 @@ export function listCommands(db: Db): ProjectCommand[] {
 
 /** Store a command the person confirmed. The caller asks first. */
 export function setCommand(db: Db, c: ProjectCommand): void {
-  if (!c.command.trim()) throw new BridgeError("The command is empty.", 'For example: bridge commands set test "npm test"');
+  if (!c.command.trim()) throw new BridgeError("The command is empty.", 'For example: changehop commands set test "npm test"');
   const secret = findSecret([{ field: "command", value: c.command }]);
   if (secret) {
     throw new BridgeError(
-      `The command contains what looks like a secret (${secret.kind}), and bridge stores commands in its database, which never holds secrets.`,
+      `The command contains what looks like a secret (${secret.kind}), and changehop stores commands in its database, which never holds secrets.`,
       "Have the command read the secret from your environment or a file instead (for example $API_KEY), then set it again.",
     );
   }
@@ -81,7 +81,7 @@ export interface Suggestion {
   kind: CommandKind;
   folder: string;
   command: string;
-  /** Why bridge suggests it, e.g. "package.json script \"test\"". */
+  /** Why changehop suggests it, e.g. "package.json script \"test\"". */
   from: string;
 }
 
@@ -292,7 +292,7 @@ export function latestRunOn(db: Db, tree: string | null): VerifyRun | null {
 }
 
 export interface CodeCoverage {
-  /** Files bridge cannot read. */
+  /** Files changehop cannot read. */
   files: string[];
   languages: string;
   /** Top folders of those files that no command covers ("" for the top of the repository). */
@@ -301,7 +301,7 @@ export interface CodeCoverage {
   covering: ProjectCommand[];
 }
 
-/** For files bridge cannot read: which of the person's commands cover them. Null when bridge reads them all. */
+/** For files changehop cannot read: which of the person's commands cover them. Null when changehop reads them all. */
 export function coverageOf(db: Db, files: string[]): CodeCoverage | null {
   const unread = files.filter(unreadableCode);
   if (!unread.length) return null;
@@ -322,7 +322,7 @@ export interface VerifyNote {
   run: VerifyRun | null;
 }
 
-/** For a change with files bridge cannot read: which commands cover them, and whether they ran on its code. */
+/** For a change with files changehop cannot read: which commands cover them, and whether they ran on its code. */
 export function verifyNoteFor(db: Db, root: string, files: string[], gitSnapshot: string | null): VerifyNote | null {
   const coverage = coverageOf(db, files);
   if (!coverage) return null;

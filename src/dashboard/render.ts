@@ -127,18 +127,18 @@ export function page(
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 ${refresh ? raw(`<meta http-equiv="refresh" content="${refresh}">`) : ""}
-<title>${opts.title} · bridge</title>
+<title>${opts.title} · changehop</title>
 <link rel="stylesheet" href="/assets/style.css">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header class="bar">
-  <a class="brand" href="/">bridge</a>
+  <a class="brand" href="/">changehop</a>
   <nav aria-label="Sections">${nav}</nav>
   <span class="where">${ctx.where}</span>
 </header>
 <div class="layout${opts.rail ? "" : " single"}">
-  <main id="main">${ctx.automatic ? html`<p class="flash mode" role="status">Automatic mode is on: bridge approves ordinary changes itself and starts the agents that receive them. Stop it with <code>bridge stop</code>; see every decision with <code>bridge auto</code>.</p>` : ""}${live}${flash}${opts.body}</main>
+  <main id="main">${ctx.automatic ? html`<p class="flash mode" role="status">Automatic mode is on: changehop approves ordinary changes itself and starts the agents that receive them. Stop it with <code>changehop stop</code>; see every decision with <code>changehop auto</code>.</p>` : ""}${live}${flash}${opts.body}</main>
   ${opts.rail ? html`<aside class="rail" aria-label="Recent activity">${opts.rail}</aside>` : ""}
 </div>
 </body>
@@ -212,7 +212,7 @@ function boxBreak(d: Declaration, ctx: PageContext): Html {
   <ul class="plain">
     ${breaking.map((e) => html`<li class="risk"><strong>Breaks:</strong> ${e.method} ${e.path}. ${to}'s code that calls it the old way stops working until it is updated.</li>`)}
     ${items.filter((i) => i.breaking).map((i) => html`<li class="risk"><strong>Breaks:</strong> ${i.kind === "schema" ? `the ${i.name} table` : `${i.kind} ${i.name}`}. ${to}'s code that uses it the old way stops working until it is updated.</li>`)}
-    ${items.some((i) => i.kind === "env" && i.action !== "removed") ? html`<li>New environment variable names: ${to} will need the values from you; bridge never carries them.</li>` : ""}
+    ${items.some((i) => i.kind === "env" && i.action !== "removed") ? html`<li>New environment variable names: ${to} will need the values from you; changehop never carries them.</li>` : ""}
     ${safe.length ? html`<li><strong>Safe:</strong> ${safe.map((e) => `${e.method} ${e.path}`).join(", ")}. Existing callers should keep working.</li>` : ""}
   </ul>
   ${frontendBreaks(ctx.breaks?.get(d.change.seq) ?? [])}
@@ -231,7 +231,7 @@ export function isLaneWarning(w: { kind: string }): boolean {
 
 /**
  * Lane warnings in plain words, one line per folder: how many files the
- * change lists there, and how many git shows edited by someone bridge
+ * change lists there, and how many git shows edited by someone changehop
  * cannot name. The file names are under Show code.
  */
 export function laneLines(d: Declaration): string[] {
@@ -252,12 +252,12 @@ export function laneLines(d: Declaration): string[] {
   const lines: string[] = [];
   for (const g of groups.values()) {
     if (g.listed) lines.push(`It changes ${plural(g.listed, "file")} in ${g.folder}, which belongs to ${g.owner}.`);
-    if (g.git) lines.push(`git shows ${plural(g.git, "other file")} in ${g.folder} (${g.owner}'s folder) edited, not listed in this change. bridge cannot tell who edited ${g.git === 1 ? "it" : "them"}.`);
+    if (g.git) lines.push(`git shows ${plural(g.git, "other file")} in ${g.folder} (${g.owner}'s folder) edited, not listed in this change. changehop cannot tell who edited ${g.git === 1 ? "it" : "them"}.`);
   }
   return lines.length || odd.length ? [...lines, ...odd, "Lanes only warn; approving is still up to you. The file names are under Show code."] : [];
 }
 
-/** What `bridge check` says approving this change would break in the frontend as it is now. */
+/** What `changehop check` says approving this change would break in the frontend as it is now. */
 function frontendBreaks(found: Finding[]): Html {
   if (found.length === 0) return html``;
   return html`<p class="check risk"><strong>Breaks in the frontend as it is now:</strong></p>
@@ -307,10 +307,10 @@ function boxDecision(d: Declaration, ctx: PageContext, back: string): Html {
     ${c.rejectReason ? html`<p><strong>Your note to ${from}:</strong> ${c.rejectReason}</p>` : ""}
     ${c.status === "rejected" ? html`<p>Only ${from} sees this change, with your note.</p>` : ""}
     ${c.approvalHolds === false
-      ? html`<p>It is not signed with your approval passphrase, or it changed after it was signed, so no agent gets it. If you want to send it, review it and run <strong>bridge approve ${c.id}</strong> in your terminal.</p>`
+      ? html`<p>It is not signed with your approval passphrase, or it changed after it was signed, so no agent gets it. If you want to send it, review it and run <strong>changehop approve ${c.id}</strong> in your terminal.</p>`
       : c.status === "approved" ? html`<p>${to} get${d.receivers.length === 1 ? "s" : ""} it the next time ${d.receivers.length === 1 ? "it calls" : "they call"} get_updates.</p>` : ""}
   </div>
-  <div class="slot">${s.stamp ? stamp(c) : c.approvalHolds === false ? html`<span class="slot-label">No stamp: you did not approve this with your passphrase</span>` : html`<span class="slot-label">No stamp: bridge closed this, not you</span>`}</div>
+  <div class="slot">${s.stamp ? stamp(c) : c.approvalHolds === false ? html`<span class="slot-label">No stamp: you did not approve this with your passphrase</span>` : html`<span class="slot-label">No stamp: changehop closed this, not you</span>`}</div>
 </section>`;
 }
 
@@ -424,7 +424,7 @@ export function notPickedUpSection(list: NotPickedUp[], ctx: PageContext): Html 
   const now = Date.now();
   return html`<section class="unpublished waiting-pickup" aria-label="Approved but not picked up yet">
 <h2 class="label">Approved but not picked up yet</h2>
-<ul class="reqlist">${list.map((w) => html`<li class="req"><p>${ctx.names(w.agentId)} has not picked up ${w.items.map((i) => `${i.id} (${i.breaking ? "breaking, " : ""}approved ${ago(i.approvedAt, now)})`).join(", ")}. ${w.lastSeenAt ? `It last connected ${ago(w.lastSeenAt, now)}.` : "It has never connected to bridge."}${w.deliveredAt ? ` Its hook delivered ${w.items.length === 1 ? "it" : "them"} ${ago(w.deliveredAt, now)}; not acknowledged yet.` : ""}</p></li>`)}</ul>
+<ul class="reqlist">${list.map((w) => html`<li class="req"><p>${ctx.names(w.agentId)} has not picked up ${w.items.map((i) => `${i.id} (${i.breaking ? "breaking, " : ""}approved ${ago(i.approvedAt, now)})`).join(", ")}. ${w.lastSeenAt ? `It last connected ${ago(w.lastSeenAt, now)}.` : "It has never connected to changehop."}${w.deliveredAt ? ` Its hook delivered ${w.items.length === 1 ? "it" : "them"} ${ago(w.deliveredAt, now)}; not acknowledged yet.` : ""}</p></li>`)}</ul>
 <p class="meta">An agent gets updates from its hook when a session or task starts, or when it calls get_updates. It acknowledges each after applying it.</p>
 </section>`;
 }
@@ -439,7 +439,7 @@ export function unpublishedSection(list: WorktreeUnpublished[]): Html {
 <h2 class="label risk-word">Changed in the backend code but not published</h2>
 <p class="meta">${w.worktree}, branch ${w.branch}. Compared with ${w.base}.</p>
 <ul class="reqlist">${w.items.map((i) => html`<li class="req"><p>${i.kind === "unknown" ? "Cannot tell: " : ""}${i.message}</p></li>`)}</ul>
-<p class="meta">Ask the agent that made it to publish it. If it does not need publishing, run <strong>bridge accept</strong> in your terminal.</p>
+<p class="meta">Ask the agent that made it to publish it. If it does not need publishing, run <strong>changehop accept</strong> in your terminal.</p>
 </section>`
         : w.note
           ? html`<p class="meta">${w.note}</p>`
@@ -457,7 +457,7 @@ export function untrustedSection(list: Untrusted[]): Html {
       ? `${u.id} is marked approved, but the approval is not signed with your passphrase, so no agent gets it.`
       : `${u.id} was changed after you approved it, so the approval no longer holds and no agent gets it.`
   }</p></li>`)}</ul>
-<p class="meta">If you did not do this, something wrote to bridge's database directly. To send one anyway, review it and run <strong>bridge approve ${list[0]!.id}</strong> in your terminal.</p>
+<p class="meta">If you did not do this, something wrote to changehop's database directly. To send one anyway, review it and run <strong>changehop approve ${list[0]!.id}</strong> in your terminal.</p>
 </section>`;
 }
 
@@ -527,8 +527,8 @@ function lanesSection(info: LanesInfo, ctx: PageContext): Html {
   <h2 id="h-lanes">Lanes</h2>
   ${
     loaded.error
-      ? html`<p class="risk"><strong>Lanes are not checked.</strong> ${loaded.error.split("\n")[0]} Run <strong>bridge lanes</strong> for an example.</p>`
-      : html`<p class="meta">No lanes are set, so bridge does not warn when an agent edits another agent's folders. Run <strong>bridge lanes</strong> to see how to set them.</p>`
+      ? html`<p class="risk"><strong>Lanes are not checked.</strong> ${loaded.error.split("\n")[0]} Run <strong>changehop lanes</strong> for an example.</p>`
+      : html`<p class="meta">No lanes are set, so changehop does not warn when an agent edits another agent's folders. Run <strong>changehop lanes</strong> to see how to set them.</p>`
   }
 </section>`;
   }
@@ -558,7 +558,7 @@ export interface AgentSkillsInfo {
 
 function agentSkills(id: string, info: AgentSkillsInfo | undefined): Html {
   if (!info) return html``;
-  if (info.error) return html`<p class="meta skills-line"><strong>Skills:</strong> bridge could not read the skill folders (${info.error}), so this does not show them.</p>`;
+  if (info.error) return html`<p class="meta skills-line"><strong>Skills:</strong> changehop could not read the skill folders (${info.error}), so this does not show them.</p>`;
   const have = info.onDisk.get(id) ?? [];
   const used = info.used.get(id) ?? [];
   return html`<p class="meta skills-line"><strong>Skills:</strong> ${have.length ? have.map((k, i) => html`${i ? ", " : ""}${k.name}`) : "none in this checkout"}${
@@ -575,7 +575,7 @@ ${
     ? activity.map(
         (a) => html`<section class="agent-log">
   <h2>${a.agent.displayName}</h2>
-  <p class="meta">${a.agent.lastSeenAt ? html`Last talked to bridge ${when(a.agent.lastSeenAt, ctx.now)}` : "Has not talked to bridge yet"}</p>
+  <p class="meta">${a.agent.lastSeenAt ? html`Last talked to changehop ${when(a.agent.lastSeenAt, ctx.now)}` : "Has not talked to changehop yet"}</p>
   ${agentSkills(a.agent.id, skills)}
   ${
     a.events.length
@@ -587,7 +587,7 @@ ${
   }
 </section>`,
       )
-    : html`<p class="empty">No agents are registered. Run <strong>bridge init</strong> in the repository.</p>`
+    : html`<p class="empty">No agents are registered. Run <strong>changehop init</strong> in the repository.</p>`
 }`;
 }
 
@@ -613,7 +613,7 @@ function itemFiles(files: ItemFile[]): Html {
 }
 
 function gitConfirms(q: RequestView): Html {
-  if (q.gitChanged === null) return html`bridge could not compare this request with git.`;
+  if (q.gitChanged === null) return html`changehop could not compare this request with git.`;
   if (!q.gitChanged.length) return html`no file changed after it.`;
   if (q.shared) {
     return html`${q.attributed.length ? html`${q.attributed.map((f, i) => html`${i ? ", " : ""}${filePath(f)}`)}` : "no file"} changed after it through this agent's edits. Several agents work in this checkout, so only edits its hooks saw count as its own.`;
@@ -649,8 +649,8 @@ ${a.requests.slice(0, 20).map(
 </section>`;
   return html`<h1>What you asked, and what was done</h1>
 <p class="lede">Each request you gave an agent, what the agent says it did, and, apart from that, what git shows changed. Work that matches no request is marked.</p>
-${shown.length ? shown.map(agentBlock) : html`<p class="none">No requests recorded yet. Turn on capture with <strong>bridge capture on</strong> in your terminal, or record one below.</p>`}
-${[...unattributed].filter(([, f]) => f.length).map(([w, files]) => html`<p class="meta">Changed in ${w}, and bridge cannot tell by whom (several agents work there, and no edit hook saw these): ${files.map((f, i) => html`${i ? ", " : ""}${filePath(f)}`)}</p>`)}
+${shown.length ? shown.map(agentBlock) : html`<p class="none">No requests recorded yet. Turn on capture with <strong>changehop capture on</strong> in your terminal, or record one below.</p>`}
+${[...unattributed].filter(([, f]) => f.length).map(([w, files]) => html`<p class="meta">Changed in ${w}, and changehop cannot tell by whom (several agents work there, and no edit hook saw these): ${files.map((f, i) => html`${i ? ", " : ""}${filePath(f)}`)}</p>`)}
 ${form}`;
 }
 
@@ -681,7 +681,7 @@ ${done.length ? html`<h2 class="label">Met</h2><ul class="reqlist">${done.map(it
 }
 
 export function errorPage(status: number, title: string, next: string): string {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)} · bridge</title><link rel="stylesheet" href="/assets/style.css"></head><body><header class="bar"><span class="brand">bridge</span></header><div class="layout single"><main id="main"><h1>${esc(title)}</h1><div class="empty"><p>${esc(next)}</p></div><p class="meta">HTTP ${status}</p></main></div></body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)} · changehop</title><link rel="stylesheet" href="/assets/style.css"></head><body><header class="bar"><span class="brand">changehop</span></header><div class="layout single"><main id="main"><h1>${esc(title)}</h1><div class="empty"><p>${esc(next)}</p></div><p class="meta">HTTP ${status}</p></main></div></body></html>`;
 }
 
 export function checkBody(report: ContractReport | null, error: string | null, unpublished: WorktreeUnpublished[] = []): Html {
@@ -690,7 +690,7 @@ export function checkBody(report: ContractReport | null, error: string | null, u
   }
   const r = report;
   return html`<h1>Contract check</h1>${unpublishedSection(unpublished)}
-<p class="lede">Do the frontend's API calls match the backend? bridge compared ${r.calls === 1 ? "1 call" : `${r.calls} calls`} in ${r.frontendFiles.length === 1 ? "1 frontend file" : `${r.frontendFiles.length} frontend files`} with ${r.routes === 1 ? "1 backend route" : `${r.routes} backend routes`}, using the shapes read from the backend code and the ones you approved. Field names were checked for ${r.callsWithShapes} of the calls. It runs again each time you open this page.</p>${r.byLanes ? `\n<p class="muted">${esc(lanesLine(r.byLanes))}</p>` : ""}
+<p class="lede">Do the frontend's API calls match the backend? changehop compared ${r.calls === 1 ? "1 call" : `${r.calls} calls`} in ${r.frontendFiles.length === 1 ? "1 frontend file" : `${r.frontendFiles.length} frontend files`} with ${r.routes === 1 ? "1 backend route" : `${r.routes} backend routes`}, using the shapes read from the backend code and the ones you approved. Field names were checked for ${r.callsWithShapes} of the calls. It runs again each time you open this page.</p>${r.byLanes ? `\n<p class="muted">${esc(lanesLine(r.byLanes))}</p>` : ""}
 ${
   r.problems.length
     ? html`<h2 class="label">${r.problems.length === 1 ? "1 problem" : `${r.problems.length} problems`}</h2>
@@ -705,7 +705,7 @@ ${
       : html`<p class="flash ok" role="status">No problems found${r.notChecked.length ? ", but not everything could be verified (below)." : `. All ${r.calls === 1 ? "1 call was" : `${r.calls} calls were`} verified.`}</p>`
 }
 ${r.notChecked.length ? html`<h2 class="label">Could not verify</h2><ul class="reqlist notchecked">${r.notChecked.map((n) => html`<li class="req"><p>${n.reason}</p></li>`)}</ul>` : ""}
-<p class="meta">${LIMITS_NOTE} The same check runs in your terminal with <strong>bridge check</strong>.</p>`;
+<p class="meta">${LIMITS_NOTE} The same check runs in your terminal with <strong>changehop check</strong>.</p>`;
 }
 
 /** The live strip: a tiny page inside an iframe, refreshing itself, so the page around it keeps what the person typed. */
@@ -718,7 +718,7 @@ export function livePage(news: string | null, checkedAt: string, back: string): 
 <head>
 <meta charset="utf-8">
 <meta http-equiv="refresh" content="${String(REFRESH_SECONDS)}">
-<title>Live updates · bridge</title>
+<title>Live updates · changehop</title>
 <link rel="stylesheet" href="/assets/style.css">
 </head>
 <body class="live-body">${body}</body>

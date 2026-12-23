@@ -1,5 +1,5 @@
-// Generates a bridge database with a realistic history of API changes, in
-// the end state bridge's own code would leave it (approved, superseded,
+// Generates a changehop database with a realistic history of API changes, in
+// the end state changehop's own code would leave it (approved, superseded,
 // rejected, pending, acknowledgements), without running git for each change.
 // Deterministic: the same size and seed give the same database.
 import { openDatabase } from "../../dist/core/db.js";
