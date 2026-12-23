@@ -341,7 +341,7 @@ Updated: the hook-file tests in `requests.test.ts` and `stophook.test.ts`, and `
 
    Open `~/bridge-p4` in Claude Code, Cursor and Antigravity. Trust the folder in Antigravity, and ping in each, as in earlier phases.
    - **Claude Code:** check that `/hooks` lists the bridge `SessionStart` and `UserPromptSubmit` hooks.
-   - **Cursor:** check that Settings > Hooks lists `sessionStart` and `postToolUse`.
+   - **Cursor:** check that `.cursor/hooks.json` has `sessionStart` and `postToolUse` entries. If your Cursor shows hooks in its settings or in an Output panel channel, they should be listed there too.
 2. **Notification:** in your own terminal, run `bridge notify test`.
    - A banner "bridge: test" should appear.
    - If not, allow notifications for Script Editor in System Settings > Notifications, then run it again.
