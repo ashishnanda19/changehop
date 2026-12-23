@@ -569,3 +569,16 @@ Small technical decisions, made without asking, with the reason. Newest at the b
     - **Cursor is not started.** Its CLI docs now redirect to "Grok Build", and the command name and headless flags could not be confirmed. It will be added once the person can show its `--help`.
     - **Antigravity and Codex are started, marked untested.** Antigravity's terms explicitly allow its headless CLI to be called from another tool. Codex's docs encourage `codex exec` in scripts.
     - **Worktrees go under `~/.bridge/worktrees`, outside the repository.** A worktree inside the repository, even an ignored one, would be found by the person's own test runners in the main checkout.
+132. **Phase 6 C: automatic mode (`src/core/auto.ts`, migration 18).**
+    - **The rules are words and file names, matched in code.** A model's judgement can be argued with by the change it judges; a regular expression cannot.
+      - Text is split into words first (`camelCase`, `snake_case`, paths), so `passwordHash` matches and `authorName` does not.
+      - The rules lean towards asking: a false "ask" costs one approval, and a false "approve" can cost data.
+    - **The decision is made in the publishing agent's MCP server, right after the change is stored.** The runs go to a detached `bridge auto-run` process, so `publish_change` returns at once. Its output goes to `.bridge/auto-run.log`, and every decision goes to `auto_decisions`.
+    - **The tests run after the receiving agent's run, not before approval.** A rename leaves the frontend broken until the other agent has run, so a test before approval would fail on every breaking change. So "verified" means the person's commands pass on the run's branch. When no agent can be started, nothing would be verified, so the change waits.
+    - **Ping-pong is stopped three ways:**
+      - each agent runs at most once per change;
+      - a change published from inside a run always waits for the person;
+      - at most 6 automatic runs in any hour.
+    - **The first failure switches the whole project to manual,** not just that change. A failing run usually means something the person should look at before more runs start.
+    - **`bridge stop` and `bridge mode manual` work from any shell, including an agent's.** Turning things off is always safe. Turning automatic mode on, and `undo`, need the person.
+    - **Undo is a rejection with a note,** not a deletion: the log keeps the history. What the approval replaced is restored from the statuses recorded in its `approved` log entry.

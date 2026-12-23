@@ -1,3 +1,4 @@
+import { listDecisions } from "../core/auto.js";
 import { lastNotification, notifyCommand, notifyEnabled, sendNotification, setNotify } from "../core/notify.js";
 import { inAdapterOrder, inAgentShell } from "../adapters/index.js";
 import { listAgents } from "../core/agents.js";
@@ -116,7 +117,12 @@ function pendingContext(db: Db, root: string) {
   const drafts = new Map(pending.map((c) => [c.seq, draftsOf(db, c.seq)]));
   const net = new Map(pending.map((c) => [c.seq, netEndpoints(db, c)]));
   const verified = new Map(pending.map((c) => [c.seq, verifyNoteFor(db, root, [...draftsOf(db, c.seq), c].flatMap((m) => m.files), c.gitSnapshot)]));
-  return { pending, ctx: { replaces, drafts, net, names: namesFrom(listAgents(db)), verified } };
+  const asked = new Map<number, string>();
+  for (const c of pending) {
+    const d = listDecisions(db, 20, c.seq).find((x) => x.action === "asked");
+    if (d) asked.set(c.seq, d.reason);
+  }
+  return { pending, ctx: { replaces, drafts, net, names: namesFrom(listAgents(db)), verified, asked } };
 }
 
 export function pending(io: CommandIo): void {

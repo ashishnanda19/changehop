@@ -80,6 +80,8 @@ export interface PendingContext {
   lanesError?: string | null;
   /** For changes with files bridge cannot read: the person's commands on that code. */
   verified?: Map<number, VerifyNote | null>;
+  /** In automatic mode: why bridge left each change for the person. */
+  asked?: Map<number, string>;
 }
 
 /** `bridge check`: the code bridge did not read, and what covers it. */
@@ -194,6 +196,8 @@ export function formatPendingOne(c: Change, ctx: PendingContext, s: Style): stri
   lines.push(`  ${s.bold("Files:")} ${[...new Set([...drafts, c].flatMap((m) => m.files))].sort().join(", ")}`);
   const note = ctx.verified?.get(c.seq);
   if (note) lines.push(`  ${s.bold("Your commands:")} ${verifyLine(note, ctx.now)}`);
+  const asked = ctx.asked?.get(c.seq);
+  if (asked) lines.push(`  ${s.bold("Automatic mode left it for you:")} ${asked}`);
   const skills = [...new Set([...drafts, c].flatMap((m) => m.skillsUsed))].sort();
   if (skills.length) lines.push(`  ${s.bold("Skills used:")} ${skills.join(", ")}`);
   lines.push(s.dim(`  Details: bridge show ${c.id}   Approve: bridge approve ${c.id}   Reject: bridge reject ${c.id} "why"`));

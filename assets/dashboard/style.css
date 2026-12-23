@@ -125,6 +125,7 @@ h1 {
 }
 .flash.ok { border-color: var(--stamp); color: var(--stamp); }
 .flash.error { border-color: var(--refuse); color: var(--refuse); }
+.flash.mode { font-weight: 400; margin-bottom: 1rem; }
 
 .empty { background: var(--form); border: var(--rule); padding: 1.25rem 1.5rem; max-width: 60ch; }
 .empty p + p { margin-top: 0.75rem; }

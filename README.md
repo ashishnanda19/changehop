@@ -435,6 +435,58 @@ bridge **never merges or pushes**: you review with `git diff` and merge yourself
 | Antigravity | Yes, **untested** | Its terms allow headless use from another tool. It runs with `--dangerously-skip-permissions` (its only documented way to allow edits headless), and the plan says so. It counts against your Google plan's quota. |
 | Codex | Yes, **untested** | `codex exec` with the `workspace-write` sandbox. It uses your ChatGPT plan's allowance, or API pricing with an API key. |
 
+## Manual and automatic modes
+
+Each project has a mode. **Manual is the default**: nothing reaches another agent, and no agent is started, without your approval.
+
+```sh
+bridge mode                   # which mode, the rules, the limits, the latest decisions
+bridge mode automatic         # you only; shows everything below and asks you to type yes
+bridge mode manual            # back to manual (any shell may do this)
+bridge auto                   # every automatic decision, newest first
+bridge stop                   # manual now, and stop every automatic run (any shell)
+bridge undo c3                # take back a change bridge approved automatically
+```
+
+**In automatic mode,** when an agent publishes a change, bridge checks it against fixed rules in code (`src/core/auto.ts`), not a model's judgement. The change still waits for you if it:
+- **may delete data:** a `DELETE` endpoint, or delete, drop, truncate, wipe, purge, destroy or erase in what it says;
+- **changes the database schema:** a schema item, or a migration, `.sql` or `.prisma` file;
+- **touches authentication, payments or secrets:** words like auth, login, session, token, password, role, payment, billing, checkout, secret, credential or API key, or any environment variable;
+- **changes dependencies:** a dependency item, or a manifest or lockfile;
+- **cannot be verified:**
+  - a warning from bridge's check against git;
+  - code bridge cannot read that none of your commands cover;
+  - no `test` command;
+  - no git commit;
+  - no receiving agent bridge can start;
+- **came from a run bridge started.**
+
+It also waits once there have been 6 automatic runs in the past hour, or when an approval passphrase is set. Words are matched whole, after splitting `camelCase` and `snake_case`: `passwordHash` counts as "password", but `authorName` does not count as "auth".
+
+**If no rule matches,** bridge approves the change. Then it starts each agent that receives it and that [it can start](#running-the-other-agent-for-you), one after another, each on its own branch, and runs your commands there:
+- Each agent runs at most once per change. A run has up to 1,200 s and a budget of $2.00 where the CLI takes one.
+- **The first run whose commands fail, or that does not finish, stops automatic mode:**
+  - the project goes back to manual;
+  - the branch is kept;
+  - bridge tells you.
+- **It never merges or pushes.**
+
+Every decision is logged (`bridge auto`) and shown with a desktop notification. Without a notifier (Windows), check `bridge auto`.
+
+`bridge pending` says why automatic mode left a change for you, and the dashboard shows when automatic mode is on.
+
+**Turning it on** needs a `test` command and at least one agent bridge can start. bridge records where that agent's CLI is, so an agent app that starts bridge with a shorter `PATH` still finds it.
+
+The runs start in the background, from the MCP server of the agent that published. They use that process's environment:
+- **For Claude Code,** the API key has to be visible there. Put `ANTHROPIC_API_KEY` in the environment you start the publishing agent from, or use Claude Code's own `apiKeyHelper` setting.
+- **If the key is not visible,** bridge cannot start Claude Code. The change waits for you, and bridge says why.
+
+**`bridge undo c3`** takes back an automatic approval:
+- c3 becomes rejected; agents that have not applied it stop seeing it;
+- what c3 replaced comes back;
+- its runs are stopped, and their worktrees and unmerged branches are removed;
+- bridge names any agent that had already applied c3, so you can ask it to undo the change.
+
 ## Lanes
 
 Give each agent its own folders in `bridge.config.json` at the top of the repository:

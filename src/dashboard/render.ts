@@ -37,6 +37,8 @@ export interface PageContext {
   breaks?: Map<number, Finding[]>;
   /** An approval passphrase is set, so the approve form asks for it. */
   passphrase?: boolean;
+  /** The project is in automatic mode (Phase 6 C). */
+  automatic?: boolean;
   /** The state this page shows, and its path: for the live strip on pages with a form. */
   live?: { token: string; path: string };
 }
@@ -136,7 +138,7 @@ ${refresh ? raw(`<meta http-equiv="refresh" content="${refresh}">`) : ""}
   <span class="where">${ctx.where}</span>
 </header>
 <div class="layout${opts.rail ? "" : " single"}">
-  <main id="main">${live}${flash}${opts.body}</main>
+  <main id="main">${ctx.automatic ? html`<p class="flash mode" role="status">Automatic mode is on: bridge approves ordinary changes itself and starts the agents that receive them. Stop it with <code>bridge stop</code>; see every decision with <code>bridge auto</code>.</p>` : ""}${live}${flash}${opts.body}</main>
   ${opts.rail ? html`<aside class="rail" aria-label="Recent activity">${opts.rail}</aside>` : ""}
 </div>
 </body>

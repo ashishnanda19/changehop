@@ -3,7 +3,7 @@ import { parseId } from "../core/changes.js";
 import { openDatabase } from "../core/db.js";
 import { BridgeError } from "../core/errors.js";
 import { resolveLocation } from "../core/location.js";
-import { acceptTerms, cleanRun, listRuns, loadRun, planRun, startRun, type RunPlan, type RunRecord, type RunReport } from "../core/runs.js";
+import { acceptTerms, cleanRun, rememberProgram, listRuns, loadRun, planRun, startRun, type RunPlan, type RunRecord, type RunReport } from "../core/runs.js";
 import { ago } from "../core/words.js";
 import { requirePerson, type CommandIo } from "./commands.js";
 import { formatVerify } from "./verify.js";
@@ -115,6 +115,7 @@ export async function run(io: CommandIo, args: string[]): Promise<number> {
     const changeSeq = changeRaw === undefined ? undefined : parseId(changeRaw, "bridge run", "Run `bridge log` to see the ids.");
     const plan = planRun(db, { root: location.root, env: io.env, adapter: adapter!, changeSeq, timeoutSec, budgetUsd });
     io.out(formatPlan(plan));
+    rememberProgram(db, adapter!.id, plan.program);
     if (plan.firstRun) {
       io.out(`This is the first time bridge would start ${adapter!.displayName} in this project. ${plan.runner.termsNote}\n`);
       if ((await io.ask("Type yes to go on: ")).trim().toLowerCase() !== "yes") {

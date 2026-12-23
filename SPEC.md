@@ -801,3 +801,15 @@ Otherwise the change is **ordinary**: bridge approves it (`auto_approved = 1`), 
 - `auto_decisions`;
 - `changes.auto_approved`;
 - `agent_runs.pid`.
+
+### C as built (differences from the plan above)
+- **"Came from a run bridge started" covers any run, manual or automatic.** It covers any publish from a worktree under `~/.bridge/worktrees`, or from the worktree of any recorded run. A change made inside a run always waits for the person.
+- **More "cannot be verified" cases:** no git commit, and no receiving agent that bridge can start now. "Can start" means three things: it has a runner, its CLI is there, and its login passes the check. An approval with nobody to run would be checked by nothing.
+- **The CLI the person confirmed is remembered** (`settings.run_program_<agent>`, a path, never a login). `bridge mode automatic` and `bridge run` save it. bridge uses it before searching PATH, because an agent app may start the MCP server with a shorter PATH. The CLI's own folder goes first on its PATH.
+- **The order of checks in `auto-run`:** each agent is checked once per change (no runner, then the CLI and login check, then the terms, then the hourly limit). Each failed check is logged as `could-not-run`, and that agent still gets the update the usual way.
+- **Notifications in automatic mode are always sent,** even with `bridge notify` off: approved, asked, ran, could not run, stopped. The mode text says so.
+- **A run stopped by `bridge stop` or `bridge undo` keeps that record.** When its process ends, `startRun` sees the run already finished and leaves it alone, with no commit and no verify.
+- **Stopping checks the process first:** a recorded process id is killed only if `ps` shows the expected program (`auto-run`, or the agent's CLI). A reused id is never killed.
+- **`bridge undo`** also clears the approval time of the change and of its drafts. A taken-back approval then never counts as "what the other agents last received".
+- **`bridge auto-run`** is not in the help and works from any shell. It acts only on a change bridge approved automatically, in automatic mode, once per agent, so calling it gains an agent nothing.
+- **The dashboard** shows a line on every page while automatic mode is on.

@@ -7,9 +7,9 @@
  */
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { accessSync, constants, existsSync, mkdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, join, relative } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 import type { AgentAdapter, AgentRunner } from "../adapters/types.js";
 import { formatUpdates } from "../mcp/format.js";
 import { loadChange, type Change } from "./changes.js";
@@ -53,6 +53,8 @@ export interface RunRecord {
 export interface RunPlan {
   adapter: AgentAdapter;
   runner: AgentRunner;
+  /** The CLI's full path. */
+  program: string;
   change: Change;
   /** The update id the agent acknowledges (c1, or c1+c3 when merged). */
   updateId: string;
@@ -167,29 +169,75 @@ function briefFor(text: string, change: Change, updateId: string, from: string, 
   return `${head}\n\n${rules}\n\n${body}`;
 }
 
-/** Everything bridge will do, worked out before anything starts. Throws with the reason when it cannot run. */
-export function planRun(db: Db, opts: PlanOptions): RunPlan {
-  const { adapter, root, env } = opts;
+export type Readiness = { ok: true; runner: AgentRunner; program: string; login: string | null } | { ok: false; why: string; fix: string };
+
+const programKey = (agentId: string) => `run_program_${agentId}`;
+
+/**
+ * Remember where the agent's CLI is, as found from the person's terminal:
+ * an agent app may start bridge with a shorter PATH. A path, never a login.
+ */
+export function rememberProgram(db: Db, agentId: string, program: string): void {
+  db.prepare("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(programKey(agentId), program);
+}
+
+function findProgram(name: string, env: Readonly<Record<string, string | undefined>>, db?: Db, agentId?: string): string | null {
+  // The CLI the person confirmed comes first; then the one on PATH.
+  const stored = db && agentId ? (db.prepare("SELECT value FROM settings WHERE key = ?").get(programKey(agentId)) as { value: string } | undefined)?.value : undefined;
+  if (stored) {
+    try {
+      accessSync(stored, constants.X_OK);
+      return stored;
+    } catch {
+      // Moved or removed: look on PATH.
+    }
+  }
+  const found = spawnSync("sh", ["-c", 'command -v "$1"', "sh", name], { env: env as NodeJS.ProcessEnv, encoding: "utf8" });
+  const path = found.status === 0 ? found.stdout.trim() : "";
+  return path.startsWith("/") ? path : null;
+}
+
+/** The agent CLI's environment, with its own folder first on PATH (a CLI that is a Node script finds the Node next to it). */
+export function programEnv(env: Readonly<Record<string, string | undefined>>, program: string): Record<string, string> {
+  const out = childEnv(env);
+  const dir = dirname(program);
+  out.PATH = out.PATH ? `${dir}:${out.PATH}` : dir;
+  return out;
+}
+
+/** Can bridge start this agent's CLI now: does it have a runner, is the program there, is its login one bridge may use? */
+export function runnerReady(adapter: AgentAdapter, env: Readonly<Record<string, string | undefined>>, db?: Db): Readiness {
   const runner = adapter.runner;
   if (!runner) {
-    throw new BridgeError(
-      `bridge cannot start ${adapter.displayName} by itself: there is no checked, allowed way to run its command-line tool non-interactively.`,
-      `Ask ${adapter.displayName} yourself to apply the update (it gets it from get_updates and its hooks).`,
-    );
+    return {
+      ok: false,
+      why: `bridge cannot start ${adapter.displayName} by itself: there is no checked, allowed way to run its command-line tool non-interactively.`,
+      fix: `Ask ${adapter.displayName} yourself to apply the update (it gets it from get_updates and its hooks).`,
+    };
   }
-  const found = spawnSync("sh", ["-c", `command -v ${runner.program}`], { env: env as NodeJS.ProcessEnv, encoding: "utf8" });
-  if (found.status !== 0) {
-    throw new BridgeError(`${adapter.displayName}'s command-line tool \`${runner.program}\` is not on your PATH.`, `Install it and sign in to it once yourself, then run this again.`);
+  const program = findProgram(runner.program, env, db, adapter.id);
+  if (!program) {
+    return { ok: false, why: `${adapter.displayName}'s command-line tool \`${runner.program}\` is not on your PATH.`, fix: "Install it and sign in to it once yourself, then run this again." };
   }
   let login: string | null = null;
   if (runner.auth) {
     const result = runner.auth((args) => {
-      const r = spawnSync(runner.program, args, { env: childEnv(env), encoding: "utf8", timeout: 20_000 });
+      const r = spawnSync(program, args, { env: programEnv(env, program), encoding: "utf8", timeout: 20_000 });
       return { status: r.status, stdout: r.stdout ?? "" };
     });
-    if (!result.ok) throw new BridgeError(result.why ?? `${adapter.displayName} is not signed in in a way bridge may use.`, `Fix the sign-in, then run this again.`);
+    if (!result.ok) return { ok: false, why: result.why ?? `${adapter.displayName} is not signed in in a way bridge may use.`, fix: "Fix the sign-in, then run this again." };
     login = result.kind;
   }
+  return { ok: true, runner, program, login };
+}
+
+/** Everything bridge will do, worked out before anything starts. Throws with the reason when it cannot run. */
+export function planRun(db: Db, opts: PlanOptions): RunPlan {
+  const { adapter, root, env } = opts;
+  const ready = runnerReady(adapter, env, db);
+  if (!ready.ok) throw new BridgeError(ready.why, ready.fix);
+  const runner = ready.runner;
+  const login = ready.login;
 
   const view = readerView(db, adapter.id, true);
   const updates = view.items.filter((i) => i.kind === "update");
@@ -217,7 +265,7 @@ export function planRun(db: Db, opts: PlanOptions): RunPlan {
   const timeoutSec = opts.timeoutSec ?? DEFAULT_RUN_TIMEOUT_SEC;
   const budgetUsd = opts.budgetUsd ?? DEFAULT_RUN_BUDGET_USD;
   const args = runner.args({ brief, worktree, timeoutSec, budgetUsd, outputFile: join(worktree, ".bridge-run-output.txt") });
-  return { adapter, runner, change, updateId: item.id, branch, worktree, startCommit: null, startNote, brief, args, timeoutSec, budgetUsd, login, firstRun: !termsAccepted(db, adapter.id) };
+  return { adapter, runner, program: ready.program, change, updateId: item.id, branch, worktree, startCommit: null, startNote, brief, args, timeoutSec, budgetUsd, login, firstRun: !termsAccepted(db, adapter.id) };
 }
 
 /** The commit the branch starts at: the publish commit, or a commit of exactly the published (dirty) tree on top of it. */
@@ -244,6 +292,8 @@ export interface RunReport {
   verify: VerifyResult | null;
   /** The last lines the agent wrote to stderr, when it failed. */
   stderrTail: string;
+  /** True when `bridge stop` or `bridge undo` stopped it. */
+  stopped?: boolean;
 }
 
 export interface StartOptions {
@@ -276,7 +326,13 @@ export async function startRun(db: Db, plan: RunPlan, opts: StartOptions): Promi
 
   const outputFile = join(plan.worktree, ".bridge-run-output.txt");
   const args = plan.runner.args({ brief: plan.brief, worktree: plan.worktree, timeoutSec: plan.timeoutSec, budgetUsd: plan.budgetUsd, outputFile });
-  const ran = await runProcess(plan.runner.program, args, plan.worktree, childEnv(env), plan.timeoutSec);
+  const ran = await runProcess(plan.program, args, plan.worktree, programEnv(env, plan.program), plan.timeoutSec, (pid) => {
+    // So `bridge stop` can find and stop it.
+    db.prepare("UPDATE agent_runs SET pid = ? WHERE seq = ?").run(pid, seq);
+  });
+  // Stopped meanwhile by `bridge stop` or `bridge undo`, which recorded it: leave the record and the worktree as they are.
+  const after = loadRun(db, seq)!;
+  if (after.finishedAt) return { run: after, agentOk: false, summary: after.summary ?? "", files: [], verify: null, stderrTail: "", stopped: true };
   let outputFileText: string | null = null;
   if (existsSync(outputFile)) {
     outputFileText = readFileSync(outputFile, "utf8");
@@ -329,12 +385,13 @@ interface ProcessResult {
 const OUTPUT_CAP = 4 * 1024 * 1024;
 
 /** Run a program in its own process group; kill the whole group at the time limit. */
-function runProcess(program: string, args: string[], cwd: string, env: Record<string, string>, timeoutSec: number): Promise<ProcessResult> {
+function runProcess(program: string, args: string[], cwd: string, env: Record<string, string>, timeoutSec: number, onSpawn: (pid: number) => void): Promise<ProcessResult> {
   return new Promise((resolve) => {
     let stdout = "";
     let stderr = "";
     let timedOut = false;
     const child = spawn(program, args, { cwd, env, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+    if (child.pid) onSpawn(child.pid);
     child.stdout.on("data", (d: Buffer) => {
       if (stdout.length < OUTPUT_CAP) stdout += d.toString("utf8");
     });

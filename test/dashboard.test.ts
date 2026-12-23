@@ -195,6 +195,16 @@ describe("bridge dashboard: who can use it", () => {
 });
 
 describe("bridge dashboard: reviewing a change", () => {
+  it("says when the project is in automatic mode, and how to stop it", async () => {
+    const { db, browser } = await setup();
+    const b = await browser();
+    expect((await b.get("/")).body).not.toContain("Automatic mode is on");
+    db.prepare("INSERT INTO settings (key, value) VALUES ('mode', 'automatic')").run();
+    const page = (await b.get("/")).body;
+    expect(page).toContain("Automatic mode is on: bridge approves ordinary changes itself and starts the agents that receive them.");
+    expect(page).toContain("<code>bridge stop</code>");
+  });
+
   it("approves: Cursor gets the update, and the page shows the stamp", async () => {
     const { browser, publish, db } = await setup();
     const c = publish();

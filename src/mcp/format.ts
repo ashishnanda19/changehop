@@ -199,10 +199,13 @@ export function formatPublished(result: PublishResult): string {
       `Tell the user: "bridge dropped ${[...result.drafts, c.id].join(", ")}: no net API change."`,
     ].join("\n");
   }
+  const auto = result.auto;
   const lines = [
-    AUTO_APPROVE
-      ? `Published ${c.id}. It was approved automatically, so other agents now see it in get_updates.`
-      : `Published ${c.id}. It is waiting for human approval; other agents see it only after it is approved. Tell the user: "Published ${c.id}; review it with \`bridge pending\`."`,
+    AUTO_APPROVE || auto?.action === "approved"
+      ? `Published ${c.id}. ${auto ? "This project is in automatic mode and the change matched none of its rules, so bridge approved it" : "It was approved automatically"}: other agents now see it in get_updates.${auto ? " bridge is starting the agents it can run on their own branches; it never merges. Tell the user: \"bridge approved " + c.id + " automatically; see \`bridge auto\`.\"" : ""}`
+      : auto
+        ? `Published ${c.id}. This project is in automatic mode, but ${c.id} waits for human approval because it ${auto.reasons.join("; it ")}. Tell the user: "Published ${c.id}; it needs your review (\`bridge pending\`)."`
+        : `Published ${c.id}. It is waiting for human approval; other agents see it only after it is approved. Tell the user: "Published ${c.id}; review it with \`bridge pending\`."`,
     `Recorded: ${where(c)}; ${c.endpoints.length} endpoint${c.endpoints.length === 1 ? "" : "s"}; ${c.items.length ? `${c.items.length} other item${c.items.length === 1 ? "" : "s"}; ` : ""}${c.files.length} file${c.files.length === 1 ? "" : "s"}.`,
   ];
   if (c.gitDirty) lines.push("Some listed files are not committed yet. That is fine; readers are told the commit may not contain them.");

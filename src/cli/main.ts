@@ -34,6 +34,12 @@ Review changes (you, not your agents):
                            and its cost first, and asks. Never merges or pushes
   runs                     Every run bridge started, and how it went
   run --clean <run>        Remove a run's worktree and branch (kept if merged)
+  mode [manual|automatic]  Manual (the default): nothing is sent or run without you.
+                           Automatic: bridge approves ordinary changes and starts the
+                           agents that receive them, but asks you about risky ones
+  auto                     The log of every automatic decision
+  stop                     Back to manual now, and stop every automatic run
+  undo <change>            Take back a change bridge approved automatically
   dashboard [--port N]     The same review in your browser, on this computer only,
                            with history, each agent's activity and your requirements
   accept                   Say the backend code as it is now needs no publishing, so bridge
@@ -303,6 +309,33 @@ export async function main(argv: string[], partial: Io = defaultIo): Promise<num
       case "run": {
         const { run } = await import("./run.js");
         return await run(cmdIo, rest);
+      }
+      case "mode": {
+        const { mode } = await import("./auto.js");
+        await mode(cmdIo, rest);
+        return 0;
+      }
+      case "auto": {
+        noArgs("auto", rest);
+        const { autoLog } = await import("./auto.js");
+        autoLog(cmdIo);
+        return 0;
+      }
+      case "stop": {
+        noArgs("stop", rest);
+        const { stop } = await import("./auto.js");
+        stop(cmdIo);
+        return 0;
+      }
+      case "undo": {
+        const { undo } = await import("./auto.js");
+        await undo(cmdIo, rest);
+        return 0;
+      }
+      case "auto-run": {
+        // Internal: started in the background by an automatic approval.
+        const { autoRunCommand } = await import("./auto.js");
+        return await autoRunCommand(cmdIo, rest);
       }
       case "runs": {
         noArgs("runs", rest);

@@ -85,12 +85,14 @@ export function sendNotification(db: Db, title: string, body: string, env: NodeJ
 const cut = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 
 /** A change is waiting: tell the person, if notifications are on. Never throws: publishing must not fail because of it. */
-export function notifyWaiting(db: Db, change: Change): void {
+export function notifyWaiting(db: Db, change: Change, autoReasons?: string[], env: NodeJS.ProcessEnv | Record<string, string | undefined> = process.env): void {
   try {
-    if (!notifyEnabled(db)) return;
+    // In automatic mode the person is always told when a change waits for them.
+    if (!notifyEnabled(db) && !autoReasons) return;
     const name = listAgents(db).find((a) => a.id === change.fromAgent)?.displayName ?? change.fromAgent;
-    const body = `${change.id} from ${name}${isBreaking(change) ? " (breaking)" : ""}: ${cut(change.summary, 120)} Review it with bridge pending or the dashboard.`;
-    sendNotification(db, "bridge: a change is waiting", body);
+    const why = autoReasons?.length ? ` Automatic mode did not approve it: it ${autoReasons[0]}.` : "";
+    const body = `${change.id} from ${name}${isBreaking(change) ? " (breaking)" : ""}: ${cut(change.summary, 120)}${cut(why, 160)} Review it with bridge pending or the dashboard.`;
+    sendNotification(db, "bridge: a change is waiting", body, env);
   } catch {
     // The result is recorded when the notifier ran; anything else must not break the publish.
   }

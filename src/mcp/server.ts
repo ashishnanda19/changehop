@@ -3,6 +3,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult, type Tool } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { listAgents, markSeen, resolveAgent, type AgentRecord } from "../core/agents.js";
+import { decideAutomatically } from "../core/auto.js";
 import { publishChange, publishInputSchema } from "../core/changes.js";
 import { ackUpdate, getDetails, getUpdates } from "../core/updates.js";
 import { openDatabase, type Db } from "../core/db.js";
@@ -112,7 +113,16 @@ export const TOOLS: ToolDef[] = [
     },
     run: (ctx, args) =>
       formatPublished(
-        publishChange({ db: ctx.db, agentId: ctx.agent.id, worktree: ctx.location.worktree, root: ctx.location.root }, args),
+        publishChange(
+          {
+            db: ctx.db,
+            agentId: ctx.agent.id,
+            worktree: ctx.location.worktree,
+            root: ctx.location.root,
+            decide: (change) => decideAutomatically(ctx.db, change, { root: ctx.location.root, worktree: ctx.location.worktree, env: process.env }),
+          },
+          args,
+        ),
       ),
   },
   {

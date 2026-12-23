@@ -336,6 +336,21 @@ export const MIGRATIONS: readonly string[] = [
      cleaned_at    TEXT
    ) STRICT;
    CREATE INDEX agent_runs_by_change ON agent_runs (change_seq, agent_id);`,
+  // 18: automatic mode (Phase 6 C): the log of every automatic decision,
+  // which changes bridge approved by itself, and each run's process group.
+  `CREATE TABLE auto_decisions (
+     id          INTEGER PRIMARY KEY,
+     at          TEXT NOT NULL,
+     change_seq  INTEGER REFERENCES changes (seq),
+     run_seq     INTEGER REFERENCES agent_runs (seq),
+     agent_id    TEXT,
+     action      TEXT NOT NULL CHECK (action IN ('approved', 'asked', 'ran', 'could-not-run', 'stopped', 'undone', 'mode')),
+     reason      TEXT NOT NULL,
+     detail      TEXT
+   ) STRICT;
+   CREATE INDEX auto_decisions_by_change ON auto_decisions (change_seq, id);
+   ALTER TABLE changes ADD COLUMN auto_approved INTEGER NOT NULL DEFAULT 0;
+   ALTER TABLE agent_runs ADD COLUMN pid INTEGER;`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

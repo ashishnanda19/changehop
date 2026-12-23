@@ -11,6 +11,7 @@
  * the CLI's checks, this keeps honest agents and other sites out; it is not
  * a boundary against a hostile program running as you (see README).
  */
+import { getMode } from "../core/auto.js";
 import { checkoutChanges, recordRequest, workView } from "../core/work.js";
 import { approvalKey, unlock, untrustedApprovals, type Signer } from "../core/approval.js";
 import { findUnpublished, findUnpublishedAll } from "../core/unpublished.js";
@@ -187,6 +188,7 @@ export function startDashboard(opts: DashboardOptions): Promise<Dashboard> {
       flash,
       now: clock(),
       passphrase: approvalKey(db) !== null,
+      automatic: getMode(db) === "automatic",
     };
   }
 

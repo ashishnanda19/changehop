@@ -2,3 +2,4 @@ node_modules/
 dist/
 .bridge/
 *.log
+.DS_Store

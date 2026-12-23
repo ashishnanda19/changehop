@@ -621,6 +621,20 @@ export interface PublishContext {
   agentId: string;
   worktree: string;
   root: string;
+  /**
+   * Automatic mode (auto.ts), given by the MCP server: decide a pending
+   * change right after it is stored. Returns null in manual mode.
+   */
+  decide?: (change: Change) => AutoOutcome | null;
+}
+
+/** What automatic mode did with a published change. */
+export interface AutoOutcome {
+  action: "approved" | "asked";
+  /** Why it waits for the person (asked), in words that follow "because it". */
+  reasons: string[];
+  /** Changes the automatic approval replaced. */
+  superseded: string[];
 }
 
 export interface PublishResult {
@@ -630,6 +644,8 @@ export interface PublishResult {
   drafts: string[];
   /** Set when bridge dropped the change: with its drafts it ended where the other agents already are. */
   dropped: { since: string | null } | null;
+  /** Set in automatic mode. */
+  auto?: AutoOutcome;
 }
 
 /** reverts must name this agent's own earlier changes that were not rejected. */
@@ -684,8 +700,14 @@ function checkLanes(ctx: PublishContext, branch: string, listed: string[], git: 
 
 export function publishChange(ctx: PublishContext, raw: unknown): PublishResult {
   const result = publishOnly(ctx, raw);
-  if (!result.dropped && result.change.status === "pending") notifyWaiting(ctx.db, result.change);
-  return result;
+  if (result.dropped || result.change.status !== "pending") return result;
+  const auto = ctx.decide?.(result.change) ?? null;
+  if (!auto) {
+    notifyWaiting(ctx.db, result.change);
+    return result;
+  }
+  // Automatic mode tells the person itself, whether it approved the change or it waits.
+  return { ...result, change: loadChange(ctx.db, result.change.seq)!, superseded: [...result.superseded, ...auto.superseded], auto };
 }
 
 function publishOnly(ctx: PublishContext, raw: unknown): PublishResult {
@@ -923,7 +945,8 @@ export function requirePending(db: Db, seq: number, action: "approved" | "reject
   return change;
 }
 
-function approveWithin(db: Db, seq: number, signer?: Signer): string[] {
+/** approveChange inside a transaction the caller holds. */
+export function approveWithin(db: Db, seq: number, signer?: Signer): string[] {
   const change = requirePending(db, seq, "approved");
   if (!signer && approvalKey(db)) {
     throw new BridgeError("An approval passphrase is set, so an approval needs it.", "Approve with `bridge approve` in your terminal, or from the dashboard, and give the passphrase when asked.");
