@@ -235,3 +235,80 @@ Fixes made after the measurement (DECISIONS #106, #107):
 - The reader's view loads only related approved changes, in bulk. At 10,000 changes `get_updates` takes 8 ms for an up-to-date agent and 0.15 s for one that joined late.
 - An endpoint is identified by its method and normalised path, so `/users/:id`, `/users/{id}` and `/users/:userId/` are one endpoint.
 
+
+## PHASE 1: NO SILENT MISSES (2026-12-23)
+
+From ROADMAP.md. bridge must never stay quiet, or say all is well, about something it did not check. Done when: in the demo, renaming `name` to `fullName` without publishing, and renaming a route without publishing, both produce clear warnings and a non-zero exit from `bridge check`.
+
+### Reading the backend (items 2 and 5)
+- **What it reads:** backend files are parsed with `@babel/parser`, and routes are found from the syntax tree, so a route written across several lines counts. The forms it reads:
+  - `x.get("/path", ...)` and the other methods;
+  - `x.route("/path").get(...)`;
+  - Fastify's `x.route({ method, url })`;
+  - routers mounted with a prefix: Express and Koa `use("/prefix", router)`, Hono `route("/prefix", app)` and Fastify `register(plugin, { prefix })`. This includes routers imported from another file and functions that are handed the app;
+  - Next.js file routes: `app/**/route.(js|ts)` exporting `GET`, `POST` and so on, and `pages/api/**`.
+- **Response shapes from the code:** for each route, bridge works out the request and response shape from the code itself. It follows the handler through:
+  - `res.json(...)`, `res.send(...)`, `reply.send(...)` and returned values, `c.json(...)`, `ctx.body = ...`, and `NextResponse.json(...)`/`Response.json(...)`;
+  - variables, functions and object methods, including in imported files. Example: `res.json(store.listUsers())` reads the user objects in `store.js`.
+  - Only success responses (2xx or no status) make the response shape. Request fields are the ones the handler reads from the body.
+- **Where it stops:** at values it cannot follow, such as a database library, an unknown function or a spread of something unknown. Such a route's shape is "could not verify", with the reason.
+- **What it cannot read is listed:**
+  - backend files with no routes it can read;
+  - routes whose path is computed;
+  - routers that are never mounted where bridge can see;
+  - Next.js API routes that handle every method in one function.
+
+### Unpublished changes (item 1)
+- **API snapshots:** bridge records what the API looked like in the code at three moments:
+  - at `bridge init`;
+  - at each publish, for the endpoints that change lists;
+  - when you run `bridge accept`, which says "these differences are fine, nothing needs publishing". Only a person at a terminal can run it.
+- **The comparison:** an endpoint has an unpublished change when its route, response fields or request fields in the code now differ from the newest snapshot that covers it. Rejected changes don't cover anything. Each worktree is compared with snapshots from its own branch, or from the newest snapshot whose commit is in its history.
+- **What is reported:**
+  - a route that was added;
+  - a route that was removed or renamed;
+  - fields added or removed in a response or request;
+  - "could not tell": a backend file changed that feeds a route whose shape bridge cannot read, or a changed backend file whose effect bridge cannot follow.
+  - With no snapshot for a branch yet, bridge takes one and says that changes made before then were not seen.
+- **Where it shows:**
+  - `bridge pending`, `bridge log` and the dashboard show it for every worktree of the repository.
+  - `bridge check` shows it for its own worktree.
+  - Nothing needs to be published first.
+
+### `bridge check` (items 2 and 3)
+- **Field names:** checked against the shapes read from the backend code, and against the newest approved change. Problems from the code say "the backend code does not send it"; problems from the approved change say what they do today.
+- **Could not verify:** a call whose endpoint's shape could not be read from the code, and that has no approved shape either, is listed under "Could not verify" with the reason.
+- **Exit codes:**
+  - `0` only when everything was verified and nothing is wrong;
+  - `1` when there are problems or unpublished changes;
+  - `2` when there are no problems but something could not be verified.
+
+### Stop hooks (item 4)
+- **What `bridge init` installs:** a hook that runs when the agent is about to stop. It is checked against each agent's docs (DECISIONS):
+  - Claude Code: `Stop` in `.claude/settings.local.json`;
+  - Cursor: `stop` in `.cursor/hooks.json`;
+  - Antigravity: `Stop` in `.agents/hooks.json`.
+- **What the hook does:** it runs `bridge hook stop --agent <id>`. When the agent's worktree has unpublished API changes, or backend changes bridge could not judge, it asks the agent once to publish them, or to tell the user why not.
+- **No loops:** it asks again only when the unpublished changes are different. It never asks while the agent is already continuing because of a hook (`stop_hook_active`, `continuationActive`, `loop_count`).
+- **Existing hooks are kept.** bridge adds or replaces only its own entry.
+
+### Approved but not picked up (item 6)
+`bridge pending`, `bridge log` and the dashboard list, per agent, the approved updates it has not acknowledged, with how long ago each was approved. An agent that has never connected is shown as such.
+
+### Pending changes stay with the person (item 7)
+- **What an agent's shell can see:** in a shell that is an agent's, or that has no terminal on its input, the CLI shows no content of pending changes: not their summary, endpoints, shapes or files.
+  - This covers `bridge pending`, `bridge show` and `bridge log`.
+  - It still shows how many are waiting, and says why the rest is hidden.
+- The dashboard already refuses to start in such a shell.
+
+### Approval passphrase (item 8)
+- **Setting it:** optional. `bridge passphrase set`, run by a person at a terminal, derives an Ed25519 key from the passphrase with scrypt. It stores only the public key and the salt.
+- **What it changes:** when it is set:
+  - `bridge approve` and the dashboard ask for the passphrase and sign each approval. The signature covers the change's id, content and approval time.
+  - Only changes with a valid signature reach other agents or count as the contract.
+  - An approval written straight into the database, or a change edited after approval, is not delivered. `bridge pending` and the dashboard warn about it.
+- **When it is first set:** changes that are already approved are signed then, after you confirm.
+- **Limits:** the README states what this does not protect against.
+
+### Audit (item 9)
+Every place that was quiet or said "all is well" without checking is listed in DECISIONS.md and fixed.
