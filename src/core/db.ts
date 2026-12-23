@@ -293,6 +293,27 @@ export const MIGRATIONS: readonly string[] = [
      delivered_at TEXT NOT NULL,
      PRIMARY KEY (agent_id, change_seq, delivered_at)
    ) STRICT;`,
+  // 16: the person's own test, build and type-check commands, and each \`bridge verify\` run (Phase 6).
+  `CREATE TABLE project_commands (
+     kind         TEXT NOT NULL CHECK (kind IN ('test', 'build', 'typecheck')),
+     folder       TEXT NOT NULL,
+     command      TEXT NOT NULL,
+     timeout_sec  INTEGER NOT NULL,
+     confirmed_at TEXT NOT NULL,
+     PRIMARY KEY (kind, folder)
+   ) STRICT;
+   CREATE TABLE verify_runs (
+     id          INTEGER PRIMARY KEY,
+     worktree    TEXT NOT NULL,
+     branch      TEXT NOT NULL,
+     git_commit  TEXT,
+     tree        TEXT,
+     started_at  TEXT NOT NULL,
+     finished_at TEXT NOT NULL,
+     ok          INTEGER NOT NULL,
+     results     TEXT NOT NULL
+   ) STRICT;
+   CREATE INDEX verify_runs_by_tree ON verify_runs (tree, id);`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

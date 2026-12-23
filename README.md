@@ -376,6 +376,30 @@ Limit: Claude Code marks its shell (`CLAUDECODE=1`), and its shell tool gives co
 
 The dashboard has the same report on its **Check** page. On each waiting change it also warns which frontend lines approving the change would break.
 
+## Any language: your own commands
+
+bridge reads JavaScript and TypeScript: routes, shapes and calls. For any other language it relies on git and on your own commands, and it tells you what it could not verify instead of guessing.
+
+**Changed code bridge cannot read.** When a file in another language changes, and it looks like API code (route patterns from common frameworks, or a folder named `api`, `routes`, `controllers`, `handlers`, `models`, `schemas`, `serializers`, `dto` or `migrations`), bridge treats it like an unpublished backend change. The stop hook asks the agent once, and `bridge pending`, `bridge check` and the dashboard show it: "backend/app.py changed (Python). bridge cannot read Python, so it cannot tell whether the API changed." A publish covers it, as does `bridge accept`. Test files are left out.
+
+**Your commands.** Tell bridge how to test, build and type-check your project. It runs only the commands you confirm:
+
+```sh
+bridge commands detect                      # suggests commands from package.json, pyproject.toml, go.mod, Cargo.toml, Makefile…; asks y/N for each
+bridge commands set test "python3 -m pytest" --in backend --timeout 300
+bridge commands                             # list them
+bridge commands remove test --in backend
+```
+
+A command runs in its folder (`--in`), or at the top of the repository by default, and covers the files under that folder. Only you can set, detect or remove commands, so an agent's shell is refused. Commands are kept in bridge's database, not in a file an agent could edit, and a command that contains a secret is refused.
+
+**`bridge verify`** runs your commands, one after another, each with its time limit (600 s by default). It shows what passed and what failed, with the last lines of output. Then it lists the files changed on this branch that no command covers: "frontend/app.dart: no command runs in frontend/, so bridge could not verify it." Exit codes:
+- **0**: all passed and covered;
+- **1**: something failed;
+- **2**: nothing failed, but not everything could be verified.
+
+Each run is recorded with secrets removed from its output. On a pending change with code bridge cannot read, `bridge pending` then says "Your commands on this code: test in backend/ passed (2 minutes ago)", or that they have not run on that code yet, or that no command covers it.
+
 ## Lanes
 
 Give each agent its own folders in `bridge.config.json` at the top of the repository:

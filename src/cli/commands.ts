@@ -21,9 +21,11 @@ import { openDatabase, type Db } from "../core/db.js";
 import { BridgeError } from "../core/errors.js";
 import { resolveLocation } from "../core/location.js";
 import { checkExitCode, runCheck } from "../core/contract/check.js";
+import { coverageOf, verifyNoteFor } from "../core/projectcmds.js";
+import { unreadCodeFiles } from "../core/languages.js";
 import { loadLanes, uncommittedByWorktree } from "../core/lanes.js";
 import { andList } from "../core/words.js";
-import { formatCheck, formatLanes, formatLog, formatPending, formatPendingOne, formatNotPickedUp, formatShow, formatUnpublished, formatUntrusted, localTime, makeStyle, namesFrom, type Style } from "./format.js";
+import { formatCheck, formatLanes, formatLog, formatPending, formatPendingOne, formatNotPickedUp, formatShow, formatUnpublished, formatUntrusted, localTime, makeStyle, namesFrom, unreadLine, type Style } from "./format.js";
 import { findUnpublished, findUnpublishedAll, takeSnapshot } from "../core/unpublished.js";
 import { notPickedUp } from "../core/updates.js";
 import { approvalKey, approvedCount, MIN_PASSPHRASE, removePassphrase, setPassphrase, signChange, unlock, untrustedApprovals, type Untrusted } from "../core/approval.js";
@@ -108,12 +110,13 @@ export function personCanSee(io: CommandIo): boolean {
 
 const HIDDEN_WHY = "because this looks like a coding agent's shell, or it has no terminal on its input. Pending changes are for the person who approves them";
 
-function pendingContext(db: Db) {
+function pendingContext(db: Db, root: string) {
   const pending = listPending(db);
   const replaces = new Map(pending.map((c) => [c.seq, wouldSupersede(db, c)]));
   const drafts = new Map(pending.map((c) => [c.seq, draftsOf(db, c.seq)]));
   const net = new Map(pending.map((c) => [c.seq, netEndpoints(db, c)]));
-  return { pending, ctx: { replaces, drafts, net, names: namesFrom(listAgents(db)) } };
+  const verified = new Map(pending.map((c) => [c.seq, verifyNoteFor(db, root, [...draftsOf(db, c.seq), c].flatMap((m) => m.files), c.gitSnapshot)]));
+  return { pending, ctx: { replaces, drafts, net, names: namesFrom(listAgents(db)), verified } };
 }
 
 export function pending(io: CommandIo): void {
@@ -136,7 +139,7 @@ export function pending(io: CommandIo): void {
       );
       return;
     }
-    const { pending: changes, ctx } = pendingContext(db);
+    const { pending: changes, ctx } = pendingContext(db, root);
     const lanesError = loadLanes(root, inAdapterOrder(listAgents(db).map((a) => a.id))).error;
     io.out(formatPending(changes, { ...ctx, lanesError }, s));
   });
@@ -268,7 +271,7 @@ export async function approve(io: CommandIo, args: string[]): Promise<void> {
       return;
     }
     const change = requirePending(db, seq, "approved");
-    const { ctx } = pendingContext(db);
+    const { ctx } = pendingContext(db, resolveLocation(io.cwd, io.env).root);
     io.out(formatPendingOne(change, ctx, s) + "\n\n");
     const answer = await io.ask(`Approve ${change.id} and send it to ${otherAgents(db, change, s)}? [y/N] `);
     if (!yes(answer)) {
@@ -405,8 +408,10 @@ export function check(io: CommandIo, options: CheckCommandOptions): number {
     const lanes = loadLanes(location.root, inAdapterOrder(listAgents(db).map((a) => a.id))).config;
     const report = runCheck(db, location.worktree, { ...options, lanes });
     io.out(formatCheck(report, s));
+    const unread = coverageOf(db, unreadCodeFiles(location.worktree));
+    if (unread) io.out(unreadLine(unread) + "\n");
     const changed = unpublished.items.some((i) => i.kind !== "unknown");
-    const unsure = unpublished.error !== null || unpublished.items.some((i) => i.kind === "unknown");
+    const unsure = unpublished.error !== null || unpublished.items.some((i) => i.kind === "unknown") || (unread?.uncoveredFolders.length ?? 0) > 0;
     const code = Math.max(checkExitCode(report), changed ? 1 : unsure ? 2 : 0) as 0 | 1 | 2;
     const why = code === 1 ? (report.problems.length ? "problems" : "backend changes that were not published") : code === 2 ? "something could not be verified" : "everything verified, no problems";
     io.out(s.dim(`Exit code: ${code} (${why}).`) + "\n");

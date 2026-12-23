@@ -670,3 +670,11 @@ After an approved change, bridge starts the affected agent's official CLI in non
 
 ### C. Manual and automatic modes (to be detailed before building)
 Manual is the default. Automatic mode approves ordinary changes by rules in code, and still asks about risky ones. It limits runs and time, logs every decision, and has a stop command and an undo. It never merges into the main branch.
+
+### A as built (differences from the plan above)
+- **Python commands use `python3`** (`python3 -m pytest`), because macOS has no `python` outside a virtual environment.
+- **A command with a secret is refused** by `bridge commands set`, because commands are stored in the database.
+- **`bridge commands detect` in an agent's shell, or where nobody can answer,** prints each suggestion as the `bridge commands set …` line for the person to type, and saves nothing.
+- **Coverage in `pending` counts test files too.** They are code bridge cannot read, so whether a command covers them still matters.
+- **`bridge check`** exits with 2 when code bridge cannot read is not covered by any command.
+- **A command that runs past its time limit** is killed with SIGKILL. Processes it started in the background may outlive it.

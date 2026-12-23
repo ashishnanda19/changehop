@@ -18,6 +18,7 @@ import type { Db } from "./db.js";
 import { now } from "./db.js";
 import { isAncestor } from "./diffcheck.js";
 import { currentBranch, currentCommit, tryGit } from "./git.js";
+import { languageOf, languagesOf, otherCodeHashes } from "./languages.js";
 import { routeKey } from "./routes.js";
 import { describeDiffPlain, diffShapes } from "./shapes.js";
 
@@ -37,6 +38,11 @@ export interface CodeApi {
   /** Backend file to a hash of its text. */
   files: Record<string, string>;
   unread: Unread[];
+  /**
+   * API-looking code files in languages bridge cannot read, to a hash of
+   * their text. Missing in snapshots taken before Phase 6.
+   */
+  other?: Record<string, string>;
 }
 
 export type SnapshotReason = "init" | "publish" | "accept" | "first-look";
@@ -77,7 +83,7 @@ export function codeApi(worktree: string): CodeApi {
   for (const e of api.endpoints) {
     endpoints[routeKey(e.method, e.path)] = { method: e.method, path: e.path, file: e.file, line: e.line, response: e.response, request: e.request, why: e.why, deps: e.deps };
   }
-  return { endpoints, files: Object.fromEntries(texts.map((t) => [t.file, hash(t.text)])), unread: api.unread };
+  return { endpoints, files: Object.fromEntries(texts.map((t) => [t.file, hash(t.text)])), unread: api.unread, other: otherCodeHashes(worktree) };
 }
 
 /** Record the API as the code has it now. Returns true, or why the code could not be read. */
@@ -230,7 +236,35 @@ export function findUnpublished(db: Db, root: string, worktree: string): Worktre
     }
   }
   items.sort((a, b) => a.endpoint.replace(/^[A-Z]+ /, "").localeCompare(b.endpoint.replace(/^[A-Z]+ /, "")) || a.endpoint.localeCompare(b.endpoint));
+  items.push(...otherLanguageItems(full, later, api));
   return { worktree, branch, items, unreadable, base: baseLabel(full), note: null, error: null };
+}
+
+const NAMED_FILES = 10;
+
+/**
+ * Code in languages bridge cannot read that changed since the snapshot: it
+ * cannot tell whether the API changed, so it says so. A later publish with
+ * the same text covers a file. Old snapshots have no hashes: nothing to say.
+ */
+function otherLanguageItems(full: { data: CodeApi }, later: Array<{ data: CodeApi }>, api: CodeApi): UnpublishedItem[] {
+  const before = full.data.other;
+  if (!before) return [];
+  const nowHashes = api.other ?? {};
+  const changed = [...new Set([...Object.keys(before), ...Object.keys(nowHashes)])]
+    .filter((f) => before[f] !== nowHashes[f])
+    .filter((f) => !later.some((s) => s.data.other?.[f] !== undefined && s.data.other[f] === nowHashes[f]))
+    .sort();
+  const items: UnpublishedItem[] = changed.slice(0, NAMED_FILES).map((file) => {
+    const language = languageOf(file)!;
+    const what = nowHashes[file] === undefined ? "was deleted" : "changed";
+    return { kind: "unknown", endpoint: file, message: `${file} ${what} (${language}). bridge cannot read ${language}, so it cannot tell whether the API changed. If it did, publish it; if not, run \`bridge accept\`.` };
+  });
+  const rest = changed.slice(NAMED_FILES);
+  if (rest.length) {
+    items.push({ kind: "unknown", endpoint: "", message: `${rest.length} more ${rest.length === 1 ? "file" : "files"} in languages bridge cannot read changed (${languagesOf(rest)}). Run \`git status\` to see them.` });
+  }
+  return items;
 }
 
 function unreadableOf(api: CodeApi): string[] {

@@ -7,6 +7,7 @@ import { isBreaking, type Change, type NetEndpoint } from "../core/changes.js";
 import type { ContractReport, LaneSort } from "../core/contract/check.js";
 import type { WorktreeUnpublished } from "../core/unpublished.js";
 import type { NotPickedUp } from "../core/updates.js";
+import { commandLabel, folderText, type CodeCoverage, type VerifyNote } from "../core/projectcmds.js";
 import { LIMITS_NOTE } from "../core/contract/check.js";
 import { lanesExample, LANES_FILE, type LoadedLanes, type WorktreeEdits } from "../core/lanes.js";
 import { describeDiff, describeDiffPlain, diffShapes, isEmptyDiff, type ShapeDiff } from "../core/shapes.js";
@@ -77,6 +78,41 @@ export interface PendingContext {
   now?: number;
   /** bridge.config.json is broken: lanes are not being checked. */
   lanesError?: string | null;
+  /** For changes with files bridge cannot read: the person's commands on that code. */
+  verified?: Map<number, VerifyNote | null>;
+}
+
+/** `bridge check`: the code bridge did not read, and what covers it. */
+export function unreadLine(c: CodeCoverage): string {
+  const n = c.files.length;
+  const top = [...new Set(c.files.map((f) => (f.includes("/") ? `${f.split("/")[0]}/` : "the top folder")))].sort();
+  const what = c.languages.includes(" and ") ? `${n} files in ${c.languages}` : `${n} ${c.languages} ${n === 1 ? "file" : "files"}`;
+  const it = n === 1 ? "it" : "them";
+  const parts = [`bridge reads JavaScript and TypeScript only. Not read: ${what} (${top.join(", ")}).`];
+  if (c.covering.length) parts.push(`Your commands cover ${c.uncoveredFolders.length ? "some of them" : it}: ${c.covering.map(commandLabel).join(", ")}. Run \`bridge verify\` to run them.`);
+  if (c.uncoveredFolders.length) parts.push(`No command covers ${c.uncoveredFolders.map(folderText).join(", ")}, so bridge could not verify ${it}.`);
+  return parts.join(" ");
+}
+
+/** One line on code bridge cannot read: what covers it, and whether it ran on this code. */
+export function verifyLine(note: VerifyNote, now?: number): string {
+  const { coverage, run } = note;
+  const shown = coverage.files.slice(0, 3).join(", ") + (coverage.files.length > 3 ? `, and ${coverage.files.length - 3} more` : "");
+  const parts = [`bridge cannot read ${coverage.languages} (${shown}).`];
+  if (coverage.uncoveredFolders.length) {
+    parts.push(`No command covers ${coverage.uncoveredFolders.map(folderText).join(", ")}, so bridge could not verify ${coverage.files.length === 1 ? "it" : "them"}.`);
+  }
+  if (coverage.covering.length) {
+    if (!run) parts.push("Your commands have not run on this code yet: run `bridge verify`.");
+    else {
+      const said = coverage.covering.map((c) => {
+        const r = run.results.find((x) => x.kind === c.kind && x.folder === c.folder);
+        return `${commandLabel(c)} ${!r ? "did not run" : r.ok ? "passed" : r.timedOut ? "ran out of time" : "failed"}`;
+      });
+      parts.push(`Your commands on this code: ${said.join(", ")} (${ago(run.finishedAt, now)}).`);
+    }
+  }
+  return parts.join(" ");
 }
 
 /**
@@ -156,6 +192,8 @@ export function formatPendingOne(c: Change, ctx: PendingContext, s: Style): stri
     }
   }
   lines.push(`  ${s.bold("Files:")} ${[...new Set([...drafts, c].flatMap((m) => m.files))].sort().join(", ")}`);
+  const note = ctx.verified?.get(c.seq);
+  if (note) lines.push(`  ${s.bold("Your commands:")} ${verifyLine(note, ctx.now)}`);
   const skills = [...new Set([...drafts, c].flatMap((m) => m.skillsUsed))].sort();
   if (skills.length) lines.push(`  ${s.bold("Skills used:")} ${skills.join(", ")}`);
   lines.push(s.dim(`  Details: bridge show ${c.id}   Approve: bridge approve ${c.id}   Reject: bridge reject ${c.id} "why"`));

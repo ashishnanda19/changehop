@@ -22,6 +22,12 @@ Review changes (you, not your agents):
   check [--frontend DIR] [--backend DIR]
                            Do the frontend's API calls match the backend? Wrong paths,
                            methods and field names, with file and line
+  commands [detect|set|remove]
+                           Your own test, build and type-check commands: bridge suggests
+                           them, runs only those you confirm. set <kind> "<command>"
+                           [--in <folder>] [--timeout <seconds>]
+  verify [--only <kind>]   Run your commands and say which changed files they do not
+                           cover ("could not verify"). Exit 0, 1 (failed) or 2 (not all verified)
   dashboard [--port N]     The same review in your browser, on this computer only,
                            with history, each agent's activity and your requirements
   accept                   Say the backend code as it is now needs no publishing, so bridge
@@ -278,6 +284,15 @@ export async function main(argv: string[], partial: Io = defaultIo): Promise<num
         if (adapters?.length === 0) throw new BridgeError("`--agents` needs at least one agent id.", `For example: bridge init --agents ${ADAPTERS.map((a) => a.id).join(",")}`);
         io.out(formatInit(init({ cwd: io.cwd, env: io.env, ...(adapters ? { adapters } : {}) })));
         return 0;
+      }
+      case "commands": {
+        const { commands: projectCommands } = await import("./verify.js");
+        await projectCommands(cmdIo, rest);
+        return 0;
+      }
+      case "verify": {
+        const { verify } = await import("./verify.js");
+        return verify(cmdIo, rest);
       }
       case "connect": {
         const { positionals, values } = parse(rest, { name: { type: "string" }, "no-rules": { type: "boolean" } });
