@@ -2,7 +2,6 @@
   "name": "changehop",
   "version": "0.1.0",
   "description": "Short, human-approved updates between the coding agents working on one repo (Claude Code, Cursor, Antigravity, Codex), over MCP.",
-  "private": true,
   "license": "MIT",
   "keywords": [
     "mcp",
