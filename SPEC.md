@@ -613,3 +613,60 @@ None.
 - **`bridge connect` works in a fresh repository.** It does what `bridge init` does when no agent is listed: it creates the database, ignores `.bridge/` in git and takes the first API snapshot. Then it registers the agent.
 - **Hook errors:** a failing hook exits with code 1 and explains on stderr. Claude Code, Cursor and Antigravity treat that as no answer. Codex's docs do not say what a non-zero exit does for most events. ADAPTERS.md says so, and asks anyone adding an agent to check this.
 - **Printed help:** `init` lists "claude-code, cursor, antigravity; codex (untested) only when listed".
+
+## PHASE 6: ANY LANGUAGE, AND AGENTS THAT RUN BY THEMSELVES (2026-12-23)
+
+Three parts, built in order. Each starts only once the one before passes. B and C get their full spec before they are built, once A passes.
+
+### A. Any language
+
+**What bridge reads.** bridge reads JavaScript and TypeScript (routes, shapes, calls). For every other language it relies on git and on the person's own commands, and it says so instead of guessing.
+
+**Changed code in languages bridge cannot read.**
+- Snapshots (`init`, `publish`, `accept`, `first-look`) also record a hash of each "API-looking" code file in another language. Test files are left out. A file looks like API code when either:
+  - its text has a route or handler pattern: Python `@app.get(` and `@router.post(` (FastAPI and Flask), Django `path(`, Go `HandleFunc(` and `.GET(`, Java and Kotlin `@GetMapping` and `@RequestMapping`, C# `[HttpGet` and `MapGet(`, Ruby `get '/'` in routes, PHP `Route::get(`, Rust `#[get(` and `.route("`, Elixir `get "/"`;
+  - a folder in its path is named `api`, `routes`, `controllers`, `handlers`, `models`, `schemas`, `serializers`, `dto` or `migrations`.
+- `findUnpublished` compares those hashes with the snapshot, in the same way it compares backend files. A file a later publish listed, with the same hash, is covered. The item reads: "backend/app.py changed (Python). bridge cannot read Python, so it cannot tell whether the API changed. If it did, publish it; if not, `bridge accept`."
+  - It then appears wherever unpublished changes do: the stop hook (once per set), `bridge pending`, `bridge check` and the dashboard.
+  - At most 10 files are named; the rest are counted.
+- Snapshots from before this phase have no hashes. Nothing is compared until the next snapshot, so there are no false alarms.
+
+**The person's commands.**
+- **Kinds:** `test`, `build`, `typecheck`, each optionally for one folder (`--in backend`). A command runs in its folder, at the worktree root by default, and **covers** the files under that folder.
+- **`bridge commands`** lists them.
+- **`bridge commands detect`** suggests commands and asks `[y/N]` for each. In a terminal that cannot answer, it only prints them. Only confirmed commands are stored. It looks at the root and each top-level folder:
+  - `package.json` scripts `test`, `build`, `typecheck` / `type-check` / `tsc`, run with the package manager its lockfile names. With a `tsconfig.json` but no such script, it suggests `npx tsc --noEmit`.
+  - Python: `pyproject.toml` / `pytest.ini` / `setup.cfg` / `tox.ini` suggest `python -m pytest`, and a mypy config suggests `mypy .`.
+  - Go: `go.mod` suggests `go test ./...`, `go build ./...` and `go vet ./...`.
+  - Rust: `Cargo.toml` suggests `cargo test`, `cargo build` and `cargo check`.
+  - Ruby: a `Gemfile` with `spec/` suggests `bundle exec rspec`.
+  - Java and Kotlin: Maven suggests `mvn -q test`; Gradle suggests `./gradlew test` and `./gradlew build`.
+  - `Makefile`: the targets `test` and `build`.
+- **`bridge commands set <kind> "<command>" [--in <folder>] [--timeout <seconds>]`** shows the command and asks `[y/N]`. `bridge commands remove <kind> [--in <folder>]` removes one.
+- **Person only:** setting, detecting and removing use `requirePerson`, so an agent's shell is refused. Automatic mode (part C) will run these commands without asking.
+- **Storage:** commands live in the database, not in a repository file, so an agent editing a file cannot change what bridge runs.
+
+**`bridge verify`.**
+- **The run:** each confirmed command, one after another, with `sh -c`, in the current worktree. Each has a time limit (600 s by default).
+- **For each command:** passed or failed (exit code, or "stopped after 600 s"), its time, and on failure the last 30 lines of output.
+- **Coverage:** the files changed on this branch are listed. On a branch other than the main one, that means since the merge base with it; on the main branch, uncommitted changes. A changed file under no command's folder is reported as **"could not verify"**: "frontend/app.dart: no command runs in frontend/, so bridge could not verify it."
+- **Exit code:** 0 when everything passed and is covered, 1 when a command failed, 2 when nothing failed but something could not be verified (no commands, or files not covered).
+- **The record:** each run is stored in `verify_runs`, with the worktree, branch, commit, worktree tree, time and per-command results. The output tail is stored with secrets removed (`redactSecrets`).
+- Any shell may run it, agents included, because it runs only confirmed commands.
+
+**Where it shows.**
+- **`bridge pending` and `bridge show`:** for a change whose files include a language bridge cannot read, one line:
+  - "Your commands on this code: test (backend/) passed 2 min ago", when the latest run matches the change's tree;
+  - or "not run on this code yet: run `bridge verify`";
+  - or "no command covers backend/: could not verify".
+- **`bridge check`:** "bridge reads JavaScript and TypeScript only. Not read: 12 Python files in backend/." This is followed by which commands cover them, or "could not verify".
+
+**Storage.** Migration 16:
+- `project_commands (kind, folder, command, timeout_sec, confirmed_at, PRIMARY KEY (kind, folder))`;
+- `verify_runs (id, worktree, branch, git_commit, tree, started_at, finished_at, ok, results)`.
+
+### B. Run the other agent (to be detailed before building)
+After an approved change, bridge starts the affected agent's official CLI in non-interactive mode. The agent gets a short brief, on its own branch and worktree. bridge then runs the person's commands and reports. Each vendor's docs and terms are checked first, and the person sees the cost before the first run.
+
+### C. Manual and automatic modes (to be detailed before building)
+Manual is the default. Automatic mode approves ordinary changes by rules in code, and still asks about risky ones. It limits runs and time, logs every decision, and has a stop command and an undo. It never merges into the main branch.
