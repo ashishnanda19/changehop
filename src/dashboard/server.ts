@@ -186,8 +186,9 @@ export function startDashboard(opts: DashboardOptions): Promise<Dashboard> {
   function skillsInfo() {
     try {
       return { onDisk: skillsOnDisk(db, opts.worktree, skillDirs(model.agentIds(db))), used: skillsUsed(db) };
-    } catch {
-      return undefined; // a page must never fail because a skill folder is odd
+    } catch (e) {
+      // A page must never fail because a skill folder is odd, but it says so.
+      return { onDisk: new Map(), used: new Map(), error: (e as Error).message.split("\n")[0]! };
     }
   }
 

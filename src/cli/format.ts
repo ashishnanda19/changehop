@@ -224,8 +224,8 @@ export function formatShow(c: Change, ctx: ShowContext, s: Style): string {
 }
 
 /** `hidePending`: the shell may be an agent's, so pending changes show only their id and time. */
-export function formatLog(changes: Change[], names: Names, s: Style, hidePending = false): string {
-  if (changes.length === 0) return "No changes match.\n";
+export function formatLog(changes: Change[], names: Names, s: Style, hidePending = false, filtered = false): string {
+  if (changes.length === 0) return filtered ? "No changes match.\n" : "No changes yet. When an agent publishes an API change, it appears here.\n";
   const colour: Record<Change["status"], (x: string) => string> = {
     pending: s.yellow,
     approved: s.green,
@@ -310,7 +310,8 @@ export function formatCheck(r: ContractReport, s: Style): string {
   );
   lines.push("");
   if (r.problems.length === 0) {
-    lines.push(s.green("No problems found.") + (r.notChecked.length ? s.yellow(" But not everything could be verified (below).") : ` All ${plural(r.calls, "call")} were verified.`));
+    if (r.calls === 0) lines.push(s.yellow("Nothing was checked: there were no API calls to compare (below)."));
+    else lines.push(s.green("No problems found.") + (r.notChecked.length ? s.yellow(" But not everything could be verified (below).") : ` All ${plural(r.calls, "call")} were verified.`));
   } else {
     lines.push(s.red(s.bold(`${plural(r.problems.length, "problem")}:`)));
     for (const p of r.problems) lines.push(`  ${s.bold(`${p.file}:${p.line}`)}  ${p.message}`);

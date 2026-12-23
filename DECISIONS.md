@@ -479,3 +479,19 @@ Small technical decisions, made without asking, with the reason. Newest at the b
     - **Not done:**
       - Lanes are not used: every agent in the worktree is asked, and the message starts "If you made these changes". Phase 4 can narrow it with lanes.
       - Cursor forum reports say `followup_message` is ignored on some versions. bridge cannot check that, so the try-it steps say to look for it.
+125. **Phase 1 audit: places where bridge stayed quiet, or said all was well, without having checked.** Each was fixed after a failing test (test/audit.test.ts):
+    1. **The git check at publish** (`checkGit`) swallowed every error and returned no warnings. Inside it, a failed `git diff` read as "no files changed", which gave a false "git shows no changes". Now `git diff` and `git ls-files` throw, and the publish gets a `not-checked` warning: "bridge could not compare the listed files with git (…)".
+    2. **Lanes at publish:** a broken `bridge.config.json`, or a lane check that threw, gave no warning. Now both give a `not-checked` warning ("… Lanes were not checked for this change.").
+    3. **.env files bridge could not read** were skipped silently, so the secret check ran without their values. Now the publish warns. A folder named `.env` (a Python virtualenv) is skipped without a warning, because it is not an env file.
+    4. **The API snapshot at publish** failed silently, so the change could later show as unpublished with no explanation. `takeSnapshot` now returns the reason, and the publish stores a `not-checked` warning with it.
+    5. **"Your checkout has the files"** (`readerHasFiles`) was true on errors and when the change had no commit. Now it is null: "bridge could not tell whether your checkout has these files as published, so do not rely on them".
+    6. **Uncommitted files at publish** (`hasUncommitted`) were "clean" when git failed. They are now "uncommitted", so readers are told not to rely on the commit.
+    7. **`bridge log` with no changes** said "No changes match." with no filter. It now says "No changes yet.", and keeps "No changes match." for a filter.
+    8. **`bridge check` with no API calls at all** said "No problems found" (exit 2 already). It now says "Nothing was checked: there were no API calls to compare (below)." The dashboard says the same.
+    9. **Skill folders:** a source folder bridge could not read was skipped silently. It is now listed as skipped, with the reason. The dashboard's Agents page dropped the skills line on an error. It now says "bridge could not read the skill folders (…)".
+    - **Checked and kept:**
+      - **Unparsable `package.json` and requirements files in skill matching** are skipped. They only narrow skill suggestions; nothing is reported as checked.
+      - **Files in git's index but deleted** are skipped by `bridge check`. They are not code any more.
+      - **A secret check on requirements with an unreadable `.env`** still saves the requirement. The person typed it and sees it; agents never write requirements.
+      - **The dashboard's 404 for a missing asset.**
+      - **`isAncestor` returning false on a git error:** it picks an older base, which gives more warnings, not fewer.

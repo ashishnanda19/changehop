@@ -7,7 +7,7 @@ import { laneWarnings, loadLanes } from "./lanes.js";
 import { sameShape } from "./shapes.js";
 import { BridgeError } from "./errors.js";
 import { currentBranch, currentCommit } from "./git.js";
-import { findSecret, readEnvValues, type TextField } from "./secrets.js";
+import { findSecret, readEnvFiles, type TextField } from "./secrets.js";
 import { routeKey } from "./routes.js";
 import { takeSnapshot } from "./unpublished.js";
 import { approvalKey, signChange, trustFilter, type Signer } from "./approval.js";
@@ -463,6 +463,7 @@ function checkReverts(db: Db, agentId: string, reverts: string[] | undefined): n
 
 /** Were any of the listed files modified but not committed? */
 function hasUncommitted(worktree: string, files: string[]): boolean {
+  // If git cannot tell, say "uncommitted": readers are then told not to rely on the commit.
   try {
     const out = execFileSync("git", ["status", "--porcelain", "--", ...files], {
       cwd: worktree,
@@ -471,27 +472,33 @@ function hasUncommitted(worktree: string, files: string[]): boolean {
     });
     return out.trim() !== "";
   } catch {
-    return false;
+    return true;
   }
 }
 
-/** Lane warnings for a publish; nothing when no lanes are configured (or the config is broken). */
+/** Lane warnings for a publish; nothing when no lanes are configured. A broken config, or a check that fails, says so. */
 function checkLanes(ctx: PublishContext, branch: string, listed: string[], git: ReturnType<typeof checkGit>): Warning[] {
   try {
     const agents = ctx.db.prepare("SELECT id, display_name FROM agents").all() as Array<{ id: string; display_name: string }>;
-    const { config } = loadLanes(ctx.root, agents.map((a) => a.id));
+    const { config, error } = loadLanes(ctx.root, agents.map((a) => a.id));
+    if (error) {
+      const what = error.split(" Lanes are not checked")[0]!;
+      return [{ kind: "not-checked", message: `${what} Lanes were not checked for this change.` }];
+    }
     if (!config) return [];
     const names = (id: string) => agents.find((a) => a.id === id)?.display_name ?? id;
     return laneWarnings({ db: ctx.db, config, publisher: ctx.agentId, names, branch, listed, gitChanged: git.changed, baseLabel: git.baseLabel, baseSeq: git.baseSeq });
-  } catch {
-    return []; // advisory: never let it break publishing
+  } catch (e) {
+    // Advisory: never let it break publishing, but say it did not run.
+    return [{ kind: "not-checked", message: `bridge could not check lanes (${(e as Error).message.split("\n")[0]}). Lanes were not checked for this change.` }];
   }
 }
 
 export function publishChange(ctx: PublishContext, raw: unknown): PublishResult {
   const input = validatePublishInput(raw, ctx.worktree);
 
-  const secret = findSecret(textFields(input), readEnvValues([ctx.worktree, ctx.root]));
+  const env = readEnvFiles([ctx.worktree, ctx.root]);
+  const secret = findSecret(textFields(input), env.values);
   if (secret) {
     throw new BridgeError(
       `publish_change was not saved: ${secret.field} looks like it contains ${secret.kind}. bridge never stores secrets or .env values.`,
@@ -505,6 +512,10 @@ export function publishChange(ctx: PublishContext, raw: unknown): PublishResult 
   const dirty = hasUncommitted(ctx.worktree, input.files);
   const git = checkGit({ db: ctx.db, agentId: ctx.agentId, worktree: ctx.worktree, files: input.files, endpoints: input.endpoints });
   const warnings = [...git.warnings, ...checkLanes(ctx, branch, input.files, git)];
+  if (env.unreadable.length) {
+    const names = env.unreadable.join(", ");
+    warnings.push({ kind: "not-checked", message: `bridge could not read ${names}, so this change was not checked against the values in ${env.unreadable.length === 1 ? "it" : "them"}.` });
+  }
   const gitSnapshot = snapshot(ctx.worktree);
 
   const published = transaction(ctx.db, () => {
@@ -536,7 +547,17 @@ export function publishChange(ctx: PublishContext, raw: unknown): PublishResult 
     return { change: loadChange(ctx.db, seq)!, superseded, drafts: drafts.map((d) => d.id), dropped };
   });
   // The API as the code has it at this publish: its endpoints count as published from here on.
-  takeSnapshot(ctx.db, ctx.worktree, "publish", published.change.seq);
+  const snap = takeSnapshot(ctx.db, ctx.worktree, "publish", published.change.seq);
+  if (snap !== true) {
+    const seq = published.change.seq;
+    const position = (ctx.db.prepare("SELECT count(*) AS n FROM change_warnings WHERE change_seq = ?").get(seq) as { n: number }).n;
+    ctx.db.prepare("INSERT INTO change_warnings (change_seq, position, kind, message) VALUES (?, ?, 'not-checked', ?)").run(
+      seq,
+      position,
+      `bridge could not read the backend code (${snap}) to record the API at this publish, so \`bridge pending\` and \`bridge check\` may still list these endpoints as unpublished.`,
+    );
+    return { ...published, change: loadChange(ctx.db, seq)! };
+  }
   return published;
 }
 

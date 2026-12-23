@@ -253,7 +253,7 @@ From ROADMAP.md. bridge must never stay quiet, or say all is well, about somethi
   - Only success responses (2xx or no status) make the response shape. Request fields are the ones the handler reads from the body.
 - **Where it stops:** at values it cannot follow, such as a database library, an unknown function or a spread of something unknown. Such a route's shape is "could not verify", with the reason.
 - **What it cannot read is listed:**
-  - backend files with no routes it can read;
+  - backend files bridge cannot parse, and route-like calls it cannot read (decorators, a method name or router it cannot resolve);
   - routes whose path is computed;
   - routers that are never mounted where bridge can see;
   - Next.js API routes that handle every method in one function.
@@ -318,4 +318,4 @@ From ROADMAP.md. bridge must never stay quiet, or say all is well, about somethi
 - **Limits:** the README states what this does not protect against.
 
 ### Audit (item 9)
-Every place that was quiet or said "all is well" without checking is listed in DECISIONS.md and fixed.
+Every place that was quiet or said "all is well" without checking is listed in DECISIONS.md (#125) and fixed. A publish check that could not run is stored as a warning of kind `not-checked` (migration 12). Agents see it under "Not checked", and the person sees it with the change's other warnings.

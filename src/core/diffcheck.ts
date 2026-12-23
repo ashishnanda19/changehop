@@ -8,10 +8,10 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Db } from "./db.js";
-import { currentBranch, tryGit } from "./git.js";
+import { currentBranch, tryGit, git } from "./git.js";
 import { CODE_FILE, extractRoutes, looksLikeServerCode, sameRoute, type RouteDef } from "./routes.js";
 
-export type WarningKind = "file-unchanged" | "unpublished-route" | "no-diff" | "lane-listed" | "lane-git";
+export type WarningKind = "file-unchanged" | "unpublished-route" | "no-diff" | "lane-listed" | "lane-git" | "not-checked";
 
 export interface Warning {
   kind: WarningKind;
@@ -199,20 +199,27 @@ export function checkAgainstGit(input: CheckInput): Warning[] {
   return checkGit(input).warnings;
 }
 
-/** The git check, plus what it found changed (for the lane check). Never throws. */
+/** The git check, plus what it found changed (for the lane check). Never throws: if it cannot run, it says so. */
 export function checkGit(input: CheckInput): GitCheck {
   try {
     return check(input);
-  } catch {
-    return { warnings: [], changed: [], baseLabel: "", baseSeq: null }; // advisory; never let it break publishing
+  } catch (e) {
+    const why = (e as Error).message.split("\n")[0];
+    return {
+      warnings: [{ kind: "not-checked", message: `bridge could not compare the listed files with git (${why}), so it did not check whether files or endpoints are missing from this change.` }],
+      changed: [],
+      baseLabel: "",
+      baseSeq: null,
+    };
   }
 }
 
 function check({ db, agentId, worktree, files, endpoints }: CheckInput): GitCheck {
   const base = pickBase(db, agentId, worktree, files, endpoints);
   const ours = (f: string) => !f.startsWith(".bridge/");
-  const tracked = lines(tryGit(worktree, ["diff", "--name-only", "--no-renames", base.commit])).filter(ours);
-  const untracked = new Set(lines(tryGit(worktree, ["ls-files", "--others", "--exclude-standard"])).filter(ours));
+  // git() throws when git fails, so a failure is reported, never read as "nothing changed".
+  const tracked = lines(git(worktree, ["diff", "--name-only", "--no-renames", base.commit])).filter(ours);
+  const untracked = new Set(lines(git(worktree, ["ls-files", "--others", "--exclude-standard"])).filter(ours));
   const changed = new Set([...tracked, ...untracked]);
   const found = { changed: [...changed].sort(), baseLabel: base.label, baseSeq: base.seq ?? null };
 
@@ -258,15 +265,15 @@ function check({ db, agentId, worktree, files, endpoints }: CheckInput): GitChec
  * commit must be in the reader's history and the publish must have been
  * clean.
  */
-export function readerHasFiles(worktree: string, change: { gitCommit: string | null; gitSnapshot: string | null; gitDirty: boolean; files: string[] }): boolean {
+export function readerHasFiles(worktree: string, change: { gitCommit: string | null; gitSnapshot: string | null; gitDirty: boolean; files: string[] }): boolean | null {
   try {
     if (change.gitSnapshot && exists(worktree, change.gitSnapshot)) {
       return tryGit(worktree, ["diff", "--quiet", change.gitSnapshot, "--", ...change.files]) !== null;
     }
-    if (!change.gitCommit) return true; // nothing to compare with; do not cry wolf
+    if (!change.gitCommit) return null; // nothing to compare with, so bridge cannot tell
     return isAncestor(worktree, change.gitCommit, "HEAD") && !change.gitDirty;
   } catch {
-    return true;
+    return null;
   }
 }
 

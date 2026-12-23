@@ -180,7 +180,8 @@ export function findSkills(root: string, source: SkillSource): Array<Skill | Ski
     let names: string[];
     try {
       names = readdirSync(dir).sort();
-    } catch {
+    } catch (e) {
+      found.push({ pathInSource: relative(root, dir) || ".", source, reason: `bridge could not read this folder (${(e as NodeJS.ErrnoException).code ?? (e as Error).message}), so skills in it were not seen.` });
       return;
     }
     for (const name of names) {

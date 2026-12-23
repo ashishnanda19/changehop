@@ -1,5 +1,5 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
 
 /**
  * bridge never stores secrets. Published text is checked against known
@@ -83,15 +83,27 @@ const ENV_TEMPLATE = /\.(example|sample|template|dist)$/;
 
 /** Read secret-looking values from .env files at the top of each folder given. */
 export function readEnvValues(dirs: string[]): string[] {
+  return readEnvFiles(dirs).values;
+}
+
+/**
+ * The same, plus the .env files that could not be read (relative to the
+ * first folder), so a caller can say they were not checked.
+ */
+export function readEnvFiles(dirs: string[]): { values: string[]; unreadable: string[] } {
   const values = new Set<string>();
+  const unreadable: string[] = [];
   for (const dir of new Set(dirs)) {
     if (!existsSync(dir)) continue;
     for (const name of readdirSync(dir)) {
       if (!ENV_FILE.test(name) || ENV_TEMPLATE.test(name)) continue;
+      const path = join(dir, name);
       let text: string;
       try {
-        text = readFileSync(join(dir, name), "utf8");
+        if (!statSync(path).isFile()) continue; // a folder, such as a Python virtualenv named .env
+        text = readFileSync(path, "utf8");
       } catch {
+        unreadable.push(relative(dirs[0]!, path) || name);
         continue;
       }
       for (const line of text.split(/\r?\n/)) {
@@ -109,7 +121,7 @@ export function readEnvValues(dirs: string[]): string[] {
       }
     }
   }
-  return [...values];
+  return { values: [...values], unreadable };
 }
 
 export function findSecret(fields: TextField[], envValues: string[] = []): SecretFinding | null {

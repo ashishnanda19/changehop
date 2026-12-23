@@ -524,10 +524,13 @@ function lanesSection(info: LanesInfo, ctx: PageContext): Html {
 export interface AgentSkillsInfo {
   onDisk: Map<string, Array<{ name: string; folder: string; installed: unknown }>>;
   used: Map<string, Array<{ skill: string; changes: string[] }>>;
+  /** Set when the skill folders could not be read. */
+  error?: string;
 }
 
 function agentSkills(id: string, info: AgentSkillsInfo | undefined): Html {
   if (!info) return html``;
+  if (info.error) return html`<p class="meta skills-line"><strong>Skills:</strong> bridge could not read the skill folders (${info.error}), so this does not show them.</p>`;
   const have = info.onDisk.get(id) ?? [];
   const used = info.used.get(id) ?? [];
   return html`<p class="meta skills-line"><strong>Skills:</strong> ${have.length ? have.map((k, i) => html`${i ? ", " : ""}${k.name}`) : "none in this checkout"}${
@@ -606,7 +609,9 @@ ${
   <details class="show-code"><summary>Show code<span class="vh"> for ${f.file} line ${f.line}</span></summary><div class="code-body"><pre>${f.code}</pre></div></details>
 </li>`,
       )}</ul>`
-    : html`<p class="flash ok" role="status">No problems found${r.notChecked.length ? ", but not everything could be verified (below)." : `. All ${r.calls === 1 ? "1 call was" : `${r.calls} calls were`} verified.`}</p>`
+    : r.calls === 0
+      ? html`<p class="flash error" role="status">Nothing was checked: there were no API calls to compare (below).</p>`
+      : html`<p class="flash ok" role="status">No problems found${r.notChecked.length ? ", but not everything could be verified (below)." : `. All ${r.calls === 1 ? "1 call was" : `${r.calls} calls were`} verified.`}</p>`
 }
 ${r.notChecked.length ? html`<h2 class="label">Could not verify</h2><ul class="reqlist notchecked">${r.notChecked.map((n) => html`<li class="req"><p>${n.reason}</p></li>`)}</ul>` : ""}
 <p class="meta">${LIMITS_NOTE} The same check runs in your terminal with <strong>bridge check</strong>.</p>`;

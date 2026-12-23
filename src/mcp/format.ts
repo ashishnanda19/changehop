@@ -56,13 +56,17 @@ export function fieldChanges(e: MergedEndpoint): string | null {
  * files to read. Reasons and the change-by-change history stay in
  * get_details. Breaking endpoints are always marked.
  */
-/** Does the reader's checkout have this change's files as published? */
-export type HasFiles = (change: Change) => boolean;
+/** Does the reader's checkout have this change's files as published? null: bridge cannot tell. */
+export type HasFiles = (change: Change) => boolean | null;
 
 function filesLine(item: UpdateItem, has: HasFiles): string {
   const c = item.latest;
   const files = item.files.join(", ");
-  if (!has(c)) {
+  const have = has(c);
+  if (have === null) {
+    return `    Files changed: ${files}. bridge could not tell whether your checkout has these files as published, so do not rely on them; the shapes above are complete.`;
+  }
+  if (!have) {
     const at = `branch ${c.gitBranch}${c.gitCommit ? `, commit ${c.gitCommit.slice(0, 7)}` : ""}${c.gitDirty ? " + uncommitted edits" : ""}`;
     return `    Files changed (on ${at}): ${files}. Your checkout's copies differ from what was published, so do not rely on them; the shapes above are complete.`;
   }
@@ -204,7 +208,11 @@ export function formatPublished(result: PublishResult): string {
       "If you meant to change another agent's files, tell the user why. Otherwise leave those files to their owner and publish a corrected change.",
     );
   }
-  const gitWarnings = c.warnings.filter((w) => !lane.includes(w));
+  const unchecked = c.warnings.filter((w) => w.kind === "not-checked");
+  if (unchecked.length) {
+    lines.push("", "Not checked (the user will see this too):", ...unchecked.map((w) => `- ${w.message}`));
+  }
+  const gitWarnings = c.warnings.filter((w) => !lane.includes(w) && !unchecked.includes(w));
   if (gitWarnings.length) {
     lines.push(
       "",

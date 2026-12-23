@@ -291,7 +291,7 @@ export function log(io: CommandIo, options: LogOptions): void {
     io.out(formatUnpublished(findUnpublishedAll(db, resolveLocation(io.cwd, io.env).root), s));
     io.out(formatNotPickedUp(notPickedUp(db), namesFrom(agents), s));
     io.out(formatUntrusted(untrustedApprovals(db), s));
-    io.out(formatLog(changes, namesFrom(agents), s, !personCanSee(io)));
+    io.out(formatLog(changes, namesFrom(agents), s, !personCanSee(io), Boolean(options.status || options.agent || options.limit)));
   });
 }
 
