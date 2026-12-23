@@ -5,3 +5,4 @@ dist/
 .DS_Store
 prompt.md
 .changehop/
+changehop-*.tgz

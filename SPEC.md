@@ -879,3 +879,17 @@ Otherwise the change is **ordinary**: changehop approves it (`auto_approved = 1`
 3. **The same on macOS** with an empty HOME and npm prefix.
 
 **The person's step:** real Claude Code, Cursor and Antigravity pinging after the one-command install.
+
+### Phase 7 as built (differences from the plan above)
+- **Antigravity's named hooks** (`bridge-publish-check`, `bridge-capture`, `bridge-deliver`) are dropped when changehop writes its own, but only when they run `bridge.js`.
+- **Removal is generic.** Each adapter lists its files (`removeFiles` in `src/adapters/remove.ts`). Inside them, changehop removes:
+  - every JSON object that is one of its MCP entries or runs one of its hooks, under either name;
+  - a hook group whose hooks were all changehop's, as a whole;
+  - a list or object that held something and is left empty (one that was empty already stays).
+
+  A file left with nothing else is deleted, and so is an empty folder changehop made. `remove` is optional in the adapter interface, so an adapter written outside changehop still loads.
+- **`changehop init` in a run's worktree does not add it to the project list** (`remember: false`).
+- **The data question is asked only in the main checkout.** A linked worktree shares the main checkout's data, so `changehop remove` there points to the main checkout instead.
+- **Tests never touch the developer's home:** `CHANGEHOP_STATE_DIR` and `CHANGEHOP_KEYS_DIR` point to temporary folders, and the uninstall tests pass their own HOME.
+- **The clean-machine check is a script in the repository** (`scripts/clean-machine.sh` with `scripts/ping-configs.mjs`). It runs on macOS and, with Docker, on Linux.
+- **Answers piped into `uninstall` all at once are not supported.** Each question reads its own line, so a person answers them one at a time.

@@ -582,3 +582,20 @@ Small technical decisions, made without asking, with the reason. Newest at the b
     - **The first failure switches the whole project to manual,** not just that change. A failing run usually means something the person should look at before more runs start.
     - **`bridge stop` and `bridge mode manual` work from any shell, including an agent's.** Turning things off is always safe. Turning automatic mode on, and `undo`, need the person.
     - **Undo is a rejection with a note,** not a deletion: the log keeps the history. What the approval replaced is restored from the statuses recorded in its `approved` log entry.
+133. **Phase 7: the rename to changehop and the one-command install and remove.**
+    - **The name:** the person chose changehop on 2026-12-24 from five names that were free on npm, as a GitHub user or organisation, and as .com and .dev domains (via the registries' RDAP; trademarks not checked).
+    - **Old data is read where it is, never moved.** Agents' MCP servers keep the SQLite database open, so moving it (and its WAL files) under them can corrupt it. A project bridge set up keeps `.bridge/` for good, and nothing in it is renamed.
+    - **Old configs keep working until the next init:**
+      - `bin/bridge.js` stays as a two-line shim;
+      - `BRIDGE_*` variables fill any `CHANGEHOP_*` that are not set, at the start of every command;
+      - every recogniser (MCP entry, hook, markers, rule-file marker) accepts both names, so `changehop init` replaces bridge's entries instead of adding a second copy.
+    - **No global `bridge` command.** It would collide with other tools named bridge; the shim exists only for the absolute paths in old configs.
+    - **`bridge_route_key` keeps its name,** because migration 9 calls that SQL function.
+    - **The package stays `"private": true`** until the person says publish: an `npm publish` by mistake then fails. Publishing means removing that line, then `npm publish`.
+    - **Windows is refused, not half-supported.**
+      - The hooks run through `sh`, runs are stopped by process group (`kill -pid`), and `ps` checks the process.
+      - None of this has a tested Windows equivalent, and there is no Windows machine to check one on.
+      - `"os": ["darwin", "linux"]` makes npm say so at install time.
+    - **`changehop uninstall` asks once for setup, and separately for each kind of data.** Setup files are changehop's own and come back with one `changehop init`. Data, run branches and approval keys cannot come back.
+    - **`prompt.md` is ignored, not committed,** as the person chose.
+    - **MIT license,** as the person chose. The copyright line uses the name from the repository's git config.

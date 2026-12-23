@@ -1,5 +1,7 @@
 # Progress
 
+> The product was renamed **changehop** in Phase 7. Entries before that say "bridge", the name it had then.
+
 ## Version 1 plan
 
 | Step | What | Status |
@@ -281,8 +283,115 @@ Antigravity is the third agent. Its adapter writes `.agents/mcp_config.json` and
 | 3 | Handoff and `get_context` | Done |
 | 4 | Delivery: notifications, auto-refresh, hook delivery, lanes in check | Done |
 | 5 | Any agent, and a Codex adapter | Done |
-| 6 | Any language, agents that run by themselves, manual and automatic modes | **Done, waiting for your check and "continue"** |
-| 7 | Ready to ship | Not started |
+| 6 | Any language, agents that run by themselves, manual and automatic modes | Done |
+| 7 | Ready to ship: renamed changehop, one-command install and remove | **Done except publishing (waiting for your "yes") and your check on a clean machine** |
+
+## Phase 7: Ready to ship, as changehop (2026-12-24)
+
+**The name:**
+- **You chose changehop** from five names that were free on npm, as a GitHub user or organisation, and as .com and .dev domains (checked 2026-12-24, through each registry's public lookup).
+- **The other four:** apiherald, contracthop, handoffwire and shapeherald.
+- **No GitHub repository** uses the name. **Trademarks were not checked.**
+- Older entries below still say "bridge": they record what was built under that name.
+
+**Built** (edc09ce and the commit after it; DECISIONS #133):
+- **Renamed everywhere:**
+  - the `changehop` command and MCP server, so tools show as `mcp__changehop__*`;
+  - `.changehop/changehop.db`;
+  - `CHANGEHOP_*` variables;
+  - markers, run branches `changehop/…`, `~/.changehop`, `~/.config/changehop`.
+- **Existing data keeps working.** A project bridge set up:
+  - keeps `.bridge/bridge.db` where it is;
+  - its old agent configs still start the server (`bin/bridge.js` is a shim, and `BRIDGE_*` variables are read);
+  - `changehop init` replaces bridge's MCP entries, hooks, rules sections, rule files and Codex block, so each agent has one of each.
+  - Approval keys and approvals from bridge still hold.
+- **Install with one command:** `npm install -g changehop`. Until it is published, `npm install -g ./changehop-0.1.0.tgz`.
+- **Remove with one command:** `changehop uninstall`.
+  1. It takes changehop's setup out of every folder `init` set up, and those files go back to exactly what they were.
+  2. It asks separately before deleting run worktrees, data and approval keys.
+  3. It runs `npm uninstall -g changehop`.
+
+  `changehop remove` does the same for one repository.
+- **Windows:** not supported, and it says so.
+  - npm refuses to install it (`"os": ["darwin", "linux"]`).
+  - `changehop` exits with the reason if started there.
+  - WSL is untested.
+- **The package:** `changehop` 0.1.0, MIT (your choice), with a `LICENSE` file. 147 files and 428 kB packed: bin, dist, assets, the demo, README and LICENSE.
+  - **Still `"private": true`,** so it cannot be published by mistake.
+  - **The LICENSE copyright line** uses the name in this repository's git config. Change it if you want another.
+- **`prompt.md`** is in `.gitignore` (your choice). Every other file is committed.
+- **Docs:** README (Install, Remove, Renamed from bridge, Windows), TRYING.md (install and removal), SPEC.md, ADAPTERS.md (the adapter's `remove`).
+
+**Checked:**
+- **A fresh clone** (`git clone` of this repository into an empty folder): `npm ci`, all 500 tests, the type check and `npm pack` all worked.
+- **The clean-machine check on macOS** (`scripts/clean-machine.sh`, with an empty HOME and npm prefix):
+  1. One command installed the packed file.
+  2. `changehop init` set up a new repository.
+  3. **Claude Code's, Cursor's and Antigravity's written configs each started the server, and each answered `pong`** with its own name.
+  4. `changehop uninstall`:
+     - cleaned 9 files;
+     - deleted the data on "y";
+     - removed `~/.changehop` and the package.
+  5. Afterwards there was nothing in the prefix and nothing in HOME, and `git status --ignored` was empty.
+- **Tests** (`test/legacy.test.ts`, `test/install.test.ts`):
+  - **an old bridge project:**
+    - its data is read in `.bridge/`;
+    - its old Cursor config answers ping;
+    - its old hook runs;
+    - after `changehop init` there are no duplicates, the data is untouched, and a second init changes nothing;
+  - **the Codex block** is replaced;
+  - **`BRIDGE_*` variables and bridge's key folder** are still found;
+  - **`changehop remove`** leaves a repository exactly as before `init` and keeps your own MCP servers, hooks and text;
+  - **`changehop uninstall`** across two repositories leaves both clean, and changes nothing on "n" or from an agent's shell.
+
+**Not checked:**
+- **Linux:** the Docker daemon was not running here, and I did not start Docker Desktop. The command is in README, "Development".
+- **Real Claude Code, Cursor and Antigravity after the install:** that is your step below.
+- **Publishing:** not done, as you asked.
+
+**Tests:** 500 passing (was 492). Type check clean. New:
+- `test/legacy.test.ts` (4);
+- `test/install.test.ts` (4).
+
+### How to try Phase 7
+1. **Make the package:** `cd ~/Desktop/Bridge && npm pack`. That gives `changehop-0.1.0.tgz`.
+2. **A clean machine:**
+   - Use another Mac or a new macOS user account (System Settings > Users & Groups), with Node 22.13+, git and the three agents.
+   - Copy the `.tgz` there.
+   - Install with one command: `npm install -g ./changehop-0.1.0.tgz`.
+   - If npm says `EACCES`, your Node's global folder needs root. Run `npm config set prefix ~/.npm-global`, add `~/.npm-global/bin` to PATH, and install again.
+3. **Set up a project:**
+
+   ```sh
+   mkdir ~/hop-test && cd ~/hop-test && git init && git commit --allow-empty -m first && changehop init
+   ```
+
+4. **Ping all three agents (the "done when"):**
+   - **Claude Code:**
+     1. Run `claude` in `~/hop-test` and approve the "changehop" server.
+     2. Ask "call the changehop ping tool". It should answer "pong: changehop 0.1.0 is connected. You are: claude-code".
+   - **Cursor:**
+     1. Open `~/hop-test` and turn **changehop** on under MCP.
+     2. Ask the same. It should answer "You are: cursor".
+   - **Antigravity:**
+     1. Open `~/hop-test` and trust the workspace.
+     2. Ask the same. It should answer "You are: antigravity".
+5. **An old bridge project** (for example `~/bridge-p6`, on your own machine):
+   1. Before running anything, ask one agent to ping. It should still work, and now say "changehop".
+   2. Run `changehop init`, then restart the agents.
+      - Each should list one server, **changehop**, and no longer "bridge".
+      - `changehop log` should still show your old changes.
+6. **Remove cleanly:**
+   1. In `~/hop-test`, run `changehop remove` and answer `y` to delete the data. `git status --ignored` should show nothing.
+   2. Then run `changehop uninstall`. It should end with "Removed the changehop package", and `which changehop` should find nothing.
+7. **Linux, optional** (with Docker running): `cd ~/Desktop/Bridge && npm pack && docker run --rm -v "$PWD":/src:ro node:22 /src/scripts/clean-machine.sh /src/changehop-0.1.0.tgz /src/scripts/ping-configs.mjs /tmp/w`
+8. **To publish,** tell me "yes, publish". I will:
+   1. remove `"private": true`;
+   2. run `npm publish --dry-run` and show you the result;
+   3. ask you to run `npm login` yourself (I never handle your npm login);
+   4. run `npm publish`.
+
+   A published version cannot be reused, and npm lets you unpublish only within 72 hours.
 
 ## Phase 6: Any language, and agents that run by themselves (2026-12-24)
 

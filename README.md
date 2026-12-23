@@ -623,10 +623,19 @@ npm test          # builds, then runs all tests (including end-to-end over stdio
 npm run typecheck # type-checks src and tests
 ```
 
+**The clean-machine check** packs changehop and installs it with one command, into an empty HOME and npm prefix. It sets up a repository, pings through the server entry in each agent's config, runs `changehop uninstall`, and lists anything left over:
+
+```sh
+npm pack
+scripts/clean-machine.sh "$PWD/changehop-0.1.0.tgz" "$PWD/scripts/ping-configs.mjs" "$(mktemp -d)/w"
+# Linux, in Docker:
+docker run --rm -v "$PWD":/src:ro node:22 /src/scripts/clean-machine.sh /src/changehop-0.1.0.tgz /src/scripts/ping-configs.mjs /tmp/w
+```
+
 Layout:
 
 - `src/core/`: database (schema in `db.ts`), location, agents, init. No MCP or CLI code here, and no agent names: a test checks that nothing outside `src/adapters/` names one.
-- `src/adapters/`: one file per agent (Claude Code, Cursor, Antigravity). Each has its config files, its rule format, its next steps and any environment variables it sets. Adding an agent means adding an adapter and listing it in `src/adapters/index.ts`.
+- `src/adapters/`: one file per agent (Claude Code, Cursor, Antigravity). Each has its config files, its rule format, its next steps and any environment variables it sets. Adding an agent means adding one adapter file; see [ADAPTERS.md](ADAPTERS.md).
 - `src/mcp/`: the MCP server and its tools.
 - `src/cli/`: the `changehop` command.
 - `bin/changehop.js`: entry point. It checks the Node version first.
