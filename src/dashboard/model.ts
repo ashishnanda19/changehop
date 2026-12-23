@@ -95,6 +95,7 @@ export interface StatusLabel {
 
 export function statusLabel(c: Change): StatusLabel {
   if (c.status === "pending") return { text: "Waiting for you", stamp: null, link: null };
+  if (c.approvalHolds === false) return { text: "Marked approved, but the approval does not hold", stamp: null, link: null };
   if (c.status === "approved") return { text: "Cleared", stamp: "cleared", link: null };
   if (c.status === "rejected") return { text: "Refused", stamp: "refused", link: null };
   if (c.droppedReason) return { text: "Dropped: no net change", stamp: null, link: null };

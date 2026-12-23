@@ -59,6 +59,7 @@ describe("approval passphrase", () => {
     expect(listUpdates(db, "cursor")).toEqual([]);
     expect(approvedShapes(db)).toEqual([]);
     expect(untrustedApprovals(db).map((u) => u.id)).toEqual([c.id]);
+    expect((await run(repo, ["log"], { terminalInput: true })).out).toContain("[approval does not hold] Change 1.");
     for (const args of [["pending"], ["log"], ["show", c.id]]) {
       const shown = await run(repo, args, { terminalInput: true });
       expect(shown.out).toContain(`${c.id} is marked approved, but the approval is not signed with your passphrase, so no agent gets it.`);

@@ -245,7 +245,7 @@ export function formatLog(changes: Change[], names: Names, s: Style, hidePending
           localTime(c.createdAt),
           names(c.fromAgent).padEnd(nameWidth),
           isBreaking(c) ? s.red("BREAKING") : "        ",
-          (c.warnings.some(isLaneWarning) ? `${s.red("[outside its lane]")} ` : "") + c.summary,
+          (c.approvalHolds === false ? `${s.red("[approval does not hold]")} ` : "") + (c.warnings.some(isLaneWarning) ? `${s.red("[outside its lane]")} ` : "") + c.summary,
             ].join("  "),
       )
       .join("\n") + "\n"

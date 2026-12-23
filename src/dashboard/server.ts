@@ -199,7 +199,7 @@ export function startDashboard(opts: DashboardOptions): Promise<Dashboard> {
 
   function sideRail(ctx: PageContext) {
     const stamped = listChanges(db, { limit: 50 })
-      .filter((c) => (c.status === "approved" || c.status === "rejected") && c.decidedAt)
+      .filter((c) => (c.status === "approved" || c.status === "rejected") && c.decidedAt && c.approvalHolds !== false)
       .sort((a, b) => b.decidedAt!.localeCompare(a.decidedAt!))
       .slice(0, 5);
     return rail(model.activity(db, 3), stamped, ctx);

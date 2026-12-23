@@ -290,6 +290,8 @@ export interface Change {
   warnings: Warning[];
   /** Agent Skills the publisher said it used. */
   skillsUsed: string[];
+  /** False when it is marked approved but the approval does not hold under the approval passphrase (approval.ts). */
+  approvalHolds?: boolean;
 }
 
 export interface ChangeRow {
@@ -379,6 +381,7 @@ export function hydrateMany(db: Db, rows: ChangeRow[]): Change[] {
     db.prepare(`SELECT change_seq, kind, message FROM change_warnings WHERE ${IN} ORDER BY change_seq, position`).all(seqs) as unknown as Array<Warning & { change_seq: number }>,
   );
   const skills = byChange(db.prepare(`SELECT change_seq, skill FROM change_skills WHERE ${IN} ORDER BY change_seq, skill`).all(seqs) as Array<{ change_seq: number; skill: string }>);
+  const trusted = rows.some((r) => r.approved_at !== null) ? trustFilter(db) : () => true;
   return rows.map((row) => ({
     seq: row.seq,
     id: formatId(row.seq),
@@ -408,6 +411,7 @@ export function hydrateMany(db: Db, rows: ChangeRow[]): Change[] {
     reverts: (reverts.get(row.seq) ?? []).map((r) => r.reverts_seq),
     warnings: (warnings.get(row.seq) ?? []).map((w) => ({ kind: w.kind, message: w.message })),
     skillsUsed: (skills.get(row.seq) ?? []).map((k) => k.skill),
+    ...(row.approved_at !== null && !trusted(row.seq) ? { approvalHolds: false } : {}),
   }));
 }
 

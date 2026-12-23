@@ -152,6 +152,8 @@ Reviewing changes (for you, not your agents):
 | `bridge check`                  | Do the frontend's API calls match the backend? Wrong paths, methods and field names, with file and line. See [Contract check](#contract-check) |
 | `bridge skills`                 | Agent Skills from sources you approved that fit this project: what each does, where it comes from, which files it would add. See [Skills](#skills) |
 | `bridge skills install <name>`  | Copies one skill into the agents' skill folders after you answer yes. Nothing in it is run |
+| `bridge accept`                 | Says the backend code as it is now needs no publishing, so bridge stops listing those differences as unpublished. Asks `[y/N]` |
+| `bridge passphrase [set\|off]`  | An optional approval passphrase. With it, editing the database does not count as approval. See [Approval passphrase](#approval-passphrase-optional) |
 | `bridge lanes`                  | Which folders belong to which agent, and the uncommitted edits in each agent's folders. See [Lanes](#lanes) |
 | `bridge dashboard [--port N]`   | The same review in your browser, on this computer only, with history, what each agent did and your requirements. See [Dashboard](#dashboard) |
 
@@ -161,6 +163,7 @@ Setup:
 | ------------- | --------------------------------------------------------------- |
 | `bridge init [--agents a,b]` | Set bridge up in the current git repository, for every agent or only those listed |
 | `bridge mcp`  | Run the MCP server over stdio. Your agents start this, not you. |
+| `bridge hook stop --agent A --worktree DIR` | Run by an agent's stop hook. Your agents run this, not you. See [Stop hooks](#stop-hooks-a-reminder-to-publish) |
 | `bridge help` | Show help                                                       |
 
 Ids look like `c3`; `3` works too.
@@ -207,10 +210,42 @@ bridge check
 ```
 
 `bridge check` reads the frontend's `fetch` and `axios` calls and compares them with:
-- the backend's routes, for paths and methods;
-- the shapes in **approved** bridge changes, for field names. A field the frontend reads that the backend no longer sends is reported, with the change that removed it.
+- the backend's routes, for paths and methods. It reads routes written across several lines, routers mounted with a prefix (`app.use("/api", router)`) and Next.js route files (`app/**/route.ts`, `pages/api/**`).
+- the field names the **backend code** sends and reads. bridge follows each handler through variables, functions and imported files (such as `res.json(store.listUsers())` into `store.js`), until it reaches something it cannot read, such as a database call.
+- the shapes in **approved** bridge changes. A field the frontend reads that the backend no longer sends is reported, with the change that removed it.
 
-It lists separately what it could **not** check, for example an endpoint no approved change describes, or a URL built at run time. It exits with 1 when it finds problems, so you can use it in a script. To tell it where the code is: `--frontend web --backend server`.
+It lists separately what it could **not** verify, with the reason. For example: a route whose response it cannot read, a URL built at run time, or a router it cannot see mounted. To tell it where the code is: `--frontend web --backend server`.
+
+Exit codes, for scripts:
+- **0**: everything was verified and nothing is wrong;
+- **1**: problems, or backend changes nobody published (below);
+- **2**: no problems found, but something could not be verified.
+
+### Backend changes nobody published
+
+bridge does not wait for an agent to publish. It records the API as the code has it:
+- when you run `bridge init`;
+- at each publish;
+- when you run `bridge accept`.
+
+`bridge pending`, `bridge check`, `bridge log` and the dashboard then compare the code with that record. Each change nobody published is listed, for example:
+
+```
+Changed in the backend code but not published (/path/to/repo, branch main):
+  ! GET /api/users changed in the code (backend/store.js): its response removes name and adds fullName. No published change says so.
+```
+
+That includes files with no routes, such as a store that a route's handler calls. A renamed route shows as one route gone and one new. Where bridge cannot read a route's response, it says it cannot tell whether the API changed. If a difference needs no publishing (it changes nothing another agent uses), run `bridge accept` in your terminal. It asks you to confirm, and bridge compares with the code as it is from then on.
+
+### Approved but not picked up
+
+`bridge pending`, `bridge log` and the dashboard list each approved change an agent has not picked up yet, with how long ago you approved it and when the agent last connected.
+
+### Pending changes stay with you
+
+In a coding agent's shell, or with no terminal on its input, `bridge pending`, `show`, `log` and `skills agents` hide what pending changes say. They show only how many are waiting. The dashboard refuses to start there.
+
+Limit: Claude Code marks its shell (`CLAUDECODE=1`), and its shell tool gives commands no terminal on their input. Cursor and Antigravity document neither. So if their agent's terminal gives commands a terminal on their input, those agents can still read pending changes through the CLI.
 
 The dashboard has the same report on its **Check** page. On each waiting change it also warns which frontend lines approving the change would break.
 

@@ -227,7 +227,15 @@ describe("bridge dashboard: reviewing a change", () => {
     const forged = publish({ ...rename, summary: "Another change." });
     const at = new Date().toISOString();
     db.prepare("UPDATE changes SET status = 'approved', decided_at = ?, approved_at = ? WHERE seq = ?").run(at, at, forged.seq);
-    expect(text((await b.get("/")).body)).toContain(`${forged.id} is marked approved, but the approval is not signed with your passphrase, so no agent gets it.`);
+    const home = (await b.get("/")).body;
+    expect(text(home)).toContain(`${forged.id} is marked approved, but the approval is not signed with your passphrase, so no agent gets it.`);
+    // It is never shown as cleared: not in the rail, History or on its own page.
+    expect(home.match(/class="stamp cleared/g)).toHaveLength(1);
+    expect(text((await b.get("/history")).body)).toContain("Marked approved, but the approval does not hold");
+    const own = text((await b.get(`/c/${forged.id}`)).body);
+    expect(own).toContain("Marked approved, but the approval does not hold");
+    expect(own).toContain("No stamp: you did not approve this with your passphrase");
+    expect(text(home).match(/Recently stamped.*$/s)?.[0]).not.toContain(forged.id);
   });
 
   it("rejects with a note: only the publisher sees it", async () => {

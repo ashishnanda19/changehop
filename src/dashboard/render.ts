@@ -281,15 +281,17 @@ function boxDecision(d: Declaration, ctx: PageContext, back: string): Html {
     <p>${statusText(c)}${c.decidedAt && s.stamp ? html` on ${time(c.decidedAt)}` : ""}.</p>
     ${c.rejectReason ? html`<p><strong>Your note to ${from}:</strong> ${c.rejectReason}</p>` : ""}
     ${c.status === "rejected" ? html`<p>Only ${from} sees this change, with your note.</p>` : ""}
-    ${c.status === "approved" ? html`<p>${to} get${d.receivers.length === 1 ? "s" : ""} it the next time ${d.receivers.length === 1 ? "it calls" : "they call"} get_updates.</p>` : ""}
+    ${c.approvalHolds === false
+      ? html`<p>It is not signed with your approval passphrase, or it changed after it was signed, so no agent gets it. If you want to send it, review it and run <strong>bridge approve ${c.id}</strong> in your terminal.</p>`
+      : c.status === "approved" ? html`<p>${to} get${d.receivers.length === 1 ? "s" : ""} it the next time ${d.receivers.length === 1 ? "it calls" : "they call"} get_updates.</p>` : ""}
   </div>
-  <div class="slot">${s.stamp ? stamp(c) : html`<span class="slot-label">No stamp: bridge closed this, not you</span>`}</div>
+  <div class="slot">${s.stamp ? stamp(c) : c.approvalHolds === false ? html`<span class="slot-label">No stamp: you did not approve this with your passphrase</span>` : html`<span class="slot-label">No stamp: bridge closed this, not you</span>`}</div>
 </section>`;
 }
 
 function lifecycle(d: Declaration, ctx: PageContext): Html {
   const c = d.change;
-  const stamped = c.status === "approved" || c.status === "rejected" || c.approvedAt !== null;
+  const stamped = c.approvalHolds !== false && (c.status === "approved" || c.status === "rejected" || c.approvedAt !== null);
   const steps: Array<{ label: string; detail: string; done: boolean }> = [
     { label: "Published", detail: time(c.createdAt), done: true },
     { label: "Drafts merged", detail: d.drafts.length ? d.drafts.map((x) => x.id).join(", ") : "none", done: d.drafts.length > 0 },
