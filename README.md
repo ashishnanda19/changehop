@@ -165,6 +165,20 @@ Setup:
 
 Ids look like `c3`; `3` works too.
 
+## Stop hooks: a reminder to publish
+
+`bridge init` also installs a hook that runs when an agent is about to stop:
+- Claude Code: `Stop` in `.claude/settings.local.json`;
+- Cursor: `stop` in `.cursor/hooks.json`;
+- Antigravity: `Stop` in `.agents/hooks.json`.
+
+If the backend code in that worktree changed and no published change says so, the hook asks the agent, once, to publish it with `publish_change` (or to tell you why it needs no publishing). It asks again only if the changes are different. It never asks while the agent is already continuing because of a hook. Hooks already in those files are kept.
+
+Limits:
+- Antigravity runs workspace hooks only once you trust the folder.
+- Some Cursor versions are reported to ignore the hook's follow-up message. If Cursor does not continue, `bridge pending` and `bridge check` still show the change.
+- The hook is a reminder, not a gate. An agent can still stop without publishing.
+
 ## Dashboard
 
 ```sh

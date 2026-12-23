@@ -288,9 +288,13 @@ From ROADMAP.md. bridge must never stay quiet, or say all is well, about somethi
   - Claude Code: `Stop` in `.claude/settings.local.json`;
   - Cursor: `stop` in `.cursor/hooks.json`;
   - Antigravity: `Stop` in `.agents/hooks.json`.
-- **What the hook does:** it runs `bridge hook stop --agent <id>`. When the agent's worktree has unpublished API changes, or backend changes bridge could not judge, it asks the agent once to publish them, or to tell the user why not.
-- **No loops:** it asks again only when the unpublished changes are different. It never asks while the agent is already continuing because of a hook (`stop_hook_active`, `continuationActive`, `loop_count`).
-- **Existing hooks are kept.** bridge adds or replaces only its own entry.
+- **What the hook does:** it runs `bridge hook stop --agent <id> --worktree <dir>`, which reads the agent's hook input on stdin. When the worktree has unpublished API changes, or backend changes bridge could not judge, it asks the agent once to publish them, or to tell the person why not. Replies:
+  - Claude Code `{"decision":"block","reason"}`;
+  - Cursor `{"followup_message"}`;
+  - Antigravity `{"decision":"continue","reason"}`.
+- **No loops:** it asks again only when the unpublished changes are different (table `hook_prompts`, migration 11, per agent and worktree). It never asks while the agent is already continuing because of a hook (`stop_hook_active`, `continuationActive`, `loop_count` > 0). Cursor's entry also has `loop_limit: 1`. It does not ask when the run was aborted or cancelled (Cursor `status`, Antigravity `terminationReason`).
+- **Failures:** bad input, or code bridge cannot read at all, give exit 1 and a message on stderr. All three agents treat that as no answer (fail open), so the agent stops normally.
+- **Existing hooks are kept.** bridge adds or replaces only its own entry (a command running `bridge.js" hook stop`). A hook file that is not a JSON object is refused, not overwritten.
 
 ### Approved but not picked up (item 6)
 `bridge pending`, `bridge log` and the dashboard list, per agent, the approved updates it has not acknowledged, with how long ago each was approved. An agent that has never connected is shown as such.

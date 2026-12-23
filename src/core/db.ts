@@ -182,6 +182,15 @@ export const MIGRATIONS: readonly string[] = [
      created_at TEXT NOT NULL
    ) STRICT;
    ALTER TABLE changes ADD COLUMN approval_sig TEXT;`,
+  // 11: what each agent's stop hook already asked about (Phase 1), so it
+  // asks once for the same set of unpublished changes.
+  `CREATE TABLE hook_prompts (
+     agent_id    TEXT NOT NULL,
+     worktree    TEXT NOT NULL,
+     fingerprint TEXT NOT NULL,
+     asked_at    TEXT NOT NULL,
+     PRIMARY KEY (agent_id, worktree, fingerprint)
+   ) STRICT;`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

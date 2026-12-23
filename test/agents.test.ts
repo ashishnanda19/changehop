@@ -164,7 +164,7 @@ describe("existing setups keep working", () => {
 
     const result = init({ cwd: repo, env: {}, launch });
     const changed = result.files.filter((f) => f.action !== "unchanged").map((f) => f.path);
-    expect(changed.sort()).toEqual([join(repo, ".agents/mcp_config.json"), join(repo, ".agents/rules/bridge.md")]);
+    expect(changed.sort()).toEqual([join(repo, ".agents/hooks.json"), join(repo, ".agents/mcp_config.json"), join(repo, ".agents/rules/bridge.md")]);
     expect(readFileSync(join(repo, ".mcp.json"), "utf8")).toBe(before.claude);
     expect(readFileSync(join(repo, ".cursor/mcp.json"), "utf8")).toBe(before.cursor);
     expect(git(repo, "status", "--porcelain")).toBe("?? .agents/");

@@ -30,6 +30,19 @@ export interface AgentAdapter {
    * from (some agents read other agents' folders too).
    */
   skills: { install: string; reads: string[] };
+  /**
+   * How this agent's stop hook talks to `bridge hook stop`. `install` writes
+   * the hook entry (as part of `install`). The core decides what to ask; the
+   * adapter knows the agent's input and output format.
+   */
+  stopHook?: StopHook;
+}
+
+export interface StopHook {
+  /** True when bridge must not ask now: the agent is already continuing because of a stop hook, or the run did not end normally. */
+  skip(input: Record<string, unknown>): boolean;
+  /** What to print on stdout so the agent goes on with `message`. */
+  reply(message: string): string;
 }
 
 export type AgentEnv = Readonly<Record<string, string | undefined>>;

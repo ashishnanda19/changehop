@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { GUIDANCE_BODY, GUIDANCE_DESCRIPTION, GUIDANCE_TITLE } from "../core/guidance.js";
+import { isBridgeHook, listAt, objectAt, STOP_HOOK_TIMEOUT, stopHookCommand, updateJsonFile } from "./hooks.js";
 import { upsertMcpServer } from "./json-config.js";
 import { writeOwnedFile } from "./text-files.js";
 import type { AgentAdapter } from "./types.js";
@@ -35,7 +36,22 @@ export const cursor: AgentAdapter = {
       // Rules: .cursor/rules/<name>.mdc (plain .md is ignored there).
       // Source: docs.grok.com/build/agents-window/rules (via cursor.com redirect, checked 2026-12-22).
       writeOwnedFile(join(worktree, ".cursor", "rules", "bridge.mdc"), cursorRule(), RULE_MARKER, worktree),
+      // Stop hook: {"version": 1, "hooks": {"stop": [{"command", "timeout" (seconds), "loop_limit"}]}},
+      // run from the project root. loop_limit 1: at most one follow-up from this hook.
+      // Source: https://docs.grok.com/build/agents-window/hooks.md, where cursor.com/docs now redirects (checked 2026-12-23).
+      updateJsonFile(join(worktree, ".cursor", "hooks.json"), worktree, (config, shown) => {
+        const hooks = objectAt(config.hooks, '"hooks"', shown);
+        const kept = listAt(hooks.stop, '"hooks.stop"', shown).filter((h) => !isBridgeHook((h as { command?: unknown }).command));
+        const ours = { command: stopHookCommand(launch, "cursor", worktree), timeout: STOP_HOOK_TIMEOUT, loop_limit: 1 };
+        return { version: 1, ...config, hooks: { ...hooks, stop: [...kept, ours] } };
+      }),
     ];
+  },
+  // Stop input: status ("completed", "aborted" or "error") and loop_count
+  // (follow-ups already sent); {"followup_message"} is sent as the next message.
+  stopHook: {
+    skip: (input) => input.status !== undefined && input.status !== "completed" ? true : typeof input.loop_count === "number" && input.loop_count > 0,
+    reply: (message) => JSON.stringify({ followup_message: message }),
   },
   // Project skills: .cursor/skills/ and .agents/skills/, and for compatibility
   // also .claude/skills/. Source: cursor.com/docs/skills, which redirects to

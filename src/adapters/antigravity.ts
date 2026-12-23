@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { GUIDANCE_BODY, GUIDANCE_DESCRIPTION, GUIDANCE_TITLE } from "../core/guidance.js";
+import { STOP_HOOK_TIMEOUT, stopHookCommand, updateJsonFile } from "./hooks.js";
 import { upsertMcpServer } from "./json-config.js";
 import { writeOwnedFile } from "./text-files.js";
 import type { AgentAdapter } from "./types.js";
@@ -25,7 +26,16 @@ ${GUIDANCE_BODY}
 `;
 }
 
+const HOOK_NAME = "bridge-publish-check";
+
 export const antigravity: AgentAdapter = {
+  // Stop input: continuationActive (true while continuing because of a Stop
+  // hook) and terminationReason; {"decision": "continue", "reason"} with
+  // exit 0 makes the agent go on, and the reason is added as a system message.
+  stopHook: {
+    skip: (input) => input.continuationActive === true || input.terminationReason === "USER_CANCELED" || input.terminationReason === "ERROR",
+    reply: (message) => JSON.stringify({ decision: "continue", reason: message }),
+  },
   id: "antigravity",
   displayName: "Antigravity",
   install({ worktree, launch }) {
@@ -42,6 +52,15 @@ export const antigravity: AgentAdapter = {
       // Rules: .agents/rules/<name>.md (the legacy .agent/rules still works; .agents is the current name).
       // Source: https://antigravity.google/docs/rules (checked 2026-12-22).
       writeOwnedFile(join(worktree, ".agents", "rules", "bridge.md"), antigravityRule(), RULE_MARKER, worktree),
+      // Stop hook: .agents/hooks.json maps hook names to events; Stop takes a
+      // list of handlers {"type": "command", "command", "timeout" (seconds)}.
+      // Commands run through sh (cmd.exe on Windows). Workspace hooks run only
+      // once the folder is trusted.
+      // Source: https://antigravity.google/docs/hooks and /docs/workspace-trust (checked 2026-12-23).
+      updateJsonFile(join(worktree, ".agents", "hooks.json"), worktree, (config) => ({
+        ...config,
+        [HOOK_NAME]: { Stop: [{ type: "command", command: stopHookCommand(launch, "antigravity", worktree), timeout: STOP_HOOK_TIMEOUT }] },
+      })),
     ];
   },
   // Workspace skills: .agents/skills/<name>/ (legacy .agent/skills still read).

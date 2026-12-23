@@ -46,6 +46,9 @@ Set up:
                            (${ADAPTERS.map((a) => a.id).join(", ")}), or only those listed.
                            Safe to run again
   mcp                      Run the MCP server over stdio (your agents start this, not you)
+  hook stop --agent A --worktree DIR
+                           Run by an agent's stop hook: asks it once to publish backend
+                           changes nobody published (your agents run this, not you)
   help                     Show this help
 `;
 
@@ -62,6 +65,15 @@ export interface Io {
   askSecret?: (question: string) => Promise<string>;
   color?: boolean;
   untilStopped?: () => Promise<void>;
+  /** All of stdin, for hooks. */
+  readInput?: () => Promise<string>;
+}
+
+async function readStdin(): Promise<string> {
+  if (process.stdin.isTTY) return "";
+  const chunks: Buffer[] = [];
+  for await (const chunk of process.stdin) chunks.push(chunk as Buffer);
+  return Buffer.concat(chunks).toString("utf8");
 }
 
 async function askOnTerminal(question: string): Promise<string> {
@@ -110,6 +122,7 @@ const defaultIo: Io = {
   terminalInput: Boolean(process.stdin.isTTY),
   ask: askOnTerminal,
   askSecret: askSecretOnTerminal,
+  readInput: readStdin,
   color: Boolean(process.stdout.isTTY) && !process.env.NO_COLOR,
 };
 
@@ -170,6 +183,7 @@ export async function main(argv: string[], partial: Io = defaultIo): Promise<num
     interactive: false,
     ask: async () => "",
     askSecret: async () => "",
+    readInput: async () => "",
     color: false,
     ...partial,
     terminalInput: partial.terminalInput ?? partial.interactive ?? false,
@@ -243,6 +257,15 @@ export async function main(argv: string[], partial: Io = defaultIo): Promise<num
         noArgs("accept", rest);
         await commands.accept(cmdIo);
         return 0;
+      case "hook": {
+        const { positionals, values } = parse(rest, { agent: { type: "string" }, worktree: { type: "string" } });
+        if (positionals.length !== 1 || positionals[0] !== "stop" || !values.agent || !values.worktree) {
+          throw new BridgeError("Usage: bridge hook stop --agent <id> --worktree <dir>.", "Agents run this from the hook `bridge init` installs; run `bridge init` again to rewrite it.");
+        }
+        const { stopHook } = await import("./hook.js");
+        io.out(await stopHook({ agent: values.agent, worktree: values.worktree, input: await io.readInput(), env: io.env }));
+        return 0;
+      }
       case "passphrase": {
         const { positionals } = parse(rest);
         await commands.passphrase(cmdIo, positionals);

@@ -463,3 +463,19 @@ Small technical decisions, made without asking, with the reason. Newest at the b
     - **Where it is checked:** `trustFilter` in `listUpdates`/`readerView` (both the open changes and the newer changes that would replace them), `approvedShapes` (the contract in `bridge check` and the dashboard), and `baselineFor` (what the net change is compared with). Without a passphrase, `untrustedApprovals` is empty and nothing changes.
     - **Approvals that do not hold** are listed by `pending`, `show`, `log` and the dashboard's Waiting page. `bridge approve` on one of them shows it and signs it after the person confirms. There is no dashboard button for it, so that path stays in the terminal. Turning the passphrase off sends them back to pending instead of letting them count.
     - **`approveChange` without a signer refuses** while a passphrase is set, so no new caller can skip it by accident.
+124. **The stop hook (`bridge hook stop`) is one neutral command. Each adapter has the hook entry and the input and output format.**
+    - **Docs checked 2026-12-23:**
+      - Claude Code: code.claude.com/docs/en/hooks.
+      - Cursor: docs.grok.com/build/agents-window/hooks.md, where cursor.com/docs now redirects. That page keeps the `.cursor/` paths.
+      - Antigravity: antigravity.google/docs/hooks and /docs/workspace-trust.
+      - Each adapter file cites its page next to the entry.
+    - **Where:**
+      - Claude Code: `.claude/settings.local.json`, not `settings.json`, because the command holds this machine's paths.
+      - Cursor: `.cursor/hooks.json` (`version: 1`). Its `.cursor/mcp.json` already holds this machine's paths too.
+      - Antigravity: `.agents/hooks.json`, under the hook name `bridge-publish-check`.
+    - **The command** has the Node path, `bin/bridge.js`, the agent and the worktree, each in double quotes for `sh`. The worktree is in the command because Antigravity does not document the hook's working directory. Windows quoting (cmd.exe, PowerShell) is left for Phase 7.
+    - **Asking once:** a SHA-256 of the unpublished items' messages, per agent and worktree, in `hook_prompts` (migration 11). New or different changes give a new fingerprint and one new question. The same changes never ask twice, even across sessions.
+    - **Timeout 30 s** for every agent, which is Antigravity's default. Reading the demo backend takes well under a second.
+    - **Not done:**
+      - Lanes are not used: every agent in the worktree is asked, and the message starts "If you made these changes". Phase 4 can narrow it with lanes.
+      - Cursor forum reports say `followup_message` is ignored on some versions. bridge cannot check that, so the try-it steps say to look for it.
