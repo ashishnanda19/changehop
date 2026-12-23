@@ -546,3 +546,65 @@ Migration 15: `deliveries (agent_id, change_seq, delivered_at)`.
 - **The line reads** "Backend and frontend from the lanes in bridge.config.json: backend = claude-code (backend), frontend = cursor (frontend)." It appears in `bridge check` and on the dashboard's Check page, which uses the lanes too. Snapshots of the backend's API (`bridge accept`, unpublished differences) are not sorted by lanes, so turning lanes on does not make old snapshots look changed.
 - **Cursor's session id** is `session_id`, or `conversation_id` when that is missing. If one Cursor task ever sends different values on different events, it can get the same updates twice. That is harmless, because delivery never acknowledges.
 - **Fixed while building:** `bridge accept` treated an error message from taking the snapshot as success. It now stops with that message. This fix has no test of its own.
+
+## PHASE 5: ANY AGENT (2026-12-23)
+
+Goal: adding an agent takes one adapter file and no core change. Agents with no adapter can still connect. A Codex adapter is added and marked untested.
+
+### Adapters are found, not listed
+- `src/adapters/index.ts` loads every module in its own folder whose default export is an adapter (it has `id`, `displayName` and `install`). Helper modules have no default export.
+- Order: the adapter's `order` number, then its id. Claude Code is 10, Cursor 20, Antigravity 30, Codex 40.
+- **The "done when" test.** A copy of the built bridge gets one new adapter file, written by the test. Nothing else in the copy changes. In a new repository, that copy's `bridge init --agents <new id>` must:
+  - write the new agent's config;
+  - register it;
+  - start an MCP server that answers `ping` as that agent;
+  - pass on an approved change from another agent through `get_updates`;
+  - run the new agent's deliver hook.
+
+  The neutral-core test (no agent names outside `src/adapters`) now reads its word list from the loaded adapters, so it covers new ones.
+
+### Adapter interface additions (made once now, so a future agent needs none)
+- `order?: number`, described above.
+- `untested?: true`: `bridge init` prints "Codex: untested. bridge has not been tried with a real Codex; tell me what fails." and the help lists the agent as "codex (untested)".
+- `optIn?: true`: a plain `bridge init` does not set this agent up. It is set up when listed (`bridge init --agents codex`), and refreshed by later plain `bridge init` runs once it is registered.
+- `editPath` may return several paths, for agents whose edit hook gives a patch rather than one file.
+
+### Agents without an adapter: `bridge connect <id> [--name "Name"]`
+- **The id:** lowercase letters, digits and dashes, 2 to 32 characters. If the id belongs to an adapter, it says "Use `bridge init --agents <id>`".
+- **What it does:**
+  - registers the agent, so `BRIDGE_AGENT=<id>` is accepted;
+  - writes bridge's rules into `AGENTS.md`, in a marked section (`--no-rules` skips this). Many agents read that file.
+- **What it prints, to paste into the agent's own MCP settings, since bridge does not know where those live:**
+  - the `mcpServers` JSON entry;
+  - the same entry as TOML;
+  - the bare command and environment (`BRIDGE_AGENT`, `BRIDGE_WORKTREE`).
+- **What it says such an agent cannot do:**
+  - there is no stop reminder, no delivery at task start, and no request capture, because bridge knows none of its hooks;
+  - bridge cannot tell its shell from yours, so `bridge approve` cannot refuse it (the passphrase still protects approvals);
+  - it gets updates only when it calls `get_updates`, which the rules tell it to do at the start of each task.
+- **Running it again** changes nothing, except that `--name` updates the name. It runs from any shell, as `bridge init` does.
+
+### Codex adapter (untested, opt-in)
+Docs checked 2026-12-23 at learn.chatgpt.com/docs, where developers.openai.com/codex now redirects.
+- **MCP:** `.codex/config.toml`, with a `[mcp_servers.bridge]` table (`command`, `args`, `env`).
+  - It is written between `# bridge:start` and `# bridge:end` comment lines, and the rest of the file is kept. An unmarked `[mcp_servers.bridge]` is refused.
+  - Codex loads project `.codex/` files only in trusted projects. The docs do not say outright that a project file may define MCP servers. If `/mcp` does not list bridge, the README gives the `codex mcp add` line.
+- **Rules:** a marked section in `AGENTS.md`. Codex reads at most 32 KiB of AGENTS.md text in total.
+- **Hooks:** `.codex/hooks.json`, in Claude Code's group format, with the timeout in seconds.
+  - **Stop:** answers `{"decision":"block","reason"}`, and is skipped while `stop_hook_active` is set.
+  - **Delivery:** `SessionStart` and `UserPromptSubmit` answer `hookSpecificOutput.additionalContext`. Codex shows at most about 2,500 tokens of one hook message, and delivery's 8,000-character cap stays under that.
+  - **Capture:** `UserPromptSubmit` gives `prompt` and `session_id`. For edits, `PostToolUse` with the matcher `apply_patch` gives the patch in `tool_input.command`; the paths come from its `*** Add File:`, `*** Update File:`, `*** Delete File:` and `*** Move to:` lines.
+  - Codex runs a new hook only after the person reviews it in `/hooks`, and only in a trusted project.
+- **Skills:** `.agents/skills`.
+- **Agent shell:** the docs name no variable that marks Codex's shell, so none is checked. This is said in the README.
+
+### Docs: `ADAPTERS.md`
+- **The neutral format:**
+  - what an agent sends (`publish_change`, `report_work`, `ack_update`) and what it gets back (the `get_updates` text and the delivered text);
+  - the environment (`BRIDGE_AGENT`, `BRIDGE_WORKTREE`, `BRIDGE_ROOT`);
+  - the hook protocol: `bridge hook stop|prompt|edit|deliver --agent A --worktree W`, with the agent's JSON on stdin, and the adapter choosing what goes to stdout.
+- **The adapter interface,** field by field, with a short example adapter.
+- **A checklist:** check the agent's docs and write the date in comments, add tests, and run the neutral-core test.
+
+### Storage
+None.
