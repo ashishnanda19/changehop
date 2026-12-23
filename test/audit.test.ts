@@ -1,7 +1,7 @@
 // Phase 1, item 9: places where changehop stayed quiet, or said all was well, without having checked (DECISIONS #125).
-import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { main } from "../src/cli/main.js";
 import { publishChange } from "../src/core/changes.js";
 import { openDatabase } from "../src/core/db.js";
@@ -14,6 +14,22 @@ import { approveChange } from "../src/core/changes.js";
 import { startDashboard } from "../src/dashboard/server.js";
 import { request } from "node:http";
 import { makeRepo, tempDir, writeFile } from "./helpers.js";
+
+// Paths these tests make unreadable. chmod 000 does not stop root, so the
+// tests instead make node:fs refuse these paths with the error a normal user
+// gets (EACCES), whoever runs them.
+const denied = vi.hoisted(() => new Set<string>());
+vi.mock("node:fs", async (importOriginal) => {
+  const fs = await importOriginal<typeof import("node:fs")>();
+  const refuse = <F extends (...args: never[]) => unknown>(name: string, real: F): F =>
+    ((...args: Parameters<F>) => {
+      const path = String(args[0]);
+      if (denied.has(path)) throw Object.assign(new Error(`EACCES: permission denied, ${name} '${path}'`), { code: "EACCES", errno: -13, syscall: name, path });
+      return real(...args);
+    }) as F;
+  const patched = { ...fs, readFileSync: refuse("open", fs.readFileSync), readdirSync: refuse("scandir", fs.readdirSync) };
+  return { ...patched, default: patched };
+});
 
 const launch = { command: process.execPath, args: ["changehop", "mcp"] };
 const change = { summary: "Users get a nickname.", reason: "Test.", files: ["README.md"], endpoints: [{ method: "GET", path: "/api/users", request_shape: "none", response_shape: "{ nickname: string }", breaking: false }] };
@@ -45,23 +61,23 @@ describe("audit: changehop says when it did not check", () => {
   it("an .env file changehop cannot read is a publish warning", () => {
     const { repo, publish } = setup();
     writeFileSync(join(repo, ".env"), "API_KEY=abc123abc123\n");
-    chmodSync(join(repo, ".env"), 0o000);
+    denied.add(join(repo, ".env"));
     try {
       expect(publish().change.warnings).toContainEqual({ kind: "not-checked", message: "changehop could not read .env, so this change was not checked against the values in it." });
     } finally {
-      chmodSync(join(repo, ".env"), 0o600);
+      denied.clear();
     }
   });
 
   it("a publish whose API snapshot could not be taken says so", () => {
     const { repo, publish } = setup();
     writeFile(join(repo, "server.js"), 'app.get("/api/users", (req, res) => res.json([]));\n');
-    chmodSync(join(repo, "server.js"), 0o000);
+    denied.add(join(repo, "server.js"));
     try {
       const warnings = publish().change.warnings;
       expect(warnings).toContainEqual({ kind: "not-checked", message: expect.stringMatching(/^changehop could not read the backend code \(.+\) to record the API at this publish, so `changehop pending` and `changehop check` may still list these endpoints as unpublished\.$/) });
     } finally {
-      chmodSync(join(repo, "server.js"), 0o644);
+      denied.clear();
     }
   });
 
@@ -86,12 +102,12 @@ describe("audit: changehop says when it did not check", () => {
     const source = tempDir("changehop-skill-src-");
     mkdirSync(join(source, "locked"));
     writeFileSync(join(source, "locked", "x.md"), "x");
-    chmodSync(join(source, "locked"), 0o000);
+    denied.add(join(source, "locked"));
     try {
       const found = findSkills(source, { seq: 1, location: source, kind: "folder", addedAt: "", fetchedAt: null, commit: null });
       expect(found.filter((s) => !isSkill(s))).toContainEqual(expect.objectContaining({ pathInSource: "locked", reason: expect.stringMatching(/^changehop could not read this folder/) }));
     } finally {
-      chmodSync(join(source, "locked"), 0o755);
+      denied.clear();
     }
   });
 
