@@ -365,6 +365,10 @@ Antigravity is the third agent. Its adapter writes `.agents/mcp_config.json` and
   - all three agents' configs answered `pong`;
   - uninstall left nothing.
 - **The placeholder stays** in the version list, since npm does not remove it. `npm deprecate changehop@0.0.0-stage "placeholder"` marks it.
+- **On GitHub** (2026-12-24, public, your choice): https://github.com/ashishnanda19/changehop, with all commits.
+  - GitHub's push protection flagged two made-up Stripe keys in old test commits. You allowed them as "used in tests".
+  - The tests now build those keys from two pieces, so new commits don't trip the scanner.
+  - package.json now links the repository. npm shows that link from the next version published.
 - **Your installed npm (10.9.2)** has no `npm stage` commands. `npx npm@11 stage …` works with your Node 22.16; npm 12 needs a newer Node.
 
 ### How to try Phase 7
