@@ -320,7 +320,7 @@ All 9 items are built and tested. **Tests: 375 passing** (was 309). Type check c
 
 ### How to try Phase 1
 See the reply that ended Phase 1 (the same steps are below, shortened).
-1. `cd ~/Desktop/Bridge && npm run build`, then copy the demo and run `node ~/Desktop/Bridge/bin/bridge.js init` in the copy.
+1. `cd ~/Desktop/Bridge && npm run demo -- ~/bridge-p1 && cd ~/bridge-p1 && alias bridge="node ~/Desktop/Bridge/bin/bridge.js"`.
 2. Without publishing, rename `name` to `fullName` in `backend/store.js`. Run `bridge check; echo $?` and `bridge pending`.
 3. In each agent, ask it to make a small backend change and stop without publishing. Its stop hook should ask it once to publish.
 4. `bridge passphrase set`, then mark a change approved with `sqlite3 .bridge/bridge.db "UPDATE changes SET status='approved', approved_at=datetime(), decided_at=datetime() WHERE seq=1"`. `bridge pending` should list it under "Approvals that do not hold", and no agent should get it.
