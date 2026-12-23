@@ -1,1 +1,1 @@
-At the start of every session, read SPEC.md, VISION.md and PROGRESS.md. Follow "HOW TO WORK" in VISION.md, and record small technical decisions in DECISIONS.md.
+At the start of every session, read ROADMAP.md, SPEC.md, VISION.md and PROGRESS.md. ROADMAP.md is the current plan: follow its "HOW TO WORK", and where it conflicts with VISION.md or prompt.md, ROADMAP.md wins. Update SPEC.md before building each phase. Record small technical decisions in DECISIONS.md.
