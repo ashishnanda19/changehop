@@ -326,6 +326,18 @@ describe("bridge dashboard: the contract check", () => {
     files: ["backend/app.js"],
   });
 
+  it("shows backend changes nobody published on the Waiting and Check pages", async () => {
+    const { repo, browser } = await setup();
+    writeFile(join(repo, "backend/app.js"), 'import express from "express";\nconst app = express();\napp.get("/api/users", (req, res) => res.json([{ id: 1 }]));\n');
+    const b = await browser();
+    for (const path of ["/", "/check"]) {
+      const t = text((await b.get(path)).body);
+      expect(t).toContain("Changed in the backend code but not published");
+      expect(t).toContain("GET /api/users is new in the code (backend/app.js line 3). No published change says so.");
+      expect(t).toContain("bridge accept");
+    }
+  });
+
   it("shows bridge check's problems on the Check page, with the code hidden", async () => {
     const { repo, browser, publish, db } = await setup();
     writeFile(join(repo, "backend/app.js"), 'import express from "express";\nconst app = express();\napp.get("/api/users", (req, res) => res.json([]));\n');

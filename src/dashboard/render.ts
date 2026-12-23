@@ -4,6 +4,7 @@
  * plain English; code (shapes, files, commits) stays inside a closed
  * "Show code" disclosure. The stamp appears only where a person decided.
  */
+import type { WorktreeUnpublished } from "../core/unpublished.js";
 import type { Change } from "../core/changes.js";
 import { ago, netLine } from "../cli/format.js";
 import type { Requirement } from "../core/requirements.js";
@@ -383,16 +384,35 @@ function eventItem(e: ActivityEvent, ctx: PageContext): Html {
 
 // ---------------------------------------------------------------- pages
 
-export function waitingBody(items: Declaration[], ctx: PageContext, open: Requirement[]): Html {
+/** Backend changes nobody published, per worktree. Shown on the Waiting and Check pages. */
+export function unpublishedSection(list: WorktreeUnpublished[]): Html {
+  return html`${list.map((w) =>
+    w.error
+      ? html`<section class="unpublished"><h2 class="label">Could not check for unpublished changes</h2><p>${w.error}</p></section>`
+      : w.items.length
+        ? html`<section class="unpublished" aria-label="Changed in the backend code but not published">
+<h2 class="label risk-word">Changed in the backend code but not published</h2>
+<p class="meta">${w.worktree}, branch ${w.branch}. Compared with ${w.base}.</p>
+<ul class="reqlist">${w.items.map((i) => html`<li class="req"><p>${i.kind === "unknown" ? "Cannot tell: " : ""}${i.message}</p></li>`)}</ul>
+<p class="meta">Ask the agent that made it to publish it. If it does not need publishing, run <strong>bridge accept</strong> in your terminal.</p>
+</section>`
+        : w.note
+          ? html`<p class="meta">${w.note}</p>`
+          : "",
+  )}`;
+}
+
+export function waitingBody(items: Declaration[], ctx: PageContext, open: Requirement[], unpublished: WorktreeUnpublished[] = []): Html {
+  const extra = unpublishedSection(unpublished);
   if (items.length === 0) {
-    return html`<h1>Nothing is waiting for you</h1>
+    return html`${extra}<h1>Nothing is waiting for you</h1>
 <div class="empty">
   <p>When an agent publishes an API change, it appears here as a declaration: what changed, why, and what could break, in plain English. You approve it before any other agent sees it.</p>
   <p>This page checks again every 20 seconds. Decisions you already made are in <a href="/history">History</a>.</p>
 </div>`;
   }
   const breaking = items.filter((d) => d.breaking).length;
-  return html`<div class="heading"><h1>${plural(items.length, "change")} waiting for your stamp${breaking ? html`, <span class="risk-word">${breaking} breaking</span>` : ""}</h1>
+  return html`${extra}<div class="heading"><h1>${plural(items.length, "change")} waiting for your stamp${breaking ? html`, <span class="risk-word">${breaking} breaking</span>` : ""}</h1>
 ${items.length > 1 ? html`<p class="jump">Oldest first: ${items.map((d, i) => html`${i ? ", " : ""}<a href="#${d.change.id}">${d.change.id}</a>`)}</p>` : ""}</div>
 ${items.map((d) => declaration(d, ctx, open, `/#${d.change.id}`))}`;
 }
@@ -538,12 +558,12 @@ export function errorPage(status: number, title: string, next: string): string {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)} · bridge</title><link rel="stylesheet" href="/assets/style.css"></head><body><header class="bar"><span class="brand">bridge</span></header><div class="layout single"><main id="main"><h1>${esc(title)}</h1><div class="empty"><p>${esc(next)}</p></div><p class="meta">HTTP ${status}</p></main></div></body></html>`;
 }
 
-export function checkBody(report: ContractReport | null, error: string | null): Html {
+export function checkBody(report: ContractReport | null, error: string | null, unpublished: WorktreeUnpublished[] = []): Html {
   if (!report) {
-    return html`<h1>Contract check</h1><div class="empty"><p>${error ?? "The check did not run."}</p></div>`;
+    return html`<h1>Contract check</h1>${unpublishedSection(unpublished)}<div class="empty"><p>${error ?? "The check did not run."}</p></div>`;
   }
   const r = report;
-  return html`<h1>Contract check</h1>
+  return html`<h1>Contract check</h1>${unpublishedSection(unpublished)}
 <p class="lede">Do the frontend's API calls match the backend? bridge compared ${r.calls === 1 ? "1 call" : `${r.calls} calls`} in ${r.frontendFiles.length === 1 ? "1 frontend file" : `${r.frontendFiles.length} frontend files`} with ${r.routes === 1 ? "1 backend route" : `${r.routes} backend routes`}, using the shapes read from the backend code and the ones you approved. Field names were checked for ${r.callsWithShapes} of the calls. It runs again each time you open this page.</p>
 ${
   r.problems.length

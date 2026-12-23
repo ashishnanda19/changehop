@@ -365,3 +365,9 @@ textarea { resize: vertical; }
 .lanes h2 { font-size: var(--size-m); font-weight: 800; }
 .lanes .check-list { font-size: var(--size-s); color: var(--ink-2); }
 .skills-line strong { color: var(--ink-2); font-weight: 700; }
+
+/* Backend changes nobody published (Phase 1): a ruled notice above the page's own content. */
+.unpublished { border: var(--rule); border-left: 6px solid var(--refuse); background: var(--form); padding: 1rem 1.25rem; margin: 0 0 1.75rem; max-width: 72ch; }
+.unpublished .label { margin-top: 0; }
+.unpublished .reqlist { margin: 0.5rem 0; }
+.unpublished .req p { margin-top: 0; }
