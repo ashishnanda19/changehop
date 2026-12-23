@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { deleteFile, fileExists, readText, writeText } from "./write.js";
 import { dirname, relative } from "node:path";
 import { BridgeError } from "../core/errors.js";
 import type { LaunchCommand } from "../core/self.js";
@@ -80,9 +80,9 @@ export const str = (v: unknown): string | null => (typeof v === "string" && v !=
  */
 export function updateJsonFile(file: string, worktree: string, change: (config: Record<string, unknown>, shown: string) => Record<string, unknown>): FileChange {
   const shown = relative(worktree, file) || file;
-  const existed = existsSync(file);
+  const existed = fileExists(file);
   let config: Record<string, unknown> = {};
-  const before = existed ? readFileSync(file, "utf8") : "";
+  const before = existed ? readText(file) : "";
   if (before.trim() !== "") {
     let parsed: unknown;
     try {
@@ -97,8 +97,7 @@ export function updateJsonFile(file: string, worktree: string, change: (config: 
   }
   const text = JSON.stringify(change(config, shown), null, 2) + "\n";
   if (existed && before === text) return { path: file, action: "unchanged" };
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, text);
+  writeText(file, text);
   return { path: file, action: existed ? "updated" : "created" };
 }
 

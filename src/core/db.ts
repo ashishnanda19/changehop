@@ -352,17 +352,21 @@ export const MIGRATIONS: readonly string[] = [
    ALTER TABLE changes ADD COLUMN auto_approved INTEGER NOT NULL DEFAULT 0;
    ALTER TABLE agent_runs ADD COLUMN pid INTEGER;`,
   // 19: when each hook last ran, for `changehop doctor` (Phase 8). One row per
-  // agent, program (surface, '' for the agent's main one), event and worktree.
+  // agent, program it belongs to (surface, '' for the agent's main one), event,
+  // worktree, and the program that ran it: ran_in is '' when its own program
+  // ran it, else the surface of the other agent program that ran it for
+  // compatibility (and where it did nothing).
   `CREATE TABLE hook_runs (
      agent_id      TEXT NOT NULL,
      surface       TEXT NOT NULL DEFAULT '',
      event         TEXT NOT NULL,
      worktree      TEXT NOT NULL,
+     ran_in        TEXT NOT NULL DEFAULT '',
      last_at       TEXT NOT NULL,
      last_outcome  TEXT NOT NULL CHECK (last_outcome IN ('ok', 'skipped', 'failed')),
      last_note     TEXT,
      runs          INTEGER NOT NULL DEFAULT 1,
-     PRIMARY KEY (agent_id, surface, event, worktree)
+     PRIMARY KEY (agent_id, surface, event, worktree, ran_in)
    ) STRICT;`,
 ];
 

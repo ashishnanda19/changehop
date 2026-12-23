@@ -82,12 +82,15 @@ Set up:
   connect <id> [--name "Name"] [--no-rules]
                            Set up any other MCP agent: registers it, writes changehop's rules
                            to AGENTS.md and prints the MCP server entry to paste into it
+  doctor                   Check the install, each agent's config, and whether each hook and
+                           MCP server has actually run; says how to fix what is broken.
+                           Changes nothing. Exit 0 (fine), 1 (broken) or 2 (not checked yet)
   remove                   Take changehop out of this folder (agent configs, hooks, rules);
                            asks before deleting its data
   uninstall                Take changehop out of every folder it set up, ask about data,
                            then remove the package (npm uninstall -g changehop)
   mcp                      Run the MCP server over stdio (your agents start this, not you)
-  hook stop|prompt|edit|deliver --agent A --worktree DIR
+  hook stop|prompt|edit|deliver --agent A [--surface P] --worktree DIR
                            Run by an agent's hooks: asks it once to publish or report its
                            work, records your prompts and its edits (agents run this, not you)
   help                     Show this help
@@ -348,6 +351,11 @@ export async function main(argv: string[], partial: Io = defaultIo): Promise<num
         const { remove } = await import("./install.js");
         await remove(cmdIo);
         return 0;
+      }
+      case "doctor": {
+        noArgs("doctor", rest);
+        const { runDoctor } = await import("./doctor.js");
+        return runDoctor(cmdIo);
       }
       case "uninstall": {
         noArgs("uninstall", rest);

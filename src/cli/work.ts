@@ -1,4 +1,4 @@
-import { ADAPTERS, adaptersFor } from "../adapters/index.js";
+import { ADAPTERS, adaptersFor, agentIdFor } from "../adapters/index.js";
 import type { FileChange } from "../adapters/types.js";
 import { listAgents } from "../core/agents.js";
 import { openDatabase } from "../core/db.js";
@@ -70,7 +70,8 @@ export async function capture(io: CommandIo, args: string[]): Promise<void> {
 }
 
 /** `changehop request add --agent A "text"`: record what the person asked, by hand. */
-export function requestAdd(io: CommandIo, args: string[], agent: string | undefined): void {
+export function requestAdd(io: CommandIo, args: string[], typed: string | undefined): void {
+  const agent = typed === undefined ? undefined : agentIdFor(typed);
   const [sub, ...words] = args;
   if (sub !== "add") throw new BridgeError("Usage: changehop request add --agent <id> \"what you asked\".", "Use `changehop requests` to list them.");
   if (!agent) throw new BridgeError("`changehop request add` needs --agent.", `For example: changehop request add --agent ${ADAPTERS[0]!.id} "Add a nickname field to users".`);
@@ -123,7 +124,8 @@ function gitLine(q: RequestView): string {
 }
 
 /** `changehop requests`: per agent, what was asked, what it says it did, and what git shows. */
-export function requests(io: CommandIo, agent: string | undefined): void {
+export function requests(io: CommandIo, typed: string | undefined): void {
+  const agent = typed === undefined ? undefined : agentIdFor(typed);
   withDb(io, (db) => {
     let view = workView(db);
     if (agent) {

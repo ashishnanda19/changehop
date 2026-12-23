@@ -89,14 +89,33 @@ export function init(options: InitOptions): InitResult {
     db.close();
   }
 
-  const files = adapters.flatMap((adapter) => adapter.install({ worktree, launch }));
-  // Prompt and edit hooks only once the person said yes (`changehop capture on`), for example in a new worktree.
-  if (capture) for (const adapter of adapters) files.push(...(adapter.capture?.install({ worktree, launch }) ?? []));
-  // Approved updates handed to each agent at session and task start, unless the person turned delivery off.
-  if (deliver) for (const adapter of adapters) files.push(...(adapter.deliver?.install({ worktree, launch }) ?? []));
+  const files = adapters.flatMap((adapter) => agentSteps(adapter, { worktree, launch }, { capture, deliver }));
   // So `changehop uninstall` can find every folder it set up.
   if (options.remember !== false) rememberProject({ ...process.env, ...(options.env as Record<string, string | undefined>) }, worktree, root);
   return { root, worktree, dbPath, databaseCreated, gitignore, files: oncePerFile(files).filter((f) => f.action !== "unchanged" || existsSync(f.path)), adapters };
+}
+
+/**
+ * Everything `init` writes for one agent: its config, rules and stop hook;
+ * its prompt and edit hooks only once the person said yes (`changehop capture
+ * on`); its delivery hooks unless the person turned delivery off.
+ * `changehop doctor` runs the same steps as a dry run.
+ */
+export function agentSteps(adapter: AgentAdapter, ctx: { worktree: string; launch: LaunchCommand }, opts: { capture: boolean; deliver: boolean }): FileChange[] {
+  const files = adapter.install(ctx);
+  if (opts.capture) files.push(...(adapter.capture?.install(ctx) ?? []));
+  if (opts.deliver) files.push(...(adapter.deliver?.install(ctx) ?? []));
+  return files;
+}
+
+/** True when the root .gitignore already ignores the data folder (what ensureGitignored checks, without writing). */
+export function isGitignored(root: string, dirName: string = CHANGEHOP_DIR): boolean {
+  const file = join(root, ".gitignore");
+  if (!existsSync(file)) return false;
+  return readFileSync(file, "utf8")
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .some((l) => l === `${dirName}/` || l === dirName || l === `/${dirName}` || l === `/${dirName}/`);
 }
 
 /** One line per file: several hooks may write the same file ("created" wins, then "updated"). */

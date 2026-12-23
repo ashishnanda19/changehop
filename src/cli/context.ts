@@ -1,5 +1,5 @@
 // `changehop handoff`, `changehop decision add` and `changehop decisions` (Phase 3).
-import { ADAPTERS } from "../adapters/index.js";
+import { ADAPTERS, agentIdFor } from "../adapters/index.js";
 import { listAgents } from "../core/agents.js";
 import { addDecision, handoffBrief, listDecisions, saveHandoff } from "../core/context.js";
 import { openDatabase } from "../core/db.js";
@@ -16,7 +16,8 @@ export async function handoff(io: CommandIo, args: string[], opts: { from?: stri
     const [a, b] = [ADAPTERS[1] ?? ADAPTERS[0]!, ADAPTERS[0]!];
     throw new BridgeError("Usage: changehop handoff <agent> [--from <agent>] [--task \"what to do next\"].", `For example: changehop handoff ${a.id} --from ${b.id} --task "Add a pay button to each order".`);
   }
-  const to = args[0]!;
+  const to = agentIdFor(args[0]!);
+  if (opts.from !== undefined) opts = { ...opts, from: agentIdFor(opts.from) };
   requirePerson(io, "handoff", "hand work to another agent");
   const location = resolveLocation(io.cwd, io.env);
   const db = openDatabase(location.dbPath);

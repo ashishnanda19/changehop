@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { deleteFile, fileExists, readText, writeText } from "./write.js";
 import { dirname, relative } from "node:path";
 import { BridgeError } from "../core/errors.js";
 import type { McpServerEntry } from "./json-config.js";
@@ -42,8 +42,8 @@ export function upsertTomlMcpServer(file: string, serverName: string, entry: Mcp
     TOML_END,
   ].join("\n");
 
-  const existed = existsSync(file);
-  const text = existed ? readFileSync(file, "utf8") : "";
+  const existed = fileExists(file);
+  const text = existed ? readText(file) : "";
   const start = text.search(START_RE);
   const endMatch = END_RE.exec(text);
   const end = endMatch ? endMatch.index : -1;
@@ -71,23 +71,22 @@ export function upsertTomlMcpServer(file: string, serverName: string, entry: Mcp
     next = text.slice(0, start) + block + text.slice(end + endMatch![0].length);
   }
   if (existed && next === text) return { path: file, action: "unchanged" };
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, next);
+  writeText(file, next);
   return { path: file, action: existed ? "updated" : "created" };
 }
 
 /** Take changehop's marked block out of a TOML file; a file left with nothing in it is deleted. */
 export function removeTomlBlock(file: string): FileChange {
-  if (!existsSync(file)) return { path: file, action: "unchanged" };
-  const text = readFileSync(file, "utf8");
+  if (!fileExists(file)) return { path: file, action: "unchanged" };
+  const text = readText(file);
   const start = text.search(START_RE);
   const endMatch = END_RE.exec(text);
   if (start === -1 || !endMatch || endMatch.index < start) return { path: file, action: "unchanged" };
   const left = (text.slice(0, start).replace(/\n+$/, "\n") + text.slice(endMatch.index + endMatch[0].length).replace(/^\n+/, "")).replace(/^\n+/, "");
   if (left.trim() === "") {
-    rmSync(file);
+    deleteFile(file);
     return { path: file, action: "removed" };
   }
-  writeFileSync(file, left);
+  writeText(file, left);
   return { path: file, action: "updated" };
 }

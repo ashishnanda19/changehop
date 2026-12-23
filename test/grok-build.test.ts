@@ -56,6 +56,21 @@ describe("Grok Build, formerly Grok Build", () => {
     expect(agentList()).not.toMatch(/\bcursor\b/);
   });
 
+  it("grok-build works wherever a person types an agent name", async () => {
+    const { repo, db } = setup();
+    const cli = async (args: string[], answer = "y") => {
+      let out = "";
+      const code = await main(args, { cwd: repo, env: {}, interactive: true, terminalInput: true, color: false, out: (t) => (out += t), err: (t) => (out += t), ask: async () => answer } as Io);
+      return { code, out };
+    };
+    expect((await cli(["request", "add", "--agent", "grok-build", "Add a nickname field"])).code).toBe(0);
+    expect(db.prepare("SELECT agent_id FROM requests").all()).toEqual([{ agent_id: "cursor" }]);
+    expect((await cli(["requests", "--agent", "grok"])).out).toContain("Add a nickname field");
+    const handed = await cli(["handoff", "grok-build", "--from", "claude-code"]);
+    expect(handed.out).toContain("Handed off. Grok Build gets this brief");
+    expect(db.prepare("SELECT to_agent, from_agent FROM handoffs").all()).toEqual([{ to_agent: "cursor", from_agent: "claude-code" }]);
+  });
+
   it("init writes the terminal's own files and keeps the desktop app's .cursor files", () => {
     const { repo, db } = setup();
     expect(listAgents(db).find((a) => a.id === "cursor")?.displayName).toBe("Grok Build");

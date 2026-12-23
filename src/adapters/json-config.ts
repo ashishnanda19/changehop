@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { deleteFile, fileExists, readText, writeText } from "./write.js";
 import { dirname, relative } from "node:path";
 import { BridgeError } from "../core/errors.js";
 import type { FileChange } from "./types.js";
@@ -49,10 +49,10 @@ export function upsertMcpServer(
 ): FileChange {
   const shown = relative(worktree, file) || file;
   let config: Record<string, unknown> = {};
-  const existed = existsSync(file);
+  const existed = fileExists(file);
 
   if (existed) {
-    const text = readFileSync(file, "utf8");
+    const text = readText(file);
     if (text.trim() !== "") {
       let parsed: unknown;
       try {
@@ -95,10 +95,9 @@ export function upsertMcpServer(
   const next = { ...config, mcpServers: { ...kept, [serverName]: entry } };
   const text = JSON.stringify(next, null, 2) + "\n";
 
-  if (existed && readFileSync(file, "utf8") === text) {
+  if (existed && readText(file) === text) {
     return { path: file, action: "unchanged" };
   }
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, text);
+  writeText(file, text);
   return { path: file, action: existed ? "updated" : "created" };
 }

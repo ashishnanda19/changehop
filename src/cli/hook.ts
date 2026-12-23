@@ -45,13 +45,13 @@ function withDb<T>(opts: HookOptions, run: (db: Db, root: string, worktree: stri
 }
 
 /** Note when this hook ran and how, for `changehop doctor`. Never fails the hook. */
-function recordRun(opts: HookOptions, agentId: string, outcome: "ok" | "skipped" | "failed", note: string | null): void {
+function recordRun(opts: HookOptions, agentId: string, outcome: "ok" | "skipped" | "failed", note: string | null, ranIn = ""): void {
   try {
     withDb(opts, (db, _root, worktree) => {
       db.prepare(
-        `INSERT INTO hook_runs (agent_id, surface, event, worktree, last_at, last_outcome, last_note, runs) VALUES (?, ?, ?, ?, ?, ?, ?, 1)
-         ON CONFLICT (agent_id, surface, event, worktree) DO UPDATE SET last_at = excluded.last_at, last_outcome = excluded.last_outcome, last_note = excluded.last_note, runs = runs + 1`,
-      ).run(agentId, opts.surface ?? "", opts.event, worktree, now(), outcome, note);
+        `INSERT INTO hook_runs (agent_id, surface, event, worktree, ran_in, last_at, last_outcome, last_note, runs) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
+         ON CONFLICT (agent_id, surface, event, worktree, ran_in) DO UPDATE SET last_at = excluded.last_at, last_outcome = excluded.last_outcome, last_note = excluded.last_note, runs = runs + 1`,
+      ).run(agentId, opts.surface ?? "", opts.event, worktree, ranIn, now(), outcome, note);
     });
   } catch {
     // No database, or it is busy: the hook's own answer matters more.
@@ -70,7 +70,7 @@ export async function runHook(opts: HookOptions): Promise<string> {
   // in the wrong format, as the wrong agent (see AgentAdapter.surfaces).
   const host = runningSurface(opts.env);
   if (host && (host.adapter.id !== adapter.id || host.surface.id !== opts.surface)) {
-    recordRun(opts, adapter.id, "skipped", `run by ${host.surface.displayName}, which reads this hook file for compatibility`);
+    recordRun(opts, adapter.id, "skipped", `run by ${host.surface.displayName}, which reads this hook file for compatibility`, `${host.adapter.id}/${host.surface.id}`);
     return "";
   }
   try {

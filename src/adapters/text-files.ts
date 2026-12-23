@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { deleteFile, fileExists, readText, writeText } from "./write.js";
 import { dirname, relative } from "node:path";
 import { BridgeError } from "../core/errors.js";
 import type { FileChange } from "./types.js";
@@ -10,9 +10,8 @@ const START_RE = /<!-- (?:changehop|bridge):start[^>]*-->/;
 const END_RE = /<!-- (?:changehop|bridge):end -->/;
 
 function write(file: string, text: string, existed: boolean): FileChange {
-  if (existed && readFileSync(file, "utf8") === text) return { path: file, action: "unchanged" };
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, text);
+  if (existed && readText(file) === text) return { path: file, action: "unchanged" };
+  writeText(file, text);
   return { path: file, action: existed ? "updated" : "created" };
 }
 
@@ -22,9 +21,9 @@ function write(file: string, text: string, existed: boolean): FileChange {
  */
 export function upsertSection(file: string, body: string, worktree: string): FileChange {
   const block = `${SECTION_START}\n${body.trim()}\n${SECTION_END}`;
-  if (!existsSync(file)) return write(file, `${block}\n`, false);
+  if (!fileExists(file)) return write(file, `${block}\n`, false);
 
-  const text = readFileSync(file, "utf8");
+  const text = readText(file);
   const start = text.search(START_RE);
   const endMatch = END_RE.exec(text);
   const end = endMatch ? endMatch.index : -1;
@@ -48,8 +47,8 @@ export function upsertSection(file: string, body: string, worktree: string): Fil
  * is deleted.
  */
 export function removeSection(file: string, worktree: string): FileChange {
-  if (!existsSync(file)) return { path: file, action: "unchanged" };
-  const text = readFileSync(file, "utf8");
+  if (!fileExists(file)) return { path: file, action: "unchanged" };
+  const text = readText(file);
   const start = text.search(START_RE);
   const endMatch = END_RE.exec(text);
   if (start === -1 || !endMatch || endMatch.index < start) return { path: file, action: "unchanged" };
@@ -57,18 +56,18 @@ export function removeSection(file: string, worktree: string): FileChange {
   const after = text.slice(endMatch.index + endMatch[0].length).replace(/^\n+/, "");
   const left = before && after ? `${before}\n\n${after}` : before ? `${before}\n` : after;
   if (left.trim() === "") {
-    rmSync(file);
+    deleteFile(file);
     return { path: file, action: "removed" };
   }
   void worktree;
-  writeFileSync(file, left);
+  writeText(file, left);
   return { path: file, action: "updated" };
 }
 
 /** Delete a file changehop owns (it holds `marker`); anything else is left alone. */
 export function removeOwnedFile(file: string, marker: string): FileChange {
-  if (!existsSync(file) || !readFileSync(file, "utf8").includes(marker)) return { path: file, action: "unchanged" };
-  rmSync(file);
+  if (!fileExists(file) || !readText(file).includes(marker)) return { path: file, action: "unchanged" };
+  deleteFile(file);
   return { path: file, action: "removed" };
 }
 
@@ -77,8 +76,8 @@ export function removeOwnedFile(file: string, marker: string): FileChange {
  * did not write it (no `marker` inside), refuse instead of overwriting.
  */
 export function writeOwnedFile(file: string, text: string, marker: string, worktree: string): FileChange {
-  if (!existsSync(file)) return write(file, text, false);
-  if (!readFileSync(file, "utf8").includes(marker)) {
+  if (!fileExists(file)) return write(file, text, false);
+  if (!readText(file).includes(marker)) {
     const shown = relative(worktree, file) || file;
     throw new BridgeError(
       `${shown} already exists and was not written by changehop, so changehop will not overwrite it.`,
