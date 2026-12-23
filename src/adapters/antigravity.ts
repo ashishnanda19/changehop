@@ -122,6 +122,29 @@ export const antigravity: AgentAdapter = {
   // Workspace skills: .agents/skills/<name>/ (legacy .agent/skills still read).
   // Source: https://antigravity.google/docs/skills (checked 2026-12-22).
   skills: { install: ".agents/skills", reads: [".agents/skills", ".agent/skills"] },
+  // Running Antigravity by itself (`bridge run`). UNTESTED: agy is not
+  // installed where bridge was built. Headless mode: `agy -p` with
+  // --output-format json ({status, response, error, ...}) and --print-timeout.
+  // Edits need --dangerously-skip-permissions: otherwise approvals are
+  // "soft-denied" in headless runs. The Additional Terms allow "using the
+  // Antigravity CLI in headless mode" from another harness.
+  // Source: https://antigravity.google/docs/cli/headless and https://antigravity.google/terms/ (checked 2026-12-23).
+  runner: {
+    program: "agy",
+    untested: true,
+    args: (ctx) => ["-p", ctx.brief, "--output-format", "json", "--print-timeout", `${ctx.timeoutSec}s`, "--dangerously-skip-permissions"],
+    parse: (out) => {
+      try {
+        const v = JSON.parse(out.stdout) as { status?: unknown; response?: unknown; error?: unknown };
+        return { ok: out.exitCode === 0 && !v.error, summary: typeof v.response === "string" ? v.response : typeof v.error === "string" ? v.error : "", costUsd: null };
+      } catch {
+        return { ok: false, summary: out.stdout.trim().slice(0, 500), costUsd: null };
+      }
+    },
+    costNote: () => "Antigravity runs on your own Google sign-in: it counts against your plan's quota (or AI credits, if you turned overages on). `agy usage` shows what is left.",
+    termsNote: "Antigravity's Additional Terms allow calling its CLI in headless mode from another tool (checked 2026-12-23).",
+    powersNote: "Antigravity runs with --dangerously-skip-permissions: it may edit files and run any command without asking, in the worktree and beyond it.",
+  },
   afterInstall: [
     "Open this folder in Antigravity and trust the workspace when it asks (a workspace's MCP config stays blocked until you do). Check that \"bridge\" is listed under MCP Servers: in the IDE, the \"...\" menu at the top of the agent panel > MCP Servers > Manage MCP Servers; in the Antigravity CLI, `/mcp`.",
     "Ask the agent: \"call the bridge ping tool\" and allow the tool call when it asks.",

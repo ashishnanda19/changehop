@@ -314,6 +314,28 @@ export const MIGRATIONS: readonly string[] = [
      results     TEXT NOT NULL
    ) STRICT;
    CREATE INDEX verify_runs_by_tree ON verify_runs (tree, id);`,
+  // 17: agent runs that bridge started on their own branch and worktree (Phase 6 B).
+  `CREATE TABLE agent_runs (
+     seq           INTEGER PRIMARY KEY,
+     change_seq    INTEGER NOT NULL REFERENCES changes (seq),
+     agent_id      TEXT NOT NULL,
+     mode          TEXT NOT NULL DEFAULT 'manual' CHECK (mode IN ('manual', 'automatic')),
+     branch        TEXT NOT NULL,
+     worktree      TEXT NOT NULL,
+     base_commit   TEXT NOT NULL,
+     started_at    TEXT NOT NULL,
+     finished_at   TEXT,
+     status        TEXT NOT NULL CHECK (status IN ('running', 'done', 'failed', 'timeout')),
+     exit_code     INTEGER,
+     cost_usd      REAL,
+     summary       TEXT,
+     verify_run_id INTEGER REFERENCES verify_runs (id),
+     verify_exit   INTEGER,
+     commit_hash   TEXT,
+     commit_note   TEXT,
+     cleaned_at    TEXT
+   ) STRICT;
+   CREATE INDEX agent_runs_by_change ON agent_runs (change_seq, agent_id);`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

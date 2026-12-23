@@ -742,3 +742,11 @@ The core stays neutral.
    - the agent's exit code, its cost, a summary, the verify run and the commit.
 
    `bridge runs` lists them. `bridge run --clean r3` asks, then removes that worktree and, if it was never merged, the branch.
+
+### B as built (differences from the plan above)
+- **Refusals are not recorded as runs.** `bridge run` stops with the reason and nothing is created. `agent_runs` holds only runs that started, with the status `running`, `done`, `failed` or `timeout`.
+- **The child environment** is the person's own, minus `BRIDGE_*`. Dropping other agents' variables is not needed, because `bridge run` refuses an agent's shell.
+- **Claude Code** also gets `--allowedTools mcp__bridge`, so it may call bridge's tools (`ack_update`) without a prompt.
+- **Paths are resolved** (`realpath` of the home folder and the worktree), because on macOS `/var` is `/private/var`. Without that, bridge's own setup files were committed to the run branch. A test caught it.
+- **Exit code:** 0 when the agent finished and the commands passed and covered everything; 2 when not everything could be verified; 1 otherwise.
+- **The real `claude auth status`** on this machine (a subscription login) is refused with the reason. Only the login kind was read.

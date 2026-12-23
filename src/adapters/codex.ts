@@ -95,6 +95,19 @@ export const codex: AgentAdapter = {
     reply: (text, input) =>
       text ? JSON.stringify({ hookSpecificOutput: { hookEventName: input.hook_event_name === "SessionStart" ? "SessionStart" : "UserPromptSubmit", additionalContext: text } }) : "",
   },
+  // Running Codex by itself (`bridge run`). UNTESTED. `codex exec` with the
+  // workspace-write sandbox, -C for the folder, and -o for the final message.
+  // The docs list it for "scriptable workflows"; the terms do not address a
+  // local tool. Source: learn.chatgpt.com/docs/non-interactive-mode and /developer-commands (checked 2026-12-23).
+  runner: {
+    program: "codex",
+    untested: true,
+    args: (ctx) => ["exec", "--sandbox", "workspace-write", "-C", ctx.worktree, "-o", ctx.outputFile, ctx.brief],
+    parse: (out) => ({ ok: out.exitCode === 0, summary: (out.outputFileText ?? out.stdout).trim().slice(-2000), costUsd: null }),
+    costNote: () => "Codex runs on your own login: with ChatGPT sign-in it uses your plan's Codex allowance; with an API key it is billed as API usage. `/status` in Codex shows your limits.",
+    termsNote: "Codex's docs describe `codex exec` for scripts and CI. OpenAI's terms do not address a local tool starting it (checked 2026-12-23).",
+    powersNote: "Codex may edit files in the worktree (workspace-write sandbox). Its sandbox limits what else it can do.",
+  },
   // Repository skills: .agents/skills from the working folder up to the repo root.
   skills: { install: ".agents/skills", reads: [".agents/skills"] },
   // No isAgentShell: the docs name no variable that marks Codex's shell.

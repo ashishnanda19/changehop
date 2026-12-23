@@ -400,6 +400,41 @@ A command runs in its folder (`--in`), or at the top of the repository by defaul
 
 Each run is recorded with secrets removed from its output. On a pending change with code bridge cannot read, `bridge pending` then says "Your commands on this code: test in backend/ passed (2 minutes ago)", or that they have not run on that code yet, or that no command covers it.
 
+## Running the other agent for you
+
+Once you approve a change, bridge can start the agent that has to apply it, through that agent's own command-line tool, on its own branch:
+
+```sh
+bridge run claude-code        # the newest approved change it has not applied
+bridge run claude-code c3     # a given change; --timeout 900, --budget 1.50
+bridge runs                   # every run and how it went
+bridge run --clean r2         # remove a run's worktree, and its branch unless you merged it
+```
+
+It shows the whole plan before anything starts:
+- the branch (`bridge/claude-code-c3`) and the worktree, under `~/.bridge/worktrees/`, outside your repository;
+- the exact command and the brief;
+- the time limit (1,200 s by default);
+- **whose money or plan limits it uses**;
+- what the agent may do without asking.
+
+Then it asks. The first run of each agent in a project shows the vendor's terms as checked and needs you to type `yes`.
+
+During and after the run:
+1. The branch starts at the code the change was published from.
+2. The agent gets bridge's MCP server and rules in that worktree.
+3. When the agent finishes, bridge commits what it changed to the branch, leaving its own setup files out.
+4. bridge runs [your commands](#any-language-your-own-commands) there and reports.
+
+bridge **never merges or pushes**: you review with `git diff` and merge yourself. It never reads, copies or stores an agent's login. It uses whichever login the agent's own tool already has.
+
+| Agent | Started? | Why |
+| ----- | -------- | --- |
+| Claude Code | Yes, **only with an API key** | Anthropic's terms do not let third-party tools route work through Pro, Max or Ultra logins. With a subscription login, bridge refuses and says so. Set `ANTHROPIC_API_KEY` in the terminal you run bridge from. Runs are capped with `--max-budget-usd` (2.00 by default). |
+| Cursor | No | Its CLI docs now redirect to "Grok Build", and its command and headless flags could not be confirmed. |
+| Antigravity | Yes, **untested** | Its terms allow headless use from another tool. It runs with `--dangerously-skip-permissions` (its only documented way to allow edits headless), and the plan says so. It counts against your Google plan's quota. |
+| Codex | Yes, **untested** | `codex exec` with the `workspace-write` sandbox. It uses your ChatGPT plan's allowance, or API pricing with an API key. |
+
 ## Lanes
 
 Give each agent its own folders in `bridge.config.json` at the top of the repository:

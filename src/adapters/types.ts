@@ -44,6 +44,53 @@ export interface AgentAdapter {
   stopHook?: StopHook;
   capture?: CaptureHooks;
   deliver?: DeliverHooks;
+  /**
+   * How bridge starts this agent's own command-line tool, non-interactively,
+   * to apply an approved change on its own branch (`bridge run`). Leave it
+   * out when the agent's docs or terms do not allow it.
+   */
+  runner?: AgentRunner;
+}
+
+/** What bridge gives a runner to build the command line. */
+export interface RunContext {
+  brief: string;
+  worktree: string;
+  timeoutSec: number;
+  /** Spending cap per run in US dollars, for CLIs that take one. */
+  budgetUsd: number;
+  /** A file the CLI may write its final message to. */
+  outputFile: string;
+}
+
+/** What the agent's CLI printed, for `parse`. */
+export interface RunOutput {
+  stdout: string;
+  exitCode: number | null;
+  /** The contents of RunContext.outputFile, if the CLI wrote it. */
+  outputFileText: string | null;
+}
+
+export interface AgentRunner {
+  /** The program on PATH, e.g. "claude". */
+  program: string;
+  /** Nobody has run it with the real CLI yet. */
+  untested?: true;
+  /**
+   * Is the CLI signed in in a way bridge may use? Runs the CLI's own status
+   * command through `run` and returns only the kind of login, never the account.
+   */
+  auth?(run: (args: string[]) => { status: number | null; stdout: string }): { ok: boolean; kind: string; why?: string };
+  /** The arguments after the program name. */
+  args(ctx: RunContext): string[];
+  /** Did the run succeed, a short summary, and its cost if the CLI reports one. */
+  parse(out: RunOutput): { ok: boolean; summary: string; costUsd: number | null };
+  /** Whose money or plan limits a run uses, shown before every run. */
+  costNote(ctx: { budgetUsd: number }): string;
+  /** The terms as checked, shown before the first run in a project. */
+  termsNote: string;
+  /** A warning about what the agent may do unasked, shown with the plan. */
+  powersNote: string;
 }
 
 /**

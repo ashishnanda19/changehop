@@ -197,6 +197,8 @@ export interface VerifyResult {
   ok: boolean;
   /** 0 all passed and covered, 1 a command failed, 2 nothing failed but something could not be verified. */
   exitCode: 0 | 1 | 2;
+  /** The verify_runs row. */
+  runId: number;
 }
 
 /** Does a command in `folder` cover `file`? */
@@ -211,14 +213,17 @@ export function codeTree(worktree: string): string | null {
 }
 
 /** Changed files on this worktree's branch: since the merge base with the main checkout's branch, or uncommitted on the main checkout. */
-export function branchChanges(worktree: string): { files: string[]; base: string } {
+export function branchChanges(worktree: string, start?: { commit: string; label: string }): { files: string[]; base: string } {
   const current = worktreeTree(worktree);
   if (!current) return { files: [], base: "nothing (git could not read the worktree)" };
   const head = currentCommit(worktree);
   const root = findMainRoot(worktree);
   let from = head ? `${head}^{tree}` : EMPTY_TREE;
   let base = head ? "the last commit" : "an empty repository";
-  if (head && root !== worktree) {
+  if (start) {
+    from = `${start.commit}^{tree}`;
+    base = start.label;
+  } else if (head && root !== worktree) {
     const mainBranch = currentBranch(root);
     const mb = tryGit(worktree, ["merge-base", "HEAD", mainBranch]);
     if (mb) {
@@ -250,9 +255,9 @@ function runOne(worktree: string, c: ProjectCommand, envValues: string[]): Comma
 }
 
 /** Run every confirmed command in this worktree, record the run, and say what the commands do not cover. */
-export function runVerify(db: Db, worktree: string, only?: CommandKind): VerifyResult {
+export function runVerify(db: Db, worktree: string, only?: CommandKind, start?: { commit: string; label: string }): VerifyResult {
   const commands = listCommands(db).filter((c) => !only || c.kind === only);
-  const { files, base } = branchChanges(worktree);
+  const { files, base } = branchChanges(worktree, start);
   const changed = files.filter((f) => languageOf(f) !== null);
   const startedAt = now();
   const envValues = readEnvValues([worktree]);
@@ -260,7 +265,7 @@ export function runVerify(db: Db, worktree: string, only?: CommandKind): VerifyR
   const uncovered = changed.filter((f) => !commands.some((c) => covers(c.folder, f)));
   const ok = results.every((r) => r.ok);
   const exitCode: 0 | 1 | 2 = !ok ? 1 : commands.length === 0 || uncovered.length ? 2 : 0;
-  db.prepare("INSERT INTO verify_runs (worktree, branch, git_commit, tree, started_at, finished_at, ok, results) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(
+  const row = db.prepare("INSERT INTO verify_runs (worktree, branch, git_commit, tree, started_at, finished_at, ok, results) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(
     worktree,
     currentBranch(worktree),
     currentCommit(worktree),
@@ -270,7 +275,7 @@ export function runVerify(db: Db, worktree: string, only?: CommandKind): VerifyR
     ok ? 1 : 0,
     JSON.stringify(results),
   );
-  return { commands: results, changed, uncovered, base, ok, exitCode };
+  return { commands: results, changed, uncovered, base, ok, exitCode, runId: Number(row.lastInsertRowid) };
 }
 
 export interface VerifyRun {

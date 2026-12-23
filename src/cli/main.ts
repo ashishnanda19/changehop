@@ -28,6 +28,12 @@ Review changes (you, not your agents):
                            [--in <folder>] [--timeout <seconds>]
   verify [--only <kind>]   Run your commands and say which changed files they do not
                            cover ("could not verify"). Exit 0, 1 (failed) or 2 (not all verified)
+  run <agent> [<change>] [--timeout s] [--budget usd]
+                           Start that agent's own CLI on an approved change, on its own
+                           branch and worktree, then run your commands. Shows the plan
+                           and its cost first, and asks. Never merges or pushes
+  runs                     Every run bridge started, and how it went
+  run --clean <run>        Remove a run's worktree and branch (kept if merged)
   dashboard [--port N]     The same review in your browser, on this computer only,
                            with history, each agent's activity and your requirements
   accept                   Say the backend code as it is now needs no publishing, so bridge
@@ -293,6 +299,16 @@ export async function main(argv: string[], partial: Io = defaultIo): Promise<num
       case "verify": {
         const { verify } = await import("./verify.js");
         return verify(cmdIo, rest);
+      }
+      case "run": {
+        const { run } = await import("./run.js");
+        return await run(cmdIo, rest);
+      }
+      case "runs": {
+        noArgs("runs", rest);
+        const { runs } = await import("./run.js");
+        runs(cmdIo);
+        return 0;
       }
       case "connect": {
         const { positionals, values } = parse(rest, { name: { type: "string" }, "no-rules": { type: "boolean" } });

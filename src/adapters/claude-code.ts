@@ -114,6 +114,65 @@ export const claudeCode: AgentAdapter = {
   // CLAUDECODE=1 in the shells it runs commands in.
   // Source: https://code.claude.com/docs/en/mcp and /settings (checked 2026-12-22).
   projectDir: (env) => env.CLAUDE_PROJECT_DIR,
+  // Running Claude Code by itself (`bridge run`): `claude -p` with JSON
+  // output, edits allowed without prompts (acceptEdits), bridge's MCP server
+  // from the worktree's .mcp.json only, and a spending cap.
+  // Flags checked against `claude --help` 2.1.350 and
+  // https://code.claude.com/docs/en/headless (2026-12-23).
+  // Only with an API key: Anthropic's terms bar third-party products from
+  // routing work through subscription logins (the person's choice, DECISIONS #131).
+  runner: {
+    program: "claude",
+    auth: (run) => {
+      const r = run(["auth", "status", "--json"]);
+      let kind = "unknown";
+      try {
+        const v = (JSON.parse(r.stdout) as { authMethod?: unknown }).authMethod;
+        if (typeof v === "string") kind = v;
+      } catch {
+        // Not JSON: an older CLI, or not signed in.
+      }
+      if (kind === "api_key" || kind === "api_key_helper") return { ok: true, kind: "an API key" };
+      const said = kind === "claude.ai" || kind === "oauth_token" ? "a Claude subscription login" : kind === "none" ? "no login" : `"${kind}"`;
+      return {
+        ok: false,
+        kind: said,
+        why: `Claude Code is signed in with ${said}. bridge starts Claude Code only with an API key, because Anthropic's terms do not let third-party tools route work through subscription logins. Set ANTHROPIC_API_KEY in the terminal you run bridge from (API usage is billed to that key), then try again.`,
+      };
+    },
+    args: (ctx) => [
+      "-p",
+      ctx.brief,
+      "--output-format",
+      "json",
+      "--permission-mode",
+      "acceptEdits",
+      "--allowedTools",
+      "mcp__bridge",
+      "--mcp-config",
+      join(ctx.worktree, ".mcp.json"),
+      "--strict-mcp-config",
+      "--max-budget-usd",
+      ctx.budgetUsd.toFixed(2),
+    ],
+    parse: (out) => {
+      try {
+        const v = JSON.parse(out.stdout) as { result?: unknown; is_error?: unknown; total_cost_usd?: unknown };
+        return {
+          ok: out.exitCode === 0 && v.is_error !== true,
+          summary: typeof v.result === "string" ? v.result : "",
+          costUsd: typeof v.total_cost_usd === "number" ? v.total_cost_usd : null,
+        };
+      } catch {
+        return { ok: false, summary: out.stdout.trim().slice(0, 500), costUsd: null };
+      }
+    },
+    costNote: ({ budgetUsd }) =>
+      `Claude Code runs on your API key: it is billed as API usage, capped at $${budgetUsd.toFixed(2)} for this run (--max-budget-usd; the cap is an estimate and a run can pass it a little).`,
+    termsNote:
+      "Anthropic's docs describe `claude -p` for scripts and CI. Their terms do not let third-party tools route work through Pro, Max or Ultra logins, so bridge runs Claude Code only with an API key (checked 2026-12-23).",
+    powersNote: "Claude Code may edit files in the worktree without asking. Other commands it wants to run are refused, since nobody is there to approve them.",
+  },
   // Project skills: .claude/skills/<name>/SKILL.md.
   // Source: https://code.claude.com/docs/en/skills (checked 2026-12-22).
   skills: { install: ".claude/skills", reads: [".claude/skills"] },
