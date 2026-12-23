@@ -893,3 +893,114 @@ Otherwise the change is **ordinary**: changehop approves it (`auto_approved = 1`
 - **Tests never touch the developer's home:** `CHANGEHOP_STATE_DIR` and `CHANGEHOP_KEYS_DIR` point to temporary folders, and the uninstall tests pass their own HOME.
 - **The clean-machine check is a script in the repository** (`scripts/clean-machine.sh` with `scripts/ping-configs.mjs`). It runs on macOS and, with Docker, on Linux.
 - **Answers piped into `uninstall` all at once are not supported.** Each question reads its own line, so a person answers them one at a time.
+
+## PHASE 8: PROVE IT IN THE REAL APPS (detailed 2026-12-24, before building)
+
+### 1. Grok Build, formerly Cursor (docs checked 2026-12-24)
+
+Cursor became Grok Build on 2026-11-30. Grok Build has two surfaces, and changehop treats them as **one agent**:
+
+| Surface | Files it reads | Source |
+| --- | --- | --- |
+| The desktop app ("Agents Window", Cursor's app renamed) | `.cursor/mcp.json` (`mcpServers`), `.cursor/hooks.json` (version 1, camelCase events, same output fields as Cursor), `.cursor/rules/*.mdc`, `AGENTS.md` | docs.grok.com/build/agents-window/mcp, /hooks, /rules |
+| The terminal, `grok` | `.grok/config.toml` (`[mcp_servers.<name>]`), `.grok/hooks/*.json` (Claude-style groups, camelCase input), `.grok/rules/*.md`, `AGENTS.md`, `CLAUDE.md`; **and, for compatibility, on by default:** `.cursor/mcp.json`, `.cursor/hooks.json`, `.cursor/rules/`, `.mcp.json`, `.claude/settings*.json` hooks | xai-org/grok-build user guide (05, 07, 10, 12, 14), docs.grok.com/build/features/hooks, /settings/reference |
+
+- **The stored id stays `cursor`.**
+  - Every change, delivery, run and approval signature (it signs `from_agent`) already uses it.
+  - Renaming stored ids would make passphrase-signed approvals fail to verify, so the id is kept as an internal key, like the SQL function `bridge_route_key` in Phase 7.
+  - The display name becomes **Grok Build**. `init` refreshes it in the database, so lists, briefs and notifications say Grok Build.
+- **Names a person can type.**
+  - Wherever a person types an agent name (`--agents`, `handoff`, `run`, `--agent`), `grok-build` and `grok` mean this agent, as does `cursor`.
+  - Help and examples show `grok-build`.
+  - New adapter field: `aliases`.
+- **Existing Cursor setups keep working unchanged.**
+  - The desktop app reads the same `.cursor/` files in the same format.
+  - Their `CHANGEHOP_AGENT=cursor` and `--agent cursor` stay valid.
+- **The terminal gets its own files** from `changehop init`:
+  - **MCP:** `.grok/config.toml` with a marked `[mcp_servers.changehop]` block, `CHANGEHOP_AGENT=cursor`. This has the highest priority, so `grok` never takes Claude Code's `.mcp.json` entry, which carries Claude Code's identity.
+  - **Hooks:** `.grok/hooks/changehop.json` in grok's format, with commands carrying `--surface terminal`.
+    - Stop: `Stop` → `{"decision":"block","reason"}`. Skipped when `stopHookActive` is true or `reason` is not `end_turn`.
+    - Delivery: `PostToolUse` → `hookSpecificOutput.additionalContext`. `SessionStart` output is ignored by grok, and an allowing `UserPromptSubmit` cannot add context.
+    - Capture (after `capture on`): `UserPromptSubmit` (`prompt`), `PostToolUse` on `search_replace` (path from `toolInput`).
+  - **Rules:** `.grok/rules/changehop.md`, a marked file.
+  - Project hooks and MCP need folder trust: `/hooks-trust`, or `grok --trust`.
+- **Hooks running in the wrong agent are skipped.**
+  - `grok` also runs Claude Code's and Cursor's project hooks, and it sets `GROK_HOOK_EVENT` on every hook it runs.
+  - A changehop hook that finds itself run by a different agent or surface does nothing and says so in the hook log. Otherwise Grok Build would receive Claude Code's updates and acknowledge them as Claude Code.
+  - **Generic form:** an adapter may declare `surfaces`, each with `runsHooks(env)` and its own hook formats. The core compares the running surface with the hook's `--agent` / `--surface`. No agent names appear in the core.
+- **Not possible / not known:**
+  - The docs name no variable that marks `grok`'s own shell, so `changehop approve` cannot recognise it by environment. It still refuses a shell with no terminal attached.
+  - The prompt and edit fields for capture in `grok` are read as documented for Claude-compatible hooks (`prompt`, `toolInput.file_path`/`path`), **untested**.
+  - Whether the terminal also loads `.mdc` rules is unclear in the docs, so it may see the guidance twice: from `.grok/rules/` and `.cursor/rules/`.
+- **Wording** "Cursor" becomes "Grok Build (formerly Cursor)" in README, TRYING, ADAPTERS, help and init's after-install steps.
+
+### 2. `changehop run` for Grok Build (untested)
+
+- **Terms:**
+  - The official docs describe headless `grok -p` for scripts and CI with `XAI_API_KEY` ("API key when not using browser/session login (CI and headless)").
+  - The Acceptable Use Policy (effective 2026-08-14) forbids "unauthorized automated or non-human means".
+  - The Terms of Service (2026-10-27) forbid sharing account credentials.
+  - So, like Claude Code: **API key only.**
+  - x.ai blocks automated reading of its legal pages, so I read the Internet Archive's copies of 2026-12-17 and 2026-12-21.
+- **Login versus key:** a stored `grok` login wins over `XAI_API_KEY` (docs, Auth Precedence).
+  - So changehop runs `grok` with `GROK_HOME` set to an empty folder of its own for that run. grok then has no login to use and takes the key.
+  - changehop never reads, copies or moves `~/.grok`. With no key in the environment it refuses, and says why.
+- **Command:** `grok -p <brief> --cwd <worktree> --output-format json --always-approve --trust --disallowed-tools run_terminal_cmd,web_search,web_fetch --max-turns 40 --no-auto-update`, plus `GROK_DISABLE_AUTOUPDATER=1`.
+  - It may edit files without asking, and has no shell or web.
+  - Its MCP server comes from the worktree's `.grok/config.toml` (trusted by `--trust`).
+- **Result:** the JSON's `text`, `stopReason` (`end_turn` = done) and `total_cost_usd` (present for API-key traffic).
+  - There is no spending cap flag. The run is bounded by `--max-turns` and the run time limit, and the cost note says so.
+- New optional runner field: `env(ctx)`, extra environment for the child.
+
+### 3. `changehop doctor`
+
+Read-only. It works from any folder in the repository, and from an agent's shell. It reports on:
+- **Install:**
+  - changehop's version;
+  - Node (needs 22.13+);
+  - the command the agents start (exists?);
+  - the database (opens, schema version);
+  - `.gitignore`.
+- **Each agent set up in the project:**
+  - **Config:** `init`'s steps re-run as a dry run, through one writing module that keeps pending writes in memory. Every file whose content would change is named as missing or out of date. Fix: `changehop init`.
+  - **MCP:** when the agent last called changehop (`agents.last_seen_at`).
+  - **Each hook changehop installed:** when it last ran, and with what result.
+    - New table `hook_runs` (migration 19): agent, surface, event, worktree, last run, last outcome, count.
+    - Every `changehop hook` call records itself. A failed hook records the error, and a skipped one records "skipped".
+    - "Has not run yet" comes with the adapter's own advice (for example `/hooks-trust` in grok).
+  - **`changehop run`:** whether changehop can start it, from the same check `run` uses.
+- **Exit code:** 0 when everything was checked and fine, 1 when something is broken, 2 when something could not be checked (for example a hook that has never run).
+- Every problem has a "Fix:" line.
+
+### 4. Checklists for the real apps
+
+`CHECKLISTS.md` has one checklist per app: Claude Code, Grok Build (desktop), Grok Build terminal (`grok`), Antigravity, and Codex (untested). Each covers:
+1. install;
+2. ping;
+3. hooks, read through `changehop doctor`;
+4. rename a field;
+5. check the other app received and applied it;
+6. remove.
+
+Each step says what to expect, and ends in a block to paste back.
+
+### 5. Tests as root
+
+Three tests used `chmod 000` to make a file unreadable, which root ignores:
+- the `.env` a publish cannot read;
+- the backend file a snapshot cannot read;
+- the skill folder that cannot be listed.
+
+They now use a failure root cannot bypass: the file is replaced by a folder (reading it fails with EISDIR), and the folder by a file (listing it fails with ENOTDIR). Checking the whole suite as root needs Linux in Docker: `docker run --rm -v "$PWD":/src:ro node:22 sh -c 'cp -r /src /w && cd /w && npm ci && npm test'`.
+
+### 6. README "Known limits"
+
+It lists:
+- which agents changehop can start:
+  - Claude Code and Grok Build, with API keys only;
+  - Antigravity and Codex, both untested;
+- what is untested:
+  - the Grok Build runner and its terminal hooks;
+  - the Antigravity and Codex runners;
+  - Codex as a whole;
+- which languages changehop reads itself (JavaScript/TypeScript routes and shapes), and that it relies on your own commands for the rest.
