@@ -284,6 +284,86 @@ Antigravity is the third agent. Its adapter writes `.agents/mcp_config.json` and
 | 6 | Any language, agents that run by themselves, manual and automatic modes | Not started |
 | 7 | Ready to ship | Not started |
 
+## Phase 4: Delivery and control (2026-12-23)
+
+**Built** (a5b3491; DECISIONS #128):
+- **Desktop notifications.** Each publish that leaves a change waiting shows one notification: "bridge: a change is waiting. c1 from Claude Code (breaking): …".
+  - macOS uses `osascript` and Linux `notify-send`; Windows is not supported yet.
+  - `bridge notify on|off|test` controls them.
+  - `bridge pending` says when the last one failed.
+- **The dashboard refreshes by itself, still without JavaScript.**
+  - Pages with nothing to type in reload every 5 s.
+  - Pages with a form keep what you typed. A small strip checks every 5 s and says "New since this page loaded: … Reload".
+- **Delivery at the next task.** `bridge init` installs a `deliver` hook for each agent:
+  - Claude Code: `SessionStart` and `UserPromptSubmit`;
+  - Cursor: `sessionStart` and `postToolUse`;
+  - Antigravity: `SessionStart` and `PreInvocation`.
+
+  After you approve a change, each other agent's hook hands it the update once per session, with "change your code to match, then call ack_update". Only approved changes go out, never an agent's own. `bridge pending` shows "Its hook delivered it …; not acknowledged yet". `bridge delivery on|off` controls it.
+- **`bridge check` uses lanes.** With lanes in `bridge.config.json`, an agent whose folders hold server code is the backend, and the other agents' folders are the frontend. The report says so. The dashboard's Check page does the same.
+
+**Docs checked 2026-12-23:** Claude Code hooks (`SessionStart`, `UserPromptSubmit`, `additionalContext`), Cursor hooks (`sessionStart`, `postToolUse`, `additional_context`; `beforeSubmitPrompt` cannot add context), Antigravity hooks (`SessionStart`, `PreInvocation`, `injectSteps`).
+
+**"Done when", checked on a fresh demo copy.** Scripts stood in for Claude Code's publish and for your approval. The hook commands were the exact ones `bridge init` wrote, run through `sh` with the input each agent sends:
+1. Claude Code published c1 (breaking: `GET /api/users/:id` now returns `fullName`). One notification was sent, with the text above.
+2. Before approval, Cursor's `postToolUse` hook returned `{}`.
+3. After approval, the same hook returned `additional_context` with c1, its new shape and the ack instruction. Run again in the same session, it returned `{}`.
+4. Antigravity's `SessionStart` hook returned `injectSteps` with c1. Its `PreInvocation` hook in the same conversation returned `{}`.
+5. Claude Code's `UserPromptSubmit` hook returned nothing, because c1 is its own change. The prompt text it was sent is not in the database.
+6. `bridge pending` showed, for Cursor and Antigravity: "Its hook delivered it just now; not acknowledged yet."
+7. A real `osascript` notification exited with success. I cannot see your screen, so whether the banner showed depends on macOS's notification settings: check it with `bridge notify test` (step 2 below).
+
+**Not checked:** a real agent session acting on a delivered update. Only you can run that (steps below).
+
+**Limits, said plainly:**
+- **Cursor:** an update approved in the middle of a chat arrives after the agent's next tool call. Cursor's prompt hook cannot add text, and its docs call `sessionStart` fire-and-forget. If your Cursor version ignores `sessionStart`'s context, the first tool call still delivers it.
+- **Antigravity:** runs these hooks only after you trust the folder.
+- **Claude Code:** the hook reads your message from its input, as every `UserPromptSubmit` hook does, but stores none of it.
+- **Delivery never acknowledges.** Each new session gets an update again until the agent calls `ack_update`.
+- **Notifications:** none on Windows.
+
+**Fixed along the way:** `bridge accept` treated an error message from taking the snapshot as success. It now stops with that message. **This fix has no test of its own.**
+
+**Tests:** 443 passing (was 421). Type check clean. New:
+- `test/notify.test.ts` (5);
+- `test/delivery.test.ts` (10);
+- `test/check-lanes.test.ts` (3);
+- 4 in `dashboard.test.ts`.
+
+Updated: the hook-file tests in `requests.test.ts` and `stophook.test.ts`, and `schema.test.ts`.
+
+### How to try Phase 4
+1. Make a fresh demo:
+
+   ```sh
+   cd ~/Desktop/Bridge && npm run demo -- ~/bridge-p4 && cd ~/bridge-p4 && alias bridge="node ~/Desktop/Bridge/bin/bridge.js"
+   ```
+
+   Open `~/bridge-p4` in Claude Code, Cursor and Antigravity. Trust the folder in Antigravity, and ping in each, as in earlier phases.
+   - **Claude Code:** check that `/hooks` lists the bridge `SessionStart` and `UserPromptSubmit` hooks.
+   - **Cursor:** check that Settings > Hooks lists `sessionStart` and `postToolUse`.
+2. **Notification:** in your own terminal, run `bridge notify test`.
+   - A banner "bridge: test" should appear.
+   - If not, allow notifications for Script Editor in System Settings > Notifications, then run it again.
+   - `bridge notify` shows the last result.
+3. **Dashboard:** run `bridge dashboard` and open the link on the History page. Leave it open for the next step.
+4. **Claude Code publishes:** ask it to "Rename `name` to `fullName` in GET /api/users/:id in the backend, and publish it with bridge." Check three things:
+   - a notification "bridge: a change is waiting" appears;
+   - within about 5 s, the dashboard shows the change without a reload (on History, or as the strip on Waiting);
+   - `bridge pending` shows it.
+5. **Approve it:** `bridge approve c1`, then `y`.
+6. **Cursor, the plan's test:** in a chat open since before step 5, or a new one, ask something unrelated to bridge, such as "Add a loading message to the orders list."
+   - It should mention c1 or update `frontend/app.js` to read `fullName` without being asked about bridge. In a running chat this starts after its first tool call.
+   - It should call `ack_update` for c1.
+   - Before it acks, `bridge pending` shows "Its hook delivered it …; not acknowledged yet".
+7. **Antigravity:** start a new conversation and ask it something unrelated, such as "Explain what the backend does." Check that it mentions c1, or that its first steps show the bridge system message.
+8. **Claude Code:** it gets nothing, because c1 is its own change. To see Claude Code receive an update, ask Cursor to publish a frontend-facing change and approve it. Claude Code's next message then carries it.
+9. **Lanes in the check:**
+   - Add `bridge.config.json` with `{"lanes": {"claude-code": ["backend"], "cursor": ["frontend"]}}`.
+   - Run `bridge check`. It should print "Backend and frontend from the lanes in bridge.config.json: backend = claude-code (backend), frontend = cursor (frontend)."
+   - The dashboard's Check page shows the same line.
+10. **Turn things off:** run `bridge delivery off` and answer `y`; the deliver hooks are gone from all three hook files. Then run `bridge notify off`. Turn both back on with `on`.
+
 ## Phase 3: Handoff and project map (2026-12-23)
 
 **Built** (078c056; DECISIONS #127):
