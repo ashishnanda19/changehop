@@ -320,7 +320,7 @@ Antigravity is the third agent. Its adapter writes `.agents/mcp_config.json` and
 
 Each fix has a test.
 
-**Tests:** 421 passing (was 395). Type check clean. New: `test/context.test.ts` (15) and `test/items.test.ts` (10), plus tests in `backend.test.ts`, `dashboard.test.ts`, `schema.test.ts` and `tools.e2e.test.ts`.
+**Tests:** 421 passing (was 395). Type check clean. New: `test/context.test.ts` (14) and `test/items.test.ts` (10), plus tests in `backend.test.ts`, `dashboard.test.ts`, `schema.test.ts` and `tools.e2e.test.ts`.
 
 ### How to try Phase 3
 1. Make a fresh demo:
