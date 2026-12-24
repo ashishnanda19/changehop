@@ -32,6 +32,8 @@ describe("the website", () => {
 
   it("is what Vercel builds, not the program", () => {
     const vercel = JSON.parse(readFileSync(join(site, "..", "vercel.json"), "utf8")) as Record<string, string>;
+    // Without a name, Vercel finds Express among the test packages and answers every wrong address with the front page.
+    expect(vercel.framework).toBe("vite");
     expect(vercel.outputDirectory).toBe("site/dist");
     expect(vercel.buildCommand).toBe("npm --prefix site run build");
     expect(vercel.installCommand).toContain("npm --prefix site ci");
