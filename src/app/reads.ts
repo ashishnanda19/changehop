@@ -39,9 +39,10 @@ import { timeline } from "../core/timeline.js";
 import { findUnpublishedAll } from "../core/unpublished.js";
 import { notPickedUp } from "../core/updates.js";
 import { sizeText } from "../core/words.js";
-import { captureEnabled, checkoutChanges, workView } from "../core/work.js";
+import { captureEnabled } from "../core/work.js";
 import { netLine } from "../cli/format.js";
 import * as model from "../dashboard/model.js";
+import { askedView } from "./asked.js";
 
 type Env = Readonly<Record<string, string | undefined>>;
 export type Params = Readonly<Record<string, unknown>>;
@@ -350,8 +351,7 @@ export const READS: Readonly<Record<string, Read>> = {
     locked: false,
     run: (s) => ({
       capture: captureEnabled(s.db),
-      agents: workView(s.db),
-      unattributed: s.worktrees.filter((w) => existsSync(w)).map((w) => ({ worktree: w, files: checkoutChanges(s.db, w).unattributed })).filter((w) => w.files.length),
+      ...askedView(s.db, s.worktrees.filter((w) => existsSync(w))),
     }),
   },
   memory: { locked: false, run: memory },
@@ -364,7 +364,7 @@ export const READS: Readonly<Record<string, Read>> = {
       pairing: pairingOf(s.db, s.env),
       passphrase: approvalKey(s.db) !== null,
       capture: captureEnabled(s.db),
-      notifications: notifyEnabled(s.db),
+      notifications: { waiting: notifyEnabled(s.db, "waiting"), runs: notifyEnabled(s.db, "runs"), late: notifyEnabled(s.db, "late") },
       lastNotification: lastNotification(s.db),
       solo: soloEnabled(s.db),
     }),

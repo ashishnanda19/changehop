@@ -1,12 +1,12 @@
 // Makes a project with changes in it, for the app's tests and for looking at the screens.
-// Usage: node seed.mjs <folder to make> [empty|full]; needs `npm run build` and its own CHANGEHOP_*_DIR.
+// Usage: node seed.mjs <folder to make> [empty|full|tour]; needs `npm run build` and its own CHANGEHOP_*_DIR.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 for (const v of ["CHANGEHOP_KEYS_DIR", "CHANGEHOP_STATE_DIR"]) if (!process.env[v]) throw new Error(`Set ${v}: the seed must not touch your own projects.`);
 const dist = new URL("../../../dist/", import.meta.url).href;
-const [{ init }, { openDatabase }, { publishChange, approveChange, rejectChange }, { recordRequest, setCapture }, { setCommand }] = await Promise.all(["core/init.js", "core/db.js", "core/changes.js", "core/work.js", "core/projectcmds.js"].map((f) => import(dist + f)));
+const [{ init }, { openDatabase }, { publishChange, approveChange, rejectChange }, { recordRequest, reportWork }, { setCommand }, { addDecision }, { saveProgress }, { turnCaptureOn }] = await Promise.all(["core/init.js", "core/db.js", "core/changes.js", "core/work.js", "core/projectcmds.js", "core/decisions.js", "core/memory.js", "core/capture.js"].map((f) => import(dist + f)));
 
 const [root, kind = "full"] = process.argv.slice(2);
 const git = (...args) => execFileSync("git", args, { cwd: root, stdio: "ignore", env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" } });
@@ -20,7 +20,7 @@ git("add", "-A");
 git("commit", "-q", "-m", "Shop demo");
 init({ cwd: root });
 const db = openDatabase(join(root, ".changehop", "changehop.db"));
-if (kind === "full") {
+if (kind !== "empty") {
   const publish = (agentId, change) => publishChange({ db, agentId, worktree: root, root }, change);
   const users = (response_shape, breaking) => [{ method: "GET", path: "/api/users/:id", request_shape: "none", response_shape, breaking }];
   setCommand(db, { kind: "test", folder: "", command: "node --check backend/users.js", timeoutSec: 60 });
@@ -32,7 +32,27 @@ if (kind === "full") {
   publish("claude-code", { summary: "The users API now returns fullName instead of name", reason: "The account page shows first and last name together, and “name” was unclear.", files: ["backend/users.js"], endpoints: users("{ id: number; fullName: string; email: string }", true), decisions: [{ decision: "A person has one name field, fullName", why: "Two fields were filled in differently." }] });
   write("backend/payments.js", 'const app = require("express")();\napp.post("/api/payments", async (req, res) => {\n  const p = await charge(req.body.cardToken);\n  res.json({ paymentId: p.id, status: p.status });\n});\n');
   publish("antigravity", { summary: "You can now take a card payment for an order", reason: "The Pay button needs somewhere to send the card. This works with the test key only.", files: ["backend/payments.js"], endpoints: [{ method: "POST", path: "/api/payments", request_shape: "{ orderId: number; cardToken: string }", response_shape: "{ paymentId: string; status: string }", breaking: false }] });
-  setCapture(db, true);
+  turnCaptureOn(db, root);
   recordRequest(db, { agentId: "cursor", worktree: root, text: "Add a Pay button to each order", source: "typed" });
+}
+// For the demo and for pictures: requests with work, a decision and notes.
+if (kind === "tour") {
+  write("package.json", '{ "scripts": { "test": "node --check backend/users.js", "lint": "node --check backend/orders.js" } }\n');
+  const at = { db, agentId: "claude-code", worktree: root };
+  recordRequest(db, { agentId: "antigravity", worktree: root, text: "Write down how payments work", source: "typed" });
+  recordRequest(db, { agentId: "claude-code", worktree: root, text: "Let people cancel an order, and say why if it is too late", source: "typed" });
+  write("backend/cancel.js", 'const app = require("express")();\napp.post("/api/orders/:id/cancel", (req, res) => res.json({ cancelled: true }));\n');
+  write("frontend/cancel-button.js", 'document.querySelector("#cancel").onclick = cancel;\n');
+  write("backend/customers.js", 'const app = require("express")();\napp.get("/api/customers", (req, res) => res.json(customers));\n');
+  write("backend/log.js", "console.log('orders');\n");
+  reportWork(at, { items: [
+    { did: "Orders can be cancelled until they are sent", files: ["backend/cancel.js"], request: "q3" },
+    { did: "Added a Cancel button to each order", files: ["frontend/cancel-button.js", "frontend/app.js"], request: "q3" },
+    { did: "Added a list of every customer", files: ["backend/customers.js"], request: null },
+  ] });
+  publishChange({ db, agentId: "claude-code", worktree: root, root }, { summary: "You can now list every customer", reason: "It may be useful for an admin page.", files: ["backend/customers.js"], endpoints: [{ method: "GET", path: "/api/customers", request_shape: "none", response_shape: "Array<{ id: number; email: string }>", breaking: false }] });
+  addDecision(db, { decision: "Money is whole cents", why: "Fractions of a cent were rounded in two different ways.", files: ["backend/orders.js", "backend/payments.js"] }, root);
+  saveProgress(at, { goal: "Cancelling orders", next: ["Show why an order can no longer be cancelled"], failed: [{ tried: "Cancelling inside the payment call", why: "The bank answers too late, so the page hung.", files: ["backend/payments.js"] }], questions: ["How long after ordering may someone cancel?"] });
+  write("backend/payments.js", 'const app = require("express")();\napp.post("/api/payments", async (req, res) => {\n  const p = await charge(req.body.cardToken);\n  res.json({ paymentId: p.id, status: p.status, at: p.at });\n});\n');
 }
 db.close();

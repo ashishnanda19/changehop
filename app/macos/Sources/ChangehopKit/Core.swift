@@ -7,11 +7,18 @@ public protocol Core: AnyObject {
     var onChanged: ((String) -> Void)? { get set }
     /// The process ended without being asked to.
     var onEnded: ((Trouble) -> Void)? { get set }
+    /// changehop wants the person to see a notification.
+    var onNotice: ((Notice) -> Void)? { get set }
     func send(_ call: String, project: String?, params: [String: any Sendable]) async throws -> Data
     func stop()
 }
 
 extension Core {
+    public var onNotice: ((Notice) -> Void)? {
+        get { nil }
+        set {}
+    }
+
     public func call<T: Decodable & Sendable>(_ call: String, project: String? = nil, _ params: [String: any Sendable] = [:]) async throws -> T {
         let data = try await send(call, project: project, params: params)
         do {
@@ -27,6 +34,7 @@ extension Core {
 public final class CoreProcess: Core {
     public var onChanged: ((String) -> Void)?
     public var onEnded: ((Trouble) -> Void)?
+    public var onNotice: ((Notice) -> Void)?
 
     private let process = Process()
     private let input = Pipe()
@@ -119,6 +127,7 @@ public final class CoreProcess: Core {
         guard let message = try? JSONSerialization.jsonObject(with: line) as? [String: Any] else { return }
         if let event = message["event"] as? String {
             if event == "changed", let project = message["project"] as? String { onChanged?(project) }
+            if event == "notice", let notice = try? JSONDecoder().decode(Notice.self, from: line) { onNotice?(notice) }
             return
         }
         guard let id = message["id"] as? Int, let continuation = waiting.removeValue(forKey: id) else { return }

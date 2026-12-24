@@ -30,6 +30,8 @@ export interface DoctorLine {
   mark: Mark;
   text: string;
   fix?: string;
+  /** `changehop init` (Repair setup in the Mac app) fixes it. */
+  repair?: true;
 }
 
 export interface DoctorSection {
@@ -126,11 +128,11 @@ function configLines(adapter: AgentAdapter, worktree: string, launch: LaunchComm
   for (const [path, text] of run.writes) {
     const there = existsSync(path);
     if (text === null) {
-      if (there) wrong.push({ mark: "problem", text: `config: ${shown(path)} is an old changehop file that should be gone`, fix: INIT_FIX });
+      if (there) wrong.push({ mark: "problem", text: `config: ${shown(path)} is an old changehop file that should be gone`, fix: INIT_FIX, repair: true });
     } else if (!there) {
-      wrong.push({ mark: "problem", text: `config: ${shown(path)} is missing`, fix: INIT_FIX });
+      wrong.push({ mark: "problem", text: `config: ${shown(path)} is missing`, fix: INIT_FIX, repair: true });
     } else if (!sameConfig(path, readFileSync(path, "utf8"), text)) {
-      wrong.push({ mark: "problem", text: `config: ${shown(path)} is not what \`changehop init\` writes (changed by hand, or written by another version)`, fix: INIT_FIX });
+      wrong.push({ mark: "problem", text: `config: ${shown(path)} is not what \`changehop init\` writes (changed by hand, or written by another version)`, fix: INIT_FIX, repair: true });
     }
   }
   if (wrong.length) return wrong;
@@ -172,7 +174,7 @@ function hookLines(db: Db, adapter: AgentAdapter, surface: AgentSurface | null, 
     // The guard runs only before an edit, so a session without one proves nothing.
     else if (!own && event === "guard" && rows.length === 0) lines.push({ mark: "unknown", text: `${name}: has not run yet`, fix: `ask ${formats.displayName} to edit a file in this folder. If it still has not run: ${help}` });
     else if (!own) lines.push({ mark: "unknown", text: `${name}: has not run yet`, fix: help });
-    else if (own.last_outcome === "failed") lines.push({ mark: "problem", text: `${name}: its last run failed (${ago(own.last_at)}): ${own.last_note ?? "no reason recorded"}`, fix: `run \`changehop init\` to rewrite the hook; if it keeps failing, ${help}` });
+    else if (own.last_outcome === "failed") lines.push({ mark: "problem", text: `${name}: its last run failed (${ago(own.last_at)}): ${own.last_note ?? "no reason recorded"}`, fix: `run \`changehop init\` to rewrite the hook; if it keeps failing, ${help}`, repair: true });
     else {
       const took = own.last_ms === null ? "" : `, took ${own.last_ms} ms${own.max_ms !== null && own.max_ms > own.last_ms ? `, slowest ${own.max_ms} ms` : ""}`;
       lines.push({ mark: "ok", text: `${name}: last ran ${ago(own.last_at)} (${own.runs} time${own.runs === 1 ? "" : "s"}${took})` });
@@ -218,7 +220,7 @@ export function doctor(options: DoctorOptions): DoctorReport {
   try {
     install.push({ mark: "ok", text: `database: ${relative(root, data.dbPath)} (schema ${SCHEMA_VERSION})` });
     const dir = basename(data.dir);
-    install.push(isGitignored(root, dir) ? { mark: "ok", text: `.gitignore ignores ${dir}/` } : { mark: "problem", text: `.gitignore does not ignore ${dir}/, so git may pick up changehop's database`, fix: "run `changehop init`, which adds it." });
+    install.push(isGitignored(root, dir) ? { mark: "ok", text: `.gitignore ignores ${dir}/` } : { mark: "problem", text: `.gitignore does not ignore ${dir}/, so git may pick up changehop's database`, fix: "run `changehop init`, which adds it.", repair: true });
 
     const opts = { capture: captureEnabled(db), deliver: deliveryEnabled(db) };
     install.push(

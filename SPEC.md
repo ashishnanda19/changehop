@@ -1688,3 +1688,27 @@ As designed, with these details:
 - **A brief no longer warns about the receiving agent's own waiting changes.** That agent wrote them.
 - **"Stop all" ends automatic runs only,** as `changehop stop` does. A run started in a terminal is stopped there, and its report says so.
 - **The Undo button** follows `canUndo`, which the `mode` answer now has for each decision.
+
+### 13d as designed (2026-12-24)
+
+**What it adds.** Five screens: Asked and done, Memory, Projects, Setup and Settings; and notifications shown by the app. The sidebar has Home, Changes, Handoff, Asked and done, Memory, Mode (⌘1 to ⌘6), and below them Projects, Setup and Settings (⌘,). ⌘F searches memory, ⌘O adds a project.
+
+- **Asked and done.** The core puts each request together, not the app: what was asked, what the agent says it did, what git shows for each file, what nobody asked for, and what changed without a word. An item says "Git shows these files changed", "Git does not show all of it" or "Git cannot tell". It never says "done": changehop compares files and cannot judge the meaning. Work nobody asked for stands under the request that came before it, without a line to it. The core also writes the message to undo it, and names the agent's change that touched the same files. With capture off, the screen says what capture does and offers to turn it on, or to type a request.
+- **Memory.** One search over decisions and agents' notes. Correct and Delete need a signature, as designed in 13a; adding a decision and "Still right" (for a note whose files changed) need the unlock. A decision that came with a change is replaced or hidden, and the screen says that the change keeps it.
+- **Projects.** Add shows every file first and which agents are chosen. A project that is already there can get another agent the same way. Remove shows what goes, and asks separately about the data and about runs that still have a branch. A folder that moved can be located. One that was deleted can be taken off the list (`project.forget`, new in the core): only when the folder is not there, and only by an unlocked app.
+- **Setup.** The results of `changehop doctor`, one row for each part, with its worst line; opening a row shows every line. The core marks the problems that `changehop init` repairs, and those have the button Repair setup; every other problem shows its steps. The test commands are here too, because automatic mode needs one: use a suggested one or type it (signed, since changehop runs it on this computer), then run them.
+- **Settings.** Open at login, appearance, notifications, saving what is asked (capture), the approval passphrase (set, change, turn off), what approval does not protect against, and the keys.
+- **Notifications.** macOS asks once whether changehop may show them, after the first pairing. Until the person allows it, and when macOS did not show one, changehop shows them itself as before. They never approve or reject; a click opens the change or the run. Three kinds can be turned on or off for each project: a change is waiting (on), a run finished (on), an update is not picked up after an hour (off). The last one works while the app is open, and says each update once. In automatic mode the person is always told when a change waits for them or automatic mode stopped.
+- **Schema 25:** a notice can name a run, so that a click opens it.
+- **Not in this step:** installing Node, git or changehop from the app, and the guided first run. They are 13e. Until then the app says what is missing.
+
+### 13d as built (2026-12-24)
+
+As designed, with these details:
+
+- **What git shows is said in four ways:** "Git shows the change", "Git shows only part of it", "Git shows no change" and "Git cannot tell". Files that changed in a folder several agents share, and that no agent reported, are listed below the requests.
+- **A run that finished is a notification of its own** and can be turned off. A run that failed, automatic mode that stopped, and an agent changehop cannot start are always told.
+- **Texts for the app name no terminal command.** The system's own notification still says what to type.
+- **⌘F searches Memory** in the whole app. ⌘[ and ⌘] also go through requests and memory.
+- **The app signs only what the person chose, word for word:** for each action it compares every parameter it knows with the challenge (the text of a correction, the command, what is deleted), not only the change and the receiver.
+- **Test commands are set in Setup, not removed there.** `changehop commands remove` in a terminal removes one.

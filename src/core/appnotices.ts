@@ -20,7 +20,19 @@ export interface Notice {
   title: string;
   body: string;
   changeSeq: number | null;
+  runSeq: number | null;
 }
+
+interface NoticeRow {
+  id: number;
+  at: string;
+  title: string;
+  body: string;
+  change_seq: number | null;
+  run_seq: number | null;
+}
+
+const toNotice = (r: NoticeRow): Notice => ({ id: r.id, at: r.at, title: r.title, body: r.body, changeSeq: r.change_seq, runSeq: r.run_seq });
 
 /** The app's core process says it takes notifications from now on. */
 export function appShows(env: Env = process.env): void {
@@ -52,23 +64,23 @@ export function appTakesNotices(env: Env = process.env): boolean {
   return r.status === 0 && /changehop/.test(r.stdout) && /\bapp serve\b/.test(r.stdout);
 }
 
-export function handOver(db: Db, title: string, body: string, changeSeq: number | null): void {
-  db.prepare("INSERT INTO app_notices (at, title, body, change_seq) VALUES (?, ?, ?, ?)").run(now(), title, body, changeSeq);
+export function handOver(db: Db, title: string, body: string, about: { changeSeq?: number; runSeq?: number } = {}): void {
+  db.prepare("INSERT INTO app_notices (at, title, body, change_seq, run_seq) VALUES (?, ?, ?, ?, ?)").run(now(), title, body, about.changeSeq ?? null, about.runSeq ?? null);
 }
 
 /** Notices the app has not answered for, oldest first. Those older than a day are dropped: they are no longer news. */
 export function openNotices(db: Db, after = 0): Notice[] {
-  const rows = db.prepare("SELECT id, at, title, body, change_seq FROM app_notices WHERE id > ? ORDER BY id").all(after) as Array<{ id: number; at: string; title: string; body: string; change_seq: number | null }>;
+  const rows = db.prepare("SELECT id, at, title, body, change_seq, run_seq FROM app_notices WHERE id > ? ORDER BY id").all(after) as unknown as NoticeRow[];
   if (!rows.length) return [];
   const old = new Date(Date.now() - 86_400_000).toISOString();
   db.prepare("DELETE FROM app_notices WHERE at < ?").run(old);
-  return rows.filter((r) => r.at >= old).map((r) => ({ id: r.id, at: r.at, title: r.title, body: r.body, changeSeq: r.change_seq }));
+  return rows.filter((r) => r.at >= old).map(toNotice);
 }
 
 /** The app showed it, or could not. Returns it, or null when it was already answered. */
 export function takeNotice(db: Db, id: number): Notice | null {
-  const row = db.prepare("SELECT id, at, title, body, change_seq FROM app_notices WHERE id = ?").get(id) as { id: number; at: string; title: string; body: string; change_seq: number | null } | undefined;
+  const row = db.prepare("SELECT id, at, title, body, change_seq, run_seq FROM app_notices WHERE id = ?").get(id) as NoticeRow | undefined;
   if (!row) return null;
   db.prepare("DELETE FROM app_notices WHERE id = ?").run(id);
-  return { id: row.id, at: row.at, title: row.title, body: row.body, changeSeq: row.change_seq };
+  return toNotice(row);
 }

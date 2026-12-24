@@ -10,7 +10,12 @@ public struct Handoff: Equatable, Sendable {
 
 /// Something the core has prepared and the person has not confirmed yet.
 public struct Ask: Identifiable, Sendable {
-    public enum Kind: Sendable { case approve, reject, undo, send, automatic, handoff }
+    public enum Kind: Sendable { case approve, reject, undo, send, automatic, handoff, correct, delete, command, passphrase, passphraseOff, remove }
+
+    /// Red on the sheet: it takes something away.
+    public var isHard: Bool { [.reject, .undo, .delete, .remove, .passphraseOff].contains(kind) }
+    /// The person types a new passphrase on the sheet.
+    public var wantsNew: Bool { kind == .passphrase }
 
     public let id = UUID()
     public let kind: Kind
@@ -28,14 +33,9 @@ public struct Ask: Identifiable, Sendable {
     let project: String
     let params: [String: any Sendable]
     /// What the challenge must name, besides the action and the project.
-    let about: About
+    let about: [String: Wire.Value]
     /// Completes "changehop is trying to …" in macOS's own prompt.
     let reason: String
-
-    struct About: Sendable {
-        var id: String?
-        var to: Wire.ChallengeText.Receivers?
-    }
 }
 
 /// What the core says a confirmed action did.
@@ -64,12 +64,12 @@ extension Store {
     public func askApprove() async {
         guard let change, change.waits || change.approvalProblem != nil else { return }
         var params: [String: any Sendable] = ["id": change.id, "seen": change.seen, "over": over.sorted()]
-        var about = Ask.About(id: change.id)
+        var about: [String: Wire.Value] = ["id": .text(change.id)]
         if let receivers {
             // In the order they are shown.
             let to = change.targets.map(\.id).filter(receivers.contains)
             params["to"] = to
-            about.to = .many(Set(to))
+            about["to"] = .list(Set(to))
         }
         await prepare(.approve, "Approve \(change.id)", "approve", params, about, reason: "approve \(change.id)")
     }
@@ -77,19 +77,19 @@ extension Store {
     public func askReject(note: String) async {
         guard let change, change.waits else { return }
         let note = note.trimmingCharacters(in: .whitespacesAndNewlines)
-        await prepare(.reject, "Reject \(change.id)", "reject", ["id": change.id, "seen": change.seen, "note": note], .init(id: change.id), reason: "reject \(change.id)")
+        await prepare(.reject, "Reject \(change.id)", "reject", ["id": change.id, "seen": change.seen, "note": note], ["id": .text(change.id), "note": .init(optional: note)], reason: "reject \(change.id)")
     }
 
     public func askSend(to agent: Wire.Change.Target) async {
         guard let change else { return }
-        await prepare(.send, "Send \(change.id) to \(agent.name)", "send", ["id": change.id, "seen": change.seen, "to": agent.id], .init(id: change.id, to: .one(agent.id)), reason: "send \(change.id) to \(agent.name)")
+        await prepare(.send, "Send \(change.id) to \(agent.name)", "send", ["id": change.id, "seen": change.seen, "to": agent.id], ["id": .text(change.id), "to": .text(agent.id)], reason: "send \(change.id) to \(agent.name)")
     }
 
     public func askUndo(_ id: String) async {
         guard let core, let path = projectPath, !isAsking else { return }
         do {
             let now: Wire.Change = try await core.call("change", project: path, ["id": id])
-            await prepare(.undo, "Undo \(id)", "undo", ["id": id, "seen": now.seen], .init(id: id), reason: "undo \(id)")
+            await prepare(.undo, "Undo \(id)", "undo", ["id": id, "seen": now.seen], ["id": .text(id)], reason: "undo \(id)")
         } catch {
             note(error)
         }
@@ -103,7 +103,7 @@ extension Store {
             defer { isAsking = false }
             // Asks each agent's own program how it is signed in, so it can take a few seconds.
             let plan: Wire.ModePlan = try await core.call("mode.plan", project: path)
-            await prepare(.automatic, "Turn on automatic mode?", "mode.automatic", ["seen": plan.seen], .init(), reason: "turn on automatic mode in \(project?.name ?? "this project")", plan: plan, again: true)
+            await prepare(.automatic, "Turn on automatic mode?", "mode.automatic", ["seen": plan.seen], ["agents": .list(Set(plan.agents.filter(\.canStart).map(\.id))), "tests": .list(Set(plan.tests.map(\.command)))], reason: "turn on automatic mode in \(project?.name ?? "this project")", plan: plan, again: true)
         } catch {
             note(error)
         }
@@ -111,10 +111,10 @@ extension Store {
 
     public func askHandoff() async {
         guard let brief else { return }
-        await prepare(.handoff, "Hand off to \(brief.to.name)", "handoff", ["seen": brief.seen], .init(to: .one(brief.to.id)), reason: "give a brief to \(brief.to.name)", reveals: brief.reveals)
+        await prepare(.handoff, "Hand off to \(brief.to.name)", "handoff", ["seen": brief.seen], ["to": .text(brief.to.id)], reason: "give a brief to \(brief.to.name)", reveals: brief.reveals)
     }
 
-    private func prepare(_ kind: Ask.Kind, _ title: String, _ action: String, _ params: [String: any Sendable], _ about: Ask.About, reason: String, plan: Wire.ModePlan? = nil, reveals: [Wire.Change.Reference] = [], again: Bool = false) async {
+    func prepare(_ kind: Ask.Kind, _ title: String, _ action: String, _ params: [String: any Sendable], _ about: [String: Wire.Value], reason: String, plan: Wire.ModePlan? = nil, reveals: [Wire.Change.Reference] = [], again: Bool = false) async {
         guard let core, let path = projectPath, ask == nil, again || !isAsking else { return }
         isAsking = true
         defer { if !again { isAsking = false } }
@@ -135,7 +135,7 @@ extension Store {
     // MARK: Confirming
 
     /// The person pressed Confirm on the sheet. macOS asks for the fingerprint or password now.
-    public func confirm(passphrase: String = "") async {
+    public func confirm(passphrase: String = "", new: String = "") async {
         guard let core, let asked = ask, !isProving else { return }
         isProving = true
         defer { isProving = false }
@@ -150,7 +150,7 @@ extension Store {
                 ask?.trouble = Trouble(problem: "This would do something else now than a moment ago.", next: "Read it again, then confirm. Nothing was done.")
                 return
             }
-            let done: Wire.Done = try await sign(c, action: asked.action, project: asked.project, about: asked.about, seen: asked.params["seen"] as? String, reason: asked.reason, passphrase: passphrase)
+            let done: Wire.Done = try await sign(c, action: asked.action, project: asked.project, about: asked.about, seen: asked.params["seen"] as? String, reason: asked.reason, passphrase: passphrase, new: new)
             finish(asked, done)
         } catch is Cancelled {
             // Nothing went wrong: the sheet stays, so the person can try again or cancel.
@@ -164,9 +164,20 @@ extension Store {
         // The person may have gone to another project while macOS asked.
         guard asked.project == projectPath else { return }
         ask = nil
-        let id = asked.about.id ?? ""
+        var id = ""
+        if case .text(let known)? = asked.about["id"] { id = known }
         switch asked.kind {
-        case .automatic:
+        case .automatic, .command, .passphrase, .passphraseOff:
+            said = done.text
+        case .correct:
+            // A decision that came with a change is replaced by a new one.
+            if let ref = done.ref { memoryId = ref }
+            said = done.text
+        case .delete:
+            memoryId = nil
+            said = done.text
+        case .remove:
+            removing = nil
             said = done.text
         case .approve:
             let notSent = (done.notSent ?? []).map { "\($0.name) does not get it: \($0.why)." }
@@ -218,7 +229,7 @@ extension Store {
         ].filter { !$0.isEmpty }.joined(separator: " ")
     }
 
-    private struct Nothing: Decodable, Sendable {}
+    struct Nothing: Decodable, Sendable {}
 
     public func turnManual() async {
         guard let core, let path = projectPath else { return }
@@ -246,7 +257,9 @@ extension Store {
             let params: [String: any Sendable] = pairing ? ["publicKey": try signer.publicKey()] : [:]
             let c: Wire.Challenge = try await core.call("begin", project: path, ["action": action, "params": params])
             let reason = pairing ? "approve changes in \(project.name) from now on, when you confirm each one" : "show the changes that wait for you"
-            let _: Nothing = try await sign(c, action: action, project: path, about: .init(), seen: nil, reason: reason, passphrase: passphrase ?? "")
+            let _: Nothing = try await sign(c, action: action, project: path, about: params.compactMapValues { ($0 as? String).map { .text($0) } }, seen: nil, reason: reason, passphrase: passphrase ?? "")
+            // The person is here now, so macOS may ask whether changehop can show notifications.
+            Task { await askForNotices() }
         } catch {
             note(error)
         }
@@ -254,14 +267,15 @@ extension Store {
     }
 
     /// Sign only what was asked for.
-    private func sign<T: Decodable & Sendable>(_ c: Wire.Challenge, action: String, project: String?, about: Ask.About, seen: String?, reason: String, passphrase: String) async throws -> T {
+    private func sign<T: Decodable & Sendable>(_ c: Wire.Challenge, action: String, project: String?, about: [String: Wire.Value], seen: String?, reason: String, passphrase: String, new: String = "") async throws -> T {
         guard let core else { throw Cancelled() }
         let text = try? JSONDecoder().decode(Wire.ChallengeText.self, from: Data(c.challenge.utf8))
-        guard let text, text.action == action, text.project == project, text.seen == seen, about.id == nil || text.params.id == about.id, about.to == nil || text.params.to == about.to else {
+        guard let text, text.action == action, text.project == project, text.seen == seen, about.allSatisfy({ text.params[$0.key] == $0.value }) else {
             throw Trouble(problem: "changehop asked the app to confirm something else than you chose, so the app did not sign it.", next: "Close the app and look at changehop doctor in a terminal.")
         }
         var answer: [String: any Sendable] = ["nonce": c.nonce, "signature": try await signer.sign(c.challenge, reason: reason)]
         if !passphrase.isEmpty { answer["passphrase"] = passphrase }
+        if !new.isEmpty { answer["newPassphrase"] = new }
         return try await core.call("confirm", answer)
     }
 }

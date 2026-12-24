@@ -57,6 +57,8 @@ export interface Flag {
   kind: FlagKind;
   request: string | null;
   text: string;
+  /** For unreported work: the file. */
+  file?: string;
 }
 
 export interface AgentWork {
@@ -379,7 +381,7 @@ function build(db: Db, agentId: string, name: string, windows: Map<string, Windo
     const said = new Set(reportedAfter.flatMap((x) => x.item.files.map((f) => f.path)));
     const forThis = items.filter((x) => x.row.request_seq === q.seq).map((x) => x.item);
     for (const f of attributed) {
-      if (!said.has(f)) flags.push({ kind: "unreported", request: q.id, text: `${f} changed after ${q.id}, but ${name} did not say why.` });
+      if (!said.has(f)) flags.push({ kind: "unreported", request: q.id, text: `${f} changed after ${q.id}, but ${name} did not say why.`, file: f });
     }
     const movedOn = w.endAt !== null || reportedAfter.length > 0;
     if (!forThis.length && attributed.length === 0 && changed !== null && movedOn) {
@@ -434,7 +436,7 @@ export function workToReport(db: Db, agentId: string, worktree: string): { reque
   const view = agentWork(db, agentId);
   const latest = view?.requests.find((q) => q.worktree === worktree);
   if (!view || !latest) return null;
-  const files = view.flags.filter((f) => f.kind === "unreported" && f.request === latest.id).map((f) => f.text.split(" changed after ")[0]!);
+  const files = view.flags.filter((f) => f.kind === "unreported" && f.request === latest.id).map((f) => f.file!);
   return files.length ? { request: latest, files } : null;
 }
 

@@ -1390,3 +1390,46 @@ With real agents, in `~/changehop-check`:
 8. The app shows one more change. Open it, untick Grok Build, approve it and use your fingerprint.
 9. In Antigravity, with that folder open, start a new conversation: "Apply the latest changehop update to the frontend." It should name the change and use `itemCount`.
 10. In the terminal: `cd ~/changehop-check && node ~/Desktop/Bridge/bin/changehop.js log`. The change is approved, and applied by Antigravity.
+
+## Phase 13d: requests, memory, projects, setup, settings and notifications in the app (2026-12-24)
+
+**Status: built and tested; waiting for your check in the real app.**
+
+Built:
+- **Asked and done:** each request, a line to what the agent says it did, what git shows for each file, and work you did not ask for, without a line. You can open its change, copy a message to undo it, or add a request yourself.
+- **Memory:** search, add, correct and delete decisions and notes, and "Still right" for a note whose files changed.
+- **Projects:** add one after seeing every file, add an agent, switch, find a moved folder, take a deleted one off the list, remove.
+- **Setup:** what `changehop doctor` says, with Fix for what changehop can repair and the steps for the rest; your test commands.
+- **Settings:** open at login, light or dark, three kinds of notifications, saving what you ask, the passphrase, the limits of approval, and the keys.
+- **Notifications** by the app itself. A click opens the change or the run.
+
+Found and fixed on the way:
+- A reload asked for while another was going on returned too early, with old data.
+- Adding an agent to a project that saves your requests could show too few files beforehand.
+
+Checked:
+- 731 tests and the type check pass.
+- 47 app tests pass against the real core, with a test key instead of a fingerprint and a stand-in for macOS's notifications. They cover every action on the new screens.
+- Pictures of the new screens and sheets in a debug build, light or dark, at the smallest window size, with and without data.
+- The release program has no test key in it. The npm package has no app files.
+- CPU of the app and its core: 0.20 to 0.23 s in 25 s (under 1%), with three copies open and their windows not in front.
+
+Not checked:
+- **Real notifications,** and whether macOS allows them for an app signed only for this Mac. If it does not, changehop shows them itself; that path is tested.
+- **Open at login.** It changes your Mac's settings, so I did not switch it on.
+- Clicking through the new screens by hand, the keys, and the folder chooser. The tests call what the buttons call.
+- The pictures do not show movement: the lines being drawn, and Reduce Motion. Also VoiceOver, an Intel Mac, and macOS older than 27.
+
+### How to try 13d
+
+First quit the app from its menu bar icon. This version upgrades the database of each project it opens, so also start new sessions in your agents afterwards.
+
+1. `cd ~/Desktop/Bridge && npm run build && app/macos/build.sh`
+2. `CHANGEHOP_DEMO=~/changehop-mac-demo-2 app/macos/demo.sh` makes a new made-up project and opens the app. Press **Turn on Touch ID here**. macOS should then ask about notifications: allow them.
+3. **Asked and done** (⌘4): the newest request has three results, and "Added a list of every customer" has no line. Press **Copy undo message**.
+4. **Memory** (⌘5): search for "cents", press **Correct**, change a word, then **Save** and your fingerprint.
+5. **Setup:** every row is fine or waits for its first use. In a terminal: `rm ~/changehop-mac-demo-2/shop-demo/.mcp.json`. Press **Check again**, then **Fix** beside Claude Code.
+6. **Settings:** try **Open at login** on and off.
+7. A notification: `cd ~/Desktop/Bridge && CHANGEHOP_DEMO=~/changehop-mac-demo-2 app/macos/demo.sh notify test`. It should carry changehop's name and icon, and a click should open the app. The command says who showed it. If macOS did not allow the app, it goes out under Script Editor instead: tell me which.
+8. **Projects,** **Add project:** choose a git folder of your own. Read the files, then press **Cancel**; or **Add** if you want it there.
+9. Quit the app.

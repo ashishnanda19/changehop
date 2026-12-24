@@ -487,6 +487,8 @@ export const MIGRATIONS: readonly string[] = [
    ) STRICT;
    ALTER TABLE decisions ADD COLUMN replaced_by INTEGER;
    ALTER TABLE decisions ADD COLUMN hidden_at TEXT;`,
+  // 25: the run a notice is about, so that a click on it opens the run.
+  `ALTER TABLE app_notices ADD COLUMN run_seq INTEGER;`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

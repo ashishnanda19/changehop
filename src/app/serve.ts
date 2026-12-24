@@ -22,17 +22,20 @@ import { getMode, setMode, stopAutomatic } from "../core/auto.js";
 import { turnCaptureOff, turnCaptureOn } from "../core/capture.js";
 import { openDatabase, type Db } from "../core/db.js";
 import { addDecision } from "../core/decisions.js";
+import { deliveryEnabled } from "../core/delivery.js";
 import { BridgeError, describeError } from "../core/errors.js";
 import { agentSteps, ensureGitignored, init } from "../core/init.js";
 import { forgetProject, listProjects, rememberProject } from "../core/install.js";
 import { dataDirOf, findMainRoot, findWorktree, resolveLocation } from "../core/location.js";
 import { keepMemory, parseMemoryId } from "../core/memory.js";
-import { recordNotification, setNotify, showNotification } from "../core/notify.js";
+import { NOTIFY_KINDS, notifyEnabled, recordNotification, sendNotification, setNotify, showNotification, type NotifyKind } from "../core/notify.js";
 import { cleanDeep } from "../core/plaintext.js";
 import { codeTree, detectCommands, latestRunOn } from "../core/projectcmds.js";
 import { bridgeBinPath, defaultLaunch, type LaunchCommand } from "../core/self.js";
 import { CHANGEHOP_VERSION } from "../core/version.js";
-import { recordRequest } from "../core/work.js";
+import { notPickedUp } from "../core/updates.js";
+import { andList, ago } from "../core/words.js";
+import { captureEnabled, recordRequest } from "../core/work.js";
 import * as model from "../dashboard/model.js";
 import { ACTIONS, type BriefShown, type Prepared } from "./actions.js";
 import { agentChoices, brief, counts, optionalText, projectName, projectView, READS, text, type Params, type ProjectRow, type Scope } from "./reads.js";
@@ -44,6 +47,9 @@ const CHALLENGE_MS = 120_000;
 const RETRY_MS = 30_000;
 const MAX_OPEN = 8;
 const MAX_BRIEFS = 20;
+/** How often to look for updates nobody picked up, and when one counts as late. */
+const LATE_CHECK_MS = 5 * 60_000;
+const LATE_MS = 60 * 60_000;
 export const MAX_LINE = 1024 * 1024;
 
 export interface ServeOptions {
@@ -68,6 +74,8 @@ interface Open {
   /** This process wrote to it, which data_version does not show. */
   wrote: boolean;
   lastNotice: number;
+  /** When to look for late updates again. */
+  lateAt: number;
 }
 
 interface Challenge {
@@ -151,6 +159,8 @@ export class AppSession {
         return this.add(p);
       case "project.locate":
         return this.locate(project, p);
+      case "project.forget":
+        return this.forget(project);
       case "notifications.ready":
         return this.notices(p);
       default:
@@ -220,8 +230,10 @@ export class AppSession {
       },
       notifications: () => {
         const on = this.onOff(p);
-        setNotify(db, on);
-        return { on };
+        const kind = p.kind ?? "waiting";
+        if (typeof kind !== "string" || !Object.hasOwn(NOTIFY_KINDS, kind)) throw new BridgeError("changehop does not know this kind of notification.", "Update changehop to the newest version.");
+        setNotify(db, on, kind as NotifyKind);
+        return { kind, on };
       },
     };
   }
@@ -291,7 +303,7 @@ export class AppSession {
     const file = fileOf(dbPath);
     if (file === null) throw new BridgeError(`changehop's data is not in ${raw}.`, "Add the project again in Projects.");
     const db = openDatabase(dbPath);
-    const made: Open = { db, root: raw, worktrees, dbPath, file, dataVersion: dataVersion(db), token: model.stateToken(db), wrote: false, lastNotice: 0 };
+    const made: Open = { db, root: raw, worktrees, dbPath, file, dataVersion: dataVersion(db), token: model.stateToken(db), wrote: false, lastNotice: 0, lateAt: 0 };
     this.open.set(raw, made);
     return made;
   }
@@ -334,18 +346,30 @@ export class AppSession {
     resolveLocation(worktree, {});
     const launch = this.opts.launch ?? defaultLaunch();
     const data = dataDirOf(root);
-    const { result } = dryRun(() => [ensureGitignored(root, basename(data.dir)), ...adapters.flatMap((a) => agentSteps(a, { worktree, launch }, { capture: false, deliver: true }))]);
+    const already = existsSync(data.dbPath);
+    const how = already ? this.hooksOf(data.dbPath) : { capture: false, deliver: true };
+    const { result } = dryRun(() => [ensureGitignored(root, basename(data.dir)), ...adapters.flatMap((a) => agentSteps(a, { worktree, launch }, how))]);
     const files = new Map<string, string>();
     for (const f of result) if (f.action !== "unchanged" && files.get(f.path) !== "created") files.set(f.path, f.action);
     return {
       folder: worktree,
       root,
       name: projectName(root),
-      already: existsSync(data.dbPath),
+      already,
       data: data.dbPath,
       files: [...files].map(([path, action]) => ({ path, action })),
       tests: detectCommands(worktree),
     };
+  }
+
+  /** Which hooks a project that is there already uses, so the plan names the files that adding an agent writes. */
+  private hooksOf(dbPath: string) {
+    const db = openDatabase(dbPath);
+    try {
+      return { capture: captureEnabled(db), deliver: deliveryEnabled(db) };
+    } finally {
+      db.close();
+    }
   }
 
   private add(p: Params) {
@@ -371,6 +395,17 @@ export class AppSession {
     for (const w of worktrees) forgetProject(this.env, w);
     rememberProject(this.env, r.worktree, r.root);
     return { path: r.root, files: r.files.map((f) => ({ path: f.path, action: f.action })) };
+  }
+
+  /** The person deleted the folder: take it off the list. There is nothing left to clean up, or to sign. */
+  private forget(project: unknown) {
+    const worktrees = typeof project === "string" ? this.known().get(project) : undefined;
+    if (typeof project !== "string" || !worktrees) throw new BridgeError("changehop does not know this project.", "It may be off the list already.");
+    if (existsSync(project)) throw new BridgeError(`${project} is still there.`, "Use Remove, which also takes changehop's setup out of the folder.");
+    if (!this.unlocked) throw LOCKED;
+    this.release(project);
+    for (const w of worktrees) forgetProject(this.env, w);
+    return { path: project };
   }
 
   /** `changehop init` again in every folder of the project: it only refreshes changehop's own entries. */
@@ -489,7 +524,30 @@ export class AppSession {
 
   private noticeText(at: Open, n: Notice) {
     const open = this.scope(at).unlocked;
-    return { id: n.id, title: open ? n.title : `changehop: ${projectName(at.root)}`, body: open ? n.body : "Something happened that you should look at. Unlock changehop to see it.", change: open && n.changeSeq !== null ? `c${n.changeSeq}` : null };
+    return { id: n.id, title: open ? n.title : `changehop: ${projectName(at.root)}`, body: open ? n.body : "Something happened that you should look at. Unlock changehop to see it.", change: open && n.changeSeq !== null ? `c${n.changeSeq}` : null, run: open && n.runSeq !== null ? `r${n.runSeq}` : null };
+  }
+
+  /** Approved changes an agent has not picked up after an hour, if the person wants to know: each one once, also after a restart. */
+  private sayLate(at: Open): void {
+    if (at.lateAt > this.clock()) return;
+    at.lateAt = this.clock() + LATE_CHECK_MS;
+    if (!notifyEnabled(at.db, "late")) return;
+    const names = model.names(at.db);
+    const row = at.db.prepare("SELECT value FROM settings WHERE key = 'notify_late_said'").get() as { value: string } | undefined;
+    const said = new Set(row ? (JSON.parse(row.value) as string[]) : []);
+    const still: string[] = [];
+    let news = false;
+    for (const w of notPickedUp(at.db)) {
+      const late = w.items.filter((i) => this.clock() - Date.parse(i.approvedAt) > LATE_MS);
+      const fresh = late.filter((i) => !said.has(`${w.agentId}:${i.id}`));
+      still.push(...late.map((i) => `${w.agentId}:${i.id}`));
+      if (!fresh.length) continue;
+      news = true;
+      const ids = andList(fresh.map((i) => i.id));
+      const it = fresh.length === 1 ? "it" : "them";
+      sendNotification(at.db, `changehop: ${ids} ${fresh.length === 1 ? "is" : "are"} not picked up yet`, `${names(w.agentId)} has not confirmed ${ids}, approved ${ago(fresh[0]!.approvedAt, this.clock())}. It gets ${it} when you next use it in this project.`, this.env, { changeSeq: Number(fresh[0]!.id.slice(1)) });
+    }
+    if (news || still.length < said.size) at.db.prepare("INSERT INTO settings (key, value) VALUES ('notify_late_said', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(JSON.stringify(still));
   }
 
   /** Called every second: tell the app what changed. Costs one cheap question per project while nothing does. */
@@ -510,6 +568,7 @@ export class AppSession {
           return;
         }
         if (this.showsNotices) {
+          this.sayLate(at);
           for (const n of openNotices(at.db, at.lastNotice)) {
             at.lastNotice = n.id;
             this.reply({ event: "notice", project: at.root, ...(cleanDeep(this.noticeText(at, n)) as object) });

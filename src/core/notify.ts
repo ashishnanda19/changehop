@@ -35,13 +35,35 @@ export function notifyCommand(env: NodeJS.ProcessEnv | Record<string, string | u
   return null;
 }
 
-export function notifyEnabled(db: Db): boolean {
-  const row = db.prepare("SELECT value FROM settings WHERE key = 'notify'").get() as { value: string } | undefined;
-  return row?.value !== "off";
+/**
+ * What the person can turn on or off. `runs` is about a run that went well:
+ * automatic mode that stopped, or that needs the person, is always told.
+ */
+export const NOTIFY_KINDS = {
+  /** A change is waiting. The one `changehop notify` turns on and off. */
+  waiting: { key: "notify", on: true },
+  /** An automatic run finished and the person's commands passed. */
+  runs: { key: "notify_runs", on: true },
+  /** An approved change nobody has picked up after an hour. Only the Mac app looks for these. */
+  late: { key: "notify_late", on: false },
+} as const;
+export type NotifyKind = keyof typeof NOTIFY_KINDS;
+
+export function notifyEnabled(db: Db, kind: NotifyKind = "waiting"): boolean {
+  const { key, on } = NOTIFY_KINDS[kind];
+  const row = db.prepare("SELECT value FROM settings WHERE key = ?").get(key) as { value: string } | undefined;
+  return row ? row.value === "on" : on;
 }
 
-export function setNotify(db: Db, on: boolean): void {
-  db.prepare("INSERT INTO settings (key, value) VALUES ('notify', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(on ? "on" : "off");
+export function setNotify(db: Db, on: boolean, kind: NotifyKind = "waiting"): void {
+  db.prepare("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(NOTIFY_KINDS[kind].key, on ? "on" : "off");
+}
+
+export interface NoticeAbout {
+  changeSeq?: number;
+  runSeq?: number;
+  /** What to type to look at it. The Mac app leaves it out: there, a click opens it. */
+  terminal?: string;
 }
 
 export interface NotifyResult {
@@ -67,14 +89,14 @@ export function recordNotification(db: Db, result: NotifyResult): void {
 }
 
 /** Show one notification now (at most 3 s), and record whether the notifier said it worked. While the Mac app shows them, it gets it instead. */
-export function sendNotification(db: Db, title: string, body: string, env: NodeJS.ProcessEnv | Record<string, string | undefined> = process.env, changeSeq: number | null = null): NotifyResult {
+export function sendNotification(db: Db, title: string, body: string, env: NodeJS.ProcessEnv | Record<string, string | undefined> = process.env, about: NoticeAbout = {}): NotifyResult {
   if (appTakesNotices(env)) {
-    handOver(db, title, body, changeSeq);
+    handOver(db, title, body, about);
     const handed: NotifyResult = { at: now(), ok: true, error: null, handed: true };
     recordNotification(db, handed);
     return handed;
   }
-  return showNotification(db, title, body, env);
+  return showNotification(db, title, about.terminal ? `${body} ${about.terminal}` : body, env);
 }
 
 /** The same with the system's own notifier, whether the app is there or not. */
@@ -112,8 +134,8 @@ export function notifyWaiting(db: Db, change: Change, autoReasons?: string[], en
       : against.length
         ? ` It contradicts ${andList([...new Set(against.map((x) => x.other.id))])} about ${against[0]!.what}: which one is right?`
         : "";
-    const body = `${change.id} from ${name}${isBreaking(change) ? " (breaking)" : ""}: ${cut(change.summary, 120)}${cut(why, 160)} Review it with changehop pending or the dashboard.`;
-    sendNotification(db, "changehop: a change is waiting", body, env, change.seq);
+    const body = `${change.id} from ${name}${isBreaking(change) ? " (breaking)" : ""}: ${cut(change.summary, 120)}${cut(why, 160)}`;
+    sendNotification(db, "changehop: a change is waiting", body, env, { changeSeq: change.seq, terminal: "Review it with changehop pending or the dashboard." });
   } catch {
     // The result is recorded when the notifier ran; anything else must not break the publish.
   }

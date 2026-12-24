@@ -21,6 +21,16 @@ public enum Wire {
         public let node: String
         public let unlocked: Bool
         public let paired: Paired?
+        /// The agents a project can be set up with.
+        public let agents: [AgentChoice]?
+    }
+
+    public struct AgentChoice: Decodable, Hashable, Identifiable, Sendable {
+        public let id: String
+        public let name: String
+        public let untested: Bool
+        /// Ticked for a new project.
+        public let chosen: Bool
     }
 
     public enum Mode: String, Decodable, Sendable { case manual, automatic }
@@ -202,6 +212,8 @@ public enum Wire {
         let refused: [String]?
         let backTo: Agent?
         let to: Agent?
+        /// The decision that is there now, after a correction.
+        let ref: String?
     }
 
     public struct Event: Decodable, Hashable, Sendable {
@@ -372,22 +384,24 @@ public enum Wire {
 
     /// The part of a challenge the app checks before it signs.
     struct ChallengeText: Decodable {
-        struct Params: Decodable {
-            let id: String?
-            let to: Receivers?
-        }
-        /// One agent, or a list of them.
-        enum Receivers: Decodable, Equatable {
-            case one(String), many(Set<String>)
-            init(from decoder: any Decoder) throws {
-                let value = try decoder.singleValueContainer()
-                if let one = try? value.decode(String.self) { self = .one(one) } else { self = .many(try value.decode(Set<String>.self)) }
-            }
-        }
         let action: String
         let project: String?
-        let params: Params
+        let params: [String: Value]
         let seen: String?
+    }
+
+    /// One value in a challenge. The order of a list does not count.
+    enum Value: Decodable, Equatable, Sendable, ExpressibleByStringLiteral, ExpressibleByBooleanLiteral {
+        case text(String), yes(Bool), number(Double), list(Set<String>), nothing, other
+
+        init(from decoder: any Decoder) throws {
+            let v = try decoder.singleValueContainer()
+            if v.decodeNil() { self = .nothing } else if let x = try? v.decode(Bool.self) { self = .yes(x) } else if let x = try? v.decode(Double.self) { self = .number(x) } else if let x = try? v.decode(String.self) { self = .text(x) } else if let x = try? v.decode(Set<String>.self) { self = .list(x) } else { self = .other }
+        }
+        init(stringLiteral value: String) { self = .text(value) }
+        init(booleanLiteral value: Bool) { self = .yes(value) }
+        /// As the core reads an optional text: empty is none.
+        init(optional text: String) { self = text.isEmpty ? .nothing : .text(text) }
     }
 
     public struct Unlocked: Decodable, Sendable {}

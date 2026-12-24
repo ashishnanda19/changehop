@@ -11,7 +11,7 @@ public final class Store {
         case ready
     }
 
-    public enum Page: Hashable, CaseIterable { case home, changes, handoff, mode }
+    public enum Page: Hashable, CaseIterable { case home, changes, handoff, asked, memory, mode, projects, setup, settings }
     public enum List: Hashable { case waiting, history }
 
     public private(set) var phase = Phase.starting
@@ -25,6 +25,31 @@ public final class Store {
     public private(set) var runs: [Wire.Run] = []
     public private(set) var report: Wire.Report?
     public private(set) var brief: Wire.Brief?
+    public internal(set) var requests: Wire.Requests?
+    public internal(set) var requestId: String?
+    public internal(set) var memory: Wire.Memory?
+    /// A decision's `d3` or a note's `m4`.
+    public internal(set) var memoryId: String?
+    public internal(set) var memoryQuery = ""
+    /// Notes that are done or answered too.
+    public internal(set) var showsClosed = false
+    public internal(set) var setup: Wire.Setup?
+    public internal(set) var commands: Wire.Commands?
+    /// What Run now did last.
+    public internal(set) var tested: Wire.Tested?
+    public internal(set) var settings: Wire.Settings?
+    /// What is going on on the Setup screen.
+    public internal(set) var isChecking = false
+    public internal(set) var isTesting = false
+    /// The Add project sheet.
+    public var adding: Adding?
+    /// The Remove project sheet.
+    public var removing: Removing?
+    /// Where a clicked notification leads, until the window shows it. The app opens its window when this grows.
+    public internal(set) var opened = 0
+    /// ⌘F: the search field takes the keyboard, then this is over.
+    public var wantsSearch = false
+    var openLater: Notice.Place?
     /// The sheet on screen: what the person is about to confirm.
     public internal(set) var ask: Ask?
     /// What a confirmed action did, until the person goes on.
@@ -44,21 +69,24 @@ public final class Store {
     public internal(set) var isAsking = false
     public internal(set) var isStopping = false
 
-    public private(set) var projectPath: String?
+    public internal(set) var projectPath: String?
     public var page = Page.home
     public var list = List.waiting
     public private(set) var changeId: String?
 
     var core: (any Core)?
+    let notices: (any Notices)?
     private let start: @MainActor () async throws -> any Core
     let signer: any Signer
-    private let defaults: UserDefaults
+    let defaults: UserDefaults
     private var refreshing = false
     private var refreshAgain = false
+    private var refreshed: [CheckedContinuation<Void, Never>] = []
 
-    public init(signer: any Signer, defaults: UserDefaults = .standard, start: @escaping @MainActor () async throws -> any Core) {
+    public init(signer: any Signer, defaults: UserDefaults = .standard, notices: (any Notices)? = nil, start: @escaping @MainActor () async throws -> any Core) {
         self.signer = signer
         self.defaults = defaults
+        self.notices = notices
         self.start = start
     }
 
@@ -84,10 +112,13 @@ public final class Store {
             let core = try await start()
             core.onChanged = { [weak self] _ in Task { await self?.refresh() } }
             core.onEnded = { [weak self] trouble in self?.lost(trouble) }
+            core.onNotice = { [weak self] notice in Task { await self?.received(notice) } }
             self.core = core
             hello = try await core.call("hello", ["protocol": Wire.version])
             try await load()
             phase = .ready
+            await checkNotices()
+            if let place = openLater { await open(place) }
         } catch {
             core?.stop()
             core = nil
@@ -118,6 +149,17 @@ public final class Store {
         over = []
         rejectNote = ""
         handoff = Handoff()
+        requests = nil
+        requestId = nil
+        memory = nil
+        memoryId = nil
+        memoryQuery = ""
+        showsClosed = false
+        setup = nil
+        commands = nil
+        tested = nil
+        settings = nil
+        removing = nil
     }
 
     public func close() {
@@ -127,14 +169,19 @@ public final class Store {
 
     // MARK: Reading
 
-    /// Reload what is on screen. Calls that come meanwhile are answered by one more reload.
+    /// Reload what is on screen. Calls that come meanwhile are answered by one more reload, and wait for it.
     public func refresh() async {
         if refreshing {
             refreshAgain = true
-            return
+            return await withCheckedContinuation { refreshed.append($0) }
         }
         refreshing = true
-        defer { refreshing = false }
+        defer {
+            refreshing = false
+            let waiting = refreshed
+            refreshed = []
+            for w in waiting { w.resume() }
+        }
         repeat {
             refreshAgain = false
             do {
@@ -162,6 +209,8 @@ public final class Store {
         let summary: Wire.Summary = try await core.call("summary", project: path)
         let changes: Wire.Changes? = summary.locked ? nil : try await core.call("changes", project: path)
         let runs: Wire.Runs = try await core.call("runs", project: path)
+        let settings: Wire.Settings? = page == .settings ? try await core.call("settings", project: path) : settings
+        let commands: Wire.Commands? = page == .setup ? try await core.call("commands", project: path) : commands
         let mode: Wire.ModeView? = page == .mode ? try await core.call("mode", project: path) : mode
         // The person may have chosen another project meanwhile.
         guard path == projectPath else { return }
@@ -169,13 +218,19 @@ public final class Store {
         self.changes = changes
         self.runs = runs.runs
         self.mode = mode
+        self.settings = settings
+        self.commands = commands
         if summary.locked {
             change = nil
             code = nil
             report = nil
             brief = nil
             ask = nil
+            requests = nil
+            memory = nil
         } else {
+            if page == .asked { try await loadRequests() }
+            if page == .memory { try await loadMemory() }
             if page == .changes { try await loadChange() }
             if page == .handoff { try await loadBrief() }
             if let report { try await loadReport(report.id) }
@@ -249,7 +304,10 @@ public final class Store {
         case .handoff:
             if handoff.to == nil { handoff.to = agentsToHandTo.first?.id }
             await refresh()
-        case .mode:
+        case .setup:
+            await refresh()
+            if setup == nil { await check() }
+        case .asked, .memory, .mode, .projects, .settings:
             await refresh()
         }
     }
@@ -311,6 +369,8 @@ public final class Store {
             rejectNote = ""
         }
         changeId = id
+        // Locked: it opens once the person has unlocked.
+        if isLocked { return }
         if let id, let card = changes?.history.first(where: { $0.id == id }) { list = card.status == "pending" ? .waiting : .history }
         do {
             try await loadChange()
@@ -331,12 +391,29 @@ public final class Store {
     }
 
     public func step(_ by: Int) async {
-        guard let at = cards.firstIndex(where: { $0.id == changeId }), cards.indices.contains(at + by) else { return }
-        await show(change: cards[at + by].id)
+        guard canStep(by), let at = place else { return }
+        let id = ids[at + by]
+        switch page {
+        case .asked: requestId = id
+        case .memory: memoryId = id
+        default: await show(change: id)
+        }
     }
 
+    /// What Previous and Next go through on this page.
+    private var ids: [String] {
+        switch page {
+        case .asked: requests?.asked.map(\.id) ?? []
+        case .memory: memories.map(\.id)
+        case .changes: cards.map(\.id)
+        default: []
+        }
+    }
+
+    private var place: Int? { ids.firstIndex(of: (page == .asked ? request?.id : page == .memory ? memoryItem?.id : changeId) ?? "") }
+
     public func canStep(_ by: Int) -> Bool {
-        cards.firstIndex { $0.id == changeId }.map { cards.indices.contains($0 + by) } ?? false
+        place.map { ids.indices.contains($0 + by) } ?? false
     }
 
     public func toggleCode() async {

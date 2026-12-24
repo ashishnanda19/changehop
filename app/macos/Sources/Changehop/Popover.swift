@@ -4,6 +4,7 @@ import SwiftUI
 
 /// The menu bar icon: how many changes need you, "Auto", "!" after a failed run, "?" when changehop cannot run.
 struct MenuBarLabel: View {
+    @Environment(\.openWindow) private var openWindow
     let store: Store
 
     static func text(phase: Store.Phase, waiting: Int, failed: Int, automatic: Bool, projects: Int) -> String {
@@ -20,6 +21,11 @@ struct MenuBarLabel: View {
         HStack(spacing: 4) {
             Image(nsImage: Logo.menuBar)
             if !text.isEmpty { Text(text) }
+        }
+        // Always on screen, so it can open the window for a clicked notification.
+        .onChange(of: store.opened) {
+            openWindow(id: "main")
+            NSApp.activate()
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("changehop. \(things(store.waitingEverywhere, "change waits", "changes wait")) for you.")
@@ -70,7 +76,7 @@ struct Popover: View {
         } else if let trouble = store.project?.problem {
             TroubleNote(trouble: trouble)
         } else if store.phase == .ready, store.project == nil {
-            Text("Run changehop init in a project's folder to add it.").foregroundStyle(palette.ink2)
+            Text("No project yet. Choose a folder in changehop to add one.").foregroundStyle(palette.ink2)
         } else if store.isLocked, (store.summary?.waiting ?? 0) > 0 {
             if let trouble = store.trouble { TroubleNote(trouble: trouble) }
             Unlocker(store: store)

@@ -21,6 +21,8 @@ struct MainWindow: View {
         }
         .sheet(isPresented: Binding { store.ask != nil } set: { if !$0 { store.cancelAsk() } }) { AskSheet(store: store).themed().interactiveDismissDisabled(store.isProving) }
         .sheet(isPresented: Binding { store.report != nil && store.ask == nil } set: { if !$0, store.ask == nil { Task { await store.show(run: nil) } } }) { ReportSheet(store: store).themed() }
+        .sheet(isPresented: Binding { store.adding != nil } set: { if !$0 { store.adding = nil } }) { AddSheet(store: store).themed().interactiveDismissDisabled(store.adding?.isWorking == true) }
+        .sheet(isPresented: Binding { store.removing != nil && store.ask == nil } set: { if !$0, store.ask == nil { store.removing = nil } }) { RemoveSheet(store: store).themed() }
         .background(Glass())
         .ignoresSafeArea()
         .frame(minWidth: 1000, minHeight: 640)
@@ -39,15 +41,23 @@ struct MainWindow: View {
             }
             .padding(28)
         case .ready:
-            if store.project == nil {
+            if store.page == .projects {
+                ProjectsScreen(store: store)
+            } else if store.page == .settings {
+                SettingsScreen(store: store)
+            } else if store.project == nil {
                 VStack(spacing: 12) {
                     LogoMark(color: palette.arc).frame(width: 110, height: 110)
                     Text("Add your first project").font(.system(size: 28, weight: .bold)).tracking(-0.8)
-                    Text("Open a terminal in your project's folder and run changehop init. It shows up here by itself after you press Look again.").foregroundStyle(palette.ink2).multilineTextAlignment(.center).frame(width: 400)
-                    Button("Look again") { Task { await store.refresh() } }.buttonStyle(SoftButton(kind: .main, height: 40))
+                    Text("Choose its folder and the agents you use there. changehop shows every file it will add or edit before it writes one.").foregroundStyle(palette.ink2).multilineTextAlignment(.center).frame(width: 400)
+                    Button("Choose a folder") { Task { await addProject(to: store) } }.buttonStyle(SoftButton(kind: .main, height: 40)).keyboardShortcut(.defaultAction).padding(.top, 4)
                 }
             } else if let trouble = store.project?.problem {
-                TroubleNote(trouble: trouble).frame(maxWidth: 520).padding(28)
+                VStack(spacing: 16) {
+                    TroubleNote(trouble: trouble).frame(maxWidth: 520)
+                    Button("Open Projects") { Task { await store.show(.projects) } }.buttonStyle(SoftButton(kind: .main, height: 40))
+                }
+                .padding(28)
             } else if store.summary == nil {
                 ProgressView().controlSize(.small).accessibilityLabel("Reading the project")
             } else if let outcome = store.outcome {
@@ -57,7 +67,12 @@ struct MainWindow: View {
                 case .home: HomeView(store: store)
                 case .changes: ChangesView(store: store)
                 case .handoff: HandoffScreen(store: store)
+                case .asked: AskedScreen(store: store)
+                case .memory: MemoryScreen(store: store)
+                case .setup: SetupScreen(store: store)
                 case .mode: ModeScreen(store: store)
+                // Above: these two need no project.
+                case .projects, .settings: EmptyView()
                 }
             }
         }
@@ -89,9 +104,16 @@ struct MainWindow: View {
                 item(.home, "Home", "house", 0)
                 item(.changes, "Changes", "arrow.left.arrow.right", store.summary?.waiting ?? 0)
                 item(.handoff, "Handoff", "arrow.right.square", 0)
+                item(.asked, "Asked and done", "checklist", 0)
+                item(.memory, "Memory", "brain", 0)
                 item(.mode, "Mode", "slider.horizontal.3", 0)
             }
             Spacer()
+            VStack(spacing: 2) {
+                item(.projects, "Projects", "folder", 0)
+                item(.setup, "Setup", "wrench.and.screwdriver", 0)
+                item(.settings, "Settings", "gearshape", 0)
+            }
         }
         // The window's own buttons sit above.
         .padding(EdgeInsets(top: 50, leading: 10, bottom: 14, trailing: 10))
@@ -157,7 +179,12 @@ extension Store.Page {
         case .home: "Home"
         case .changes: "Changes"
         case .handoff: "Handoff"
+        case .asked: "Asked and done"
+        case .memory: "Memory"
         case .mode: "Mode"
+        case .projects: "Projects"
+        case .setup: "Setup"
+        case .settings: "Settings"
         }
     }
 }

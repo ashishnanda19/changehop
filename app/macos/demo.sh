@@ -13,7 +13,7 @@ if [ $# -gt 0 ]; then
 fi
 [ -d "$here/build/changehop.app" ] || { echo "Run $here/build.sh first: it builds the app." >&2; exit 1; }
 if [ ! -e "$demo" ]; then
-  node --no-warnings "$here/Tests/seed.mjs" "$demo/shop-demo"
+  node --no-warnings "$here/Tests/seed.mjs" "$demo/shop-demo" tour
   echo "Made $demo"
 fi
 open -n --env CHANGEHOP_KEYS_DIR="$CHANGEHOP_KEYS_DIR" --env CHANGEHOP_STATE_DIR="$CHANGEHOP_STATE_DIR" "$here/build/changehop.app"

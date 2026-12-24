@@ -18,7 +18,7 @@ import { BridgeError } from "./errors.js";
 import { affected, storedTargets, type Target } from "./affects.js";
 import { contradictions } from "./contradictions.js";
 import { contradictsText } from "./handover.js";
-import { notifyWaiting, sendNotification } from "./notify.js";
+import { notifyEnabled, notifyWaiting, sendNotification, type NoticeAbout } from "./notify.js";
 import { coverageOf, folderText, listCommands } from "./projectcmds.js";
 import { dataDirOf } from "./location.js";
 import { cleanRun, legacyWorktreesHome, listRuns, loadRun, planRun, runnerReady, startRun, termsAccepted, worktreesHome, type RunRecord } from "./runs.js";
@@ -283,7 +283,7 @@ export function decideAutomatically(db: Db, change: Change, ctx: DecideContext):
     return ask([{ rule: "contradiction", why: `contradicts ${contradictsText(db, against)}` }]);
   }
   try {
-    sendNotification(db, "changehop approved a change", `${change.id}: ${change.summary.slice(0, 120)} changehop is starting the agents that receive it.`, ctx.env, change.seq);
+    sendNotification(db, "changehop approved a change", `${change.id}: ${change.summary.slice(0, 120)} changehop is starting the agents that receive it.`, ctx.env, { changeSeq: change.seq });
   } catch {
     // A notifier that fails must not undo the approval.
   }
@@ -326,9 +326,9 @@ export interface AutoRunOptions {
   say?: (line: string) => void;
 }
 
-function notify(db: Db, env: Env, title: string, body: string): void {
+function notify(db: Db, env: Env, title: string, body: string, about: NoticeAbout): void {
   try {
-    sendNotification(db, title, body, env);
+    sendNotification(db, title, body, env, about);
   } catch {
     // Logged in auto_decisions either way.
   }
@@ -366,7 +366,7 @@ export async function autoRun(db: Db, opts: AutoRunOptions): Promise<void> {
           ? `You have not confirmed the cost and terms of starting ${name}. Run \`changehop mode automatic\` again, or \`changehop run ${adapter.id}\` once.`
           : `changehop could not start ${name}: ${ready.why} It gets ${change.id} from get_updates and its hooks.`,
       );
-      notify(db, opts.env, `changehop: ${name} needs you for ${change.id}`, `changehop cannot start ${name}${ready.ok ? " until you confirm its terms" : ` (${ready.short})`}. Open it in this project: it gets ${change.id} when you next use it.`);
+      notify(db, opts.env, `changehop: ${name} needs you for ${change.id}`, `changehop cannot start ${name}${ready.ok ? " until you confirm its terms" : ` (${ready.short})`}. Open it in this project: it gets ${change.id} when you next use it.`, { changeSeq: seq });
       return false;
     });
     for (const adapter of startable) {
@@ -375,7 +375,7 @@ export async function autoRun(db: Db, opts: AutoRunOptions): Promise<void> {
       if (db.prepare("SELECT 1 FROM agent_runs WHERE change_seq = ? AND agent_id = ? AND mode = 'automatic'").get(seq, adapter.id)) continue;
       if (automaticRunsInLastHour(db) >= AUTO_RUNS_PER_HOUR) {
         couldNot(adapter, `changehop did not start ${name}: it already started ${AUTO_RUNS_PER_HOUR} agents in the past hour, the limit.`);
-        notify(db, opts.env, "changehop: limit reached", `changehop did not start ${name} on ${change.id}: ${AUTO_RUNS_PER_HOUR} automatic runs in the past hour.`);
+        notify(db, opts.env, "changehop: limit reached", `changehop did not start ${name} on ${change.id}: ${AUTO_RUNS_PER_HOUR} automatic runs in the past hour.`, { changeSeq: seq });
         return;
       }
       let plan;
@@ -383,7 +383,7 @@ export async function autoRun(db: Db, opts: AutoRunOptions): Promise<void> {
         plan = planRun(db, { root: opts.root, env: opts.env, adapter, changeSeq: seq });
       } catch (e) {
         couldNot(adapter, `changehop could not start ${name}: ${(e as Error).message}`);
-        notify(db, opts.env, `changehop could not start ${name}`, `${change.id}: ${(e as Error).message.slice(0, 160)}`);
+        notify(db, opts.env, `changehop could not start ${name}`, `${change.id}: ${(e as Error).message.slice(0, 160)}`, { changeSeq: seq });
         continue;
       }
       say(`Starting ${name} on ${change.id} (branch ${plan.branch}, at most ${plan.timeoutSec} s)...`);
@@ -405,10 +405,10 @@ export async function autoRun(db: Db, opts: AutoRunOptions): Promise<void> {
       say(`${r.id}: ${outcome} on ${r.branch}.`);
       if (!passed) {
         stopMode(db, `changehop stopped automatic mode: ${r.id} (${name} on ${change.id}): ${outcome}. The branch ${r.branch} and its worktree are kept for you.`, { changeSeq: seq, runSeq: r.seq });
-        notify(db, opts.env, "changehop stopped automatic mode", `${r.id}: ${outcome} on ${r.branch}. Nothing was merged. See changehop runs.`);
+        notify(db, opts.env, "changehop stopped automatic mode", `${r.id}: ${outcome} on ${r.branch}. Nothing was merged.`, { changeSeq: seq, runSeq: r.seq, terminal: "See changehop runs." });
         return;
       }
-      notify(db, opts.env, `changehop: ${name} applied ${change.id}`, `${r.id} on ${r.branch}: your commands passed${r.commitNote ? ` (${r.commitNote})` : ""}. Review it and merge it yourself.`);
+      if (notifyEnabled(db, "runs")) notify(db, opts.env, `changehop: ${name} applied ${change.id}`, `${r.id} on ${r.branch}: your commands passed${r.commitNote ? ` (${r.commitNote})` : ""}. Review it and merge it yourself.`, { changeSeq: seq, runSeq: r.seq });
     }
   } finally {
     db.prepare("DELETE FROM settings WHERE key = ?").run(pidKey(seq));

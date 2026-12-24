@@ -6,17 +6,35 @@ struct AskSheet: View {
     @Environment(\.palette) private var palette
     let store: Store
     @State private var passphrase = ""
+    @State private var new = ""
+    @State private var again = ""
+    /// As the core asks for.
+    private static let shortest = 12
+
+    private var canConfirm: Bool {
+        guard let ask = store.ask, !store.isProving else { return false }
+        return !(ask.needsPassphrase && passphrase.isEmpty) && !(ask.wantsNew && (new.count < Self.shortest || new != again))
+    }
+
+    private func secret(_ name: String, _ text: Binding<String>) -> some View {
+        SecureField(name, text: text)
+            .textFieldStyle(.plain)
+            .padding(.horizontal, 14)
+            .frame(height: 38)
+            .background(palette.field, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(palette.line))
+    }
 
     var body: some View {
         if let ask = store.ask {
             VStack(spacing: 14) {
-                let color = ask.kind == .reject || ask.kind == .undo ? palette.red : palette.brandText
+                let color = ask.isHard ? palette.red : palette.brandText
                 Image(systemName: "touchid")
                     .font(.system(size: 38, weight: .light))
                     .foregroundStyle(color)
                     .symbolEffect(.pulse, isActive: store.isProving)
                     .frame(width: 78, height: 78)
-                    .background(ask.kind == .reject || ask.kind == .undo ? palette.redTint : palette.brandTint, in: .circle)
+                    .background(ask.isHard ? palette.redTint : palette.brandTint, in: .circle)
                     .accessibilityHidden(true)
                 Text(ask.title).font(.system(size: 22, weight: .bold)).tracking(-0.3).accessibilityAddTraits(.isHeader)
                 Text(said: ask.say).foregroundStyle(palette.ink2).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
@@ -28,12 +46,12 @@ struct AskSheet: View {
                 }
                 if let plan = ask.plan { PlanDetails(plan: plan) }
                 if ask.needsPassphrase {
-                    SecureField("Approval passphrase", text: $passphrase)
-                        .textFieldStyle(.plain)
-                        .padding(.horizontal, 14)
-                        .frame(height: 38)
-                        .background(palette.field, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(palette.line))
+                    secret(ask.wantsNew ? "The passphrase you have now" : "Approval passphrase", $passphrase)
+                }
+                if ask.wantsNew {
+                    secret("New passphrase", $new)
+                    secret("New passphrase again", $again)
+                    Text(!again.isEmpty && new != again ? "The two are not the same yet." : "At least \(Self.shortest) characters. changehop cannot recover it, so keep it somewhere safe.").font(.system(size: 12)).foregroundStyle(palette.ink2).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 }
                 if let trouble = ask.trouble { TroubleNote(trouble: trouble) }
                 HStack(spacing: 10) {
@@ -42,9 +60,9 @@ struct AskSheet: View {
                         .keyboardShortcut(.cancelAction)
                         .disabled(store.isProving)
                     Button(action: go) { Text(store.isProving ? "Waiting for you\u{2026}" : "Confirm").frame(maxWidth: .infinity) }
-                        .buttonStyle(SoftButton(kind: ask.kind == .reject || ask.kind == .undo ? .danger : .main, height: 40))
+                        .buttonStyle(SoftButton(kind: ask.isHard ? .danger : .main, height: 40))
                         .keyboardShortcut(.defaultAction)
-                        .disabled(store.isProving || (ask.needsPassphrase && passphrase.isEmpty))
+                        .disabled(!canConfirm)
                 }
                 .padding(.top, 4)
                 Text("macOS asks for your fingerprint or Mac password next.").font(.system(size: 12)).foregroundStyle(palette.ink3)
@@ -60,9 +78,9 @@ struct AskSheet: View {
     }
 
     private func go() {
-        let given = passphrase
-        passphrase = ""
-        Task { await store.confirm(passphrase: given) }
+        let given = passphrase, chosen = new
+        (passphrase, new, again) = ("", "", "")
+        Task { await store.confirm(passphrase: given, new: chosen) }
     }
 }
 

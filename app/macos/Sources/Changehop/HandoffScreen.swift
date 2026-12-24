@@ -12,7 +12,8 @@ struct HandoffScreen: View {
             VStack(spacing: 12) {
                 LogoMark(color: palette.arc).frame(width: 110, height: 110)
                 Text("Handoff needs two agents").font(.system(size: 26, weight: .bold)).tracking(-0.5)
-                Text(said: "This project has one agent. Run `changehop init` in it to add another.").foregroundStyle(palette.ink2)
+                Text("This project has one agent. Add another one to hand work over.").foregroundStyle(palette.ink2)
+                if let path = store.projectPath { Button("Add an agent") { Task { await store.startAdding(path) } }.buttonStyle(SoftButton(kind: .main, height: 40)).padding(.top, 4) }
             }
         } else {
             HStack(alignment: .top, spacing: 28) {

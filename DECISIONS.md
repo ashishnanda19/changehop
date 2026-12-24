@@ -739,3 +739,12 @@ Small technical decisions, made without asking, with the reason. Newest at the b
     - **The limit rule was reworded** to "there were 6 automatic runs in the past hour": the app and `changehop mode` both print it after "a change waits for you if" or "when".
     - **Debug builds have a folder of their own.** A test build must not replace the app that is open.
     - **The tests approve with a key in memory** and hand the change to an agent through the real MCP server. They start a stand-in for `claude`, never the real one, because that costs money.
+148. **Phase 13d, the other screens (2026-12-24).**
+    - **The core puts requests together, not the app** (`src/app/asked.ts`). What counts as extra, unexplained or shown by git is a rule, and the app has none of its own.
+    - **It never says "done".** changehop sees files, not what a change means, so the tags say what git shows.
+    - **A folder that is gone needs the unlock to leave the list, not a signature.** There is no project left to sign for, and nothing is deleted.
+    - **"Not picked up" is off by default and works only while the app is open.** changehop has no background program, and an agent that is closed for the evening is normal.
+    - **Schema 25** adds the run to a notice, so that a click opens it. What was said about late updates is a setting, so a restart does not repeat it.
+    - **macOS is asked about notifications after the first pairing,** when the person knows what the app is for. Until it allows them, and whenever it does not take one, changehop shows them as before.
+    - **Setup asks `changehop doctor` only when the person looks.** It starts the agents' programs, so it does not run on every change.
+    - **A reload that is asked for while another runs is waited for.** Before, the caller could go on with old data.

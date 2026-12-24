@@ -130,7 +130,7 @@ export function guardEdit(db: Db, input: GuardInput): string | null {
     const files = andList(stopped.map((s) => s.path));
     const others = andList([...new Set(stopped.flatMap((s) => s.conflicts.map((c) => name(c.claim.agentId))))]);
     try {
-      sendNotification(db, "changehop: two agents, one file", `${name(agentId)} was about to edit ${files}, which ${others} also changed. changehop stopped it once; see changehop status.`, input.env ?? process.env);
+      sendNotification(db, "changehop: two agents, one file", `${name(agentId)} was about to edit ${files}, which ${others} also changed. changehop stopped it once.`, input.env ?? process.env, { terminal: "See changehop status." });
     } catch {
       // The warning itself matters more.
     }

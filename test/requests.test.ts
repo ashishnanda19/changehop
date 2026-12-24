@@ -184,7 +184,7 @@ describe("what the agent did, against what was asked", () => {
     expect(q.items.map((i) => i.did)).toEqual(["Added nickname to users in the store."]);
     expect(q.items[0]!.files).toEqual([{ path: "backend/store.js", confirmed: true }]);
     expect(q.gitChanged).toEqual(["README.md", "backend/store.js"]);
-    expect(agent.flags).toEqual([{ kind: "unreported", request: "q1", text: "README.md changed after q1, but Claude Code did not say why." }]);
+    expect(agent.flags).toEqual([{ kind: "unreported", request: "q1", text: "README.md changed after q1, but Claude Code did not say why.", file: "README.md" }]);
   });
 
   it("flags work the agent says nobody asked for", async () => {

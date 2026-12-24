@@ -50,13 +50,24 @@ import Testing
         return path
     }
 
+    nonisolated func git(_ arguments: [String]) throws {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+        p.arguments = arguments
+        p.standardOutput = FileHandle.nullDevice
+        p.standardError = FileHandle.nullDevice
+        try p.run()
+        p.waitUntilExit()
+        try #require(p.terminationStatus == 0)
+    }
+
     func cli(_ arguments: [String], in folder: String, agentShell: Bool = false) throws -> (status: Int32, text: String) {
         try run([Self.program.path] + arguments, in: folder, agentShell: agentShell)
     }
 
-    func store(signer: any Signer = MemorySigner(), agentShell: Bool = false, path: String? = nil) -> Store {
+    func store(signer: any Signer = MemorySigner(), agentShell: Bool = false, path: String? = nil, notices: (any Notices)? = nil) -> Store {
         let environment = environment.merging(agentShell ? ["CLAUDECODE": "1"] : [:]) { $1 }.merging(path.map { ["PATH": "\($0):\(environment["PATH"]!)"] } ?? [:]) { $1 }
-        return Store(signer: signer, defaults: defaults) { try CoreProcess(CorePlace(node: Self.node, program: Self.program), environment: environment) }
+        return Store(signer: signer, defaults: defaults, notices: notices) { try CoreProcess(CorePlace(node: Self.node, program: Self.program), environment: environment) }
     }
 
     /// Run JavaScript in a project's database, as another program would. `changes`, `auto`, `approval` and `updates` are the core's modules.

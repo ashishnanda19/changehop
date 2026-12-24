@@ -474,6 +474,8 @@ changehop reject c2              # keep the other one
 - Windows is not supported yet.
 - To use another program, set `CHANGEHOP_NOTIFY_COMMAND`. It is run with the title and the text as its two arguments.
 
+While [the Mac app](#the-mac-app-being-built) is open and macOS allows it, the app shows them instead, and a click opens the change.
+
 `changehop notify test` sends one now. `changehop notify off` turns them off. If the last one failed, `changehop pending` says so.
 
 **Delivery at the next task.** Once you approve a change, each other agent gets it from its own hooks at its next session or task, without asking. `changehop init` installs these hooks:
@@ -869,10 +871,18 @@ It shows what waits, what each agent is doing, and each change field by field, w
 - **Hand off** to another agent. You see the brief exactly as it is sent.
 - **Change the mode,** see what changehop did by itself, and undo an automatic approval.
 - **Stop all** automatic runs in every project and go back to manual. This works while the app is locked. A run you started in a terminal is stopped there.
+- **Compare what you asked with what was done.** Each request shows what the agent says it did, what git shows, and work you did not ask for, with a message to undo it that you can copy.
+- **Search, add, correct and delete** decisions and the agents' notes.
+- **Add a project** after seeing every file changehop will add or edit, add an agent to it, find a project you moved, or remove one.
+- **Check and repair the setup,** and choose the commands changehop may run.
+
+**Notifications.** The app shows them once you allow it in macOS, and a click opens the change or the run. They cannot approve or reject. In Settings you choose for each project: a change is waiting, a run finished, and an update nobody picked up after an hour (off at first; only while the app is open). When a run fails or automatic mode stops, you are always told. If macOS does not let the app show them, changehop shows them itself, as without the app.
 
 | Keys | What they do |
 | ---- | ------------ |
-| ⌘1, ⌘2, ⌘3, ⌘6 | Home, Changes, Handoff, Mode |
+| ⌘1 to ⌘6 | Home, Changes, Handoff, Asked and done, Memory, Mode |
+| ⌘[, ⌘] | Previous and next change, request or note |
+| ⌘F, ⌘O, ⌘, | Search memory, add a project, Settings |
 | ⌘↩, ⌘⌫ | Approve or reject the change on screen (you still confirm) |
 | ⌘. | Stop all |
 
