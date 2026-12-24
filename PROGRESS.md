@@ -325,6 +325,11 @@ Antigravity is the third agent. Its adapter writes `.agents/mcp_config.json` and
 - GitHub's push protection flagged a made-up Stripe key in a Phase 9 test. You allowed it, and the test now builds the key from two pieces.
 - GitHub's private vulnerability reporting is off, so SECURITY.md's first way to report a problem does not work until you turn it on.
 
+**Published as 0.2.1** on 2026-12-24 at 08:26 UTC, and pushed to GitHub (your choice). It holds the fixes from the real-app check below; the database is unchanged.
+- The file on npm is the one that was tested (shasum b3b6f97…, 195 files), packed from 2e4a8d0.
+- Tested before publishing on macOS and on Linux with Node 22.13; installed again from npm on macOS, all agents' configs answered `pong`.
+- Do not request the package file before npm lists the version: npm's servers keep the "not found" for five minutes.
+
 ### Real-app check: Claude Code and Antigravity (2026-12-24)
 Run by Claude for you, with the real `claude` 2.1.350 on your sign-in, in a new demo project `~/changehop-check`. It used `claude -p` (no window), so the app's own questions (trust the folder, allow the server) were not seen. Checklist 1, steps 1 to 4:
 - **Ping:** `pong: changehop 0.2.0 is connected.`, `You are: claude-code (Claude Code)`.
