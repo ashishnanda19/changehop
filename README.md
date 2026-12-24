@@ -4,6 +4,8 @@
 
 **Stop your AI agents from breaking each other's code.** When one changes something, you see what breaks. Say yes, and the others know. Everything stays on your computer.
 
+**Website: [changehop.vercel.app](https://changehop.vercel.app)**
+
 You use Claude Code for the backend and another agent for the frontend. One changes an API, and the other does not know. Or an agent hits its limit halfway, and you explain everything again to the next one. changehop passes that on for you.
 
 ## What it does
