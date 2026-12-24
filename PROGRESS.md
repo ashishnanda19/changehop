@@ -314,13 +314,13 @@ Antigravity is the third agent. Its adapter writes `.agents/mcp_config.json` and
 - install, setup and ping on macOS.
 
 **Not checked:**
-- **`changehop uninstall` as a real command on macOS.** It refuses to run in an agent's shell, as it should, so I could not run it. The removal code is covered by tests on macOS. Step 6 below checks it.
 - the quickstart with a new person, and any of this in the real agent apps;
 - hook speed on a slower computer. Up to 490 ms leaves little room under 500.
 
 **Published as 0.2.0** on 2026-12-24 at 07:47 UTC, and pushed to GitHub (both your choice). It is the first npm version with Phases 8 to 12.
 - The file on npm is the one that was tested (shasum d29b552…, 195 files), and matches the repository at c9f3296.
 - Installed from npm into an empty HOME, all agents' configs answered `pong`, on macOS and on Linux with Node 22.13. On Linux, `uninstall` left nothing.
+- `changehop uninstall` on macOS: you ran the clean-machine check in your own terminal on 2026-12-24. It removed everything changehop had made. The empty HOME kept `.claude` and `.claude.json`: Claude Code makes them itself when `changehop doctor` runs `claude auth status`. They are not changehop's, so uninstall leaves them.
 - npm reviewed the version for about five minutes ("Validating") before it could be installed.
 - GitHub's push protection flagged a made-up Stripe key in a Phase 9 test. You allowed it, and the test now builds the key from two pieces.
 - GitHub's private vulnerability reporting is off, so SECURITY.md's first way to report a problem does not work until you turn it on.
@@ -349,7 +349,7 @@ Antigravity is the third agent. Its adapter writes `.agents/mcp_config.json` and
    cd ~/Desktop/Bridge && scripts/clean-machine.sh changehop@latest "$PWD/scripts/ping-configs.mjs" "$(mktemp -d)/w"
    ```
 
-   **Expect:** four times "pong", and under "left over" only empty brackets.
+   **Expect:** four times "pong", and under "left over" only empty brackets. If Claude Code is installed, `home` also shows its own `.claude` and `.claude.json`. **Passed on 2026-12-24.**
 7. **The real test:** give someone who has never seen changehop the link to the quickstart, and do not help. Write down where they stop.
 
 ## Phase 11: Plain-language visibility (2026-12-24)
