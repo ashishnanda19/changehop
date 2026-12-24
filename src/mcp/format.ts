@@ -281,9 +281,10 @@ export function formatReport(r: ReportResult): string {
     const unknown = it.files.filter((f) => f.confirmed === null).map((f) => f.path);
     if (yes.length) parts.push(`git confirms ${yes.join(", ")} changed`);
     for (const f of no) parts.push(`git shows no change to ${f} since ${it.request ?? "your latest request"}`);
-    if (unknown.length) parts.push(`changehop could not check ${unknown.join(", ")} with git`);
-    lines.push(`- "${it.did}" ${it.request ? `for ${it.request}` : "for no request: the person will see it as not part of any request"}${parts.length ? `; ${parts.join("; ")}` : ""}.`);
+    if (unknown.length && (it.request || r.askedKnown)) parts.push(`changehop could not check ${unknown.join(", ")} with git`);
+    lines.push(`- "${it.did}"${it.request ? ` for ${it.request}` : r.askedKnown ? " for no request: the person will see it as not part of any request" : ""}${parts.length ? `; ${parts.join("; ")}` : ""}.`);
   }
+  if (!r.askedKnown && r.items.some((it) => !it.request)) lines.push("changehop did not record what the person asked, so it does not say whether an item was asked for.");
   if (r.notReported.length) {
     lines.push("");
     for (const n of r.notReported) lines.push(`Not reported: ${n.file} changed since your request ${n.request}, but no item mentions it.`);

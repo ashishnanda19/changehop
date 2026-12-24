@@ -22,7 +22,7 @@ if (existsSync(dir) && readdirSync(dir).length > 0) {
 }
 
 const template = fileURLToPath(new URL("../demo/", import.meta.url));
-cpSync(template, dir, { recursive: true, filter: (src) => !src.includes("node_modules") });
+cpSync(template, dir, { recursive: true, filter: (src) => !src.includes("node_modules") && !src.endsWith(".DS_Store") });
 
 const git = (...a) => execFileSync("git", a, { cwd: dir, stdio: ["ignore", "pipe", "pipe"] });
 git("init", "-q", "-b", "main");

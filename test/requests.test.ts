@@ -195,6 +195,34 @@ describe("what the agent did, against what was asked", () => {
     expect(agent.flags).toEqual([{ kind: "unasked", request: null, text: "Claude Code: \"Added a dark theme note to the README.\" (README.md). Not part of any request." }]);
   });
 
+  it("does not call work unasked when changehop never recorded what was asked (capture is off, the default)", async () => {
+    const { repo, db } = setup({ capture: false });
+    writeFile(join(repo, "backend/store.js"), "export const users = [{ id: 1, fullName: 'A' }];\n");
+    const reply = tool(db, repo, "claude-code")("report_work", { items: [{ did: "Renamed name to fullName.", files: ["backend/store.js"], request: null }] });
+    expect(reply).toContain("Recorded your report (1 item)");
+    expect(reply).toContain("changehop did not record what the person asked");
+    expect(reply).not.toContain("not part of any request");
+    expect(reply).not.toContain("could not check");
+    const agent = workView(db).find((a) => a.agentId === "claude-code")!;
+    expect(agent.flags).toEqual([]);
+    expect(agent.unasked).toEqual([]);
+    const { waitingFlagsSection } = await import("../src/dashboard/render.js");
+    const { toString } = await import("../src/dashboard/html.js");
+    expect(toString(waitingFlagsSection(workView(db), (id) => id))).not.toContain("nobody asked for");
+  });
+
+  it("does not measure a new session against a request from an earlier one, once capture is off", async () => {
+    const { repo, db } = setup();
+    await hook(repo, "deliver", "claude-code", { session_id: "one", hook_event_name: "SessionStart" });
+    await hook(repo, "prompt", "claude-code", { session_id: "one", prompt: "Add a nickname field to users." });
+    setCapture(db, false);
+    await new Promise((r) => setTimeout(r, 5));
+    await hook(repo, "deliver", "claude-code", { session_id: "two", hook_event_name: "SessionStart" });
+    const reply = tool(db, repo, "claude-code")("report_work", { items: [{ did: "Fixed the footer.", files: ["README.md"], request: null }] });
+    expect(reply).toContain("changehop did not record what the person asked");
+    expect(workView(db).find((a) => a.agentId === "claude-code")!.flags.filter((f) => f.kind === "unasked")).toEqual([]);
+  });
+
   it("shows the extra change on the dashboard's Waiting and Requests pages", async () => {
     const { repo, db } = await extraChange([{ did: "Added nickname to users in the store.", files: ["backend/store.js"], request: "q1" }]);
     const { waitingFlagsSection, requestsBody } = await import("../src/dashboard/render.js");

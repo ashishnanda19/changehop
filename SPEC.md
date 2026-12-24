@@ -359,6 +359,7 @@ Goal: for each thing the person asked an agent, the person sees what the agent s
 
   `did` is scanned for secrets; a match refuses the report, and nothing is stored. Each item's files must be inside the worktree. A request must be one of this agent's.
 - **The reply** says, per item, which files git confirms changed and which it does not. It lists the files git shows changed since the agent's requests that no item mentions, and asks for them to be reported too.
+  - An item with no request is flagged as not asked for only when changehop had recorded what was asked (DECISIONS #139).
 - **`get_updates`** ends with the agent's open requests and their ids (asked, and no work reported yet), and asks it to call `report_work` when it finishes. The rules installed by `changehop init` say the same.
 - **The stop hook** also asks once, per set of files: when files changed since the agent's latest request and it has not reported since, it asks for `report_work`.
 

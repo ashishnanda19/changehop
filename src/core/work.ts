@@ -63,7 +63,7 @@ export interface AgentWork {
   agentId: string;
   name: string;
   requests: RequestView[];
-  /** Items the agent said serve no request. */
+  /** Items the agent said serve no request, where changehop had recorded what was asked. */
   unasked: WorkItem[];
   flags: Flag[];
 }
@@ -209,8 +209,24 @@ export interface ReportContext {
 export interface ReportResult {
   seq: number;
   items: WorkItem[];
+  /** False when changehop has no record of what the person asked, so "no request" says nothing. */
+  askedKnown: boolean;
   /** Files git shows changed after one of your requests that no item of yours mentions. */
   notReported: Array<{ file: string; request: string }>;
+}
+
+/**
+ * Did changehop have a record of what the person asked, when the agent
+ * reported? Without one, an item with no request says nothing about whether
+ * anyone asked for it. With capture off, a request counts only for the
+ * session it was made in: later ones were not recorded.
+ */
+function knewWhatWasAsked(db: Db, agentId: string, worktree: string, at: string): boolean {
+  const asked = db.prepare("SELECT MAX(created_at) AS t FROM requests WHERE agent_id = ? AND worktree = ? AND created_at <= ?").get(agentId, worktree, at) as { t: string | null };
+  if (asked.t === null) return false;
+  if (captureEnabled(db)) return true;
+  const session = db.prepare("SELECT MAX(started_at) AS t FROM sessions WHERE agent_id = ? AND worktree = ? AND started_at <= ?").get(agentId, worktree, at) as { t: string | null };
+  return session.t === null || asked.t >= session.t;
 }
 
 /** Store what an agent says it did. Nothing is stored if any item is wrong. */
@@ -249,7 +265,8 @@ export function reportWork(ctx: ReportContext, raw: unknown): ReportResult {
   if (problems.length) throw new BridgeError(`report_work was not saved: ${problems.join("; ")}.`, "Fix these and call report_work again. Nothing was stored.");
 
   const tree = worktreeTree(ctx.worktree);
-  const latest = requestsOf(ctx.db, ctx.agentId, ctx.worktree).at(-1) ?? null;
+  const askedKnown = knewWhatWasAsked(ctx.db, ctx.agentId, ctx.worktree, now());
+  const latest = askedKnown ? requestsOf(ctx.db, ctx.agentId, ctx.worktree).at(-1) ?? null : null;
   const seq = transaction(ctx.db, () => {
     const r = ctx.db.prepare("INSERT INTO work_reports (agent_id, worktree, created_at, git_tree) VALUES (?, ?, ?, ?)").run(ctx.agentId, ctx.worktree, now(), tree);
     const report = Number(r.lastInsertRowid);
@@ -272,7 +289,7 @@ export function reportWork(ctx: ReportContext, raw: unknown): ReportResult {
   const notReported = (mine?.flags ?? [])
     .filter((f): f is Flag & { request: string } => f.kind === "unreported" && f.request !== null)
     .map((f) => ({ file: f.text.split(" changed after ")[0]!, request: f.request }));
-  return { seq, items: result, notReported };
+  return { seq, items: result, askedKnown, notReported };
 }
 
 interface ItemRow {
@@ -281,13 +298,14 @@ interface ItemRow {
   request_seq: number | null;
   files: string;
   created_at: string;
+  worktree: string;
   report_tree: string | null;
 }
 
 function itemsOf(db: Db, agentId: string): ItemRow[] {
   return db
     .prepare(
-      `SELECT i.report_seq, i.did, i.request_seq, i.files, r.created_at, r.git_tree AS report_tree FROM work_items i
+      `SELECT i.report_seq, i.did, i.request_seq, i.files, r.created_at, r.worktree, r.git_tree AS report_tree FROM work_items i
        JOIN work_reports r ON r.seq = i.report_seq WHERE r.agent_id = ? ORDER BY i.report_seq, i.position`,
     )
     .all(agentId) as unknown as ItemRow[];
@@ -347,7 +365,7 @@ function build(db: Db, agentId: string, name: string, windows: Map<string, Windo
   });
   void trees;
   const flags: Flag[] = [];
-  const unasked = items.filter((x) => x.item.request === null).map((x) => x.item);
+  const unasked = items.filter((x) => x.item.request === null && knewWhatWasAsked(db, agentId, x.row.worktree, x.row.created_at)).map((x) => x.item);
   for (const it of unasked) {
     flags.push({ kind: "unasked", request: null, text: `${name}: "${it.did}"${it.files.length ? ` (${it.files.map((f) => f.path).join(", ")})` : ""}. Not part of any request.` });
   }

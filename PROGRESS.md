@@ -325,6 +325,15 @@ Antigravity is the third agent. Its adapter writes `.agents/mcp_config.json` and
 - GitHub's push protection flagged a made-up Stripe key in a Phase 9 test. You allowed it, and the test now builds the key from two pieces.
 - GitHub's private vulnerability reporting is off, so SECURITY.md's first way to report a problem does not work until you turn it on.
 
+### Real-app check: Claude Code (2026-12-24)
+Run by Claude for you, with the real `claude` 2.1.350 on your sign-in, in a new demo project `~/changehop-check`. It used `claude -p` (no window), so the app's own questions (trust the folder, allow the server) were not seen. Checklist 1, steps 1 to 4:
+- **Ping:** `pong: changehop 0.2.0 is connected.`, `You are: claude-code (Claude Code)`.
+- **Hooks:** MCP server, deliver, stop and guard all ran. The first deliver took 522 ms, later ones about 136 ms.
+- **Rename `name` to `fullName`:** it published `c1` without being told to, gave the id, and did not touch `frontend/`. The changed backend answers correctly.
+- **Not done:** approving `c1` (only you can), and everything in Antigravity.
+
+**Found and fixed, not in 0.2.0:** with prompt capture off (the default), work was shown as "Not part of any request" and "Work nobody asked for", although changehop did not know (DECISIONS #139). The demo script also no longer copies `.DS_Store`. 665 tests and the type check pass.
+
 ### How to try Phase 12
 1. **Install it the way a user would:**
 
