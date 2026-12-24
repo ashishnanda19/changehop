@@ -7,10 +7,12 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { main, type Io } from "../src/cli/main.js";
 import { briefScope } from "../src/core/briefscope.js";
+import { approveChange, publishChange, rejectChange } from "../src/core/changes.js";
 import { getContext } from "../src/core/context.js";
 import { openDatabase, type Db } from "../src/core/db.js";
 import { init } from "../src/core/init.js";
 import { BRIEF_MAX, isContinuation, keepMemory, listMemories, saveProgress, sessionBrief, setSolo } from "../src/core/memory.js";
+import { ackUpdate } from "../src/core/updates.js";
 import { recordRequest, setCapture } from "../src/core/work.js";
 import { git, tempDir } from "./helpers.js";
 
@@ -419,5 +421,54 @@ describe("the project's own instructions", () => {
     expect(forAntigravity).toMatch(/also in CLAUDE\.md \(\d+ lines\), which you do not load by yourself/);
     // Claude Code loads CLAUDE.md itself.
     expect(brief(repo, "claude-code", "continue")).not.toContain("which you do not load");
+  });
+});
+
+describe("notes that mention a change", () => {
+  const publish = (db: Db, repo: string, agentId = "claude-code") =>
+    publishChange(
+      { db, agentId, worktree: repo, root: repo },
+      { summary: "Users have fullName.", reason: "Asked for it.", files: ["backend/app.js"], endpoints: [{ method: "GET", path: "/api/users", request_shape: "none", response_shape: "{ fullName: string }", breaking: true }] },
+    ).change;
+
+  async function withNote(repo: string, note: string) {
+    await hook(repo, "deliver", "claude-code", { session_id: "s1", hook_event_name: "SessionStart", source: "startup" });
+    edit(repo, "backend/store.js", "name:", "fullName:");
+    withDb(repo, (db) => saveProgress({ db, agentId: "claude-code", worktree: repo }, { goal: "Rename name to fullName", done: [note], questions: ["The page shows undefined until c1 is applied."] }));
+    await hook(repo, "stop", "claude-code", { session_id: "s1", hook_event_name: "Stop" });
+  }
+
+  it("says what happened to the change since, in the brief and in the notes", async () => {
+    const repo = demo();
+    withDb(repo, (db) => publish(db, repo));
+    await withNote(repo, "Published c1 (awaiting human approval)");
+    expect(brief(repo, "claude-code")).toContain("c1 is waiting for the person's approval");
+    withDb(repo, (db) => approveChange(db, 1));
+    expect(brief(repo, "claude-code")).toContain("c1 is approved; no agent has applied it yet");
+    withDb(repo, (db) => ackUpdate(db, "antigravity", "c1"));
+    const text = brief(repo, "claude-code")!;
+    expect(text).toContain("newer than the notes");
+    expect(text).toContain("c1 is approved and applied by Antigravity");
+    const notes = withDb(repo, (db) => getContext({ db, root: repo, worktree: repo, agentId: "claude-code" }, { section: "memory" }));
+    expect(notes).toMatch(/awaiting human approval\).*\(now: c1 is approved and applied by Antigravity\)/);
+  });
+
+  it("says that a change was rejected, and nothing about ids that are not changes", async () => {
+    const repo = demo();
+    withDb(repo, (db) => {
+      publish(db, repo);
+      rejectChange(db, 1, null);
+    });
+    await withNote(repo, "Published c1, and read about c99");
+    const text = brief(repo, "claude-code")!;
+    expect(text).toContain("c1 was rejected by the person");
+    expect(text).not.toContain("c99 is");
+  });
+
+  it("does not tell an agent that another agent's change is waiting", async () => {
+    const repo = demo();
+    withDb(repo, (db) => publish(db, repo, "antigravity"));
+    await withNote(repo, "Something about c1");
+    expect(brief(repo, "claude-code")).not.toContain("waiting for the person");
   });
 });

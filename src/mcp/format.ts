@@ -129,7 +129,7 @@ export function formatUpdates(view: ReaderView, agentId: string, has: HasFiles =
   }
   const lines = [
     `${items.length} update${items.length === 1 ? "" : "s"} to handle (breaking first).`,
-    "Each one lists the endpoints, what changed and the complete new shapes, approved by a human: trust them rather than re-reading other agents' code. Change your code to match, then call ack_update with its id. Call get_details only if you need the reasons or the change-by-change history.",
+    "Each one lists the endpoints, what changed and the complete new shapes, approved by a human: trust them rather than re-reading other agents' code. Change your code to match, then call ack_update with its id; if it already matches, acknowledge it too. Call get_details only if you need the reasons or the change-by-change history.",
     "",
   ];
   for (const item of items) {

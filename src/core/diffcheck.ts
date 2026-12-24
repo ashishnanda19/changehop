@@ -250,11 +250,21 @@ function check({ db, agentId, worktree, files, endpoints }: CheckInput): GitChec
   });
 
   const claimed = [...endpoints, ...base.alreadyPublished];
+  // In a shared folder the diff also holds what other agents changed. A route one of them
+  // published is theirs, as long as its code is still what they published.
+  const others = db
+    .prepare(
+      `SELECT e.method, e.path, c.git_snapshot AS snapshot FROM change_endpoints e JOIN changes c ON c.seq = e.change_seq
+       WHERE c.from_agent != ? AND c.status != 'rejected' AND c.git_snapshot IS NOT NULL ORDER BY c.seq DESC LIMIT 200`,
+    )
+    .all(agentId) as unknown as Array<ClaimedEndpoint & { snapshot: string }>;
+  const publishedByAnother = (file: string, route: RouteDef) =>
+    others.some((o) => sameRoute(o, route) && exists(worktree, o.snapshot) && !(changedRoutes(worktree, o.snapshot, file, false) ?? []).some((r) => key(r) === key(route)));
   for (const file of [...changed].sort()) {
     if (!CODE_FILE.test(file)) continue;
     const routes = changedRoutes(worktree, base.commit, file, untracked.has(file));
     for (const route of routes ?? []) {
-      if (claimed.some((e) => sameRoute(e, route))) continue;
+      if (claimed.some((e) => sameRoute(e, route)) || publishedByAnother(file, route)) continue;
       const unlisted = files.includes(file) ? "" : `, and ${file} is not in files`;
       warnings.push({
         kind: "unpublished-route",

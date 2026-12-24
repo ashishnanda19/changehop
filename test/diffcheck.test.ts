@@ -38,9 +38,9 @@ function setup() {
     const path = join(repo, file);
     writeFileSync(path, readFileSync(path, "utf8").replace(from, to));
   };
-  const publish = (endpoints: Array<{ method: string; path: string }>, files: string[]) =>
+  const publish = (endpoints: Array<{ method: string; path: string }>, files: string[], agentId = "claude-code") =>
     publishChange(
-      { db, agentId: "claude-code", worktree: repo, root: repo },
+      { db, agentId, worktree: repo, root: repo },
       {
         summary: "Users have fullName.",
         reason: "Asked for it.",
@@ -162,5 +162,20 @@ describe("checking a change against git", () => {
     edit("backend/app.js", "const { name, email } = req.body;", "const { fullName: name, email } = req.body;");
     const change = publish([{ method: "GET", path: "/api/users" }], ["backend/app.js"]);
     expect(db.prepare("SELECT kind FROM change_warnings WHERE change_seq = ?").all(change.seq)).toEqual([{ kind: "unpublished-route" }]);
+  });
+
+  it("does not blame an agent for a route another agent changed and published, unless it changed it again", () => {
+    const { edit, publish } = setup();
+    edit("backend/app.js", "const { name, email } = req.body;", "const { fullName: name, email } = req.body;");
+    publish([{ method: "POST", path: "/api/users" }], ["backend/app.js"]);
+    edit("backend/app.js", "res.json(orders);", "res.json(orders.map((o) => ({ ...o, price: 1 })));");
+    expect(publish([{ method: "GET", path: "/api/orders" }], ["backend/app.js"], "cursor").warnings).toEqual([]);
+
+    const again = setup();
+    again.edit("backend/app.js", "const { name, email } = req.body;", "const { fullName: name, email } = req.body;");
+    again.publish([{ method: "POST", path: "/api/users" }], ["backend/app.js"]);
+    again.edit("backend/app.js", "const { fullName: name, email } = req.body;", "const { fullName: name, mail: email } = req.body;");
+    again.edit("backend/app.js", "res.json(orders);", "res.json([]);");
+    expect(again.publish([{ method: "GET", path: "/api/orders" }], ["backend/app.js"], "cursor").warnings.map((w) => w.kind)).toEqual(["unpublished-route"]);
   });
 });

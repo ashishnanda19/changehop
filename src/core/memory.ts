@@ -729,6 +729,28 @@ function goalOf(db: Db, scope: BriefScope, last: SessionRow | null): { text: str
  * The short brief for an agent's new session: where the work left off, and
  * only the memories that matter to the task. Null when nothing is known.
  */
+/**
+ * What has happened since to the changes a note mentions ("c1"): a note is
+ * true when it is written, and "waiting for approval" soon is not. Another
+ * agent's change is named only once the person approved it.
+ */
+export function changesNow(db: Db, agentId: string, text: string): string[] {
+  const seqs = [...new Set([...text.matchAll(/\bc(\d{1,9})\b/g)].map((m) => Number(m[1])))].sort((a, b) => a - b);
+  const out: string[] = [];
+  for (const seq of seqs) {
+    const c = db.prepare("SELECT from_agent, status, superseded_by FROM changes WHERE seq = ?").get(seq) as { from_agent: string; status: string; superseded_by: number | null } | undefined;
+    if (!c) continue;
+    if (c.status === "approved") {
+      const by = (db.prepare("SELECT agent_id FROM acks WHERE change_seq = ? AND auto_reason IS NULL ORDER BY acked_at").all(seq) as Array<{ agent_id: string }>).map((a) => (a.agent_id === agentId ? "you" : nameOf(db, a.agent_id)));
+      out.push(by.length ? `c${seq} is approved and applied by ${by.join(" and ")}` : `c${seq} is approved; no agent has applied it yet`);
+    } else if (c.from_agent !== agentId) continue;
+    else if (c.status === "pending") out.push(`c${seq} is waiting for the person's approval`);
+    else if (c.status === "rejected") out.push(`c${seq} was rejected by the person`);
+    else if (c.superseded_by !== null) out.push(`c${seq} was replaced by c${c.superseded_by}`);
+  }
+  return out;
+}
+
 export function sessionBrief(scope: BriefScope): string | null {
   const { db, worktree, agentId } = scope;
   const solo = soloEnabled(db);
@@ -826,6 +848,10 @@ export function sessionBrief(scope: BriefScope): string | null {
   const questions = relevant(["question"], 4);
   if (questions.length) sections.push({ priority: 70, head: "Open questions:", lines: questions.map((m) => `- ${cut(oneLine(m.text), 200)} (${m.id})`) });
 
+  // The notes above were true when they were written; say what became of the changes they name.
+  const changes = changesNow(db, agentId, sections.flatMap((s) => s.lines).join("\n"));
+  if (changes.length) sections.push({ priority: 88, head: null, lines: [`Now (newer than the notes above): ${changes.slice(-6).join("; ")}.`] });
+
   // The project's own instructions.
   if (scope.instructions) {
     const all = [...new Set(scope.instructions.all.flatMap((p) => expand(worktree, p)))];
@@ -871,7 +897,8 @@ export function memoryText(db: Db, agentId: string, task: string | null | undefi
   if (!list.length) return task ? `No memories match "${task}".` : "Nothing remembered yet. Save progress with save_progress as you work.";
   const lines = [task ? `Memories matching "${cut(task, 100)}", best first.` : "Memories, newest first."];
   for (const m of list.slice(0, 60)) {
-    const flags = [m.closedAt ? "closed" : null, m.outdated ? `may be outdated: ${m.outdated.join(", ")} changed` : null, m.edited ? "edited by the person" : null].filter(Boolean);
+    const changes = changesNow(db, agentId, `${m.text} ${m.why ?? ""}`);
+    const flags = [m.closedAt ? "closed" : null, m.outdated ? `may be outdated: ${m.outdated.join(", ")} changed` : null, m.edited ? "edited by the person" : null, changes.length ? `now: ${changes.join("; ")}` : null].filter(Boolean);
     lines.push(`- ${m.id} ${m.kind}: ${oneLine(m.text)}${m.why ? ` Why: ${oneLine(m.why)}` : ""}${m.files.length ? ` Files: ${m.files.map((f) => f.path).join(", ")}` : ""}${flags.length ? ` (${flags.join("; ")})` : ""}`);
   }
   if (list.length > 60) lines.push(`… and ${list.length - 60} more.`);
