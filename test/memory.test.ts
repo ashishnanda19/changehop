@@ -98,6 +98,8 @@ describe("every turn is recorded by the hooks", () => {
     expect(text).toContain("The last turn did not finish");
     // Without prompt capture or notes, it says what it does not know.
     expect(text).toContain("Not known: the goal: prompt capture is off");
+    // The tools may load after the session began (seen in Antigravity).
+    expect(text).toMatch(/tools are not in your list yet, .*look again/);
   });
 
   it("never copies .env or key files into git's objects when it records a session", async () => {

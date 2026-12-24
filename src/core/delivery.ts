@@ -27,7 +27,7 @@ export function setDelivery(db: Db, on: boolean): void {
 
 const HEAD =
   "Approved updates from other agents are waiting for you (delivered by changehop's hook, so you did not need to ask). The person approved each one: trust the shapes rather than re-reading other agents' code.";
-const TAIL = "Apply them as part of your task: for each update, change your code to match, then call ack_update with its id. If your code already matches, there is nothing to change: acknowledge it then too.";
+const TAIL = "Apply them as part of your task: for each update, change your code to match, then call ack_update with its id. If your code already matches, there is nothing to change: acknowledge it then too. If changehop's tools are not in your list yet, they may still be loading: look again before you finish.";
 
 /**
  * The text to add to the agent's context now, or null when there is nothing

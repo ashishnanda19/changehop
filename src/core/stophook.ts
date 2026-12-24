@@ -98,5 +98,7 @@ export function stopHookMessage(db: Db, root: string, worktree: string, agentId:
     }
   }
   if (!parts.length) return null;
+  // Some programs load MCP servers in the background, after the first message is already being answered.
+  parts.push("If changehop's tools are not in your list, they may have loaded after you began: look for them again now. If they are still missing, tell the person that this was not recorded.");
   return [...parts, "changehop will not ask again about these same changes."].join("\n\n");
 }

@@ -166,6 +166,13 @@ describe("changehop hook stop", () => {
     expect(a.reason).toContain("No published change says so.");
   });
 
+  it("tells the agent to look for changehop's tools again: they can load after a session began", async () => {
+    const { repo } = demo();
+    renameField(repo);
+    const a = JSON.parse((await stop(repo, "antigravity", { conversationId: "c", fullyIdle: true, continuationActive: false })).out);
+    expect(a.reason).toMatch(/changehop's tools are not in your list.*look for them again now/);
+  });
+
   it("does not ask Grok Build when its run was aborted, or Antigravity when the person cancelled", async () => {
     const { repo } = demo();
     renameField(repo);

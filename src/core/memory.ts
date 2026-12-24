@@ -885,7 +885,7 @@ export function sessionBrief(scope: BriefScope): string | null {
     head: null,
     lines: ["changehop: where the work in this folder left off. Facts come from git and the agents' hooks; notes are the agents' own. Use it instead of asking the person to explain again."],
   });
-  sections.push({ priority: 20, head: null, lines: ['More: get_context with section "memory" (all notes), or with task (what matches it). Save your own progress with save_progress as you go.'] });
+  sections.push({ priority: 20, head: null, lines: ['More: get_context with section "memory" (all notes), or with task (what matches it). Save your own progress with save_progress as you go. If these tools are not in your list yet, they may still be loading: look again before you finish.'] });
   return fit(sections, BRIEF_MAX);
 }
 

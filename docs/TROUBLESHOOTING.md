@@ -24,6 +24,8 @@ First run `changehop init` again and restart the agent. Then:
 | Antigravity | Trust the workspace. Then open **Manage MCP Servers** (in its terminal version, `/mcp`) and restart changehop. |
 | Codex (untested) | Trust the project, then type `/hooks` and `/mcp`. |
 
+**It works later, but not in the first minute:** some agents load tools in the background after you open a project. Ask it to look for the changehop tools again, in the same conversation.
+
 If the agent answers with an error instead, the error says what to do.
 
 ## A new session does not know what happened before
