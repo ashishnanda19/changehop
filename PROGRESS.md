@@ -355,8 +355,8 @@ You approved `c1`, and ran checklist 4 in Antigravity IDE 2.9.0 (its agent is `a
 - You typed `continue` in Antigravity. It finished the feature: a Cancel button on the orders page, switched off for shipped orders.
 - Checked in Chrome: cancelling order 1 works and says so, the shipped order's button is off, and the API refuses it (409). `eval/continue/check.mjs` finds no failures.
 - **At first, Antigravity called no changehop tool,** so it did not report its work or save notes. It said the tools were not loaded, only the hooks. Antigravity loads them in the background, and your message came first. Asked to look again in the same conversation, it found them, reported and saved.
-- Fixed: the brief, the updates and the stop hook now tell the agent to look again (DECISIONS #144). **Not shown yet:** a real session where this new text makes the difference.
-- Fixed on the way, not in 0.2.2: a false alarm in `doctor`, and the demo script now sets up every agent (DECISIONS #143).
+- Fixed: the brief, the updates and the stop hook now tell the agent to look again (DECISIONS #144). You then reopened the project and typed a new task straight away ("Ask for confirmation before cancelling an order."): Antigravity did it, reported its work and saved notes without being asked. The dialog works in Chrome, for both answers. This does not prove that the new text made the difference: the tools may simply have loaded in time.
+- Fixed on the way, in 0.2.3 like the reminder above: a false alarm in `doctor`, and the demo script now sets up every agent (DECISIONS #143).
 
 **Found and fixed there, in 0.2.2** (DECISIONS #140 to #142):
 - Claude Code said `c1` was still waiting for approval, from an old note. Notes now come with what happened to the change since. Asked again in the same project, it no longer says so.
