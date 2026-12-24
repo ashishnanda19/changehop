@@ -98,7 +98,7 @@ Anything else odd:
    - **Delivery:** the update arrives when the chat starts, or after its first tool call. You will see it read `c1`, or call `get_updates`.
    - **The edit:** it changes `frontend/app.js` to use `fullName`, then calls `ack_update` with `c1`.
    - **Its own finds:** it does not open `backend/` to work out what changed.
-   - **`changehop log`:** shows `c1` as applied by Grok Build.
+   - **`changehop show c1`:** ends with "Handled by:", naming Grok Build.
 4. **Hooks:** run `changehop doctor`.
 
    **Expect** in the Grok Build section:
@@ -186,8 +186,7 @@ Anything else odd:
 1. **Install:** in `changehop doctor`, the **Antigravity** section's `config:` line has a ✓.
 2. **Ping:**
    1. Open `~/changehop-p8` in Antigravity and trust the workspace.
-   2. Check that **changehop** is listed under **MCP Servers**.
-   3. Ask: `call the changehop ping tool`, and allow it.
+   2. Ask: `call the changehop ping tool`, and allow it.
 
    **Expect:** `You are: antigravity (Antigravity)`.
 3. **Receive:** in a new conversation, type only: `Make the user list page work with the current backend.`
@@ -196,7 +195,7 @@ Anything else odd:
    - it gets every update approved for it;
    - it applies them in `frontend/`;
    - it acknowledges each one;
-   - `changehop log` shows them as applied by Antigravity.
+   - `changehop show c1` ends with "Handled by:", naming Antigravity.
 4. **Hooks:** run `changehop doctor`.
 
    **Expect** in the Antigravity section:

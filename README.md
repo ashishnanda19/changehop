@@ -111,8 +111,9 @@ Either way, the reply should say `You are: cursor (Grok Build)` (`cursor` is the
 ### 5. Ping from Antigravity
 
 1. Open `~/changehop-demo` in Antigravity and **trust the workspace** when it asks. Until you do, it does not start the servers in the folder's `.agents/mcp_config.json`.
-2. Check that **changehop** is listed: in the IDE, the **…** menu at the top of the agent panel > **MCP Servers** > **Manage MCP Servers**. In the Antigravity CLI, type `/mcp`.
-3. Ask the agent: **call the changehop ping tool**, and allow the tool call.
+2. Ask the agent: **call the changehop ping tool**, and allow the tool call.
+
+Some versions also list **changehop** in a menu: in the IDE, **…** at the top of the agent panel > **MCP Servers**; in the Antigravity CLI, `/mcp`. If you cannot find the menu, the ping is enough.
 
 The reply should say `You are: antigravity (Antigravity)`.
 

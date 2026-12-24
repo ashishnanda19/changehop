@@ -190,7 +190,7 @@ export const antigravity: AgentAdapter = {
     powersNote: "Antigravity runs with --dangerously-skip-permissions: it may edit files and run any command without asking, in the worktree and beyond it.",
   },
   afterInstall: [
-    "Open this folder in Antigravity and trust the workspace when it asks (a workspace's MCP config stays blocked until you do). Check that \"changehop\" is listed under MCP Servers: in the IDE, the \"...\" menu at the top of the agent panel > MCP Servers > Manage MCP Servers; in the Antigravity CLI, `/mcp`.",
+    "Open this folder in Antigravity and trust the workspace when it asks (a workspace's MCP config stays blocked until you do). The next step is the surest check; some versions also list \"changehop\" in the IDE (the \"...\" menu at the top of the agent panel > MCP Servers) or in the Antigravity CLI (`/mcp`).",
     "Ask the agent: \"call the changehop ping tool\" and allow the tool call when it asks.",
   ],
 };

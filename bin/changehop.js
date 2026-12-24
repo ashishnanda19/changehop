@@ -29,6 +29,16 @@ process.emitWarning = function (warning, ...rest) {
   return emitWarning.call(process, warning, ...rest);
 };
 
+// The reader of the output has gone (`changehop log | head`). Finish the command
+// quietly instead of stopping halfway with a stack trace. The MCP server has
+// nobody left to serve then, so it ends.
+for (const stream of [process.stdout, process.stderr]) {
+  stream.on("error", (err) => {
+    if (err?.code !== "EPIPE") throw err;
+    if (process.argv[2] === "mcp") process.exit(0);
+  });
+}
+
 let main;
 try {
   ({ main } = await import("../dist/cli/main.js"));

@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -50,5 +50,17 @@ describe("changehop CLI", () => {
     expect(r.status).toBe(1);
     expect(r.stderr).toContain("What to do next:");
     expect(r.stderr).toContain("git init");
+  });
+});
+
+describe("output nobody reads to the end", () => {
+  it("ends quietly when the reader has gone, as in `changehop help | head -1`", async () => {
+    const child = spawn(process.execPath, [BIN, "help"], { cwd: tempDir(), stdio: ["ignore", "pipe", "pipe"] });
+    child.stdout.destroy(); // gone before Node has started, so every write fails
+    let err = "";
+    child.stderr.on("data", (d: Buffer) => (err += d.toString()));
+    const code = await new Promise((r) => child.on("close", r));
+    expect(err).toBe("");
+    expect(code).toBe(0);
   });
 });
