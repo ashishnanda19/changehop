@@ -1,0 +1,34 @@
+{
+  "name": "changehop-site",
+  "private": true,
+  "type": "module",
+  "description": "changehop's website. Static pages, built into dist/; nothing here is installed with changehop.",
+  "scripts": {
+    "theme": "astryx theme build src/theme/changehop.ts",
+    "build": "vite build && vite build --ssr src/server.tsx --outDir .server && node prerender.mjs",
+    "preview": "vite preview --port 4180 --open",
+    "typecheck": "tsc --noEmit",
+    "check": "node check.mjs",
+    "astryx": "astryx"
+  },
+  "dependencies": {
+    "@astryxdesign/core": "^0.7.34",
+    "@astryxdesign/theme-neutral": "^0.7.34",
+    "@fontsource-variable/geist": "^5.3.1",
+    "@fontsource-variable/geist-mono": "^5.3.1",
+    "@lucasmarkes/hairline": "^0.5.1",
+    "@stylexjs/stylex": "^0.19.2",
+    "lucide-react": "^1.96.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@astryxdesign/cli": "^0.7.34",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "playwright-core": "^1.66.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}

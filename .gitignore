@@ -8,3 +8,7 @@ prompt.md
 changehop-*.tgz
 app/macos/.build/
 app/macos/build/
+
+# The built website (npm --prefix site run build)
+site/dist/
+site/.server/

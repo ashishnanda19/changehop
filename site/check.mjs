@@ -1,0 +1,289 @@
+/** Looks at the built page in a real Chrome: `npm run build && npm run check`. Needs Google Chrome. */
+import { readFileSync } from "node:fs";
+import { chromium } from "playwright-core";
+import { preview } from "vite";
+
+const server = await preview({ preview: { port: 0 }, logLevel: "silent" });
+const url = server.resolvedUrls.local[0];
+const browser = await chromium.launch({ channel: "chrome" });
+let failed = 0;
+const ok = (what, yes, more = "") => {
+  if (!yes) failed++;
+  console.log(`${yes ? "ok  " : "FAIL"} ${what}${yes || !more ? "" : `: ${more}`}`);
+};
+
+// Four pages at a time: with all of them at once the computer is so busy that moments are missed.
+let free = 4;
+const waiting = [];
+const enter = () => (free > 0 ? void free-- : new Promise((go) => waiting.push(go)));
+const leave = () => (waiting.length ? waiting.shift()() : free++);
+
+async function open(options, name) {
+  await enter();
+  const context = await browser.newContext(options);
+  const page = await context.newPage();
+  const said = [];
+  const outside = [];
+  page.on("console", (m) => ["error", "warning"].includes(m.type()) && said.push(m.text().slice(0, 300)));
+  page.on("pageerror", (e) => said.push(e.message.slice(0, 300)));
+  page.on("request", (r) => !r.url().startsWith(url) && outside.push(r.url()));
+  await page.goto(url, { waitUntil: "load" });
+  await page.waitForTimeout(600);
+  return { context, page, done: async () => { ok(`${name}: no errors`, said.length === 0, said.join(" | ")); ok(`${name}: nothing from other servers`, outside.length === 0, outside.join(" ")); await context.close(); leave(); } };
+}
+
+const beat = async (page) => Number(await page.locator(".flow").getAttribute("data-beat"));
+const until = (page, n) => page.waitForFunction((n) => document.querySelector(".flow").dataset.beat === String(n), n, { timeout: 12000 });
+/** Where Hop's feet are, and the top of what Hop should stand on. */
+const stands = (page, on) => page.evaluate((on) => {
+  const box = (e) => e.getBoundingClientRect();
+  const hop = box([...document.querySelectorAll(".flow .hop:not([data-hidden]) .hop-air")].at(-1));
+  const under = box(document.querySelector(on));
+  return Math.abs(hop.bottom - under.top) < 8 && hop.left > under.left - 30 && hop.right < under.right + 30;
+}, on);
+const workflow = (width, height) => (async () => {
+  const name = `the workflow at ${width}`;
+  const { page, done } = await open({ viewport: { width, height } }, name);
+  if (width < 1000) await page.locator(".flow").evaluate((e) => scrollTo({ top: e.getBoundingClientRect().top - 80, behavior: "instant" }));
+  await page.getByRole("button", { name: "An agent makes a change" }).evaluate((e) => e.click());
+  await page.waitForTimeout(700);
+  const start = [await beat(page), await page.locator(".gate[data-yes]").count(), await stands(page, ".tile.is-first")];
+  ok(`${name}: begins with the agent, nobody has said yes`, start.join(" ") === "0 0 true", start.join(" "));
+  await until(page, 4);
+  ok(`${name}: Hop stands on changehop's card`, await stands(page, ".gate"));
+  ok(`${name}: the other agents do not know yet`, (await page.locator(".other[data-knows]").count()) === 0);
+  await until(page, 6);
+  ok(`${name}: you say yes before anything goes on`, (await page.locator(".gate[data-yes]").count()) === 1 && (await page.locator(".other[data-knows]").count()) === 0);
+  await until(page, 8);
+  await page.waitForTimeout(600);
+  ok(`${name}: three Hops stand on three agents that know`, (await page.locator(".other[data-knows]").count()) === 3 && (await page.locator(".flow .hop:not([data-hidden])").count()) === 3 && (await stands(page, ".other .tile")));
+  await page.getByRole("button", { name: "Pause animations" }).evaluate((e) => e.click());
+  await page.waitForTimeout(300);
+  const at = await beat(page);
+  await page.waitForTimeout(4500);
+  ok(`${name}: pause stops it`, (await beat(page)) === at && (await page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running" && a instanceof CSSAnimation).length)) === 0);
+  const third = page.getByRole("button", { name: "You say yes" });
+  await third.focus();
+  await page.keyboard.press("Enter");
+  ok(`${name}: a step opens by keyboard, also when paused`, (await beat(page)) === 5 && (await third.getAttribute("aria-current")) === "step");
+  await done();
+})();
+
+// These two look at moments, so they run before the others make the computer busy.
+await Promise.all([workflow(1440, 900), workflow(390, 1000)]);
+
+const sizes = [[320, 640], [390, 844], [768, 1024], [1280, 800], [1920, 1080]].map(async ([width, height]) => {
+  const { page, done } = await open({ viewport: { width, height }, reducedMotion: "reduce" }, `${width}`);
+  const seen = await page.evaluate(() => {
+    const edge = document.documentElement.clientWidth;
+    const shown = (e) => e.getClientRects().length && getComputedStyle(e).visibility !== "hidden" && getComputedStyle(e).position !== "absolute";
+    const over = [...document.querySelectorAll("main *, footer *, header *")].filter((e) => shown(e) && !e.closest("svg") && (e.getBoundingClientRect().right > edge + 1 || e.getBoundingClientRect().left < -1)).map((e) => e.className || e.tagName);
+    // Words that are cut off, or lines of code that do not fit into their box.
+    const cut = [...document.querySelectorAll("header *, main *")].filter((e) => shown(e) && ["ellipsis", "clip"].includes(getComputedStyle(e).textOverflow) && getComputedStyle(e).overflowX !== "visible" && e.children.length === 0 && e.textContent && !e.closest("pre")).filter((e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().width > e.getBoundingClientRect().width + 0.05 && e.getBoundingClientRect().width > 2; }).map((e) => e.textContent.slice(0, 40));
+    const hero = document.querySelector(".hero").getBoundingClientRect();
+    // Nothing as wide as the page may have a ground that is not blue.
+    const white = [...document.querySelectorAll("html, body, body *")].filter((e) => e.getBoundingClientRect().width >= edge * 0.9 && !e.closest("svg")).filter((e) => { const g = document.createElement("canvas").getContext("2d"); g.fillStyle = getComputedStyle(e).backgroundColor; g.fillRect(0, 0, 1, 1); const [r, , b, a] = g.getImageData(0, 0, 1, 1).data; return a > 40 && b < r * 1.6; }).map((e) => e.className || e.tagName);
+    return { white, pause: document.querySelector(".pause").getBoundingClientRect().width, over, cut, blue: hero.left === 0 && hero.top === 0 && hero.right === edge && hero.bottom >= innerHeight, download: document.querySelector(".hero-words a[href$='.dmg']").getBoundingClientRect().bottom, flow: document.querySelector(".flow").getBoundingClientRect(), logos: document.querySelectorAll(".agents image").length };
+  });
+  ok(`${width}: nothing passes the edge`, seen.over.length === 0, seen.over.join(", "));
+  ok(`${width}: no words are cut off`, seen.cut.length === 0, seen.cut.join(" | "));
+  ok(`${width}: the first screen is blue from edge to edge`, seen.blue);
+  ok(`${width}: every part of the page is blue`, seen.white.length === 0, seen.white.join(", "));
+  ok(`${width}: no pause button is seen`, seen.pause <= 1);
+  ok(`${width}: the download is on the first screen`, seen.download < height, String(seen.download));
+  ok(`${width}: the workflow begins on the first screen`, seen.flow.top < height - 60, String(seen.flow.top));
+  if (width >= 1280) ok(`${width}: the whole workflow is on the first screen`, seen.flow.bottom <= height, String(seen.flow.bottom));
+  ok(`${width}: five agents with their logos`, seen.logos === 5);
+  await done();
+});
+
+/** The largest step between two pictures, of 255. One step is only rounding: nobody can see it. */
+const change = (page, a, b) => page.evaluate(async (both) => {
+  const [m, n] = await Promise.all(both.map(async (png) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${png}`;
+    await image.decode();
+    const g = Object.assign(document.createElement("canvas"), { width: image.width, height: image.height }).getContext("2d");
+    g.drawImage(image, 0, 0);
+    return g.getImageData(0, 0, image.width, image.height).data;
+  }));
+  return m.reduce((most, v, i) => Math.max(most, Math.abs(v - n[i])), 0);
+}, [a, b]);
+
+const opening = (async () => {
+  const { page, done } = await open({ viewport: { width: 1440, height: 900 } }, "the opening");
+  await page.waitForTimeout(1600);
+  const covered = await page.evaluate(() => [".title-word > span", ".lead", ".hero-words .cta", ".tile.is-first", ".gate-top b", ".flow-title"].filter((q) => { const e = document.querySelector(q); const r = e.getBoundingClientRect(); const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return !(e.contains(top) || top?.contains(e)) || top?.tagName === "CANVAS"; }));
+  ok("the opening: nothing covers its words and its drawing", covered.length === 0, covered.join(", "));
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.getByRole("button", { name: "Copy the command" }).click();
+  await page.locator(".command-said", { hasText: "Copied" }).waitFor({ timeout: 1800 }).catch(() => {});
+  const [said, copied] = await Promise.all([page.locator(".command-said").innerText(), page.evaluate(() => navigator.clipboard.readText())]);
+  ok("the opening: the install command is copied", copied === "npm install -g changehop" && said === "Copied", `${copied} | ${said}`);
+  const picture = async () => (await page.screenshot({ clip: { x: 0, y: 300, width: 90, height: 500 } })).toString("base64");
+  const [first] = [await picture()];
+  await page.waitForTimeout(900);
+  ok("the opening: the blue drifts", (await picture()) !== first);
+  await page.getByRole("button", { name: "Pause animations" }).evaluate((e) => e.click());
+  await page.waitForTimeout(700);
+  const still = await picture();
+  await page.waitForTimeout(900);
+  const after = await picture();
+  const probe = await browser.newPage();
+  const steps = await change(probe, still, after);
+  await probe.close();
+  ok("the opening: pause stops the blue too", steps <= 1, String(steps));
+  await done();
+})();
+
+const how = Promise.all([[1280, 800], [390, 844]].map(async ([width, height]) => {
+  const name = `how it works at ${width}`;
+  const { page, done } = await open({ viewport: { width, height } }, name);
+  const frame = page.locator(".how");
+  await frame.evaluate((e) => scrollTo({ top: e.getBoundingClientRect().top + scrollY - 72, behavior: "instant" }));
+  await page.waitForTimeout(300);
+  ok(`${name}: the frame fits on the screen`, await frame.evaluate((e) => e.getBoundingClientRect().bottom <= innerHeight));
+  const visible = () => page.locator(".how-scene").evaluateAll((all) => all.filter((e) => getComputedStyle(e).visibility === "visible").length);
+  ok(`${name}: ${width > 1152 ? "all four stations are" : "one station is"} in it`, (await visible()) === (width > 1152 ? 4 : 1), String(await visible()));
+  ok(`${name}: what has not happened yet is not shown`, await page.locator(".how li").last().locator(":is(.arrives, .is-add)").evaluateAll((all) => all.every((e) => getComputedStyle(e).opacity === "0")));
+  const arrived = await page.waitForFunction(() => {
+    const all = [...document.querySelectorAll(".how :is(.arrives, .pops, .is-add, .wakes)")];
+    const isStill = all.every((e) => getComputedStyle(e).opacity === "1" && e.getAnimations().every((a) => a.playState === "finished"));
+    return document.querySelector(".how").dataset.beat === "3" && all.length === 15 && isStill;
+  }, null, { timeout: 20000 }).then(() => true, () => false);
+  ok(`${name}: at the end everything has arrived`, arrived);
+  const second = page.getByRole("button", { name: "changehop compares" });
+  await second.focus();
+  await page.keyboard.press("Enter");
+  ok(`${name}: a station opens by keyboard`, (await frame.getAttribute("data-beat")) === "1");
+  await done();
+}));
+
+const scenes = (async () => {
+  const { page, done } = await open({ viewport: { width: 1280, height: 900 } }, "the small workflows");
+  await page.locator(".things").evaluate((e) => e.scrollIntoView({ block: "center", behavior: "instant" }));
+  await page.waitForFunction(() => document.querySelectorAll('.paper[data-is="broken"]').length === 2 && document.querySelectorAll('.paper[data-is="fine"]').length === 1, null, { timeout: 9000 });
+  ok("the small workflows: two files break and one is fine", true);
+  await page.waitForFunction(() => document.querySelector(".job[data-done]") && document.querySelector("[data-asleep]"), null, { timeout: 9000 });
+  ok("the small workflows: one agent sleeps, the job goes on", true);
+  await page.waitForFunction(() => document.querySelector(".known[data-on]"), null, { timeout: 9000 });
+  ok("the small workflows: the new agent knows", true);
+  ok("the opening rests when it is far away", (await page.locator(".flow").getAttribute("data-live")) === null);
+  await done();
+})();
+
+const install = Promise.all([[1280, 800], [390, 844]].map(async ([width, height]) => {
+  const name = `the installation at ${width}`;
+  const { page, done } = await open({ viewport: { width, height } }, name);
+  const steps = page.locator(".install");
+  await steps.evaluate((e) => e.scrollIntoView({ block: "center", behavior: "instant" }));
+  const beat = (n) => page.waitForFunction((n) => document.querySelector(".install").dataset.beat === n, n, { timeout: 15000 });
+  const clear = (q) => page.locator(q).evaluateAll((all) => all.map((e) => Number(getComputedStyle(e).opacity)));
+  await beat("0");
+  ok(`${name}: macOS still says no, and nothing is ticked`, (await clear(".alert"))[0] === 1 && (await clear(".setup-n .call-done")).every((o) => o === 0));
+  // Ticks grow, so what counts is their size on the screen.
+  const ticked = (beat, q, n) => page.waitForFunction(([beat, q, n]) => {
+    const all = [...document.querySelectorAll(q)].filter((e) => getComputedStyle(e).opacity === "1" && e.getBoundingClientRect().width > 18);
+    return document.querySelector(".install").dataset.beat === beat && all.length === n && (beat !== "1" || getComputedStyle(document.querySelector(".alert")).opacity === "0");
+  }, [beat, q, n], { timeout: 15000 }).then(() => true, () => false);
+  ok(`${name}: Open Anyway lets it in`, await ticked("1", ".is-open .call-done", 1));
+  ok(`${name}: the app ticks its five steps`, await ticked("2", ".setup-n .call-done", 5));
+  await done();
+}));
+
+const rest = (async () => {
+  const { page, done } = await open({ viewport: { width: 1280, height: 900 } }, "the rest");
+  ok("the bar: part of the blue at the top", !(await page.evaluate(() => document.documentElement.classList.contains("is-down"))));
+  await page.evaluate(() => scrollTo({ top: 260, behavior: "instant" }));
+  await page.waitForTimeout(200);
+  ok("the bar: has its own ground once the page has moved", await page.evaluate(() => document.documentElement.classList.contains("is-down")));
+  const bar = await page.locator(".top-in > *").evaluateAll((all) => all.map((e) => e.getBoundingClientRect()).map((r) => Math.round(r.top + r.height / 2)));
+  ok("the bar: everything stands on one line", new Set(bar).size === 1, bar.join(" "));
+  const line = page.locator(".uses li").nth(3);
+  await line.scrollIntoViewIfNeeded();
+  await line.hover();
+  await page.waitForTimeout(900);
+  const [feet, on] = await page.evaluate(() => [document.querySelector(".uses .hop-air").getBoundingClientRect(), document.querySelectorAll(".uses li")[3].getBoundingClientRect()]);
+  ok("what it is for: Hop goes to the line that is pointed at", (await line.getAttribute("data-now")) === "" && feet.bottom > on.top && feet.bottom < on.bottom);
+  const first = page.locator("details").first();
+  await first.locator("summary").focus();
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(300);
+  ok("questions: one opens by keyboard", (await first.locator("p").innerText()).includes("fingerprint"));
+  await page.evaluate(async () => { for (let y = 0; y < document.body.scrollHeight; y += 400) { scrollTo({ top: y, behavior: "instant" }); await new Promise((r) => setTimeout(r, 60)); } });
+  await page.waitForTimeout(1500);
+  const hidden = await page.evaluate(() => [...document.querySelectorAll("[data-reveal]")].filter((e) => getComputedStyle(e).opacity !== "1").length);
+  ok("scrolling: everything has arrived at the end", hidden === 0, String(hidden));
+  await done();
+})();
+
+const plain = (async () => {
+  const { page, done } = await open({ javaScriptEnabled: false, viewport: { width: 1280, height: 800 } }, "without JavaScript");
+  ok("without JavaScript: the words, three workflows and the download", (await page.getByRole("heading").count()) >= 14 && (await page.locator(".thing:visible").count()) === 3 && (await page.locator("a[href$='.dmg']").count()) === 4 && (await page.locator(".how-scene:visible").count()) === 4);
+  ok("without JavaScript: nothing stays hidden, and the workflow shows its end", await page.evaluate(() => [...document.querySelectorAll("[data-reveal]")].every((e) => getComputedStyle(e).opacity === "1") && document.querySelectorAll(".other[data-knows]").length === 3));
+  await done();
+})();
+
+const still = (async () => {
+  const { page, done } = await open({ reducedMotion: "reduce", viewport: { width: 1280, height: 800 } }, "reduced motion");
+  const seen = await page.evaluate(() => [document.getAnimations().filter((a) => a instanceof CSSAnimation || a instanceof CSSTransition).length, [...document.querySelectorAll("[data-reveal]")].filter((e) => getComputedStyle(e).opacity !== "1").length]);
+  ok("reduced motion: nothing moves and nothing is hidden", seen[0] === 0 && seen[1] === 0, seen.join(" "));
+  await done();
+})();
+
+// Words over colour: their colour against the pixels really behind them, 4.5 to 1 or more.
+const contrast = Promise.all([320, 390, 1280, 1920].map(async (width) => {
+  const { page, done } = await open({ reducedMotion: "reduce", viewport: { width, height: 900 } }, `contrast ${width}`);
+  const probe = await browser.newPage();
+  for (const at of ["h1", ".lead", ".hero .cta-quiet span:not(:has(*))", ".flow-title", ".who b", ".gate-top span", ".gate-line.is-bad b", ".command-for", ".command code", ".uses p", ".agents .quiet", ".part h2 .more .title-word > span", ".privacy p", ".steps p", ".mac-top b", ".is-from > span", ".setup-row > :last-child", ".questions summary", ".thing p", ".job-who", ".how-words p", ".foot nav a", ".known > span", ".tile-name", ".end h2", ".foot-version"]) {
+    const words = page.locator(at).last();
+    await words.scrollIntoViewIfNeeded();
+    await page.addStyleTag({ content: ".top { visibility: hidden }" });
+    const ink = await words.evaluate((e) => {
+      const g = document.createElement("canvas").getContext("2d");
+      g.fillStyle = getComputedStyle(e).color;
+      g.fillRect(0, 0, 1, 1);
+      e.style.setProperty("color", "transparent", "important");
+      return [...g.getImageData(0, 0, 1, 1).data];
+    });
+    const worst = await probe.evaluate(async ([png, ink]) => {
+      const light = (c) => c.map((v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+      const image = new Image();
+      image.src = `data:image/png;base64,${png}`;
+      await image.decode();
+      const g = Object.assign(document.createElement("canvas"), { width: image.width, height: image.height }).getContext("2d");
+      g.drawImage(image, 0, 0);
+      const { data } = g.getImageData(0, 0, image.width, image.height);
+      const all = [];
+      for (let i = 0; i < data.length; i += 16) {
+        const back = [data[i], data[i + 1], data[i + 2]];
+        const [a, b] = [light(back), light(back.map((v, k) => (ink[k] * ink[3] + v * (255 - ink[3])) / 255))];
+        all.push((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05));
+      }
+      // A star behind one letter does not make a line hard to read: the worst hundredth is left out.
+      return all.sort((a, b) => a - b)[Math.floor(all.length / 100)];
+    }, [(await words.screenshot()).toString("base64"), ink]);
+    ok(`contrast ${width}: ${at}`, worst >= 4.5, worst.toFixed(2));
+  }
+  await probe.close();
+  await done();
+}));
+
+const links = (async () => {
+  const html = readFileSync(new URL("dist/index.html", import.meta.url), "utf8");
+  const bytes = readFileSync(new URL("src/facts.ts", import.meta.url), "utf8").match(/bytes: ([\d_]+)/)[1].replaceAll("_", "");
+  const all = [...new Set([...html.matchAll(/href="(https:[^"]+)"/g)].map((m) => m[1]))];
+  await Promise.all(all.map(async (link) => {
+    const answer = await fetch(link, { method: "HEAD", signal: AbortSignal.timeout(20_000) }).catch((e) => ({ status: String(e), headers: new Headers() }));
+    // npm's site refuses programs; a person's browser gets in.
+    const refused = answer.status === 403 && link.includes("npmjs.com");
+    ok(`link: ${link}${refused ? " (refuses programs, open it yourself)" : ""}`, answer.status === 200 || refused, String(answer.status));
+    if (link.endsWith(".dmg")) ok("link: the disk image has the size the page says", answer.headers.get("content-length") === bytes, String(answer.headers.get("content-length")));
+  }));
+})();
+
+await Promise.all([...sizes, opening, how, scenes, install, rest, plain, still, contrast, links]);
+await browser.close();
+await server.close();
+console.log(failed ? `${failed} failed` : "All good");
+process.exit(failed ? 1 : 0);

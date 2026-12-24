@@ -1,0 +1,158 @@
+/** The three things changehop does, each as a small workflow with Hop. */
+import { Heading } from "@astryxdesign/core/Heading";
+import { Text } from "@astryxdesign/core/Text";
+import { VStack } from "@astryxdesign/core/VStack";
+import { Check } from "lucide-react";
+import type { ReactNode } from "react";
+import { Hop } from "./Hop";
+import { AgentMark, FileMark, MemoryMark } from "./marks";
+import { arc, at, type Place, useBeats } from "./play";
+import { Hills } from "./Sky";
+
+const spot = (x: number, y: number): Place => ({ wide: [x, y] });
+const Ways = ({ all }: { all: string[] }) => (
+  <svg aria-hidden="true" className="ways" viewBox="0 0 340 250">
+    {all.map((d) => (
+      <path key={d} d={d} />
+    ))}
+  </svg>
+);
+
+const FILES = [
+  { name: "Page.tsx", place: spot(59, 84), breaks: true },
+  { name: "Form.tsx", place: spot(168, 84), breaks: false },
+  { name: "List.tsx", place: spot(277, 84), breaks: true },
+];
+const FIND = [0.9, 1.15, 1.15, 2.8, 0.4] as const;
+
+function Find() {
+  const { beat, box, stage } = useBeats(FIND, 3);
+  const i = Math.min(Math.max(beat - 1, 0), 2);
+  return (
+    <VStack className="scene" ref={box} {...stage} aria-hidden="true">
+      <VStack className="stage">
+        <Ways all={[arc([59, 84], [168, 84], 34), arc([168, 84], [277, 84], 34)]} />
+        {FILES.map(({ name, place, breaks }, n) => (
+          <span key={name} className="paper" style={at(place)} data-is={beat > n && beat < 4 ? (breaks ? "broken" : "fine") : undefined}>
+            <span className="paper-name">
+              <FileMark name={name} />
+              {name}
+            </span>
+            <span className="paper-lines">
+              <i className="is-word" />
+              <i />
+              <span className="paper-hit">
+                <i />
+              </span>
+              <i />
+              <i className="is-word" />
+            </span>
+            <span className="tick">{breaks ? "!" : <Check size={13} strokeWidth={3} />}</span>
+          </span>
+        ))}
+        <Hop place={FILES[i]!.place} jump={i} height={beat > 1 ? 34 : 0} seconds={0.5} carries="change" isHidden={beat === 4} />
+      </VStack>
+    </VStack>
+  );
+}
+
+const HAND = [2, 1.5, 1, 2.6, 0.4] as const;
+const [LEFT, RIGHT] = [spot(66, 104), spot(274, 104)];
+
+function Hand() {
+  const { beat, box, stage } = useBeats(HAND, 3);
+  const isOver = beat >= 2;
+  return (
+    <VStack className="scene" ref={box} {...stage} aria-hidden="true">
+      <VStack className="stage">
+        <Ways all={[arc(LEFT.wide, RIGHT.wide, 48)]} />
+        <span className="tile" style={at(LEFT)} data-busy={beat === 0 ? "" : undefined} data-asleep={beat > 0 && beat < 4 ? "" : undefined}>
+          <AgentMark id="claude-code" />
+          <span className="zzz">
+            <i>z</i>
+            <i>z</i>
+            <i>z</i>
+          </span>
+        </span>
+        <span className="tile" style={at(RIGHT)} data-busy={beat === 3 ? "" : undefined}>
+          <AgentMark id="cursor" />
+        </span>
+        <span className="job" data-done={beat >= 3 && beat < 4 ? "" : undefined} data-half={beat < 4 ? "" : undefined}>
+          <span>
+            Your task
+            <span className="job-who">{beat < 1 || beat === 4 ? "Claude Code works" : beat < 3 ? "Limit reached" : "Cursor goes on"}</span>
+          </span>
+          <span className="job-bar">
+            <i className="is-one" />
+            <i className="is-two" />
+          </span>
+        </span>
+        <Hop place={isOver ? RIGHT : LEFT} jump={isOver ? 1 : 0} height={isOver ? 48 : 0} seconds={0.75} carries={beat === 0 || beat === 3 ? "nothing" : "change"} mood={beat === 3 ? "happy" : "calm"} isHidden={beat === 4} />
+      </VStack>
+    </VStack>
+  );
+}
+
+const KNOW = [1.7, 1, 3.4, 0.4] as const;
+const KNOWN = ["What was built", "What was decided", "What is still open"];
+const [WALL, NEW] = [spot(66, 134), spot(274, 134)];
+
+function Know() {
+  const { beat, box, stage } = useBeats(KNOW, 2);
+  const isOver = beat >= 1;
+  return (
+    <VStack className="scene" ref={box} {...stage} aria-hidden="true">
+      <VStack className="stage">
+        <Ways all={[arc(WALL.wide, NEW.wide, 48)]} />
+        <span className="tile" style={at(WALL)}>
+          <MemoryMark />
+          <span className="tile-name">Memory</span>
+        </span>
+        <span className="tile" style={at(NEW)} data-busy={beat === 2 ? "" : undefined}>
+          <AgentMark id="antigravity" />
+          <span className="tile-name">New here</span>
+          <span className="asks" data-gone={beat > 0 ? "" : undefined}>
+            ?
+          </span>
+        </span>
+        <span className="known" data-on={beat === 2 ? "" : undefined}>
+          {KNOWN.map((k) => (
+            <span key={k}>
+              <Check size={13} strokeWidth={2.75} /> {k}
+            </span>
+          ))}
+        </span>
+        <Hop place={isOver ? NEW : WALL} jump={isOver ? 1 : 0} height={isOver ? 48 : 0} seconds={0.75} carries={beat < 2 ? "change" : "nothing"} mood={beat === 2 ? "happy" : "calm"} isHidden={beat === 3} />
+      </VStack>
+    </VStack>
+  );
+}
+
+const Thing = ({ title, text, children }: { title: string; text: string; children: ReactNode }) => (
+  <VStack className="thing" data-reveal="">
+    <VStack className="thing-world">
+      <Hills id={title.split(" ")[1]!} from={1} to={3} />
+      {children}
+    </VStack>
+    <VStack className="thing-words">
+      <Heading level={3}>{title}</Heading>
+      <Text as="p" color="secondary">
+        {text}
+      </Text>
+    </VStack>
+  </VStack>
+);
+
+export const Scenes = () => (
+  <VStack className="things">
+    <Thing title="It finds what breaks" text="You see which files still expect the old API, before it goes wrong.">
+      <Find />
+    </Thing>
+    <Thing title="It hands work over" text="One agent hits its limit. The next goes on from there.">
+      <Hand />
+    </Thing>
+    <Thing title="It remembers" text="A new agent starts with what the others already know.">
+      <Know />
+    </Thing>
+  </VStack>
+);
