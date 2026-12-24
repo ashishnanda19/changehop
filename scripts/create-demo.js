@@ -43,5 +43,6 @@ if (skipInstall) {
 
 const bin = fileURLToPath(new URL("../bin/changehop.js", import.meta.url));
 console.log("");
-execFileSync(process.execPath, [bin, "init"], { cwd: dir, stdio: "inherit" });
+// --yes: no questions, and every agent set up. The demo is for trying them together.
+execFileSync(process.execPath, [bin, "init", "--yes"], { cwd: dir, stdio: "inherit" });
 console.log(`\nDemo app ready in ${dir}\nRun the app: cd "${dir}" && npm start, then open http://localhost:3000`);

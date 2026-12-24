@@ -111,6 +111,18 @@ describe("changehop doctor", () => {
     expect(r.code).toBe(1);
   });
 
+  it("a setup is right however its hooks came in: solo mode or capture turned on after init", async () => {
+    const repo = setup();
+    const said = await main(["solo", "on"], { cwd: repo, env: { PATH: `${nodeOnly()}:/usr/bin:/bin` }, interactive: true, terminalInput: true, color: false, out: () => {}, err: () => {}, ask: async () => "y" } as Io);
+    expect(said).toBe(0);
+    const r = await doctor(repo);
+    expect(r.out).not.toContain("is not what `changehop init` writes");
+    // A real difference in the same file is still found.
+    const settings = join(repo, ".claude", "settings.local.json");
+    writeFileSync(settings, readFileSync(settings, "utf8").replace(/hook prompt/, "hook promptt"));
+    expect((await doctor(repo)).out).toContain("✗ config: .claude/settings.local.json is not what `changehop init` writes");
+  });
+
   it("changes nothing in the project", async () => {
     const repo = setup();
     rmSync(join(repo, ".grok", "config.toml"));

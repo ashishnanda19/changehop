@@ -88,6 +88,29 @@ function installLines(launch: LaunchCommand, env: Readonly<Record<string, string
   return lines;
 }
 
+/**
+ * Is this what `init` writes? In a JSON file, the order of a list of hooks
+ * does not count: it depends on which was turned on first, and changes
+ * nothing. The order of plain values (a command's arguments) does.
+ */
+function sameConfig(path: string, there: string, wanted: string): boolean {
+  if (there === wanted) return true;
+  if (!path.endsWith(".json")) return false;
+  const plain = (v: unknown): unknown => {
+    if (Array.isArray(v)) {
+      const items = v.map(plain);
+      return items.every((x) => typeof x === "object" && x !== null) ? items.map((x) => JSON.stringify(x)).sort() : items;
+    }
+    if (typeof v === "object" && v !== null) return Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => [k, plain(x)]));
+    return v;
+  };
+  try {
+    return JSON.stringify(plain(JSON.parse(there))) === JSON.stringify(plain(JSON.parse(wanted)));
+  } catch {
+    return false;
+  }
+}
+
 /** Each config file one agent's setup writes, and whether it matches. */
 function configLines(adapter: AgentAdapter, worktree: string, launch: LaunchCommand, opts: { capture: boolean; deliver: boolean }): DoctorLine[] {
   let run: ReturnType<typeof dryRun<ReturnType<typeof agentSteps>>>;
@@ -105,7 +128,7 @@ function configLines(adapter: AgentAdapter, worktree: string, launch: LaunchComm
       if (there) wrong.push({ mark: "problem", text: `config: ${shown(path)} is an old changehop file that should be gone`, fix: INIT_FIX });
     } else if (!there) {
       wrong.push({ mark: "problem", text: `config: ${shown(path)} is missing`, fix: INIT_FIX });
-    } else if (readFileSync(path, "utf8") !== text) {
+    } else if (!sameConfig(path, readFileSync(path, "utf8"), text)) {
       wrong.push({ mark: "problem", text: `config: ${shown(path)} is not what \`changehop init\` writes (changed by hand, or written by another version)`, fix: INIT_FIX });
     }
   }
