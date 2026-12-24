@@ -197,7 +197,7 @@ describe("the agents' own notes", () => {
   it("refuses notes that look like secrets, and stores nothing", () => {
     const repo = demo();
     withDb(repo, (db) => {
-      expect(() => saveProgress({ db, agentId: "claude-code", worktree: repo }, { goal: "Fix login", decisions: [{ decision: "Use the key sk_live_abcdefghijklmnopqrstuvwx" }] })).toThrow(/looks like it contains/);
+      expect(() => saveProgress({ db, agentId: "claude-code", worktree: repo }, { goal: "Fix login", decisions: [{ decision: "Use the key sk_live_" + "abcdefghijklmnopqrstuvwx" }] })).toThrow(/looks like it contains/);
       expect(listMemories(db)).toEqual([]);
       expect(() => saveProgress({ db, agentId: "claude-code", worktree: repo }, {})).toThrow(/nothing in it/);
     });
