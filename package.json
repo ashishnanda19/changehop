@@ -44,6 +44,8 @@
     "bin",
     "dist",
     "demo",
+    "docs",
+    "SECURITY.md",
     "LICENSE"
   ],
   "dependencies": {

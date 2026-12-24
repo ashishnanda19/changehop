@@ -1349,3 +1349,78 @@ What an agent says and what git shows are never mixed.
 - **The reason a turn was cut off** is shown without the underscore ("rate limit").
 - **Not in the live strip:** backend changes nobody published, because finding them means reading the code.
 - **Speed:** Home 1.8 s and Waiting 5.1 s in a project of 6,000 files, nearly all of it reading the code. Sessions and Timeline took 13 ms with three sessions. Left for Phase 12.
+
+## PHASE 12: PRODUCT QUALITY (detailed 2026-12-24, before building)
+
+**Done when:** a developer who has never seen it follows the quickstart without my help.
+
+No new network access, model calls, cloud or telemetry. No change to any agent's config or hook format.
+
+### 1. A guided `changehop init`
+
+The first `changehop init` in a project, in a person's own terminal, asks at most five short questions. Every question has a default (Enter), and an answer it does not understand takes the default and says so.
+1. **Which agents do you use here?** A numbered list, with "found on this computer" where the adapter sees the agent's program or its settings folder. It checks only that they exist, and never opens them. Enter: the ones found, or all if none is.
+2. **How do you work?** One agent at a time, or several side by side. Skipped with one agent.
+3. **One at a time:** may the next session pick up where the last one stopped? This is solo mode and prompt capture, so it says what is kept and where, and Enter means no.
+4. **Side by side:** which folder does each agent work in? changehop writes `changehop.config.json` from the answers, unless there is one. Enter skips it.
+
+It ends with what to do next for exactly those agents and that way of working, in at most six steps, and `changehop doctor`.
+- `--guided` asks again. `--yes` asks nothing. `--agents`, no terminal, or a project already set up: as before.
+- After a guided setup, a plain `changehop init` refreshes only the agents that were chosen.
+
+### 2. Every error says what to do next
+
+- Errors from the system and from SQLite get their own next step: no permission, disk full, read-only disk, too many open files, a damaged database, a database that stays locked, git missing, and a repository git refuses because another user owns it ("dubious ownership").
+- A damaged database is never deleted or replaced. The message says how to move it aside and where the last backup is.
+- A test finds errors in `src/` thrown without a next step.
+
+### 3. Hook speed
+
+- **Aim:** every hook under 500 ms, start of Node included, in a project of 6,000 files.
+- **Measured before:** 0.16 to 0.25 s for all hooks except `stop`: 0.41 s in a small project and 0.81 s with 6,000 files, because it parses every backend file.
+- **The fix:** parse only files whose text can hold a route, and the files those import, when they are needed. The result must be the same: a test compares both ways on every example backend in the tests. Home, Waiting and `changehop check` get faster with it.
+- **Measuring:** `scripts/measure-hooks.mjs` makes a project, runs every installed hook command as the agent would, prints the times and exits with 1 over the aim. changehop also keeps each hook's last and slowest time, and `changehop doctor` shows them, with a warning over 500 ms.
+
+### 4. Reliability
+
+- **Two agents writing at once:** tests with real processes publishing, reporting and saving notes at the same time. Nothing is lost, and nobody sees "database is locked".
+- **Crash recovery:**
+  - a process killed in the middle of a write leaves the database whole;
+  - agent config files are written to a temporary file and then renamed, so a crash cannot leave half a `.mcp.json`;
+  - a run whose changehop process is gone is no longer "running" for ever: it is marked as failed, and its branch is kept.
+- **Upgrades:** before a migration, changehop copies the database to `backup-schema-<n>.db` in its data folder. Only the newest backup is kept. Tests upgrade a filled database from every earlier schema, and one made by the published 0.1.1.
+- **Export and import of project memory:**
+  - `changehop memory export [file]` writes the agents' notes and the decision log as readable JSON. It never overwrites a file. No prompts, sessions, changes or approvals are in it.
+  - `changehop memory import <file>` checks every field, refuses secrets, shows what it would add and asks `[y/N]`. Notes already there are skipped. Approvals cannot be imported.
+  - Both are for the person only. An imported note goes to agents under the same rules as any other note, so the question says to import only files you trust.
+
+### 5. Security review
+
+Checked on throwaway repositories on 2026-12-24. These holes are real, and are closed in this phase:
+1. **A database that came with the repository.** `.changehop/changehop.db` holds the commands `changehop verify` runs, the mode, approvals and the path of each agent's program. If a repository has one committed, `init` accepted it as its own. changehop now refuses a data folder that git tracks, in every command, hook and server start.
+2. **Links that point outside the project.** `init` wrote through a committed symbolic link, for example `CLAUDE.md` pointing to a file in the home folder. changehop now writes setup files only inside the project. A link that stays inside the project still works.
+3. **Terminal control codes.** An agent's text could carry codes that hide or rewrite what the approval prompt shows. They are taken out when text comes in, and again before anything is printed.
+4. **The dashboard's cookie.** Browsers send a cookie to every port of the same host, so another local server you open in that browser (such as the app an agent is building) received it, and could use it to approve. The dashboard now lives under a secret path, and the cookie is limited to it.
+5. **Readable by other users of the computer.** The data folder is now private to you (0700).
+6. **File names with accents** were quoted by git and then skipped, so changes in them went unnoticed.
+
+`SECURITY.md` lists what is protected and what is not.
+
+### 6. Docs and clean install
+
+- `docs/QUICKSTART.md`, `docs/TROUBLESHOOTING.md`, `docs/PRIVACY.md` and `SECURITY.md`, written for a developer new to changehop. The README starts with the quickstart.
+- Every command in the quickstart is run by a test or by `scripts/clean-machine.sh`.
+- The clean-machine check runs on macOS and on Linux (Docker, with the oldest supported Node and the current one).
+
+### As built (differences from the plan above)
+
+- **Guided init:**
+  - With several agents side by side, the folder question is asked once per agent, so four agents mean six short questions, not five.
+  - Its next steps are one per agent plus two.
+  - `--guided` answered without the "pick up" question turns solo mode off again. It never turns prompt capture off by itself: it says capture is still on, and how to stop it.
+- **Hook speed:** reading fewer files was not enough. A stop hook also asked git for the same facts up to three times, so a hook now asks once (`askingGitOnce` in `core/git.ts`), and a plain checkout's main folder and index are found without git. Only hooks do that; the MCP server and the dashboard always ask again.
+- **Backups:** if the backup cannot be made, the upgrade does not start, and the error says so.
+- **Runs whose changehop is gone** stay "running" while the agent's own process is still alive. Runs from before this phase have no recorded owner, and are closed after a day.
+- **Links out of the project** are found by a trial run of the whole setup, so `init` stops before it has written anything.
+- **Found by running on the oldest Node:** `changehop pending`, among others, crashed on Node 22.13 to 22.15, because it used `db.location()`, which those versions do not have. Fixed.
+- **`changehop remove`** leaves `changehop.config.json`, because it may be shared through git, and says so.

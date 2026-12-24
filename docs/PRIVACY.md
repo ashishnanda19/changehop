@@ -1,0 +1,48 @@
+# Privacy
+
+changehop has no server, no account and no telemetry. What it stores stays on your computer.
+
+## What it stores in your project
+
+All of it is in `.changehop/changehop.db`. git ignores the folder, and only your user account can open it.
+
+| What | When |
+| --- | --- |
+| API and code changes the agents publish: a summary, the reason, the shapes, the file names | Always |
+| Notes the agents save as they work: goal, steps, decisions, failed attempts, questions | Always |
+| Each session: when it started and ended, and the names of the files that changed | Always |
+| Your decisions, requirements, approvals, settings, and requests you record yourself | When you make them |
+| When each hook ran, and how long it took | Always |
+| **What you type to the agents, and the last message of each turn** | **Only if you said yes** (`changehop capture on`, or solo mode) |
+
+Stop keeping what you type with `changehop capture off`. Delete one note with `changehop memory delete m3`.
+
+changehop also uses git to remember what your files looked like when a session started. Those snapshots go into your own `.git` folder, are never on a branch, and are never pushed. git deletes them after a while. Files such as `.env` and keys that git does not already track are left out.
+
+## What it stores outside your project
+
+- `~/.changehop/`: the list of projects you set up, so that `changehop uninstall` can clean them, and the working copies that `changehop run` makes.
+- `~/.config/changehop/`: only if you set an approval passphrase. It holds what is needed to check the passphrase, never the passphrase itself.
+
+## Secrets
+
+Before anything is stored, changehop looks for keys, tokens, passwords and the values in your `.env` files. Text from agents that contains one is refused. In what you type, it is taken out. This works by patterns, so it can miss one: do not rely on it.
+
+changehop never reads, copies or stores an agent's login.
+
+## What leaves your computer
+
+**Nothing that changehop sends.** It goes online only when you run one of these:
+
+- `changehop skills fetch`: downloads the skill sources you added, with git.
+- `changehop uninstall`: runs `npm uninstall`.
+
+**Your agents are different.** Claude Code, Grok Build and the others send what they read to their own companies. That includes the updates and briefs changehop gives them, just like any file they open. `changehop memory brief` and `changehop show c1` let you see that text yourself. `changehop run` and automatic mode start those same agents for you.
+
+Notifications are shown by your operating system, and contain the summary of the change.
+
+## Take your data with you, or delete it
+
+- `changehop memory export` writes the notes and decisions to a file you can read.
+- `changehop remove` asks whether to delete the project's data.
+- `changehop uninstall` does the same for every project, and for the folders above.

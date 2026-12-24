@@ -7,6 +7,7 @@ import { decideAutomatically } from "../core/auto.js";
 import { publishChange, publishInputSchema } from "../core/changes.js";
 import { ackUpdate, getDetails, getUpdates } from "../core/updates.js";
 import { openDatabase, type Db } from "../core/db.js";
+import { cleanDeep } from "../core/plaintext.js";
 import { describeError } from "../core/errors.js";
 import { currentBranch } from "../core/git.js";
 import { resolveLocation, type Location } from "../core/location.js";
@@ -233,7 +234,7 @@ export function callTool(setup: Setup, name: string, args: unknown): CallToolRes
   if (!setup.ok) return text(setup.error, true);
   try {
     markSeen(setup.ctx.db, setup.ctx.agent.id);
-    const safeArgs = args && typeof args === "object" && !Array.isArray(args) ? (args as Record<string, unknown>) : {};
+    const safeArgs = args && typeof args === "object" && !Array.isArray(args) ? (cleanDeep(args) as Record<string, unknown>) : {};
     return text(def.run(setup.ctx, safeArgs));
   } catch (err) {
     return text(describeError(err), true);

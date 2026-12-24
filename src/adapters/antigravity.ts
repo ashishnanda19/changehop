@@ -132,6 +132,7 @@ export const antigravity: AgentAdapter = {
   id: "antigravity",
   displayName: "Antigravity",
   order: 30,
+  detect: { programs: ["agy", "antigravity"], folders: [".gemini/antigravity"] },
   install({ worktree, launch }) {
     return [
       // Workspace scope: .agents/mcp_config.json, {"mcpServers": {name: {command, args, env, cwd}}}.

@@ -4,6 +4,7 @@
  * files are removed without asking (they are changehop's); data is deleted
  * only when the person says so, by the caller.
  */
+import { writeText } from "../adapters/write.js";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -47,7 +48,7 @@ function saveProjects(env: Env, projects: ProjectRecord[]): void {
     rmSync(file, { force: true });
     return;
   }
-  mkdirSync(dirname(file), { recursive: true });
+  mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
   writeFileSync(file, JSON.stringify({ projects }, null, 2) + "\n");
 }
 
@@ -143,7 +144,7 @@ export function deleteData(root: string): { folders: string[]; gitignore: FileCh
         rmSync(file);
         gitignore = { path: file, action: "removed" };
       } else {
-        writeFileSync(file, next.endsWith("\n") ? next : `${next}\n`);
+        writeText(file, next.endsWith("\n") ? next : `${next}\n`);
         gitignore = { path: file, action: "updated" };
       }
     }

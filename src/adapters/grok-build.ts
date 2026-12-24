@@ -151,6 +151,7 @@ export const grokBuild: AgentAdapter = {
   displayName: "Grok Build",
   aliases: ["grok-build", "grok"],
   order: 20,
+  detect: { programs: ["grok"], folders: [".grok", ".cursor"] },
   surfaces: [terminal],
   install(ctx) {
     const { worktree, launch } = ctx;

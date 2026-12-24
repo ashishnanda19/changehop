@@ -1,16 +1,42 @@
 import { isDataPath } from "./location.js";
 import { execFileSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdtempSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { BridgeError } from "./errors.js";
 import { isSecretFile } from "./secrets.js";
 
-/** Run git in `cwd` and return trimmed stdout. Throws the raw error on failure. */
+/**
+ * What one short piece of work (a hook) already learned from git. Asking git
+ * for the same thing three times was half of what a stop hook cost. Only a
+ * hook sets it: it lives for well under a second, and nothing it does
+ * changes the files. Long-lived programs (the MCP server, the dashboard)
+ * always ask again.
+ */
+let known: Map<string, unknown> | null = null;
+
+export async function askingGitOnce<T>(fn: () => Promise<T>): Promise<T> {
+  const before = known;
+  known = new Map();
+  try {
+    return await fn();
+  } finally {
+    known = before;
+  }
+}
+
+export function once<T>(key: string, compute: () => T): T {
+  if (!known) return compute();
+  if (!known.has(key)) known.set(key, compute());
+  return known.get(key) as T;
+}
+
+/** Run git in `cwd` and return trimmed stdout. Throws the raw error on failure. File names come as they are, never quoted. */
 export function git(cwd: string, args: string[]): string {
-  return execFileSync("git", args, {
+  return execFileSync("git", ["-c", "core.quotePath=false", ...args], {
     cwd,
     encoding: "utf8",
+    maxBuffer: 256 * 1024 * 1024,
     stdio: ["ignore", "pipe", "pipe"],
   }).trim();
 }
@@ -22,6 +48,11 @@ export function tryGit(cwd: string, args: string[]): string | null {
   } catch {
     return null;
   }
+}
+
+/** Every file git knows about or would add, ignored files left out. Throws when git fails. */
+export function listFiles(worktree: string): string[] {
+  return once(`files:${worktree}`, () => [...new Set(git(worktree, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"]).split("\0").filter(Boolean))]);
 }
 
 export function assertGitAvailable(): void {
@@ -37,6 +68,10 @@ export function assertGitAvailable(): void {
 
 /** Current branch name, or a short description when HEAD is detached or unborn. */
 export function currentBranch(worktree: string): string {
+  return once(`branch:${worktree}`, () => readBranch(worktree));
+}
+
+function readBranch(worktree: string): string {
   const branch = tryGit(worktree, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
   if (branch) return branch;
   const commit = tryGit(worktree, ["rev-parse", "--short", "HEAD"]);
@@ -45,7 +80,7 @@ export function currentBranch(worktree: string): string {
 
 /** Full hash of HEAD, or null when the repo has no commits yet. */
 export function currentCommit(worktree: string): string | null {
-  return tryGit(worktree, ["rev-parse", "--verify", "--quiet", "HEAD"]);
+  return once(`head:${worktree}`, () => tryGit(worktree, ["rev-parse", "--verify", "--quiet", "HEAD"]));
 }
 
 /**
@@ -59,10 +94,14 @@ export function currentCommit(worktree: string): string | null {
  * the person tracks stays as it is in their index.
  */
 export function worktreeTree(worktree: string): string | null {
+  return once(`tree:${worktree}`, () => readTree(worktree));
+}
+
+function readTree(worktree: string): string | null {
   const dir = mkdtempSync(join(tmpdir(), "changehop-index-"));
   try {
     const index = join(dir, "index");
-    const real = tryGit(worktree, ["rev-parse", "--git-path", "index"]);
+    const real = hasOwnGitFolder(worktree) ? ".git/index" : tryGit(worktree, ["rev-parse", "--git-path", "index"]);
     const realPath = real ? (isAbsolute(real) ? real : join(worktree, real)) : null;
     if (realPath && existsSync(realPath)) copyFileSync(realPath, index);
     const env = { ...process.env, GIT_INDEX_FILE: index };
@@ -77,9 +116,22 @@ export function worktreeTree(worktree: string): string | null {
   }
 }
 
+/** Is this a plain checkout, with its own .git folder? Then some things need no git process (a linked worktree has a .git file). */
+export function hasOwnGitFolder(worktree: string): boolean {
+  if (process.env.GIT_DIR || process.env.GIT_INDEX_FILE || process.env.GIT_COMMON_DIR) return false;
+  return statSync(join(worktree, ".git"), { throwIfNoEntry: false })?.isDirectory() ?? false;
+}
+
+/** `git diff-tree --numstat` between two trees: lines added, removed and the path. Null when git cannot compare them. */
+export function numstat(worktree: string, from: string, to: string): string[] | null {
+  return once(`numstat:${worktree}:${from}:${to}`, () => tryGit(worktree, ["diff-tree", "-r", "--numstat", "--no-renames", from, to])?.split("\n").filter(Boolean) ?? null);
+}
+
 /** Files that differ between two trees, sorted. Null when git cannot compare them. */
 export function changedBetween(worktree: string, from: string, to: string): string[] | null {
   if (from === to) return [];
-  const out = tryGit(worktree, ["diff-tree", "-r", "--name-only", "--no-renames", from, to]);
+  const counted = known?.get(`numstat:${worktree}:${from}:${to}`) as string[] | undefined;
+  if (counted) return counted.map((l) => l.split("\t").slice(2).join("\t")).filter((l) => !isDataPath(l)).sort();
+  const out = once(`diff:${worktree}:${from}:${to}`, () => tryGit(worktree, ["diff-tree", "-r", "--name-only", "--no-renames", from, to]));
   return out === null ? null : out.split("\n").filter((l) => l !== "" && !isDataPath(l)).sort();
 }

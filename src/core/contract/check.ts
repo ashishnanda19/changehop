@@ -8,7 +8,7 @@ import { isDataPath } from "../location.js";
  * is reported as such, never guessed.
  */
 import { laneOf, type Lane, type LanesConfig } from "../lanes.js";
-import { execFileSync } from "node:child_process";
+import { listFiles } from "../git.js";
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { trustFilter } from "../approval.js";
@@ -124,15 +124,15 @@ export interface SourceFiles {
   backend: string[];
   skipped: NotChecked[];
   byLanes?: LaneSort | null;
+  /** The text of files that were read to sort them, so they need not be read twice. */
+  texts?: Map<string, string>;
 }
 
 /** Code files git knows about (tracked or new, not ignored), split into frontend and backend. */
 export function sourceFiles(worktree: string, opts: CheckOptions = {}): SourceFiles {
   let listed: string[];
   try {
-    listed = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: worktree, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 })
-      .split("\0")
-      .filter(Boolean);
+    listed = listFiles(worktree);
   } catch (e) {
     throw new BridgeError(`changehop could not list the files in ${worktree} (${(e as Error).message.split("\n")[0]}).`, "Run `changehop check` inside the git repository.");
   }
@@ -140,7 +140,13 @@ export function sourceFiles(worktree: string, opts: CheckOptions = {}): SourceFi
   const backend: string[] = [];
   const skipped: NotChecked[] = [];
   const candidates: string[] = [];
-  for (const file of [...new Set(listed)].sort()) {
+  const texts = new Map<string, string>();
+  const readKept = (file: string) => {
+    const text = readFileSync(join(worktree, file), "utf8");
+    texts.set(file, text);
+    return text;
+  };
+  for (const file of [...listed].sort()) {
     if (!CODE_FILE.test(file) || TEST_FILE.test(file) || CONFIG_FILE.test(file) || isDataPath(file)) continue;
     if (!under(file, opts.frontend) && !under(file, opts.backend)) continue;
     let size: number;
@@ -155,18 +161,23 @@ export function sourceFiles(worktree: string, opts: CheckOptions = {}): SourceFi
     }
     if (opts.frontend && under(file, opts.frontend) && !(opts.backend && under(file, opts.backend))) frontend.push(file);
     else if (opts.backend && under(file, opts.backend)) backend.push(file);
-    else if (looksLikeServerCode(readFileSync(join(worktree, file), "utf8"))) backend.push(file);
+    else if (looksLikeServerCode(readKept(file))) backend.push(file);
     else if (!opts.frontend) candidates.push(file);
   }
   // A file next to (or below) server code is backend too: helpers, the store, the entry point.
   const serverDirs = opts.backend ? [] : [...new Set(backend.map((f) => (f.includes("/") ? f.slice(0, f.lastIndexOf("/")) : "")))];
+  const serverDirSet = new Set(serverDirs.filter((d) => d !== ""));
+  const nextToServer = (file: string) => {
+    for (let i = file.lastIndexOf("/"); i > 0; i = file.lastIndexOf("/", i - 1)) if (serverDirSet.has(file.slice(0, i))) return true;
+    return false;
+  };
   for (const file of candidates) {
-    if (serverDirs.some((d) => d !== "" && under(file, d))) backend.push(file);
+    if (nextToServer(file)) backend.push(file);
     else frontend.push(file);
   }
   backend.sort();
-  if (!opts.frontend && !opts.backend && opts.lanes?.lanes.length) return sortByLanes(worktree, opts.lanes, { frontend, backend, skipped });
-  return { frontend, backend, skipped };
+  if (!opts.frontend && !opts.backend && opts.lanes?.lanes.length) return sortByLanes(worktree, opts.lanes, { frontend, backend, skipped, texts });
+  return { frontend, backend, skipped, texts };
 }
 
 /**
@@ -203,6 +214,7 @@ function sortByLanes(worktree: string, config: LanesConfig, found: SourceFiles):
     backend: all.filter(isBackend).sort(),
     frontend: all.filter((f) => !isBackend(f)).sort(),
     skipped: found.skipped,
+    ...(found.texts ? { texts: found.texts } : {}),
     byLanes: { backend: config.lanes.filter((l) => backendAgents.includes(l.agent)), frontend: config.lanes.filter((l) => frontendAgents.includes(l.agent)) },
   };
 }

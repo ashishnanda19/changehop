@@ -104,34 +104,77 @@ export function joinPath(prefix: string, path: string): string {
 
 // ------------------------------------------------------------------ modules
 
+/**
+ * Text that can hold a route or mount one: a member called get, use, route
+ * and so on, or a routing decorator. A file without any has none, so it is
+ * parsed only when a file that has some needs it (Phase 12: parsing is what
+ * made the stop hook slow in large projects).
+ */
+const ROUTE_HINT = /(?:\.\s*|\[\s*["'`])(?:get|post|put|patch|delete|head|options|all|use|route|register)\b|@\s*(?:Get|Post|Put|Patch|Delete|Controller|All)\b/;
+const NEXT_FILE = /(?:^|\/)(?:app\/(?:.*\/)?route|pages\/api\/.*)\.(?:m|c)?[jt]sx?$/;
+const RELATIVE_IMPORT = /["'](\.{1,2}(?:\/[^"'\n]*)?)["']/g;
+
+/** One source file, parsed the first time something asks for its syntax tree. */
 class Mod {
-  parents = new WeakMap<Node, Node>();
-  all: Node[] = [];
-  ast: Node | null = null;
-  problem: string | null = null;
+  private readonly _parents = new WeakMap<Node, Node>();
+  private readonly _all: Node[] = [];
+  private _ast: Node | null = null;
+  private _problem: string | null = null;
+  parsed = false;
 
   constructor(
     readonly file: string,
     readonly text: string,
-  ) {
+  ) {}
+
+  get parents(): WeakMap<Node, Node> {
+    this.parse();
+    return this._parents;
+  }
+  get all(): Node[] {
+    this.parse();
+    return this._all;
+  }
+  get ast(): Node | null {
+    this.parse();
+    return this._ast;
+  }
+  get problem(): string | null {
+    this.parse();
+    return this._problem;
+  }
+
+  mayHoldRoutes(): boolean {
+    return ROUTE_HINT.test(this.text) || NEXT_FILE.test(this.file);
+  }
+
+  /** Relative paths in quotes: every import, without parsing (and maybe a little more). */
+  relativeImports(): string[] {
+    return [...this.text.matchAll(RELATIVE_IMPORT)].map((m) => m[1]!);
+  }
+
+  private parse(): void {
+    if (this.parsed) return;
+    this.parsed = true;
+    const { file, text } = this;
     const typescript = /\.(m|c)?tsx?$/.test(file);
     const jsx = !/\.(m|c)?ts$/.test(file);
     try {
-      this.ast = parse(text, {
+      this._ast = parse(text, {
         sourceType: "unambiguous",
         errorRecovery: true,
         allowReturnOutsideFunction: true,
         plugins: [...(typescript ? (["typescript"] as const) : []), ...(jsx ? (["jsx"] as const) : []), "decorators-legacy"],
       }) as unknown as Node;
-      this.index(this.ast, null);
+      this.index(this._ast, null);
     } catch (e) {
-      this.problem = `changehop could not parse it (${(e as Error).message.split("\n")[0]})`;
+      this._problem = `changehop could not parse it (${(e as Error).message.split("\n")[0]})`;
     }
   }
 
   private index(n: Node, parent: Node | null): void {
-    if (parent) this.parents.set(n, parent);
-    this.all.push(n);
+    if (parent) this._parents.set(n, parent);
+    this._all.push(n);
     for (const key of Object.keys(n)) {
       if (SKIP_KEYS.has(key)) continue;
       const v = n[key];
@@ -299,8 +342,15 @@ interface Edge {
   prefix: string;
 }
 
-export function readBackend(files: SourceFile[]): BackendApi {
-  return new Reader(files).run();
+export function readBackend(files: SourceFile[], opts: { parseAll?: boolean } = {}): BackendApi {
+  return new Reader(files).run(opts.parseAll);
+}
+
+/** The files `readBackend` parses. For tests. */
+export function parsedFiles(files: SourceFile[]): string[] {
+  const reader = new Reader(files);
+  reader.run();
+  return reader.parsed();
 }
 
 /**
@@ -336,8 +386,14 @@ class Reader {
       .flatMap(({ r }) => r.methods.map((method) => ({ method, path: r.path, line: lineOf(r.node) })));
   }
 
-  run(): BackendApi {
-    for (const mod of this.mods.values()) {
+  parsed(): string[] {
+    return [...this.mods.values()].filter((m) => m.parsed).map((m) => m.file);
+  }
+
+  /** `parseAll`: read every file, as the tests do to check that leaving files out changes nothing. */
+  run(parseAll = false): BackendApi {
+    const relevant = new Set([...this.mods.values()].filter((m) => parseAll || m.mayHoldRoutes()));
+    for (const mod of relevant) {
       if (mod.problem) {
         this.unread.push({ file: mod.file, reason: `${mod.file}: ${mod.problem}, so its routes were not read.` });
         continue;
@@ -348,11 +404,36 @@ class Reader {
         if (n.type === "Decorator") this.decorator(mod, n);
       }
     }
-    this.mountCalls();
+    this.addImporters(relevant);
+    this.mountCalls([...this.mods.values()].filter((m) => relevant.has(m)));
     this.unmounted();
     const endpoints = this.endpoints();
     const unread = this.dedupeUnread();
     return { endpoints, unread };
+  }
+
+  /**
+   * Files that define no route but may pass the app on to one that does
+   * (`setup(app)` calling `users(app)`): everything that imports, directly
+   * or not, a file whose routes hang on a function's parameter.
+   */
+  private addImporters(relevant: Set<Mod>): void {
+    let reached = new Set([...this.owners.values()].filter((o) => o.key.includes(":param:")).map((o) => o.mod));
+    if (!reached.size) return;
+    const importers = new Map<Mod, Mod[]>();
+    for (const mod of this.mods.values()) {
+      for (const source of mod.relativeImports()) {
+        const target = this.resolveFile(mod.file, source);
+        if (target) importers.set(target, [...(importers.get(target) ?? []), mod]);
+      }
+    }
+    const seen = new Set(reached);
+    while (reached.size) {
+      const next = new Set<Mod>();
+      for (const mod of reached) for (const i of importers.get(mod) ?? []) if (!seen.has(i)) next.add(i), seen.add(i);
+      for (const mod of next) relevant.add(mod);
+      reached = next;
+    }
   }
 
   // ---------------------------------------------------------- bindings
@@ -648,8 +729,8 @@ class Reader {
 
   // ---------------------------------------------------------- mounts
 
-  private mountCalls(): void {
-    for (const mod of this.mods.values()) {
+  private mountCalls(mods: Mod[]): void {
+    for (const mod of mods) {
       for (const call of mod.all) {
         if (call.type !== "CallExpression") continue;
         const callee = call.callee;

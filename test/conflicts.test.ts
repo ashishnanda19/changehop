@@ -149,7 +149,7 @@ describe("the question", () => {
     const text = formatPublished(publish("claude-code", users(SPLIT)));
     expect(text).toContain("contradicts another agent's change about GET /api/users/:id");
     expect(text).not.toContain("fullName");
-    expect(text).not.toContain("c1");
+    expect(text).not.toMatch(/\bc1\b/); // as a word: a commit hash may contain it
   });
 
   it("automatic mode never picks a side", async () => {

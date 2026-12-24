@@ -4,6 +4,8 @@ changehop lets one developer run several coding agents on one git repo. When one
 
 It supports **Claude Code**, **Grok Build** (formerly Cursor; see [Grok Build](#grok-build-formerly-cursor)) and **Antigravity**, plus **Codex** (untested; see [Codex](#codex-untested)) and any other MCP agent through [`changehop connect`](#any-other-mcp-agent). Any of them can publish an API change, and every other one receives it once you approve it. changehop tracks each agent separately. Everything runs locally: no accounts, no telemetry.
 
+> **New here?** Start with the **[Quickstart](docs/QUICKSTART.md)** (about five minutes). Something wrong? See [Troubleshooting](docs/TROUBLESHOOTING.md). Also: [what changehop stores](docs/PRIVACY.md) and [what it does not protect against](SECURITY.md). This page is the full reference.
+
 > **Status:** version 0.1.1, [on npm](https://www.npmjs.com/package/changehop) since 2026-12-23. Agents publish API changes, and you review them with `changehop pending` or `changehop dashboard`. Only the ones you approve reach the other agents, merged so that only the final shape arrives. Optionally, changehop starts the other agent for you, or runs in [automatic mode](#manual-and-automatic-modes). See [PROGRESS.md](PROGRESS.md).
 >
 > **changehop was called bridge.** A project set up by bridge keeps working as it is: see [Renamed from bridge](#renamed-from-bridge).
@@ -14,7 +16,7 @@ It supports **Claude Code**, **Grok Build** (formerly Cursor; see [Grok Build](#
 
 - **macOS or Linux,** with git.
 - **Node 22.13 or later.** Check with `node --version`; changehop uses the built-in `node:sqlite`.
-- **At least two of:** Claude Code (`claude --version`), Grok Build (the desktop app or `grok`), Antigravity.
+- **At least one of:** Claude Code (`claude --version`), Grok Build (the desktop app or `grok`), Antigravity, Codex (untested). Passing changes between agents needs two.
 
 **Windows is not supported.** changehop runs the agents' hooks through `sh`, stops runs by process group, and uses POSIX paths. npm refuses to install it on Windows, and it exits with that message if started there anyway. WSL counts as Linux and may work, but it is untested.
 
@@ -158,10 +160,17 @@ cd your-project
 changehop init
 ```
 
+The first time, it asks a few short questions:
+- which agents you use (it suggests the ones it finds on your computer);
+- whether you use one at a time or several at once;
+- then either whether a new session may pick up where the last one stopped ([solo mode](#never-start-from-zero)), or which folder each agent works in ([lanes](#lanes), written to `changehop.config.json` for you).
+
+Enter takes the suggested answer. `changehop init --yes` asks nothing and sets up the three agents below. `--agents` sets up the ones you list, and `--guided` asks again later. Without a terminal it never asks. Once you have chosen your agents, a plain `changehop init` refreshes only those.
+
 `changehop init` is safe to run again. It:
 
 - creates `.changehop/changehop.db` in the repo's main checkout and adds `.changehop/` to `.gitignore`
-- registers the agents: `claude-code`, `cursor` and `antigravity`. To set up only some of them, run `changehop init --agents claude-code,cursor`.
+- registers the agents you chose; without questions, `claude-code`, `cursor` and `antigravity`. To set up only some of them, run `changehop init --agents claude-code,cursor`.
 - adds a `changehop` server to each agent's MCP config: `.mcp.json` (Claude Code), `.cursor/mcp.json` and `.grok/config.toml` (Grok Build) and `.agents/mcp_config.json` (Antigravity). It leaves every other server alone, and it refuses to replace a `changehop` entry that some other tool wrote.
 - adds the agent rules: a marked section in `CLAUDE.md` (your own text in that file is kept), `.cursor/rules/changehop.mdc` and `.agents/rules/changehop.md` (both always applied). They all say: call `get_updates` before a task and always before frontend work, then apply and `ack_update` each update. After changing an API, call `publish_change`. Never approve changes.
 
@@ -266,7 +275,7 @@ Reviewing changes (for you, not your agents):
 | `changehop handoff <agent> [--from A] [--task "..."]` | Shows a short brief for the next agent and asks `[y/N]`; on yes the agent gets it from `get_context`. See [Handoff and project map](#handoff-and-project-map) |
 | `changehop decision add "text" [--why "..."] [--files a,b]` | Record a decision the agents should keep, with its reason |
 | `changehop decisions`              | The decision log: yours, and those in approved changes |
-| `changehop memory [--all]`         | What the agents noted as they worked, outdated ones marked. Also `memory search <words>`, `show`, `edit <id> "text" [--why]`, `keep <id>`, `delete <id>` and `memory brief [--agent A] [--task T]`. See [Never start from zero](#never-start-from-zero) |
+| `changehop memory [--all]`         | What the agents noted as they worked, outdated ones marked. Also `memory search <words>`, `show`, `edit <id> "text" [--why]`, `keep <id>`, `delete <id>` and `memory brief [--agent A] [--task T]`. See [Never start from zero](#never-start-from-zero). `memory export [file]` and `memory import <file>` move notes and decisions to another computer |
 | `changehop solo [on\|off]`         | One agent at a time: each new session of any agent starts from where the last one left off, with nothing to approve. Asks `[y/N]` first |
 | `changehop lanes`                  | Which folders belong to which agent, and the uncommitted edits in each agent's folders. See [Lanes](#lanes) |
 | `changehop notify [on\|off\|test]` | Desktop notifications when a change is waiting: whether they are on, the last result, or send a test. See [Notifications and delivery](#notifications-and-delivery) |
@@ -277,7 +286,7 @@ Setup:
 
 | Command       | What it does                                                    |
 | ------------- | --------------------------------------------------------------- |
-| `changehop init [--agents a,b]` | Set changehop up in the current git repository, for every agent or only those listed. Codex only when listed |
+| `changehop init [--yes \| --guided \| --agents a,b]` | Set changehop up in the current git repository. The first time it asks a few questions; `--yes` asks none; `--agents` sets up only those listed (Codex only when chosen or listed) |
 | `changehop connect <id> [--name "Name"] [--no-rules]` | Set up any other MCP agent: registers it, writes the rules to `AGENTS.md`, and prints the server entry to paste into it |
 | `changehop mcp`  | Run the MCP server over stdio. Your agents start this, not you. |
 | `changehop hook stop --agent A --worktree DIR` | Run by an agent's stop hook. Your agents run this, not you. See [Stop hooks](#stop-hooks-a-reminder-to-publish) |
@@ -369,10 +378,13 @@ changehop memory edit m3 "corrected text" --why "the reason"
 changehop memory keep m3                 # it still holds, though its file changed
 changehop memory delete m3               # for good (asks first)
 changehop memory brief --agent grok-build --task "refunds"   # exactly what that session would get
+changehop memory export notes.json       # the notes and the decision log, as a file you can read
+changehop memory import notes.json       # on another computer: shows what it would add, then asks
 ```
 
 - **Outdated notes:** a decision, failed approach or question is marked "may be outdated" when a file it names has changed since it was saved.
-- **From an agent's shell:** `changehop memory` shows only how many notes there are.
+- **Export and import:** the file holds notes and decisions only. It has no prompts, sessions, changes or approvals. Importing twice adds nothing twice. A file with something that looks like a secret is refused, and your agents read what you import, so import only files you trust.
+- **From an agent's shell:** `changehop memory` shows only how many notes there are, and export and import are refused.
 - **`.env` and key files:** changehop records the working tree with git at each turn, and leaves these files out, even when they are not in `.gitignore`. So a change to one is not listed among a session's files. Templates such as `.env.example` are included.
 
 **Measured, not assumed:** `eval/continue/bench.mjs` finishes the same half-done task three ways, with real Claude Code:
@@ -495,7 +507,7 @@ Limits:
 changehop dashboard
 ```
 
-Run it in your own terminal, not through an agent. It prints a link like `http://127.0.0.1:52817/?key=…`. Open it in your browser. **The link works once, in one browser**; that browser stays signed in until you stop the dashboard with Ctrl+C. To use another browser, stop it and run `changehop dashboard` again. Do not paste the link into an agent: whoever opens it can approve changes.
+Run it in your own terminal, not through an agent. It prints a link like `http://127.0.0.1:52817/d/…/?key=…`. Open it in your browser. **The link works once, in one browser**; that browser stays signed in until you stop the dashboard with Ctrl+C. To use another browser, stop it and run `changehop dashboard` again. Do not paste the link into an agent: whoever opens it can approve changes.
 
 - **Home** opens on two things:
   - **What needs you:** changes waiting for your yes, changes that contradict each other, runs that failed, an agent that was cut off, an agent's open questions, approved changes an agent has not applied, backend changes nobody published, and a hook that failed. Each is one sentence with a link.
@@ -516,7 +528,7 @@ The dashboard refreshes by itself, without JavaScript. Pages with nothing to typ
 
 **Brief sizes** are counted in characters, which is exact; the tokens are an estimate (3 to 4 characters each). `changehop memory brief` and `changehop handoff` print the size too. changehop does not say briefs save tokens or time, because that has not been measured.
 
-On a large project, Home and Waiting take a moment, because they read the code to find backend changes nobody published. With 6,000 files, Home took about 2 seconds and Waiting about 5.
+On a large project, Home and Waiting take a moment, because they read the code to find backend changes nobody published. With 6,000 files, Home took about a quarter of a second and Waiting about two thirds.
 
 ## Contract check
 
@@ -738,7 +750,7 @@ Run **`changehop doctor`** in the project. It changes nothing, and checks:
 - the database and `.gitignore`;
 - each agent's config, against what `changehop init` would write;
 - when each agent last called changehop's MCP server;
-- when each hook last ran, and whether it failed;
+- when each hook last ran, whether it failed, and how long it took (last time, and the slowest);
 - whether `changehop run` can start each agent.
 
 Every problem has a **Fix:** line under it. It exits with 0 when all is fine, 1 when something is broken, and 2 when something has not run yet, such as a hook in an agent you have not opened since `changehop init`.
@@ -795,16 +807,22 @@ Any other agent gets its updates at its next session or prompt, through its hook
 - **With delivery off** (`changehop delivery off`), no session gets a brief by itself. Agents can still call `get_context`.
 - **The benchmark** (`eval/continue/`) has only been run with a stand-in agent, not with the real Claude Code.
 
+**Speed:** every hook makes its agent wait. The aim is under 500 ms. With 6,000 files, on the Mac changehop was built on, the slowest one (at the end of a turn) took 445 to 490 ms, and the others under 200 ms. A slower computer or a larger project can go over it. `changehop doctor` shows your own times, and `node scripts/measure-hooks.mjs` measures them in a throwaway project.
+
+**Moving notes:** `changehop memory export` does not include changes, approvals or requirements. There is no way to merge two databases.
+
 **Windows:** not supported (see [Requirements](#requirements)).
 
 ## Security note: approval is not a security boundary
+
+[SECURITY.md](SECURITY.md) has the short list of what is protected and what is not. This section has the details of approval.
 
 Nothing reaches another agent until you approve it. changehop enforces this in three ways:
 
 - No MCP tool can approve or reject. `publish_change` refuses unknown fields, so an agent cannot set a status either.
 - `changehop approve` and `changehop reject` refuse to run without an interactive terminal (piped input, as an agent's shell tool uses, is refused). They also refuse inside Claude Code's shell (`CLAUDECODE=1`) or any shell with `CHANGEHOP_AGENT` set. `approve` also asks you to confirm.
 - The rules changehop installs tell agents never to run these commands.
-- `changehop dashboard` has the same terminal checks. It listens on 127.0.0.1 only and needs the one-time link it prints. Its forms work only from its own page (same origin, a per-session form token and the "I have read this change" box), so another website cannot approve for you.
+- `changehop dashboard` has the same terminal checks. It listens on 127.0.0.1 only and needs the one-time link it prints. Its forms work only from its own page (same origin, a per-session form token and the "I have read this change" box), so another website cannot approve for you. Its pages live under a secret address and its cookie is limited to it, so another local server you open in the same browser cannot either.
 
 **However, the agents have shell access to the same machine, so this is not a security boundary.** An agent that is trying to get around it could, for example, fake a terminal (`script`, `expect`), unset those variables, read the dashboard link from your terminal's scrollback or process memory, or edit `.changehop/changehop.db` directly (the optional approval passphrase, below, stops the last one from counting as approval). Treat approval as protection against mistakes and over-eager agents, not against a hostile one.
 
@@ -835,6 +853,7 @@ changehop never stores secrets on purpose: published changes are checked for key
 ```sh
 npm test          # builds, then runs all tests (including end-to-end over stdio)
 npm run typecheck # type-checks src and tests
+node scripts/measure-hooks.mjs   # after a build: how long each hook takes, with 6,000 files
 ```
 
 **The clean-machine check** packs changehop and installs it with one command, into an empty HOME and npm prefix. It sets up a repository, pings through the server entry in each agent's config, runs `changehop uninstall`, and lists anything left over:

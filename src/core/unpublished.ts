@@ -76,8 +76,8 @@ function hash(text: string): string {
 
 /** Read the API from the backend code in a worktree. */
 export function codeApi(worktree: string): CodeApi {
-  const backend = sourceFiles(worktree).backend;
-  const texts = backend.map((file) => ({ file, text: readFileSync(join(worktree, file), "utf8") }));
+  const found = sourceFiles(worktree);
+  const texts = found.backend.map((file) => ({ file, text: found.texts?.get(file) ?? readFileSync(join(worktree, file), "utf8") }));
   const api = readBackend(texts);
   const endpoints: Record<string, SnapEndpoint> = {};
   for (const e of api.endpoints) {

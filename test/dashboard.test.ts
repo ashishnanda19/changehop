@@ -55,11 +55,15 @@ async function setup() {
 
   const send = (method: string, path: string, opts: { headers?: Record<string, string>; body?: string } = {}): Promise<Reply> =>
     new Promise((resolve, reject) => {
-      const req = httpRequest({ host: "127.0.0.1", port: d.port, method, path, headers: { host, ...opts.headers } }, (res) => {
+      const req = httpRequest({ host: "127.0.0.1", port: d.port, method, path: path.startsWith("/assets/") || path.startsWith(d.base) ? path : d.base + path, headers: { host, ...opts.headers } }, (res) => {
         let body = "";
         res.setEncoding("utf8");
         res.on("data", (c) => (body += c));
-        res.on("end", () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body }));
+        res.on("end", () => {
+          // The pages live under a secret path (test/security.test.ts); here, plain paths are easier to read.
+          const headers = { ...res.headers, ...(res.headers.location ? { location: res.headers.location.replace(d.base, "") } : {}) };
+          resolve({ status: res.statusCode ?? 0, headers, body: body.replaceAll(d.base, "") });
+        });
       });
       req.on("error", reject);
       if (opts.body !== undefined) req.write(opts.body);
@@ -105,7 +109,7 @@ describe("changehop dashboard: who can use it", () => {
   it("listens on 127.0.0.1 only", async () => {
     const { d } = await setup();
     expect(d.server.address()).toMatchObject({ address: "127.0.0.1" });
-    expect(d.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/\?key=[A-Za-z0-9_-]{32}$/);
+    expect(d.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/d\/[A-Za-z0-9_-]{32}\/\?key=[A-Za-z0-9_-]{32}$/);
   });
 
   it("refuses every page without the session, and says how to get in", async () => {
@@ -123,7 +127,7 @@ describe("changehop dashboard: who can use it", () => {
     const { reply, cookie } = await signIn();
     expect(reply.status).toBe(303);
     expect(reply.headers.location).toBe("/");
-    expect(String(reply.headers["set-cookie"])).toMatch(/^changehop_session=[^;]+; HttpOnly; SameSite=Strict; Path=\/$/);
+    expect(String(reply.headers["set-cookie"])).toMatch(/^changehop_session=[^;]+; HttpOnly; SameSite=Strict; Path=\/d\/[A-Za-z0-9_-]{32}\/$/);
     expect((await send("GET", "/", { headers: { cookie } })).status).toBe(200);
 
     // Someone else (an agent with curl, another browser) using the same link afterwards gets nothing.
@@ -480,7 +484,7 @@ describe("changehop dashboard: the command", () => {
     init({ cwd: repo, env: {}, launch });
     let resolveLink!: (u: string) => void;
     const link = new Promise<string>((r) => (resolveLink = r));
-    const r = run([], { cwd: repo, onOut: (t) => t.match(/http:\/\/127\.0\.0\.1:\d+\/\?key=\S+/) && resolveLink(t.match(/http:\/\/127\.0\.0\.1:\d+\/\?key=\S+/)![0]) });
+    const r = run([], { cwd: repo, onOut: (t) => t.match(/http:\/\/127\.0\.0\.1:\d+\/d\/\S+\/\?key=\S+/) && resolveLink(t.match(/http:\/\/127\.0\.0\.1:\d+\/d\/\S+\/\?key=\S+/)![0]) });
     const url = new URL(await link);
     expect(r.out()).toMatch(/works once, in one browser/);
     expect(r.out()).toMatch(/Do not paste the link into an agent/);
@@ -743,7 +747,7 @@ describe("changehop dashboard: in plain language (Phase 11)", () => {
     const { get, publish, db, repo } = await withSession();
     publish();
     rejectChange(db, 1, "Not <now>");
-    addDecision(db, { decision: "Use SQLite", why: "One file" }, [repo]);
+    addDecision(db, { decision: "Use SQLite", why: "One file" }, repo);
     const all = await get("/timeline");
     expect(all.body).not.toContain("<now>");
     const seen = text(all.body);

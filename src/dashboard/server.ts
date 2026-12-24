@@ -4,7 +4,7 @@
  *
  * Who may act: the person who started it. The terminal prints a link with a
  * one-time key; the first browser to open it gets a session cookie and the
- * key is spent. Every page needs that session. Actions (approve, reject,
+ * key is spent. Every page needs that session, and is under a secret path. Actions (approve, reject,
  * link) also need the page's own origin, a per-session form token and, to
  * decide, the "I have read this change" box. So another website cannot post
  * to it, and an agent cannot drive it with plain HTTP without the key. Like
@@ -82,6 +82,8 @@ export interface Dashboard {
   /** The one-time link to print. */
   url: string;
   origin: string;
+  /** The secret path every page is under. */
+  base: string;
   port: number;
   server: Server;
   close: () => Promise<void>;
@@ -166,17 +168,26 @@ export function startDashboard(opts: DashboardOptions): Promise<Dashboard> {
   let key: string | null = token();
   let session: Session | null = null;
   let port = 0;
+  // A browser sends a cookie to every port of 127.0.0.1, so any other local
+  // server the person opens (an app an agent is building, say) would get it.
+  // The pages live under a path only this browser knows, and the cookie is
+  // limited to that path (Phase 12).
+  const base = `/d/${token()}`;
 
   const allowedHosts = () => [`127.0.0.1:${port}`, `localhost:${port}`];
   const origins = () => allowedHosts().map((h) => `http://${h}`);
 
+  /** Replies to requests under the secret path. Only they may name it. */
+  const inside = new WeakSet<ServerResponse>();
+
   function send(res: ServerResponse, status: number, body: string | Buffer, type = "text/html; charset=utf-8", extra: Record<string, string> = {}) {
     res.writeHead(status, { ...SECURITY_HEADERS, "Content-Type": type, ...extra });
-    res.end(body);
+    // Pages are written with plain paths ("/waiting"); values in them are escaped, so only real attributes match.
+    res.end(typeof body === "string" && inside.has(res) ? body.replace(/\b(href|action|src)="\/(?!assets\/)/g, `$1="${base}/`) : body);
   }
 
   function redirect(res: ServerResponse, to: string, extra: Record<string, string> = {}) {
-    res.writeHead(303, { ...SECURITY_HEADERS, Location: to, ...extra });
+    res.writeHead(303, { ...SECURITY_HEADERS, Location: base + to, ...extra });
     res.end();
   }
 
@@ -501,19 +512,25 @@ export function startDashboard(opts: DashboardOptions): Promise<Dashboard> {
       return send(res, 200, body, ASSET_TYPES[name.slice(name.lastIndexOf("."))]!, { "Cache-Control": "private, max-age=3600" });
     }
 
+    const under = url.pathname.startsWith(`${base}/`);
+    if (under) {
+      inside.add(res);
+      url.pathname = url.pathname.slice(base.length);
+    }
+
     // The one-time key: exchanged for the session cookie, then spent.
     const offered = url.searchParams.get("key");
-    if (req.method === "GET" && url.pathname === "/" && offered !== null) {
+    if (under && req.method === "GET" && url.pathname === "/" && offered !== null) {
       if (key && same(offered, key)) {
         key = null;
         session = { id: token(), csrf: token(), flash: null };
         const next = safeBack(url.searchParams.get("next"), "/");
-        return redirect(res, next, { "Set-Cookie": `${SESSION_COOKIE}=${session.id}; HttpOnly; SameSite=Strict; Path=/` });
+        return redirect(res, next, { "Set-Cookie": `${SESSION_COOKIE}=${session.id}; HttpOnly; SameSite=Strict; Path=${base}/` });
       }
       if (sessionOf(req)) return redirect(res, safeBack(url.searchParams.get("next"), "/"));
     }
 
-    const s = sessionOf(req);
+    const s = under ? sessionOf(req) : null;
     if (!s) {
       throw new HttpError(
         403,
@@ -551,8 +568,9 @@ export function startDashboard(opts: DashboardOptions): Promise<Dashboard> {
       port = typeof addr === "object" && addr ? addr.port : 0;
       const origin = `http://127.0.0.1:${port}`;
       resolve({
-        url: `${origin}/?key=${key}`,
+        url: `${origin}${base}/?key=${key}`,
         origin,
+        base,
         port,
         server,
         close: () =>

@@ -1,4 +1,5 @@
 // `changehop solo` and `changehop memory` (Phase 9).
+import { resolve } from "node:path";
 import { ADAPTERS, agentIdFor } from "../adapters/index.js";
 import { listAgents } from "../core/agents.js";
 import { briefScope } from "../core/briefscope.js";
@@ -21,6 +22,7 @@ import {
   soloEnabled,
   type Memory,
 } from "../core/memory.js";
+import { exportMemory, importMemory, planImport, readExport, writeExport } from "../core/portable.js";
 import { sizeText } from "../core/words.js";
 import { captureEnabled } from "../core/work.js";
 import { personCanSee, requirePerson, type CommandIo } from "./commands.js";
@@ -90,9 +92,13 @@ function line(db: Db, m: Memory): string {
   return `${m.id.padEnd(5)} ${m.kind.padEnd(8)} ${m.text}${m.why ? `\n      why: ${m.why}` : ""}${m.files.length ? `\n      files: ${m.files.map((f) => f.path).join(", ")}` : ""}\n      ${who}, ${localTime(m.createdAt)}${flags.length ? ` (${flags.join("; ")})` : ""}`;
 }
 
+const IMPORT_SHOWN = 30;
+const counts = (notes: number, decisions: number) =>
+  [...(notes ? [`${notes} note${notes === 1 ? "" : "s"}`] : []), ...(decisions ? [`${decisions} decision${decisions === 1 ? "" : "s"}`] : [])].join(" and ");
+
 const HIDDEN = "Its contents are shown only to the person, in a terminal: this looks like a coding agent's shell, or it has no terminal on its input.";
 
-/** `changehop memory [search <words> | show <id> | edit <id> "<text>" [--why] | keep <id> | delete <id> [--yes] | brief [--agent A] [--task T]] [--all]`. */
+/** `changehop memory [search <words> | show <id> | edit <id> "<text>" [--why] | keep <id> | delete <id> [--yes] | brief [--agent A] [--task T] | export [file] | import <file>] [--all]`. */
 export async function memory(io: CommandIo, args: string[], values: { why?: string | undefined; all?: boolean | undefined; yes?: boolean | undefined; agent?: string | undefined; task?: string | undefined }): Promise<void> {
   const [sub, ...rest] = args;
   const { db, root, worktree } = open(io);
@@ -175,8 +181,51 @@ export async function memory(io: CommandIo, args: string[], values: { why?: stri
         io.out(text ? `What ${name}'s next session here starts with (${sizeText(text.length)}):\n\n${text}\n` : `${name}'s next session here starts with no brief: changehop remembers nothing it may see yet.\n`);
         return;
       }
+      case "export": {
+        requirePerson(io, "memory export", "export what changehop remembers");
+        if (rest.length > 1) throw new BridgeError("`changehop memory export` takes one file name.", "For example: changehop memory export notes.json");
+        const file = resolve(io.cwd, rest[0] ?? "changehop-memory.json");
+        const data = exportMemory(db);
+        if (!data.notes.length && !data.decisions.length) {
+          io.out("There is nothing to export yet: no notes and no decisions.\n");
+          return;
+        }
+        writeExport(file, data);
+        io.out(
+          `Exported ${counts(data.notes.length, data.decisions.length)} to ${file}.\n` +
+            "It holds what the agents noted and the decision log. No prompts, sessions, changes or approvals are in it. Anyone with the file can read it, so commit or send it only if you mean to.\n" +
+            "On the other computer: `changehop init`, then `changehop memory import <file>`.\n",
+        );
+        return;
+      }
+      case "import": {
+        requirePerson(io, "memory import", "import notes");
+        if (rest.length !== 1) throw new BridgeError("`changehop memory import` needs one file.", "For example: changehop memory import changehop-memory.json");
+        const plan = planImport(db, worktree, readExport(resolve(io.cwd, rest[0]!)));
+        const names = (id: string) => listAgents(db).find((a) => a.id === id)?.displayName ?? id;
+        const left = [...plan.otherAgents].map(([id, n]) => `${n} from ${id}, which is not set up here`);
+        const skipped = [...(plan.known ? [`${plan.known} already here`] : []), ...left];
+        const also = skipped.length ? ` Left out: ${skipped.join("; ")}.` : "";
+        if (!plan.notes.length && !plan.decisions.length) {
+          io.out(`Nothing new to import.${also}\n`);
+          return;
+        }
+        const lines = [...plan.decisions.map((d) => `  decision (as yours): ${d.decision}`), ...plan.notes.map((n) => `  ${n.kind.padEnd(8)} ${n.text} (${names(n.agent)})`)];
+        io.out(
+          `This file would add ${counts(plan.notes.length, plan.decisions.length)}:\n${lines.slice(0, IMPORT_SHOWN).join("\n")}\n` +
+            (lines.length > IMPORT_SHOWN ? `  and ${lines.length - IMPORT_SHOWN} more, in the file\n` : "") +
+            `${also ? `${also.trim()}\n` : ""}Your agents read these at the start of their next sessions, so import only a file you trust.\n`,
+        );
+        if (!yes(await io.ask("Import them? [y/N] "))) {
+          io.out("Nothing was imported.\n");
+          return;
+        }
+        importMemory(db, worktree, plan);
+        io.out(`Imported ${counts(plan.notes.length, plan.decisions.length)}. See them with \`changehop memory\` and \`changehop decisions\`.\n`);
+        return;
+      }
       default:
-        throw new BridgeError(`Unknown \`changehop memory\` command: ${sub}.`, "Use `changehop memory`, or memory search, show, edit, keep, delete or brief.");
+        throw new BridgeError(`Unknown \`changehop memory\` command: ${sub}.`, "Use `changehop memory`, or memory search, show, edit, keep, delete, brief, export or import.");
     }
   } finally {
     db.close();

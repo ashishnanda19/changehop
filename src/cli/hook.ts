@@ -1,8 +1,10 @@
 import { adaptersFor, runningProgram } from "../adapters/index.js";
 import type { AgentAdapter } from "../adapters/types.js";
 import { now, openDatabase, type Db } from "../core/db.js";
+import { cleanDeep } from "../core/plaintext.js";
 import { BridgeError } from "../core/errors.js";
 import { resolveLocation } from "../core/location.js";
+import { askingGitOnce, once } from "../core/git.js";
 import { stopHookMessage } from "../core/stophook.js";
 import { captureEnabled, recordEdit, recordRequest } from "../core/work.js";
 import { deliveryText } from "../core/delivery.js";
@@ -20,6 +22,8 @@ interface HookOptions {
   worktree: string;
   input: string;
   env: NodeJS.ProcessEnv;
+  /** Milliseconds since the program started. Not set in tests, which run many hooks in one process. */
+  elapsed?: (() => number) | undefined;
 }
 
 function parseInput(raw: string): Record<string, unknown> {
@@ -34,7 +38,7 @@ function parseInput(raw: string): Record<string, unknown> {
   if (typeof input !== "object" || input === null || Array.isArray(input)) {
     throw new BridgeError("The hook's input is not a JSON object, so changehop did nothing.", "Run `changehop init` again to rewrite the hook, or tell the person.");
   }
-  return input as Record<string, unknown>;
+  return cleanDeep(input) as Record<string, unknown>;
 }
 
 /** The input when it can be read, to see which program runs the hook; a bad input is reported later. */
@@ -49,7 +53,7 @@ function inputOrEmpty(raw: string): Record<string, unknown> {
 const line = (reply: string | undefined) => (reply ? `${reply}\n` : "");
 
 function withDb<T>(opts: HookOptions, run: (db: Db, root: string, worktree: string) => T): T {
-  const location = resolveLocation(opts.worktree, { ...opts.env, CHANGEHOP_WORKTREE: opts.worktree });
+  const location = once("location", () => resolveLocation(opts.worktree, { ...opts.env, CHANGEHOP_WORKTREE: opts.worktree }));
   const db = openDatabase(location.dbPath);
   try {
     return run(db, location.root, location.worktree);
@@ -62,10 +66,12 @@ function withDb<T>(opts: HookOptions, run: (db: Db, root: string, worktree: stri
 function recordRun(opts: HookOptions, agentId: string, outcome: "ok" | "skipped" | "failed", note: string | null, ranIn = ""): void {
   try {
     withDb(opts, (db, _root, worktree) => {
+      const ms = opts.elapsed ? Math.round(opts.elapsed()) : null;
       db.prepare(
-        `INSERT INTO hook_runs (agent_id, surface, event, worktree, ran_in, last_at, last_outcome, last_note, runs) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
-         ON CONFLICT (agent_id, surface, event, worktree, ran_in) DO UPDATE SET last_at = excluded.last_at, last_outcome = excluded.last_outcome, last_note = excluded.last_note, runs = runs + 1`,
-      ).run(agentId, opts.surface ?? "", opts.event, worktree, ranIn, now(), outcome, note);
+        `INSERT INTO hook_runs (agent_id, surface, event, worktree, ran_in, last_at, last_outcome, last_note, runs, last_ms, max_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+         ON CONFLICT (agent_id, surface, event, worktree, ran_in) DO UPDATE SET last_at = excluded.last_at, last_outcome = excluded.last_outcome, last_note = excluded.last_note, runs = runs + 1,
+           last_ms = excluded.last_ms, max_ms = max(coalesce(max_ms, 0), coalesce(excluded.last_ms, 0))`,
+      ).run(agentId, opts.surface ?? "", opts.event, worktree, ranIn, now(), outcome, note, ms, ms);
     });
   } catch {
     // No database, or it is busy: the hook's own answer matters more.
@@ -78,6 +84,10 @@ function recordRun(opts: HookOptions, agentId: string, outcome: "ok" | "skipped"
  * as no answer: it never blocks the person's prompt or the agent.
  */
 export async function runHook(opts: HookOptions): Promise<string> {
+  return askingGitOnce(() => runHookNow(opts));
+}
+
+async function runHookNow(opts: HookOptions): Promise<string> {
   const [adapter] = adaptersFor([opts.agent]) as [AgentAdapter];
   // Some agent programs also run other agents' hook files, for compatibility.
   // A hook in a program it was not written for does nothing: it would answer

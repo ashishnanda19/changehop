@@ -1,7 +1,8 @@
+import { spawnSync } from "node:child_process";
 import { existsSync, realpathSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { BridgeError } from "./errors.js";
-import { assertGitAvailable, tryGit } from "./git.js";
+import { assertGitAvailable, hasOwnGitFolder, tryGit } from "./git.js";
 
 /**
  * Where changehop lives for one agent:
@@ -57,15 +58,38 @@ export function dataDirOf(root: string): { dir: string; dbPath: string; legacy: 
   return { dir, dbPath: join(dir, DB_FILE), legacy: false };
 }
 
+/**
+ * The database holds the commands `changehop verify` runs, approvals and the
+ * mode, so it must be this person's own. One that git tracks came with the
+ * repository, or would travel with it: refuse it. `icase`, because on a Mac
+ * `.Changehop` is the same folder.
+ */
+export function refuseTrackedData(root: string): void {
+  const tracked = tryGit(root, ["ls-files", "--", `:(icase)${CHANGEHOP_DIR}`, `:(icase)${LEGACY_DIR}`])?.split("\n")[0];
+  if (!tracked) return;
+  const folder = tracked.split("/")[0]!;
+  throw new BridgeError(
+    `${join(root, tracked)} is tracked by git, so it came with the repository or would be shared with it. changehop's data holds commands it runs and what you approved, so it only uses a database that never left this computer.`,
+    `If you did not make it, delete the ${folder} folder. If it is yours, run \`git rm -r --cached ${folder}\` and commit that. Then run \`changehop init\`.`,
+  );
+}
+
 function real(path: string): string {
   return realpathSync(path);
 }
 
 /** Top level of the checkout that contains `dir`. */
 export function findWorktree(dir: string): string {
-  assertGitAvailable();
   const top = tryGit(dir, ["rev-parse", "--show-toplevel"]);
   if (!top) {
+    assertGitAvailable();
+    const why = spawnSync("git", ["rev-parse", "--show-toplevel"], { cwd: dir, encoding: "utf8" }).stderr ?? "";
+    if (/dubious ownership/.test(why)) {
+      throw new BridgeError(
+        `git refuses to work in ${dir}, because another user owns it.`,
+        `If you trust this folder, run \`git config --global --add safe.directory "${dir}"\` (git's own setting for this), or make the folder yours. Then run the command again.`,
+      );
+    }
     throw new BridgeError(
       `${dir} is not inside a git repository.`,
       "Run changehop from inside your project's git repository, or run `git init` there first.",
@@ -80,6 +104,7 @@ export function findWorktree(dir: string): string {
  * original checkout, so all worktrees share one database.
  */
 export function findMainRoot(worktree: string): string {
+  if (hasOwnGitFolder(worktree)) return worktree;
   const list = tryGit(worktree, ["worktree", "list", "--porcelain"]);
   const lines = list?.split("\n") ?? [];
   const first = lines[0];
@@ -122,6 +147,7 @@ export function resolveLocation(cwd: string, env: LocationEnv = process.env, hin
       ? findWorktree(hinted)
       : findWorktree(cwd);
   const root = env.CHANGEHOP_ROOT ? requireDir(env.CHANGEHOP_ROOT, "CHANGEHOP_ROOT") : findMainRoot(worktree);
+  refuseTrackedData(root);
   const data = dataDirOf(root);
   return { worktree, root, bridgeDir: data.dir, dbPath: data.dbPath };
 }

@@ -4,7 +4,8 @@
  * run its bin, hooks that run `changehop.js hook` or `bridge.js hook`, its marked
  * sections and its own rule files. Everything else in those files is kept.
  */
-import { existsSync, readdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmdirSync, rmSync } from "node:fs";
+import { targetInProject, writeText } from "./write.js";
 import { dirname, join, sep } from "node:path";
 import { isBridgeHook } from "./hooks.js";
 import { isBridgeEntry } from "./json-config.js";
@@ -90,10 +91,11 @@ function removeFromJson(file: string): FileChange {
   const s = scrub(parsed);
   if (s !== null && !s.changed) return { path: file, action: "unchanged" };
   if (s === null || emptyConfig(s.value)) {
+    targetInProject(file);
     rmSync(file);
     return { path: file, action: "removed" };
   }
-  writeFileSync(file, JSON.stringify(s.value, null, 2) + "\n");
+  writeText(file, JSON.stringify(s.value, null, 2) + "\n");
   return { path: file, action: "updated" };
 }
 

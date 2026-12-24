@@ -1,3 +1,4 @@
+import { targetInProject } from "../adapters/write.js";
 import { isDataPath } from "./location.js";
 /**
  * Skill suggestions. changehop reads Agent Skills (folders with a SKILL.md)
@@ -1032,6 +1033,7 @@ export function install(db: Db, plan: InstallPlan): string[] {
     for (const f of plan.skill.files) {
       const to = join(plan.worktree, t.folder, ...f.path.split("/"));
       if (!isInside(plan.worktree, to)) throw new BridgeError(`Refusing to write outside the repository: ${to}.`, "Report this skill to its source; nothing was installed beyond this point.");
+      targetInProject(to); // also through links
       mkdirSync(join(to, ".."), { recursive: true });
       writeFileSync(to, readFileSync(join(plan.skill.dir, ...f.path.split("/"))), { mode: f.executable ? 0o755 : 0o644, flag: "wx" });
       written.push(relative(plan.worktree, to).split(sep).join("/"));

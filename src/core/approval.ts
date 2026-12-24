@@ -81,7 +81,9 @@ function writeKeyFile(keys: Record<string, ApprovalKey>): void {
 }
 
 function dbName(db: Db): string {
-  return db.location() ?? ":memory:";
+  // Not db.location(): Node 22.13 to 22.15, which changehop supports, do not have it.
+  const main = (db.prepare("PRAGMA database_list").all() as Array<{ name: string; file: string }>).find((d) => d.name === "main");
+  return main?.file || ":memory:";
 }
 
 function keyInDb(db: Db): ApprovalKey | null {

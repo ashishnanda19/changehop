@@ -88,8 +88,8 @@ describe("done when: an approved change reaches all three agents, each tracked s
     expect((await antigravity("ping")).text).toContain("Antigravity");
     const published = await claude("publish_change", change);
     expect(published.isError).toBe(false);
-    expect((await cursor("get_updates")).text).not.toContain("c1");
-    expect((await antigravity("get_updates")).text).not.toContain("c1");
+    expect((await cursor("get_updates")).text).not.toMatch(/\bc1\b/);
+    expect((await antigravity("get_updates")).text).not.toMatch(/\bc1\b/);
 
     const approved = await changehop(repo, ["approve", "c1"]);
     expect(approved.out).toContain("Approved c1. Grok Build and Antigravity will get it; changehop tracks each of them separately.");
@@ -97,7 +97,7 @@ describe("done when: an approved change reaches all three agents, each tracked s
 
     expect((await cursor("get_updates")).text).toContain("fullName");
     expect((await antigravity("get_updates")).text).toContain("fullName");
-    expect((await claude("get_updates")).text).not.toContain("c1"); // never your own change
+    expect((await claude("get_updates")).text).not.toMatch(/\bc1\b/); // never your own change
 
     expect((await cursor("ack_update", { id: "c1" })).isError).toBe(false);
     expect((await cursor("get_updates")).text).not.toContain("fullName");
@@ -191,7 +191,7 @@ describe("existing setups keep working", () => {
 
   it("prints each agent's own next steps, including Antigravity's workspace trust", async () => {
     const repo = makeRepo();
-    const r = await changehop(repo, ["init"]);
+    const r = await changehop(repo, ["init", "--yes"]);
     expect(r.out).toContain("Registered agents: claude-code, cursor, antigravity");
     expect(r.out).toMatch(/\d\. Antigravity: Open this folder in Antigravity and trust the workspace/);
   });

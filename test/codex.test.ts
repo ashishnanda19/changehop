@@ -50,7 +50,7 @@ async function changehop(repo: string, args: string[]) {
 describe("Codex adapter", () => {
   it("is opt-in and untested: a plain init leaves it out, the help and the init output say so", async () => {
     const repo = makeRepo();
-    await changehop(repo, ["init"]);
+    await changehop(repo, ["init", "--yes"]);
     expect(existsSync(join(repo, ".codex"))).toBe(false);
     expect(existsSync(join(repo, "AGENTS.md"))).toBe(false);
     expect((await changehop(repo, ["help"])).out).toContain("codex (untested) only when listed");

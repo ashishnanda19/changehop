@@ -7,7 +7,7 @@ import { isDataPath } from "./location.js";
 import { createHash } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { tryGit } from "./git.js";
+import { listFiles } from "./git.js";
 import { CODE_FILE } from "./routes.js";
 
 const EXTENSIONS: Record<string, string> = {
@@ -75,6 +75,14 @@ export function looksLikeApiFile(file: string, text: string): boolean {
   return API_DIRS.test(file) || ROUTE_PATTERNS.some((re) => re.test(text));
 }
 
+function filesOf(worktree: string): string[] {
+  try {
+    return listFiles(worktree);
+  } catch {
+    return []; // not a repository, or git failed: nothing to compare
+  }
+}
+
 const MAX_FILES = 3000;
 const MAX_BYTES = 1_000_000;
 
@@ -83,9 +91,8 @@ const MAX_BYTES = 1_000_000;
  * (tests left out): tracked and untracked, ignored files left out.
  */
 export function otherCodeHashes(worktree: string): Record<string, string> {
-  const listed = tryGit(worktree, ["ls-files", "--cached", "--others", "--exclude-standard"]) ?? "";
   const out: Record<string, string> = {};
-  const files = listed.split("\n").filter((f) => f && unreadableCode(f) && !isTestFile(f) && !isDataPath(f)).slice(0, MAX_FILES);
+  const files = filesOf(worktree).filter((f) => unreadableCode(f) && !isTestFile(f) && !isDataPath(f)).slice(0, MAX_FILES);
   for (const file of files) {
     try {
       const path = join(worktree, file);
@@ -101,8 +108,7 @@ export function otherCodeHashes(worktree: string): Record<string, string> {
 
 /** Code files in languages changehop cannot read, tracked or not, tests left out. */
 export function unreadCodeFiles(worktree: string): string[] {
-  const listed = tryGit(worktree, ["ls-files", "--cached", "--others", "--exclude-standard"]) ?? "";
-  return listed.split("\n").filter((f) => f && unreadableCode(f) && !isTestFile(f) && !isDataPath(f)).sort();
+  return filesOf(worktree).filter((f) => unreadableCode(f) && !isTestFile(f) && !isDataPath(f)).sort();
 }
 
 /** "Python" or "Python and Go": the languages of these files. */

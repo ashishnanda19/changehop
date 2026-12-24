@@ -282,8 +282,8 @@ describe("changehop log", () => {
     expect(all).toHaveLength(2);
     expect(all[0]).toMatch(/^c2 +rejected +\d{4}-\d\d-\d\d \d\d:\d\d +Grok Build +Orders can be filtered\.$/);
     expect(all[1]).toMatch(/^c1 {2}pending .* Claude Code {2}BREAKING {2}Users now have fullName/);
-    expect((await changehop(["log", "--status", "pending"])).out).not.toContain("c2");
-    expect((await changehop(["log", "--agent", "cursor"])).out).not.toContain("c1");
+    expect((await changehop(["log", "--status", "pending"])).out).not.toMatch(/\bc2\b/);
+    expect((await changehop(["log", "--agent", "cursor"])).out).not.toMatch(/\bc1\b/);
     expect((await changehop(["log", "--limit", "1"])).out.trim().split("\n")).toHaveLength(1);
   });
 

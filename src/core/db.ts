@@ -1,5 +1,5 @@
-import { existsSync, mkdirSync } from "node:fs";
-import { dirname } from "node:path";
+import { chmodSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { BridgeError } from "./errors.js";
 import { routeKey } from "./routes.js";
@@ -460,6 +460,12 @@ export const MIGRATIONS: readonly string[] = [
      chars    INTEGER NOT NULL
    ) STRICT;
    CREATE INDEX briefs_by_agent ON briefs (agent_id, worktree, at);`,
+  // 23: product quality (Phase 12). How long each hook took, for `changehop
+  // doctor`; and the changehop process a run belongs to, so a run whose
+  // changehop was killed does not look as if it were still going.
+  `ALTER TABLE hook_runs ADD COLUMN last_ms INTEGER;
+   ALTER TABLE hook_runs ADD COLUMN max_ms INTEGER;
+   ALTER TABLE agent_runs ADD COLUMN owner_pid INTEGER;`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
@@ -482,24 +488,82 @@ export function openDatabase(dbPath: string, options: OpenOptions = {}): Db {
     }
     mkdirSync(dirname(dbPath), { recursive: true });
   }
+  // Private to this person: it holds what they asked their agents.
+  if (options.create) chmodSync(dirname(dbPath), 0o700);
 
-  let db: Db;
+  let db: Db | undefined;
   try {
     db = new DatabaseSync(dbPath);
+    prepare(db, dbPath);
+    return db;
   } catch (err) {
-    throw new BridgeError(
-      `Could not open the changehop database at ${dbPath}: ${(err as Error).message}`,
-      "Check that the file is readable and writable. If it is damaged, move it aside and run `changehop init` again.",
+    db?.close();
+    throw err instanceof BridgeError ? err : openProblem(err, dbPath);
+  }
+}
+
+/** Why the database did not open, and what the person can do. changehop never deletes or replaces a damaged one. */
+function openProblem(err: unknown, dbPath: string): unknown {
+  const code = ((err as { errcode?: number }).errcode ?? 0) & 0xff;
+  if (code === 11 || code === 26) {
+    const backup = backupsOf(dbPath)[0];
+    return new BridgeError(
+      `The changehop database at ${dbPath} is damaged (${(err as Error).message}).`,
+      `Close your agents and move ${dbPath} aside (with ${basename(dbPath)}-wal and -shm, if they are there). ` +
+        (backup ? `Then copy ${join(dirname(dbPath), backup)}, the backup from before the last upgrade, to ${dbPath}, or run \`changehop init\` to start empty.` : "Then run `changehop init`, which starts an empty one."),
     );
   }
+  if (code === 14) return new BridgeError(`Could not open the changehop database at ${dbPath}: ${(err as Error).message}`, `Check that the file and its folder are yours to read and write (\`ls -la "${dirname(dbPath)}"\`), then try again.`);
+  return err;
+}
 
+const BACKUP = /^backup-schema-(\d+)\.db$/;
+
+/** Backups made before upgrades, newest schema first. */
+function backupsOf(dbPath: string): string[] {
+  try {
+    return readdirSync(dirname(dbPath)).filter((f) => BACKUP.test(f)).sort((a, b) => Number(b.match(BACKUP)![1]) - Number(a.match(BACKUP)![1]));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Copy the database before an upgrade changes it. Another process may be
+ * upgrading at the same moment, so the copy is kept only if it really is
+ * from before.
+ */
+function backUp(db: Db, dbPath: string, version: number): void {
+  const temp = join(dirname(dbPath), `backup-${process.pid}.tmp`);
+  try {
+    rmSync(temp, { force: true });
+    db.prepare("VACUUM INTO ?").run(temp);
+    const copy = new DatabaseSync(temp);
+    const from = userVersion(copy);
+    copy.close();
+    if (from !== version) return;
+    renameSync(temp, join(dirname(dbPath), `backup-schema-${version}.db`));
+  } catch (err) {
+    if (((err as { errcode?: number }).errcode ?? 0) % 256 === 5) throw err; // busy: say so
+    throw new BridgeError(
+      `changehop needs to upgrade its database, but could not back it up first (${(err as Error).message}). Nothing was changed.`,
+      `Check that ${dirname(dbPath)} has free disk space and is yours to write, then try again.`,
+    );
+  } finally {
+    rmSync(temp, { force: true });
+  }
+}
+
+function prepare(db: Db, dbPath: string): void {
   // Wait for other processes instead of failing at once, then use WAL so
   // readers never block the writer. Two agents plus the CLI share this file.
   db.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS};`);
   db.exec("PRAGMA journal_mode = WAL;");
   db.exec("PRAGMA foreign_keys = ON;");
+  const from = userVersion(db);
+  if (from > 0 && from < SCHEMA_VERSION) backUp(db, dbPath, from);
   migrate(db, dbPath);
-  return db;
+  if (from > 0 && from < SCHEMA_VERSION) for (const old of backupsOf(dbPath).slice(1)) rmSync(join(dirname(dbPath), old), { force: true });
 }
 
 function userVersion(db: Db): number {

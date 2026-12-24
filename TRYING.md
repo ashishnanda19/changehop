@@ -13,15 +13,15 @@ Everything stays on your machine. There are no accounts, no telemetry and no net
 - **You need:**
   - macOS or Linux, with git;
   - Node 22.13 or later;
-  - at least two of Claude Code, Grok Build (formerly Cursor) and Antigravity, used on the same repo.
+  - Claude Code, Grok Build (formerly Cursor) or Antigravity; best with at least two on the same repo.
 - **It helps most** when one agent works on code that another agent calls, such as a backend and its frontend.
-- **It does little** if you only ever use one agent at a time.
+- **If you use one agent at a time,** it helps when you start a new session or switch agents: the next one starts from where the last stopped (`changehop solo on`). The review of API changes matters less then.
 
 ## Setup (about 15 minutes)
 
 1. **Install:** `npm install -g changehop` (one command; see the README's "Install").
 2. **Optional warm-up:** run `npm run demo -- ~/changehop-demo` and do the README's "Ping" steps there. This shows each agent connecting before you touch your own repo.
-3. **Your project:** in your project, run `changehop init`. It adds a `.changehop/` folder (gitignored), a `changehop` entry in each agent's MCP config, and a short rules section for each agent. It leaves your own text and other MCP servers alone.
+3. **Your project:** in your project, run `changehop init` and answer its few questions (or follow the [quickstart](docs/QUICKSTART.md)). It adds a `.changehop/` folder (gitignored), a `changehop` entry in each agent's MCP config, and a short rules section for each agent. It leaves your own text and other MCP servers alone.
 4. **Connect:** restart or reload each agent and ask it to "call the changehop ping tool". Each should answer "pong" and name itself. If one doesn't, the reply says what to fix.
 
 ## During the week

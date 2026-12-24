@@ -12,6 +12,7 @@ export const claudeCode: AgentAdapter = {
   id: "claude-code",
   displayName: "Claude Code",
   order: 10,
+  detect: { programs: ["claude"], folders: [".claude"] },
   install({ worktree, launch }) {
     return [
       // Project scope: .mcp.json at the project root, {"mcpServers": {name: {type, command, args, env}}}.

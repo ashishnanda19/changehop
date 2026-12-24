@@ -63,7 +63,7 @@ async function dashboardFor(db: Db, repo: string) {
   const host = `127.0.0.1:${d.port}`;
   const send = (path: string, cookie = ""): Promise<{ headers: Record<string, unknown>; body: string }> =>
     new Promise((resolve, reject) => {
-      const req = httpRequest({ host: "127.0.0.1", port: d.port, path, headers: { host, ...(cookie ? { cookie } : {}) } }, (res) => {
+      const req = httpRequest({ host: "127.0.0.1", port: d.port, path: path.startsWith(d.base) ? path : d.base + path, headers: { host, ...(cookie ? { cookie } : {}) } }, (res) => {
         let body = "";
         res.setEncoding("utf8");
         res.on("data", (c) => (body += c));

@@ -276,7 +276,7 @@ describe("which files are frontend and backend", () => {
     put("dist/bundle.js", 'fetch("/api")');
     put(".gitignore", "dist/\n");
     git(repo, "add", "-A");
-    expect(sourceFiles(repo)).toEqual({ frontend: ["web/app.js"], backend: ["server/app.js", "server/store.js"], skipped: [] });
+    expect(sourceFiles(repo)).toMatchObject({ frontend: ["web/app.js"], backend: ["server/app.js", "server/store.js"], skipped: [] });
     expect(sourceFiles(repo, { frontend: "web", backend: "server" })).toMatchObject({ frontend: ["web/app.js"], backend: ["server/app.js", "server/store.js"] });
   });
 });

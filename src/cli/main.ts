@@ -1,3 +1,4 @@
+import { cleanForTerminal } from "../core/plaintext.js";
 import { relative } from "node:path";
 import { withLegacyEnv } from "../core/location.js";
 import { createInterface } from "node:readline/promises";
@@ -68,6 +69,9 @@ Review changes (you, not your agents):
                            Search, correct, confirm or delete a note
   memory brief [--agent A] [--task "..."]
                            Exactly what an agent's next session here starts with
+  memory export [file] | import <file>
+                           Keep a copy of the notes and decisions, or bring them to another
+                           computer. Import shows what it would add, then asks
   solo [on | off]          One agent at a time: every new session of any agent starts from
                            where the last one left off, with nothing to approve (asks first)
   delivery [on | off]      Hand approved updates to each agent through its hooks when a
@@ -88,9 +92,10 @@ Skills (Agent Skills from sources you approve):
   skills fetch             Download your git sources (with git only; nothing in them is run)
 
 Set up:
-  init [--agents a,b]      Set changehop up in this git repository for every supported agent
-                           (${agentList()}), or only those listed.
-                           Safe to run again
+  init                     Set changehop up in this git repository. The first time it asks a few
+                           short questions. Safe to run again: it then only refreshes the files
+  init --agents a,b        Without questions, for these agents: ${agentList()}
+  init --yes | --guided    Without questions, for every supported agent | ask the questions again
   connect <id> [--name "Name"] [--no-rules]
                            Set up any other MCP agent: registers it, writes changehop's rules
                            to AGENTS.md and prints the MCP server entry to paste into it
@@ -124,6 +129,8 @@ export interface Io {
   untilStopped?: () => Promise<void>;
   /** All of stdin, for hooks. */
   readInput?: () => Promise<string>;
+  /** Milliseconds since the program started, to time hooks. */
+  elapsed?: () => number;
 }
 
 async function readStdin(): Promise<string> {
@@ -180,6 +187,7 @@ const defaultIo: Io = {
   ask: askOnTerminal,
   askSecret: askSecretOnTerminal,
   readInput: readStdin,
+  elapsed: () => performance.now(),
   color: Boolean(process.stdout.isTTY) && !process.env.NO_COLOR,
 };
 
@@ -279,7 +287,7 @@ function noArgs(command: string, rest: string[]): void {
 
 /** Run one CLI command and return the process exit code. */
 export async function main(argv: string[], partial: Io = defaultIo): Promise<number> {
-  const io: Required<Omit<Io, "untilStopped">> = {
+  const io: Required<Omit<Io, "untilStopped" | "elapsed">> = {
     env: process.env,
     interactive: false,
     ask: async () => "",
@@ -289,6 +297,12 @@ export async function main(argv: string[], partial: Io = defaultIo): Promise<num
     ...partial,
     terminalInput: partial.terminalInput ?? partial.interactive ?? false,
   };
+  // Agents wrote some of what is printed: no control codes but changehop's own colours (core/plaintext.ts).
+  const { out, err, ask, askSecret } = io;
+  io.out = (t) => out(cleanForTerminal(t));
+  io.err = (t) => err(cleanForTerminal(t));
+  io.ask = (q) => ask(cleanForTerminal(q));
+  io.askSecret = (q) => askSecret(cleanForTerminal(q));
   // Old agent configs (from bridge, before the rename) pass BRIDGE_* variables.
   if (partial.env) io.env = withLegacyEnv({ ...partial.env });
   else withLegacyEnv(process.env);
@@ -317,10 +331,15 @@ export async function main(argv: string[], partial: Io = defaultIo): Promise<num
         io.out(`${CHANGEHOP_VERSION}\n`);
         return 0;
       case "init": {
-        const { positionals, values } = parse(rest, { agents: { type: "string" } });
+        const { positionals, values } = parse(rest, { agents: { type: "string" }, yes: { type: "boolean" }, guided: { type: "boolean" } });
         noArgs("init", positionals);
         const adapters = values.agents === undefined ? undefined : adaptersFor(values.agents.split(",").map((x) => x.trim()).filter(Boolean));
         if (adapters?.length === 0) throw new BridgeError("`--agents` needs at least one agent id.", `For example: changehop init --agents ${ADAPTERS.map((a) => a.id).join(",")}`);
+        const { guidedInit, wantsGuide } = await import("./setup.js");
+        if (!adapters && wantsGuide(cmdIo, values)) {
+          await guidedInit(cmdIo);
+          return 0;
+        }
         io.out(formatInit(init({ cwd: io.cwd, env: io.env, ...(adapters ? { adapters } : {}) })));
         return 0;
       }
@@ -448,7 +467,7 @@ export async function main(argv: string[], partial: Io = defaultIo): Promise<num
           throw new BridgeError("Usage: changehop hook stop|prompt|edit|deliver|checkpoint|guard --agent <id> [--surface <program>] --worktree <dir>.", "Agents run this from the hooks changehop installs; run `changehop init` again to rewrite them.");
         }
         const { runHook } = await import("./hook.js");
-        io.out(await runHook({ event, agent: values.agent, surface: values.surface, worktree: values.worktree, input: await io.readInput(), env: io.env }));
+        io.out(await runHook({ event, agent: values.agent, surface: values.surface, worktree: values.worktree, input: await io.readInput(), env: io.env, elapsed: partial.elapsed }));
         return 0;
       }
       case "capture": {

@@ -41,6 +41,7 @@ export const codex: AgentAdapter = {
   id: "codex",
   displayName: "Codex",
   order: 40,
+  detect: { programs: ["codex"], folders: [".codex"] },
   untested: true,
   optIn: true,
   install(ctx) {

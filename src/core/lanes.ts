@@ -49,6 +49,9 @@ function normalize(folder: string): string | null {
   return f;
 }
 
+/** A folder as lanes use it, or null when it is not one inside the repository. */
+export const laneFolder = normalize;
+
 export function loadLanes(root: string, agentIds: string[]): LoadedLanes {
   const path = join(root, LANES_FILE);
   if (!existsSync(path)) return { config: null, error: null };

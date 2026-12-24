@@ -1,3 +1,5 @@
+import { cleanText } from "../core/plaintext.js";
+
 /** A tiny escaping template: values are escaped unless they are already Html. */
 const RAW = Symbol("html");
 
@@ -10,7 +12,7 @@ export function raw(s: string): Html {
 }
 
 export function esc(s: string): string {
-  return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+  return cleanText(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 }
 
 function isHtml(v: unknown): v is Html {

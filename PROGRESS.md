@@ -289,6 +289,63 @@ Antigravity is the third agent. Its adapter writes `.agents/mcp_config.json` and
 | 9 | Never start from zero: turns saved by hooks, agents' notes, solo mode, a short brief, memory you control, the continue benchmark | **Built; waiting for your check in the real apps, and your benchmark run** |
 | 10 | Agents working together: changes sent only to agents they affect, contradictions as questions, one warning per shared file, `changehop status` | **Built; waiting for your check in the real apps** |
 | 11 | Plain-language visibility: what needs you, what happened since you last looked, each session in the same rows, a searchable timeline, brief sizes | **Built; waiting for your check in the real apps** |
+| 12 | Product quality: guided setup, errors with a next step, faster hooks, crash and upgrade safety, export and import, a security review, pages for new users | **Built; waiting for someone new to follow the quickstart** |
+
+## Phase 12: Product quality (2026-12-24)
+
+**Done when:** a developer who has never seen it follows the quickstart without my help. **Not proven yet:** nobody new has tried it.
+
+**Built** (DECISIONS #138; SPEC "Phase 12" and "as built"):
+- **Guided setup:** the first `changehop init` asks a few plain questions, suggests the agents it finds, and writes the folders file for you.
+- **Errors:** permissions, full or read-only disk, a busy or damaged database, a missing git and a folder another user owns now each say what to do. A test finds errors thrown without a next step.
+- **Hook speed,** 6,000 files, on this Mac: the end-of-turn hook went from 750-820 ms to 445-490 ms, with one run of 766 ms among 20; the others take under 200 ms. In a small project it went from 400-470 ms to about 250 ms. `changehop doctor` shows each hook's times.
+- **Dashboard speed,** 6,000 files: Home went from 1.8 s to about 0.25 s, Waiting from 5.1 s to about 0.65 s.
+- **Reliability:** a backup before each database upgrade; config files are never left half written; a run whose changehop was killed no longer shows as running for ever.
+- **`changehop memory export` and `import`.**
+- **Security:** six holes found and closed. The worst: a database committed inside a cloned repository could bring its own commands, which `changehop verify` then ran. The others: links out of the project, terminal control codes in the approval prompt, the dashboard's cookie reaching other local servers, a data folder other users could read, and file names with accents being skipped.
+- **Pages:** `docs/QUICKSTART.md`, `docs/TROUBLESHOOTING.md`, `docs/PRIVACY.md`, `SECURITY.md`.
+
+**Tests:** 663 (63 files), all passing on 2026-12-24 on macOS, and on Linux with Node 22.13. The full type check (`npm run typecheck`) passes. It found one mistake in a Phase 11 test, which I had missed because I ran a check that leaves the tests out. New: `test/security.test.ts`, `test/reliability.test.ts`, `test/setup-guide.test.ts`, `test/backend-fast.test.ts`, `test/docs.test.ts`.
+
+**Checked by hand:**
+- a database made by the published 0.1.1 upgrades, and its approved change still reaches the other agent;
+- the dashboard under its new address, in Chrome;
+- install, setup, ping through every agent's config, the quickstart's commands and `uninstall` on Linux (Docker, Node 22.13 and 22.24): nothing is left behind;
+- install, setup and ping on macOS.
+
+**Not checked:**
+- **`changehop uninstall` as a real command on macOS.** It refuses to run in an agent's shell, as it should, so I could not run it. The removal code is covered by tests on macOS. Step 6 below checks it.
+- the quickstart with a new person, and any of this in the real agent apps;
+- hook speed on a slower computer. Up to 490 ms leaves little room under 500.
+
+**Before anyone else can use it:** npm still has 0.1.1, without Phases 8 to 12. The quickstart is true only after you publish a new version.
+
+### How to try Phase 12
+1. **Install this copy the way a user would:**
+
+   ```sh
+   cd ~/Desktop/Bridge && npm pack && npm install -g ./changehop-0.1.1.tgz
+   ```
+
+   If you made an alias for an earlier phase, run `unalias changehop` first.
+2. **Follow `docs/QUICKSTART.md` from step 2,** in a project that has never had changehop. Time it.
+
+   **Expect:** it suggests the agents you have, asks at most a few questions, and ends with one step per agent.
+3. **Check the hooks:** after one small task in each agent, run `changehop doctor`.
+
+   **Expect:** each hook shows "took … ms". Tell me any that is over 500.
+4. **Move notes:** `changehop memory export /tmp/notes.json`, open the file, then in another project `changehop memory import /tmp/notes.json`.
+
+   **Expect:** it lists what it would add, and asks.
+5. **The dashboard:** `changehop dashboard`. The address now has a long secret part. Approve something in it.
+6. **Clean removal on macOS,** in your own terminal. It uses only a temporary folder, not your real setup:
+
+   ```sh
+   cd ~/Desktop/Bridge && scripts/clean-machine.sh "$PWD/changehop-0.1.1.tgz" "$PWD/scripts/ping-configs.mjs" "$(mktemp -d)/w"
+   ```
+
+   **Expect:** four times "pong", and under "left over" only empty brackets.
+7. **The real test:** give someone who has never seen changehop the link to the quickstart, and do not help. Write down where they stop.
 
 ## Phase 11: Plain-language visibility (2026-12-24)
 

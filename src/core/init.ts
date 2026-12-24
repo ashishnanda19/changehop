@@ -1,4 +1,5 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { dryRun, writeText } from "../adapters/write.js";
 import { captureEnabled } from "./work.js";
 import { deliveryEnabled } from "./delivery.js";
 import { basename, join } from "node:path";
@@ -9,7 +10,7 @@ import { BridgeError } from "./errors.js";
 import { GUIDANCE_BODY, GUIDANCE_TITLE } from "./guidance.js";
 import { listAgents, registerAgent } from "./agents.js";
 import { openDatabase } from "./db.js";
-import { CHANGEHOP_DIR, dataDirOf, findMainRoot, findWorktree, type LocationEnv } from "./location.js";
+import { CHANGEHOP_DIR, dataDirOf, findMainRoot, findWorktree, refuseTrackedData, type LocationEnv } from "./location.js";
 import { defaultLaunch, type LaunchCommand } from "./self.js";
 import { hasFullSnapshot, takeSnapshot } from "./unpublished.js";
 import { rememberProject } from "./install.js";
@@ -19,6 +20,8 @@ export interface InitOptions {
   env?: LocationEnv;
   launch?: LaunchCommand;
   adapters?: readonly AgentAdapter[];
+  /** These are the agents the person chose: a later plain init refreshes only them. */
+  chosen?: boolean;
   /** Add the folder to the list `changehop uninstall` works through (default true; runs' worktrees are not). */
   remember?: boolean;
 }
@@ -39,7 +42,7 @@ export function ensureGitignored(root: string, dirName: string = CHANGEHOP_DIR):
   const CHANGEHOP_DIR_NAME = dirName;
   const file = join(root, ".gitignore");
   if (!existsSync(file)) {
-    writeFileSync(file, `# changehop (local agent updates database)\n${IGNORE_LINE}\n`);
+    writeText(file, `# changehop (local agent updates database)\n${IGNORE_LINE}\n`);
     return { path: file, action: "created" };
   }
   const text = readFileSync(file, "utf8");
@@ -49,7 +52,7 @@ export function ensureGitignored(root: string, dirName: string = CHANGEHOP_DIR):
     .some((l) => l === IGNORE_LINE || l === CHANGEHOP_DIR_NAME || l === `/${CHANGEHOP_DIR_NAME}` || l === `/${IGNORE_LINE}`);
   if (already) return { path: file, action: "unchanged" };
   const sep = text === "" || text.endsWith("\n") ? "" : "\n";
-  writeFileSync(file, `${text}${sep}\n# changehop (local agent updates database)\n${IGNORE_LINE}\n`);
+  writeText(file, `${text}${sep}\n# changehop (local agent updates database)\n${IGNORE_LINE}\n`);
   return { path: file, action: "updated" };
 }
 
@@ -63,9 +66,17 @@ export function init(options: InitOptions): InitResult {
 
   const worktree = findWorktree(options.cwd);
   const root = env.CHANGEHOP_ROOT ? env.CHANGEHOP_ROOT : findMainRoot(worktree);
+  refuseTrackedData(root);
   // A project bridge set up keeps its data in .bridge (see location.ts).
   const data = dataDirOf(root);
   const dbPath = data.dbPath;
+
+  // Every file is tried first without writing: a link out of the project or a
+  // broken config stops the setup before it has changed anything.
+  dryRun(() => {
+    ensureGitignored(root, basename(data.dir));
+    for (const adapter of options.adapters ?? ADAPTERS.filter((a) => !a.optIn)) agentSteps(adapter, { worktree, launch }, { capture: true, deliver: true });
+  });
 
   // Ignore the folder before creating it, so it never shows up in git status.
   const gitignore = ensureGitignored(root, basename(data.dir));
@@ -78,7 +89,9 @@ export function init(options: InitOptions): InitResult {
   try {
     // Opt-in agents are set up once listed, and refreshed after that.
     const registered = new Set(listAgents(db).map((a) => a.id));
-    adapters = options.adapters ?? ADAPTERS.filter((a) => !a.optIn || registered.has(a.id));
+    const chosen = db.prepare("SELECT 1 FROM settings WHERE key = 'agents_chosen'").get() !== undefined;
+    adapters = options.adapters ?? ADAPTERS.filter((a) => (!a.optIn && !chosen) || registered.has(a.id));
+    if (options.chosen) db.prepare("INSERT INTO settings (key, value) VALUES ('agents_chosen', 'yes') ON CONFLICT (key) DO NOTHING").run();
     for (const adapter of adapters) registerAgent(db, adapter.id, adapter.displayName);
     // The API as the code has it now, to find changes nobody publishes later.
     // Only once per branch: running init again must not hide those changes.

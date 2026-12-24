@@ -35,6 +35,12 @@ export interface AgentAdapter {
   instructions?: readonly string[];
   /** Where it comes in lists and examples: lower first. Without it, after those that have one. */
   order?: number;
+  /**
+   * Signs that this agent is on the computer, for the guided setup's
+   * suggestion: programs on PATH, and folders in the home folder. Only
+   * whether they exist is checked; nothing in them is read.
+   */
+  detect?: { programs: string[]; folders: string[] };
   /** Nobody has tried it with the real agent yet. `changehop init` and the help say so. */
   untested?: true;
   /** A plain `changehop init` leaves it out until it is listed in `--agents` once; after that it is refreshed like the others. */

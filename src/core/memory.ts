@@ -19,7 +19,7 @@ import { listAgents } from "./agents.js";
 import { now, transaction, type Db } from "./db.js";
 import { listDecisions } from "./decisions.js";
 import { BridgeError } from "./errors.js";
-import { changedBetween, currentCommit, tryGit, worktreeTree } from "./git.js";
+import { changedBetween, currentCommit, numstat, tryGit, worktreeTree } from "./git.js";
 import { isDataPath } from "./location.js";
 import { findSecret, isSecretFile, readEnvValues, redactSecrets } from "./secrets.js";
 import { captureEnabled, formatRequestId, insideWorktree } from "./work.js";
@@ -278,14 +278,12 @@ export interface FileStat {
 export function sessionFiles(worktree: string, s: SessionRow): FileStat[] | null {
   if (!s.start_tree || !s.last_tree) return null;
   if (s.start_tree === s.last_tree) return [];
-  const out = tryGit(worktree, ["diff-tree", "-r", "--numstat", "--no-renames", s.start_tree, s.last_tree]);
+  const out = numstat(worktree, s.start_tree, s.last_tree);
   if (out === null) {
     const names = changedBetween(worktree, s.start_tree, s.last_tree);
     return names === null ? null : names.map((path) => ({ path, added: null, removed: null }));
   }
   return out
-    .split("\n")
-    .filter(Boolean)
     .map((line) => {
       const [a, r, ...rest] = line.split("\t");
       return { path: rest.join("\t"), added: a === "-" ? null : Number(a), removed: r === "-" ? null : Number(r) };

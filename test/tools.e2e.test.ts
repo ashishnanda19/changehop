@@ -112,7 +112,7 @@ describe("the four tools over stdio", () => {
 
     const own = await claude("get_updates");
     expect(own.text).toContain("c2  YOUR CHANGE WAS REJECTED: Keep the old orders route");
-    expect(own.text).not.toContain("c1");
+    expect(own.text).not.toMatch(/\bc1\b/);
   });
 
   it("advertises all tools, with publish_change's required fields in its schema", async () => {

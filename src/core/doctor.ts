@@ -8,7 +8,7 @@ import { openDatabase, SCHEMA_VERSION, type Db } from "./db.js";
 import { deliveryEnabled } from "./delivery.js";
 import { BridgeError } from "./errors.js";
 import { agentSteps, isGitignored } from "./init.js";
-import { dataDirOf, findMainRoot, findWorktree, type LocationEnv } from "./location.js";
+import { dataDirOf, findMainRoot, findWorktree, refuseTrackedData, type LocationEnv } from "./location.js";
 import { runnerReady } from "./runs.js";
 import { defaultLaunch, type LaunchCommand } from "./self.js";
 import { CHANGEHOP_VERSION, MIN_NODE } from "./version.js";
@@ -120,7 +120,12 @@ interface HookRow {
   last_outcome: "ok" | "skipped" | "failed";
   last_note: string | null;
   runs: number;
+  last_ms: number | null;
+  max_ms: number | null;
 }
+
+/** Every agent waits for its hooks, so more than this is felt (Phase 12). */
+export const HOOK_AIM_MS = 500;
 
 /** The hooks changehop installed for one program of an agent, and when each last ran. */
 function hookLines(db: Db, adapter: AgentAdapter, surface: AgentSurface | null, worktree: string, opts: { capture: boolean; deliver: boolean }): DoctorLine[] {
@@ -134,7 +139,7 @@ function hookLines(db: Db, adapter: AgentAdapter, surface: AgentSurface | null, 
   const lines: DoctorLine[] = [];
   for (const event of [...events, ...(formats.stopHook?.cutoffs === "hook" ? ["checkpoint"] : [])]) {
     const rows = db
-      .prepare("SELECT ran_in, last_at, last_outcome, last_note, runs FROM hook_runs WHERE agent_id = ? AND surface = ? AND event = ? AND worktree = ?")
+      .prepare("SELECT ran_in, last_at, last_outcome, last_note, runs, last_ms, max_ms FROM hook_runs WHERE agent_id = ? AND surface = ? AND event = ? AND worktree = ?")
       .all(adapter.id, surface?.id ?? "", event, worktree) as unknown as HookRow[];
     const own = rows.find((r) => r.ran_in === "");
     const name = `${event} hook`;
@@ -144,7 +149,11 @@ function hookLines(db: Db, adapter: AgentAdapter, surface: AgentSurface | null, 
     else if (!own && event === "guard" && rows.length === 0) lines.push({ mark: "unknown", text: `${name}: has not run yet`, fix: `ask ${formats.displayName} to edit a file in this folder. If it still has not run: ${help}` });
     else if (!own) lines.push({ mark: "unknown", text: `${name}: has not run yet`, fix: help });
     else if (own.last_outcome === "failed") lines.push({ mark: "problem", text: `${name}: its last run failed (${ago(own.last_at)}): ${own.last_note ?? "no reason recorded"}`, fix: `run \`changehop init\` to rewrite the hook; if it keeps failing, ${help}` });
-    else lines.push({ mark: "ok", text: `${name}: last ran ${ago(own.last_at)} (${own.runs} time${own.runs === 1 ? "" : "s"})` });
+    else {
+      const took = own.last_ms === null ? "" : `, took ${own.last_ms} ms${own.max_ms !== null && own.max_ms > own.last_ms ? `, slowest ${own.max_ms} ms` : ""}`;
+      lines.push({ mark: "ok", text: `${name}: last ran ${ago(own.last_at)} (${own.runs} time${own.runs === 1 ? "" : "s"}${took})` });
+      if (own.last_ms !== null && own.last_ms > HOOK_AIM_MS) lines.push({ mark: "info", text: `${name}: slower than the ${HOOK_AIM_MS} ms changehop aims for. ${formats.displayName} waits for it each time. A busy computer or a very large project can cause it; if it stays slow, please report it with the project's number of files (\`git ls-files | wc -l\`)` });
+    }
     for (const other of rows.filter((r) => r.ran_in !== "")) {
       const [hostId, hostSurface] = other.ran_in.split("/");
       const hostAgent = ADAPTERS.find((a) => a.id === hostId);
@@ -174,6 +183,7 @@ export function doctor(options: DoctorOptions): DoctorReport {
     return done(options.cwd);
   }
   const root = env.CHANGEHOP_ROOT ? env.CHANGEHOP_ROOT : findMainRoot(worktree);
+  refuseTrackedData(root);
   const data = dataDirOf(root);
   if (!existsSync(data.dbPath)) {
     install.push({ mark: "problem", text: "changehop is not set up in this repository", fix: "run `changehop init` here." });

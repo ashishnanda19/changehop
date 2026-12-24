@@ -10,6 +10,7 @@ import { createHash } from "node:crypto";
 import { accessSync, constants, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
+import { ADAPTERS } from "../adapters/index.js";
 import type { AgentAdapter, AgentRunner } from "../adapters/types.js";
 import { formatUpdates } from "../mcp/format.js";
 import { recordBrief } from "./briefs.js";
@@ -109,7 +110,35 @@ function toRecord(r: Record<string, unknown>): RunRecord {
   };
 }
 
+function alive(pid: number | null, program: string): boolean {
+  if (!pid) return false;
+  if (pid === process.pid) return true;
+  // The system may have given a dead process's id to another program.
+  const r = spawnSync("ps", ["-o", "command=", "-p", String(pid)], { encoding: "utf8" });
+  return r.status === 0 && r.stdout.includes(program);
+}
+
+/** A run whose changehop was killed (a crash, a closed laptop) never got its end written. Its branch is kept. */
+function closeDeadRuns(db: Db): void {
+  const running = db.prepare("SELECT seq, agent_id, branch, pid, owner_pid, started_at FROM agent_runs WHERE status = 'running'").all() as Array<{ seq: number; agent_id: string; branch: string; pid: number | null; owner_pid: number | null; started_at: string }>;
+  for (const r of running) {
+    // Before Phase 12 the owner was not recorded: only a run of more than a day is surely over.
+    if (r.owner_pid === null ? Date.now() - Date.parse(r.started_at) < 86_400_000 : alive(r.owner_pid, "changehop")) continue;
+    if (alive(r.pid, adapterProgram(r.agent_id))) continue;
+    db.prepare("UPDATE agent_runs SET status = 'failed', finished_at = ?, summary = ? WHERE seq = ? AND status = 'running'").run(
+      now(),
+      `changehop stopped before this run ended (closed, or the computer went to sleep or restarted). What the agent did so far is in its worktree, on branch ${r.branch}.`,
+      r.seq,
+    );
+  }
+}
+
+function adapterProgram(agentId: string): string {
+  return ADAPTERS.find((a) => a.id === agentId)?.runner?.program ?? agentId;
+}
+
 export function listRuns(db: Db, limit = 50): RunRecord[] {
+  closeDeadRuns(db);
   return (db.prepare("SELECT * FROM agent_runs ORDER BY seq DESC LIMIT ?").all(limit) as Array<Record<string, unknown>>).map(toRecord);
 }
 
@@ -330,8 +359,8 @@ export async function startRun(db: Db, plan: RunPlan, opts: StartOptions): Promi
   const setupFiles = setup.files.filter((f) => f.action !== "unchanged").map((f) => relative(setup.worktree, f.path));
 
   const inserted = db
-    .prepare("INSERT INTO agent_runs (change_seq, agent_id, mode, branch, worktree, base_commit, started_at, status) VALUES (?, ?, ?, ?, ?, ?, ?, 'running')")
-    .run(plan.change.seq, plan.adapter.id, opts.mode ?? "manual", plan.branch, plan.worktree, start, now());
+    .prepare("INSERT INTO agent_runs (change_seq, agent_id, mode, branch, worktree, base_commit, started_at, status, owner_pid) VALUES (?, ?, ?, ?, ?, ?, ?, 'running', ?)")
+    .run(plan.change.seq, plan.adapter.id, opts.mode ?? "manual", plan.branch, plan.worktree, start, now(), process.pid);
   const seq = Number(inserted.lastInsertRowid);
   recordBrief(db, { agentId: plan.adapter.id, worktree: plan.worktree, session: `r${seq}`, kind: "run", chars: plan.brief.length });
 

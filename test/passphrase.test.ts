@@ -44,6 +44,9 @@ const answers = (...list: string[]) => {
   return async () => queue.shift() ?? "";
 };
 
+/** Where the database is, the way every supported Node can say it. */
+const fileOf = (db: Db) => (db.prepare("PRAGMA database_list").get() as { file: string }).file;
+
 describe("approval passphrase", () => {
   it("without one, a forged approval reaches other agents (the README says so)", () => {
     const { db, publish } = setup();
@@ -118,7 +121,7 @@ describe("approval passphrase", () => {
   it("stays on when its row is deleted from the database, because a copy is kept outside the project", () => {
     const { db, publish } = setup();
     setPassphrase(db, PASS, null);
-    expect(readFileSync(keyFile(), "utf8")).toContain(db.location()!);
+    expect(readFileSync(keyFile(), "utf8")).toContain(fileOf(db));
     db.prepare("DELETE FROM approval_key").run();
     const c = publish();
     forgeApproval(db, c.seq);
@@ -159,7 +162,7 @@ describe("approval passphrase", () => {
     const off = await run(repo, ["passphrase", "off"], { askSecret: answers(PASS), ask: answers("y") });
     expect(off.out).toContain(`${c.id} is pending again`);
     expect(listUpdates(db, "cursor")).toEqual([]);
-    expect(readFileSync(keyFile(), "utf8")).not.toContain(db.location()!);
+    expect(readFileSync(keyFile(), "utf8")).not.toContain(fileOf(db));
   });
 
   it("never stores the passphrase itself", () => {

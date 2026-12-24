@@ -688,3 +688,19 @@ Small technical decisions, made without asking, with the reason. Newest at the b
     - **No cache for the unpublished-changes check,** which is nearly all of Home's time (1.7 s with 6,000 files). A wrong cache would hide a change nobody published. The old first page ran this check as well, so it is not slower than before. Speed is Phase 12's job.
     - **An empty Waiting page still reloads by itself.** It has nothing to read or type in.
     - **Tests whose expectations changed on purpose:** the review forms are fetched from `/waiting`, and `changehop memory brief` prints tokens after the characters.
+138. **Phase 12, product quality (2026-12-24).**
+    - **The guide runs only at the first `init`, in a person's terminal.** Scripts, `--agents`, `--yes` and agents' shells get the old behaviour, so nothing that calls `init` starts to wait for an answer.
+    - **An answer it does not understand means the default, said out loud.** It never loops, and never reads one as a yes. Solo mode and prompt capture need a clear yes.
+    - **Finding agents on the computer** looks only at whether a program or a folder exists (`detect` in the adapter). It is a suggestion, so a wrong guess costs one keystroke.
+    - **After a guided init, plain `init` refreshes only the chosen agents.** Otherwise the next `init` would bring back the agents the person left out.
+    - **Backend files are parsed only when they can matter,** instead of caching results. A cache that goes stale would hide a change nobody published. A test compares the result with parsing everything.
+    - **A hook asks git each question once.** It lives under half a second and changes no files, so the answer cannot go stale. Long-lived programs do not do this.
+    - **The database is refused when git tracks it,** in every command, hook and server start. It costs one git call each time (about 10 ms). Checking only in `init` would miss a database that arrives later with `git pull`. A database in a zip file or a copied folder cannot be recognised; SECURITY.md says so.
+    - **Files are written to a temporary file and renamed.** A link inside the project is followed first, so `CLAUDE.md` linking to `AGENTS.md` stays a link.
+    - **Control codes are removed twice:** from what agents send, and from everything printed. The second covers old databases, file names and code from the repository. Only the colours changehop itself uses get through.
+    - **The dashboard's pages moved under `/d/<secret>/`,** with the cookie limited to that path. A different cookie name per port would not help: the browser would still send it to other ports. The pages are written with plain paths and the prefix is added as they are sent, so no page can forget it.
+    - **The backup before an upgrade uses `VACUUM INTO`,** which copies a consistent database while others write. Only the newest is kept, because each is a full copy.
+    - **Exported memory holds notes and decisions only.** Prompts are private, and an importable approval would be a way around the approval rule. File hashes go along, so a note about a file that differs on the other computer is marked as maybe outdated.
+    - **Imported decisions count as the person's own.** They saw them and said yes.
+    - **Tests whose expectations changed on purpose:** the dashboard tests add the secret path; three tests of the unguided `init` pass `--yes`; tests that looked for "c1" anywhere now look for it as a word, because a commit hash contained it once.
+    - **No version change and no publish.** That is the person's decision.
