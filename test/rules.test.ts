@@ -15,7 +15,7 @@ describe("CLAUDE.md rule", () => {
     init({ cwd: repo, env: {}, launch });
     const text = read(join(repo, "CLAUDE.md"));
     expect(text.startsWith(SECTION_START)).toBe(true);
-    expect(text).toContain("After you change any API route, request shape or response shape");
+    expect(text).toContain("After you change anything another agent uses, in the frontend as well as the backend** (an API route, request or response shape");
     expect(text).toContain("Call `publish_change`");
     expect(text).toContain("Never run `changehop approve` or `changehop reject`");
   });

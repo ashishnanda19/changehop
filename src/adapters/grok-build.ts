@@ -74,6 +74,13 @@ function setDesktopEntries(worktree: string, events: string[], event: HookEvent,
   });
 }
 
+/** The file an edit tool's input names. The docs do not say which field holds it, so the likely ones are tried. */
+function editedFile(toolInput: unknown): string[] {
+  const tool = (typeof toolInput === "object" && toolInput !== null ? toolInput : {}) as Record<string, unknown>;
+  const path = str(tool.file_path) ?? str(tool.path) ?? str(tool.target_file);
+  return path ? [path] : [];
+}
+
 /**
  * `grok`, the terminal. It sets GROK_HOOK_EVENT on every hook it runs
  * (Runner-injected variables), including the Claude Code and desktop app
@@ -101,6 +108,13 @@ const terminal: AgentSurface = {
       return { session, ended: "finished" };
     },
     cutoffs: "hook",
+  },
+  // PreToolUse: {"decision": "deny", "reason"} stops the call and the model
+  // sees the reason; no output lets it run (user guide 10-hooks, checked 2026-12-24).
+  guard: {
+    session: (input) => str(input.sessionId),
+    paths: (input) => editedFile(input.toolInput),
+    reply: (reason) => (reason ? JSON.stringify({ decision: "deny", reason }) : ""),
   },
   // Loaded by itself: .grok/rules/*.md, AGENTS.md and CLAUDE.md.
   instructions: [".grok/rules/*.md", "AGENTS.md", "CLAUDE.md"],
@@ -156,6 +170,8 @@ export const grokBuild: AgentAdapter = {
         const ours = { command: stopHookCommand(launch, ID, worktree), timeout: STOP_HOOK_TIMEOUT, loop_limit: 1 };
         return { version: 1, ...config, hooks: { ...hooks, stop: [...kept, ours] } };
       }),
+      // Guard: before an edit, so two agents do not change one file unnoticed (Phase 10).
+      setDesktopEntries(worktree, ["preToolUse"], "guard", { command: hookCommand(launch, "guard", ID, worktree), timeout: CAPTURE_HOOK_TIMEOUT, matcher: "Write" }),
       // Terminal MCP: [mcp_servers.changehop] in .grok/config.toml, the source
       // grok ranks first. Without it grok would take the "changehop" entry from
       // .cursor/mcp.json or Claude Code's .mcp.json. Repo-local servers need folder trust.
@@ -166,6 +182,7 @@ export const grokBuild: AgentAdapter = {
       setTerminalGroups(worktree, ["Stop"], "stop", terminalGroup(ctx, "stop", STOP_HOOK_TIMEOUT)),
       // Terminal: a turn cut short (StopFailure) or cancelled (StopCancelled) is only recorded (Phase 9).
       setTerminalGroups(worktree, ["StopFailure", "StopCancelled"], "checkpoint", terminalGroup(ctx, "checkpoint", CAPTURE_HOOK_TIMEOUT)),
+      setTerminalGroups(worktree, ["PreToolUse"], "guard", terminalGroup(ctx, "guard", CAPTURE_HOOK_TIMEOUT, "search_replace")),
     ];
   },
   remove: (worktree) =>
@@ -239,6 +256,18 @@ export const grokBuild: AgentAdapter = {
     },
     cutoffs: "status",
   },
+  // preToolUse must always answer valid JSON: anything else blocks the edit.
+  // "deny" stops it, with agent_message for the agent; "ask" is not enforced
+  // (docs.grok.com/build/agents-window/hooks, checked 2026-12-24).
+  guard: {
+    session: (input) => str(input.conversation_id) ?? str(input.session_id),
+    paths: (input) => editedFile(input.tool_input),
+    reply: (reason) => JSON.stringify(reason ? { permission: "deny", user_message: reason, agent_message: reason } : { permission: "allow" }),
+  },
+  // The desktop app also runs the hooks in .claude/settings.local.json. It puts
+  // cursor_version in every hook's input, so changehop can tell. The docs do
+  // not say outright that hooks from .claude/ get it too: UNTESTED.
+  runsHooks: (input) => typeof input.cursor_version === "string",
   // The desktop app loads .cursor/rules/*.mdc and AGENTS.md (docs.grok.com/build/agents-window/rules).
   instructions: [".cursor/rules/*.mdc", "AGENTS.md"],
   // Project skills: .cursor/skills/ and .agents/skills/, and for compatibility

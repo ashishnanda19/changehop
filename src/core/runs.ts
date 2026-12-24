@@ -12,6 +12,7 @@ import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
 import type { AgentAdapter, AgentRunner } from "../adapters/types.js";
 import { formatUpdates } from "../mcp/format.js";
+import { storedTargets } from "./affects.js";
 import { loadChange, type Change } from "./changes.js";
 import { now, type Db } from "./db.js";
 import { BridgeError } from "./errors.js";
@@ -174,7 +175,7 @@ function briefFor(text: string, change: Change, updateId: string, from: string, 
   return `${head}\n\n${rules}\n\n${body}`;
 }
 
-export type Readiness = { ok: true; runner: AgentRunner; program: string; login: string | null } | { ok: false; why: string; fix: string };
+export type Readiness = { ok: true; runner: AgentRunner; program: string; login: string | null } | { ok: false; why: string; /** The reason in a few words. */ short: string; fix: string };
 
 const programKey = (agentId: string) => `run_program_${agentId}`;
 
@@ -217,12 +218,13 @@ export function runnerReady(adapter: AgentAdapter, env: Readonly<Record<string, 
     return {
       ok: false,
       why: `changehop cannot start ${adapter.displayName} by itself: there is no checked, allowed way to run its command-line tool non-interactively.`,
+      short: "there is no allowed way to do that",
       fix: `Ask ${adapter.displayName} yourself to apply the update (it gets it from get_updates and its hooks).`,
     };
   }
   const program = findProgram(runner.program, env, db, adapter.id);
   if (!program) {
-    return { ok: false, why: `${adapter.displayName}'s command-line tool \`${runner.program}\` is not on your PATH.`, fix: "Install it and sign in to it once yourself, then run this again." };
+    return { ok: false, why: `${adapter.displayName}'s command-line tool \`${runner.program}\` is not on your PATH.`, short: `its command-line tool \`${runner.program}\` is not on your PATH`, fix: "Install it and sign in to it once yourself, then run this again." };
   }
   let login: string | null = null;
   if (runner.auth) {
@@ -230,7 +232,7 @@ export function runnerReady(adapter: AgentAdapter, env: Readonly<Record<string, 
       const r = spawnSync(program, args, { env: programEnv(env, program), encoding: "utf8", timeout: 20_000 });
       return { status: r.status, stdout: r.stdout ?? "" };
     }, env);
-    if (!result.ok) return { ok: false, why: result.why ?? `${adapter.displayName} is not signed in in a way changehop may use.`, fix: "Fix the sign-in, then run this again." };
+    if (!result.ok) return { ok: false, why: result.why ?? `${adapter.displayName} is not signed in in a way changehop may use.`, short: result.kind.startsWith("no ") ? `it has ${result.kind}` : `it is signed in with ${result.kind}, which changehop may not use for this`, fix: "Fix the sign-in, then run this again." };
     login = result.kind;
   }
   return { ok: true, runner, program, login };
@@ -253,6 +255,8 @@ export function planRun(db: Db, opts: PlanOptions): RunPlan {
       if (!c) throw new BridgeError(`There is no change c${opts.changeSeq}.`, "Run `changehop log` to see the changes.");
       if (c.fromAgent === adapter.id) throw new BridgeError(`${c.id} is ${adapter.displayName}'s own change, so there is nothing for it to apply.`, "Run it for one of the other agents.");
       if (c.status !== "approved") throw new BridgeError(`${c.id} is ${c.status}, not approved. changehop runs an agent only on a change you approved.`, `Approve it first with \`changehop approve ${c.id}\`.`);
+      const notSent = storedTargets(db, c.seq).find((t) => t.agentId === adapter.id && !t.sent);
+      if (notSent) throw new BridgeError(`${c.id} was not sent to ${adapter.displayName}: ${notSent.why}.`, `To send it anyway: \`changehop send ${c.id} ${adapter.id}\`, then run this again.`);
       throw new BridgeError(`${adapter.displayName} has already applied ${c.id}, or it was replaced by a newer change.`, `Run \`changehop show ${c.id}\` to see who handled it.`);
     }
     throw new BridgeError(`${adapter.displayName} has no approved update waiting.`, "Approve a change from another agent first.");

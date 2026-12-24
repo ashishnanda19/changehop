@@ -1,4 +1,4 @@
-import { adaptersFor, runningSurface } from "../adapters/index.js";
+import { adaptersFor, runningProgram } from "../adapters/index.js";
 import type { AgentAdapter } from "../adapters/types.js";
 import { now, openDatabase, type Db } from "../core/db.js";
 import { BridgeError } from "../core/errors.js";
@@ -8,8 +8,9 @@ import { captureEnabled, recordEdit, recordRequest } from "../core/work.js";
 import { deliveryText } from "../core/delivery.js";
 import { recordTurn, type TurnEnd } from "../core/memory.js";
 import { briefScope } from "../core/briefscope.js";
+import { guardEdit, releaseClaims } from "../core/claims.js";
 
-export type HookEventName = "stop" | "prompt" | "edit" | "deliver" | "checkpoint";
+export type HookEventName = "stop" | "prompt" | "edit" | "deliver" | "checkpoint" | "guard";
 
 interface HookOptions {
   event: HookEventName;
@@ -35,6 +36,17 @@ function parseInput(raw: string): Record<string, unknown> {
   }
   return input as Record<string, unknown>;
 }
+
+/** The input when it can be read, to see which program runs the hook; a bad input is reported later. */
+function inputOrEmpty(raw: string): Record<string, unknown> {
+  try {
+    return parseInput(raw);
+  } catch {
+    return {};
+  }
+}
+
+const line = (reply: string | undefined) => (reply ? `${reply}\n` : "");
 
 function withDb<T>(opts: HookOptions, run: (db: Db, root: string, worktree: string) => T): T {
   const location = resolveLocation(opts.worktree, { ...opts.env, CHANGEHOP_WORKTREE: opts.worktree });
@@ -70,10 +82,12 @@ export async function runHook(opts: HookOptions): Promise<string> {
   // Some agent programs also run other agents' hook files, for compatibility.
   // A hook in a program it was not written for does nothing: it would answer
   // in the wrong format, as the wrong agent (see AgentAdapter.surfaces).
-  const host = runningSurface(opts.env);
-  if (host && (host.adapter.id !== adapter.id || host.surface.id !== opts.surface)) {
-    recordRun(opts, adapter.id, "skipped", `run by ${host.surface.displayName}, which reads this hook file for compatibility`, `${host.adapter.id}/${host.surface.id}`);
-    return "";
+  const host = runningProgram(opts.env, inputOrEmpty(opts.input));
+  if (host && (host.adapter.id !== adapter.id || host.surface?.id !== opts.surface)) {
+    const program = host.surface ?? host.adapter;
+    recordRun(opts, adapter.id, "skipped", `run by ${program.displayName}, which reads this hook file for compatibility`, `${host.adapter.id}/${host.surface?.id ?? ""}`);
+    // Before an edit, some programs block it unless they get their own "go ahead".
+    return opts.event === "guard" ? line(program.guard?.reply(null)) : "";
   }
   try {
     const reply = await answerHook(opts, adapter);
@@ -81,6 +95,9 @@ export async function runHook(opts: HookOptions): Promise<string> {
     return reply;
   } catch (e) {
     recordRun(opts, adapter.id, "failed", (e as Error).message.split("\n")[0]!.slice(0, 300));
+    // A guard that fails must never stop an edit: it answers "go ahead", and `changehop doctor` shows the failure.
+    const formats = opts.surface === undefined ? adapter : adapter.surfaces?.find((x) => x.id === opts.surface);
+    if (opts.event === "guard" && formats?.guard) return line(formats.guard.reply(null));
     throw e;
   }
 }
@@ -96,12 +113,23 @@ async function answerHook(opts: HookOptions, adapter: AgentAdapter): Promise<str
     if (!stopHook) throw new BridgeError(`${opts.agent} has no stop hook in changehop.`, "Remove the hook from that agent's config.");
     // Every turn is recorded first, even one changehop then says nothing about (Phase 9).
     const turn: TurnEnd = stopHook.turn?.(input, opts.env) ?? { session: null, ended: "finished" };
-    withDb(opts, (db, _root, worktree) => recordTurn(db, adapter.id, worktree, opts.event === "checkpoint" && turn.ended === "finished" ? { ...turn, ended: "cut" } : turn));
+    withDb(opts, (db, _root, worktree) => {
+      releaseClaims(db, adapter.id, worktree, turn.session);
+      recordTurn(db, adapter.id, worktree, opts.event === "checkpoint" && turn.ended === "finished" ? { ...turn, ended: "cut" } : turn);
+    });
     // A checkpoint only records: it runs when a turn ended early, and its output is ignored.
     if (opts.event === "checkpoint") return "";
     if (stopHook.skip(input)) return "";
     const message = withDb(opts, (db, root, worktree) => stopHookMessage(db, root, worktree, adapter.id, turn.session));
     return message ? stopHook.reply(message) + "\n" : "";
+  }
+  if (opts.event === "guard") {
+    const guard = formats.guard;
+    if (!guard) throw new BridgeError(`${opts.agent} has no guard hook in changehop.`, "Run `changehop init` again to rewrite the hooks.");
+    // Only the session id and the paths are read: never the text of the edit.
+    const paths = guard.paths(input);
+    if (!paths.length) throw new BridgeError("The hook's input names no file changehop could find, so it could not check the edit.", "The edit went ahead.");
+    return line(guard.reply(withDb(opts, (db, _root, worktree) => guardEdit(db, { agentId: adapter.id, worktree, session: guard.session(input), paths, env: opts.env }))));
   }
   if (opts.event === "deliver") {
     const deliver = formats.deliver;

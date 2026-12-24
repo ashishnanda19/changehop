@@ -13,6 +13,7 @@ import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { trustFilter } from "../approval.js";
 import { formatId } from "../changes.js";
+import { overrules } from "../contradictions.js";
 import type { Db } from "../db.js";
 import { BridgeError } from "../errors.js";
 import { readBackend, type Unread } from "../backend.js";
@@ -248,14 +249,16 @@ export function backendRoutes(worktree: string, files: string[]): { routes: Rout
 export function approvedShapes(db: Db): ShapeVersion[] {
   const rows = db
     .prepare(
-      `SELECT c.seq, ce.method, ce.path, ce.request_shape, ce.response_shape FROM changes c
+      `SELECT c.seq, c.from_agent, ce.route_key, ce.method, ce.path, ce.request_shape, ce.response_shape FROM changes c
        JOIN change_endpoints ce ON ce.change_seq = c.seq
        WHERE c.approved_at IS NOT NULL ORDER BY c.seq DESC, ce.position`,
     )
-    .all() as Array<{ seq: number; method: string; path: string; request_shape: string | null; response_shape: string | null }>;
+    .all() as Array<{ seq: number; from_agent: string; route_key: string; method: string; path: string; request_shape: string | null; response_shape: string | null }>;
   // With an approval passphrase, only approvals whose signature holds are the contract.
   const trusted = trustFilter(db);
-  return rows.filter((r) => trusted(r.seq)).map((r) => ({
+  // A version another agent's approved change replaced is no longer the contract (contradictions.ts).
+  const overruled = overrules(db);
+  return rows.filter((r) => trusted(r.seq) && overruled({ fromAgent: r.from_agent, seq: r.seq }, r.route_key) === null).map((r) => ({
     id: formatId(r.seq),
     seq: r.seq,
     method: r.method,

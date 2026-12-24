@@ -6,7 +6,7 @@
 export const GUIDANCE_TITLE = "changehop: keep the other agents in sync";
 
 export const GUIDANCE_DESCRIPTION =
-  "Before frontend work, get and apply API updates from other agents via changehop; after changing an API, publish it.";
+  "Before a task, get and apply updates from other agents via changehop; after changing an API or anything else another agent uses, publish it.";
 
 export const GUIDANCE_BODY = `This project uses changehop (the "changehop" MCP server) to pass short, approved updates between the coding agents working on it.
 
@@ -19,15 +19,18 @@ export const GUIDANCE_BODY = `This project uses changehop (the "changehop" MCP s
 
 Several changes to the same endpoints arrive as one update, with an id like \`c1+c3\`: apply the final shapes it shows and acknowledge it with that same id.
 
-**After you change any API route, request shape or response shape:**
+**After you change anything another agent uses, in the frontend as well as the backend** (an API route, request or response shape, the database schema, a shared type, a package, an environment variable name):
 - Call \`publish_change\` before you finish. List every changed endpoint with its complete request and response shape after the change, not just the difference: the other agents may not have your files.
 - Set \`breaking: true\` if code using the old version stops working (renamed or removed fields, changed types, removed routes).
 - If you used any Agent Skills for the change, list their names in \`skills_used\`.
-- Also publish changes beyond the API that other agents need: database schema (\`schema\`), shared types (\`types\`), new or removed packages (\`dependencies\`) and environment variables (\`env\`: the NAME only, never its value). Such a change may have no endpoints.
+- Beyond the API, use these fields: database schema (\`schema\`), shared types (\`types\`), new or removed packages (\`dependencies\`) and environment variables (\`env\`: the NAME only, never its value). Such a change may have no endpoints. changehop sends each change only to the agents it affects.
+- If the reply says your change contradicts another agent's, stop there: the person decides which one is right. Tell them.
 - Record decisions the next agent should keep, with the reason, in \`decisions\`.
 - Publish once per logical change. If you undo an earlier change of yours, publish the undo with \`reverts: ["c4"]\` (its id).
 - If the reply lists routes that changed in git but are not in your change, publish those too.
 - A published change waits for the user's approval before other agents see it. Tell the user its id so they can review it with \`changehop pending\`.
+
+**If changehop stops an edit** because another agent is on the same file: read the file again, keep the other agent's changes, and repeat the edit only if it is still right (changehop stops it once). If you are not sure, tell the person.
 
 **As you work, save your progress:**
 - If a session starts with changehop's note on where the work left off, continue from it: do not ask the person to explain again.

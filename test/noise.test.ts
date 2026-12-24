@@ -191,8 +191,9 @@ describe("the step 4 cases", () => {
         change({ path, shape: `{ id: number; v${round}: string }`, breaking, summary: `Round ${round} on ${path}.` });
       });
     }
-    // Another publisher and a pending change on the same routes.
-    change({ path: "/api/users", agent: "cursor", shape: "{ id: number; fromCursor: string }" });
+    // Waiting changes on the same routes, one from another publisher. Approving
+    // that one means choosing between the two: see conflicts.test.ts.
+    change({ path: "/api/users", agent: "cursor", shape: "{ id: number; fromCursor: string }", approve: false });
     change({ path: "/api/orders", shape: "{ id: number; secret: string }", approve: false });
 
     const view = getUpdates(db, "cursor");
@@ -223,11 +224,26 @@ describe("merging", () => {
   });
 
   it("does not merge changes from different agents", () => {
-    const { change, ids } = setup();
+    const { db, change, ids } = setup();
+    registerAgent(db, "antigravity", "Antigravity");
+    change({ agent: "claude-code", path: [USER, "/api/orders"], shape: S0 });
+    change({ agent: "claude-code", path: "/api/health", shape: S0 });
+    ackUpdate(db, "cursor", "c1");
+    change({ agent: "cursor", path: USER, shape: S1 });
+    expect(ids("antigravity")).toEqual(["c1", "c2", "c3"]);
+    // One version of an endpoint is in force, the newest approved: nobody gets it twice.
+    expect(listUpdates(db, "antigravity").map((i) => i.endpoints.map((e) => e.path))).toEqual([["/api/orders"], ["/api/health"], [USER]]);
+    expect(ids("cursor")).toEqual(["c2"]);
+    expect(ids("claude-code")).toEqual(["c3"]);
+  });
+
+  it("two agents that publish the same shape: the one that has it already gets nothing, the other gets it once", () => {
+    const { db, change, ids } = setup();
+    registerAgent(db, "antigravity", "Antigravity");
     change({ agent: "claude-code" });
     change({ agent: "cursor" });
-    expect(ids("cursor")).toEqual(["c1"]);
-    expect(ids("claude-code")).toEqual(["c2"]);
+    expect(ids("cursor")).toEqual([]);
+    expect(ids("antigravity")).toEqual(["c2"]);
   });
 
   it("never includes a change that is still pending", () => {

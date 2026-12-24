@@ -406,6 +406,46 @@ export const MIGRATIONS: readonly string[] = [
      outdated   TEXT
    ) STRICT;
    CREATE INDEX memories_by_kind ON memories (worktree, kind, seq);`,
+  // 21: agents working together (Phase 10).
+  // change_targets: decided when a change is approved; no row means it is sent.
+  // change_overrules: an approved change (winner) replaced what another agent's
+  // changes, up to loser_max_seq, said about one thing (an endpoint's route
+  // key, or "type:...", "dependency:...", "env:...", "schema:...").
+  // file_claims: the last edit each agent was about to make to a file (path
+  // only), until its turn ends. edit_warnings: edits changehop stopped once.
+  `CREATE TABLE change_targets (
+     change_seq INTEGER NOT NULL REFERENCES changes (seq) ON DELETE CASCADE,
+     agent_id   TEXT NOT NULL,
+     sent       INTEGER NOT NULL CHECK (sent IN (0, 1)),
+     why        TEXT NOT NULL,
+     PRIMARY KEY (change_seq, agent_id)
+   ) STRICT;
+   CREATE TABLE change_overrules (
+     winner_seq    INTEGER NOT NULL REFERENCES changes (seq) ON DELETE CASCADE,
+     loser_agent   TEXT NOT NULL,
+     thing         TEXT NOT NULL,
+     loser_max_seq INTEGER NOT NULL,
+     PRIMARY KEY (winner_seq, loser_agent, thing)
+   ) STRICT;
+   CREATE TABLE file_claims (
+     agent_id    TEXT NOT NULL,
+     worktree    TEXT NOT NULL,
+     path        TEXT NOT NULL,
+     session     TEXT NOT NULL DEFAULT '',
+     at          TEXT NOT NULL,
+     released_at TEXT,
+     PRIMARY KEY (agent_id, worktree, path, session)
+   ) STRICT;
+   CREATE INDEX file_claims_by_path ON file_claims (path);
+   CREATE TABLE edit_warnings (
+     id             INTEGER PRIMARY KEY,
+     at             TEXT NOT NULL,
+     agent_id       TEXT NOT NULL,
+     worktree       TEXT NOT NULL,
+     path           TEXT NOT NULL,
+     other_agent    TEXT NOT NULL,
+     other_worktree TEXT NOT NULL
+   ) STRICT;`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

@@ -1168,3 +1168,112 @@ Where the build differs from the plan above:
 - **Moved without changing behaviour:**
   - the decision log, into `src/core/decisions.ts`;
   - task word matching, into `src/core/words.ts`.
+
+## PHASE 10: AGENTS WORKING TOGETHER (detailed 2026-12-24, before building)
+
+**Done when:** a backend rename by one agent becomes a tested frontend update by another, and two contradicting changes produce a question to you instead of an overwrite.
+
+What each agent offers before an edit (docs checked 2026-12-24):
+
+| Agent | Event before an edit | How changehop stops it once | Not stated in its docs |
+| --- | --- | --- | --- |
+| Claude Code | `PreToolUse`, `tool_input.file_path` (always absolute) | `permissionDecision: "deny"`; the reason is shown to Claude | how `ask` behaves in `acceptEdits` |
+| Grok Build desktop | `preToolUse`, matcher `Write` | `permission: "deny"` with `agent_message`; `ask` is accepted but not enforced | the path field of a `Write` |
+| Grok Build terminal | `PreToolUse`, matcher `search_replace` | `decision: "deny"`; the reason is shown to the model | the path field of `search_replace` |
+| Antigravity | `PreToolUse`, `write_file` and `edit_file`, `toolCall.args.Path` | `decision: "deny"` with `reason` | whether you or the agent sees the reason |
+| Codex (untested) | `PreToolUse`, matcher `apply_patch` | `permissionDecision: "deny"`; `ask` is not supported | the input's shape for a patch |
+
+"Deny once" is the only answer all of them honour, so changehop uses it everywhere.
+
+### 1. Changes travel both ways, only to the agents they affect
+
+- **Both ways:** `publish_change` already carries APIs, schema, shared types, dependencies and variable names from any agent. Three additions:
+  - the rules every agent reads say "anything another agent uses", in the frontend as well as the backend;
+  - the stop hook also asks about new or removed packages, new variable names and schema files that the session changed and did not publish (names only, never values). Shared types are not detected; the rules ask for them;
+  - not in solo mode, as for APIs.
+- **Who a change affects** (`src/core/affects.ts`): decided by code, from lanes and a text search for the names in the change. The search never opens `.env` or key files.
+  - Files searched for an agent: its lane, and shared files (in no lane). Every worktree of the repository except those of runs.
+  - Names searched: an endpoint's last fixed path part, a type, a table, a package, a variable (and its old name).
+- **changehop withholds a change only when it can tell.** An agent gets it when any of these holds:
+  - it has no lane, or no lanes are set;
+  - its files use one of the names;
+  - it published or applied an earlier version;
+  - the change adds something new that its code could use;
+  - a name is too short to search for, or a file is too large to read.
+- **You see the decision before you approve:** `changehop pending`, `show` and the dashboard say who gets the change and why, and who does not and why.
+  - `changehop approve c3 --to all` (or `--to <agent>,<agent>`) overrides it.
+  - `changehop send c3 <agent>` sends it later.
+- **A withheld change is not hidden:** `get_updates` names it in one line, and `get_details` still shows it. If a later change to the same thing is sent to that agent, the withheld one is sent with it, so a break is never lost.
+
+### 2. How each agent gets it
+
+- For every agent that gets a change, changehop says one of:
+  - it starts the agent on its own branch and runs your commands (automatic mode);
+  - you can start it with `changehop run`;
+  - it cannot be started (and why), so its hook hands the change over the next time you use it, or it has to call `get_updates`.
+- Shown when you approve (terminal and dashboard) and in `changehop status`.
+- In automatic mode, when an agent that receives a change cannot be started, you get a notification naming the agent to open.
+
+### 3. Why each change waits
+
+- One sentence, "Why it waits", for every pending change, in both modes: in `pending`, on the dashboard, in `status` and in the notification.
+- The first that applies: it contradicts another change; automatic mode left it for you, with its first reason and how many more there are; it was published before automatic mode was on; the project is in manual mode.
+
+### 4. No silent conflicts
+
+**Two agents, one file.** A new hook event, `guard`, runs before an edit in every agent.
+- It notes which agent is about to edit which file. Paths only: never the text, and with no need for prompt capture.
+- It stops the edit **once per file and session**, with a reason for the agent, when another agent:
+  - edited that file in the same checkout during a turn that has not ended (at most 60 minutes ago); or
+  - changed it in another worktree, not merged here, and the two copies differ.
+- You get a notification, and `changehop status` lists it. The agent may repeat the edit; changehop does not stop it again.
+- Continuing another agent's finished work in the same checkout is normal and is not stopped.
+- If the hook fails or cannot read the path, the edit goes ahead, and `changehop doctor` says so.
+- **Not seen:** files changed by shell commands, and agents set up with `changehop connect`.
+
+**Two changes that contradict.** Two changes from different agents contradict when they describe the same thing differently:
+- an endpoint with a different request or response shape;
+- a type with a different shape;
+- a package or variable with a different action, version or new name;
+- the same table (changehop cannot compare the texts, so it asks).
+
+The other change must be waiting for you, or be the approved version now in force that this change's agent had not applied before publishing. An agent that applied a version and then changes it is not contradicting it.
+- **The question:** `pending`, the dashboard and the notification show both versions and ask which one is right.
+- **Nothing is overwritten without an answer.** The core refuses to approve either change, in both modes, until you choose:
+  - `changehop approve c2` asks in the terminal; `--over c1` answers it in advance;
+  - the dashboard's button says which change it refuses;
+  - `changehop reject c2` keeps the other one.
+- **Choosing c2 over c1:** a pending c1 is rejected, with a note to its agent. An approved c1 stays in the log, but its version of that endpoint is no longer sent to anyone or used by `changehop check`. Its agent gets c2.
+- **The publishing agent** is told that its change contradicts another one and that you decide. It is never shown a change you have not approved.
+- **Automatic mode** has a new rule for it.
+
+### 5. What each agent is doing: `changehop status`
+
+- For you only, like `pending`. The dashboard's Agents page starts with the same view.
+- Per agent:
+  - **Now:** a run in progress; files it is editing; the request it is on (when capture is on); otherwise how and when its last turn ended.
+  - **Unfinished:** its goal and next steps, approved changes it has not applied, its last turn if it was cut short.
+  - **Blocked:** changes waiting for you and why, open questions, refused changes it has not read, runs whose commands failed, edits stopped because of another agent.
+- What changehop cannot know, it says: without hooks, only when the agent last called it.
+
+### 6. Agents cannot keep waking each other
+
+Unchanged, and tested again with the parts above: each agent once per change, 6 automatic runs an hour, a change from a run waits for you, the first failure returns to manual, `changehop stop`, `changehop undo`.
+
+### Found on the way: the desktop app runs Claude Code's hooks
+
+Grok Build's desktop app also runs the hooks in `.claude/settings.local.json` (third-party hooks, on by default). changehop protected only the terminal from this. The desktop app names itself in every hook's input (`cursor_version`), so changehop now does nothing there except in Grok Build's own hooks. Its docs do not say outright that hooks from `.claude/` get that field: **untested**.
+
+### Phase 10 as built (2026-12-24)
+
+As planned above, with these differences and details:
+- **One version of a thing is in force:** the newest approved one, from any agent. When it replaces another agent's version, that older version is no longer sent to anyone, but the rest of its change still is. This also holds when the two shapes are the same, so nobody gets one endpoint twice.
+- **A break is carried over:** if the replaced version was breaking and an agent never applied it, the version that replaced it arrives marked breaking.
+- **Net change** in `pending` is now compared with the version in force, not with the publisher's own last version.
+- **Tables:** two table descriptions add up, so an approved one replaces another only when you chose it.
+- **Files an agent is on are kept per session,** so two sessions of one agent do not release each other's files.
+- **The dashboard never decides what it did not show.** The contradictions in the form are fixed when the page loads. If another one arrives before you press the button, nothing is approved and the page says why.
+- **An agent that cannot be started is announced first,** before the others' runs begin.
+- **A change that no agent's code uses** waits in automatic mode: no run could test it.
+- **Migration 21:** `change_targets`, `change_overrules`, `file_claims`, `edit_warnings`.
+- **Measured:** the hook before an edit took 0.17 to 0.28 s. The dashboard's Waiting page took about 0.5 s with ten changes in a project of 6,000 files.

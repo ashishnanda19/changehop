@@ -16,7 +16,7 @@ function quote(word: string): string {
   return `"${word.replace(/(["\\$`])/g, "\\$1")}"`;
 }
 
-export type HookEvent = "stop" | "prompt" | "edit" | "deliver" | "checkpoint";
+export type HookEvent = "stop" | "prompt" | "edit" | "deliver" | "checkpoint" | "guard";
 
 /** The command an agent's hook runs: `changehop hook <event>` for this agent (and one of its other programs) and worktree. */
 export function hookCommand(launch: LaunchCommand, event: HookEvent, agentId: string, worktree: string, surface?: string): string {
@@ -32,7 +32,7 @@ export function stopHookCommand(launch: LaunchCommand, agentId: string, worktree
 export function isBridgeHook(command: unknown, event: HookEvent | "any" = "stop"): boolean {
   if (typeof command !== "string") return false;
   // bridge.js: hooks written by `bridge init`, before the rename.
-  const m = command.match(/(?:changehop|bridge)\.js"? hook (stop|prompt|edit|deliver|checkpoint)\b/);
+  const m = command.match(/(?:changehop|bridge)\.js"? hook (stop|prompt|edit|deliver|checkpoint|guard)\b/);
   return m !== null && (event === "any" || m[1] === event);
 }
 
@@ -67,6 +67,10 @@ export function setKey(obj: Record<string, unknown>, key: string, value: unknown
   else out[key] = value;
   return out;
 }
+
+/** The answer Claude Code and Codex take before a tool runs: a refusal with its reason, or nothing to let it run. */
+export const denyReply = (reason: string | null): string =>
+  reason ? JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: reason } }) : "";
 
 /** Seconds an agent waits for a prompt or edit hook. They only write a row, and must never hold up the person. */
 export const CAPTURE_HOOK_TIMEOUT = 10;

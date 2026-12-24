@@ -16,7 +16,11 @@ Usage: changehop <command>
 Review changes (you, not your agents):
   pending                  What is waiting for your approval, in plain English
   show <id>                One change in full, including request and response shapes
-  approve <id>             Approve a change so other agents get it (asks to confirm)
+  status                   What each agent is doing now, what is unfinished and what is blocked
+  approve <id> [--over <id>] [--to all|a,b]
+                           Approve a change so the agents it affects get it (asks to confirm).
+                           --over: choose it over a change it contradicts. --to: who gets it
+  send <id> <agent>        Send an approved change to an agent it was not sent to
   reject <id> [note...]    Reject a change; only its publisher sees it, with your note
   log [--status S] [--agent A] [--limit N]
                            Every change, newest first
@@ -98,9 +102,10 @@ Set up:
   uninstall                Take changehop out of every folder it set up, ask about data,
                            then remove the package (npm uninstall -g changehop)
   mcp                      Run the MCP server over stdio (your agents start this, not you)
-  hook stop|prompt|edit|deliver|checkpoint --agent A [--surface P] --worktree DIR
+  hook stop|prompt|edit|deliver|checkpoint|guard --agent A [--surface P] --worktree DIR
                            Run by an agent's hooks: asks it once to publish or report its
-                           work, records your prompts and its edits (agents run this, not you)
+                           work, records your prompts and its edits, and stops an edit once when
+                           another agent is on the same file (agents run this, not you)
   help                     Show this help
 `;
 
@@ -401,9 +406,20 @@ export async function main(argv: string[], partial: Io = defaultIo): Promise<num
       case "show":
         commands.show(cmdIo, parse(rest).positionals);
         return 0;
-      case "approve":
-        await commands.approve(cmdIo, parse(rest).positionals);
+      case "approve": {
+        const { positionals, values } = parse(rest, { over: { type: "string" }, to: { type: "string" } });
+        await commands.approve(cmdIo, positionals, values);
         return 0;
+      }
+      case "send":
+        await commands.send(cmdIo, parse(rest).positionals);
+        return 0;
+      case "status": {
+        noArgs("status", rest);
+        const { status } = await import("./status.js");
+        status(cmdIo);
+        return 0;
+      }
       case "reject": {
         const { positionals, values } = parse(rest, { note: { type: "string" } });
         const args = values.note ? [...positionals, values.note] : positionals;
@@ -428,8 +444,8 @@ export async function main(argv: string[], partial: Io = defaultIo): Promise<num
       case "hook": {
         const { positionals, values } = parse(rest, { agent: { type: "string" }, surface: { type: "string" }, worktree: { type: "string" } });
         const event = positionals[0];
-        if (positionals.length !== 1 || (event !== "stop" && event !== "prompt" && event !== "edit" && event !== "deliver" && event !== "checkpoint") || !values.agent || !values.worktree) {
-          throw new BridgeError("Usage: changehop hook stop|prompt|edit|deliver|checkpoint --agent <id> [--surface <program>] --worktree <dir>.", "Agents run this from the hooks changehop installs; run `changehop init` again to rewrite them.");
+        if (positionals.length !== 1 || (event !== "stop" && event !== "prompt" && event !== "edit" && event !== "deliver" && event !== "checkpoint" && event !== "guard") || !values.agent || !values.worktree) {
+          throw new BridgeError("Usage: changehop hook stop|prompt|edit|deliver|checkpoint|guard --agent <id> [--surface <program>] --worktree <dir>.", "Agents run this from the hooks changehop installs; run `changehop init` again to rewrite them.");
         }
         const { runHook } = await import("./hook.js");
         io.out(await runHook({ event, agent: values.agent, surface: values.surface, worktree: values.worktree, input: await io.readInput(), env: io.env }));

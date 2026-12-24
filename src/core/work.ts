@@ -173,7 +173,8 @@ export function recordEdit(db: Db, agentId: string, worktree: string, path: stri
   return rel;
 }
 
-function insideWorktree(worktree: string, path: string): string | null {
+/** A path as git names it in this worktree, or null when it is outside. */
+export function insideWorktree(worktree: string, path: string): string | null {
   const abs = isAbsolute(path) ? path : resolve(worktree, path);
   const rel = relative(worktree, abs);
   if (!rel || rel.startsWith("..") || isAbsolute(rel)) return null;

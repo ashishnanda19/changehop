@@ -170,7 +170,7 @@ function isBridgeSetup(worktree: string, file: string): boolean {
     return added.length > 0 && added.every((l) => l === "" || l.startsWith("#") || l === ".changehop/" || l === ".changehop" || l === ".bridge/" || l === ".bridge");
   }
   const text = readText(join(worktree, file));
-  return /(?:CHANGEHOP|BRIDGE)_AGENT|\b(?:changehop|bridge)(\.js)?\\?"? (hook (stop|prompt|edit|deliver|checkpoint)|mcp)\b|"(?:changehop|bridge)" MCP server/.test(text);
+  return /(?:CHANGEHOP|BRIDGE)_AGENT|\b(?:changehop|bridge)(\.js)?\\?"? (hook (stop|prompt|edit|deliver|checkpoint|guard)|mcp)\b|"(?:changehop|bridge)" MCP server/.test(text);
 }
 
 function readText(path: string): string {

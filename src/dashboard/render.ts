@@ -8,7 +8,8 @@ import type { AgentWork, ItemFile, RequestView } from "../core/work.js";
 import type { Untrusted } from "../core/approval.js";
 import type { WorktreeUnpublished } from "../core/unpublished.js";
 import type { NotPickedUp } from "../core/updates.js";
-import type { Change } from "../core/changes.js";
+import { contradicted, type Change } from "../core/changes.js";
+import type { AgentStatus } from "../core/status.js";
 import { ago, lanesLine, netLine } from "../cli/format.js";
 import { itemLine } from "../core/itemtext.js";
 import type { Requirement } from "../core/requirements.js";
@@ -275,23 +276,55 @@ function gitNotes(d: Declaration): string[] {
   return [...notes, "The exact notes are under Show code."];
 }
 
+/** Who gets it, who does not, and why. Agents with the same answer share a line. */
+function targetList(d: Declaration, ctx: PageContext): Html {
+  if (!d.targets.length) return html``;
+  const lines = new Map<string, string[]>();
+  for (const t of d.targets) lines.set(`${t.sent ? "Goes to" : "Not sent to"}\n${t.why}`, [...(lines.get(`${t.sent ? "Goes to" : "Not sent to"}\n${t.why}`) ?? []), ctx.names(t.agentId)]);
+  return html`<ul class="plain check-list">${[...lines].map(([key, who]) => {
+    const [label, why] = key.split("\n") as [string, string];
+    return html`<li><strong>${label} ${andList(who)}:</strong> ${why}.</li>`;
+  })}</ul>`;
+}
+
+/** The question two contradicting changes ask: what differs, in plain words. The exact shapes are under Show code. */
+function question(d: Declaration, ctx: PageContext): Html {
+  if (!d.against.length) return html``;
+  return html`<div class="question"><h4 class="risk-word">Which one is right?</h4>
+  <ul class="plain">${d.against.map((x) => html`<li>${x.what}, also described by ${code(x.other.id)} from ${ctx.names(x.other.fromAgent)} (${x.other.status === "pending" ? "waiting too" : "approved"}). ${x.plain}.</li>`)}</ul>
+  <p class="check">changehop never picks a side: no agent gets this one until you choose. To keep the other, reject this one.</p></div>`;
+}
+
+function approveLabel(d: Declaration, to: string): string {
+  const rivals = contradicted(d.against);
+  const refused = rivals.filter((c) => c.status === "pending").map((c) => c.id);
+  const replaced = rivals.filter((c) => c.status !== "pending").map((c) => c.id);
+  if (rivals.length) return `Use ${d.change.id}${refused.length ? ` and refuse ${andList(refused)}` : ""}${replaced.length ? ` instead of ${andList(replaced)}` : ""}`;
+  return d.receivers.length ? `Approve and send to ${to}` : "Approve";
+}
+
 function boxDecision(d: Declaration, ctx: PageContext, back: string): Html {
   const c = d.change;
   const from = ctx.names(c.fromAgent);
   const to = receiversOf(d, ctx.names);
+  const without = d.targets.filter((t) => !t.sent).map((t) => ctx.names(t.agentId));
   if (c.status === "pending") {
     return html`<section class="box wide decision">
   <div class="act">
     <h3><span class="n">6</span> Your decision</h3>
+    ${d.waits ? html`<p><strong>Why it waits:</strong> ${d.waits}</p>` : ""}
+    ${question(d, ctx)}
+    ${targetList(d, ctx)}
     <form method="post" action="/c/${c.id}/decide">
-      ${csrfField(ctx)}<input type="hidden" name="back" value="${back}">
+      ${csrfField(ctx)}<input type="hidden" name="back" value="${back}">${d.against.length ? html`<input type="hidden" name="over" value="${contradicted(d.against).map((x) => x.id).join(",")}">` : ""}
       <p class="confirm"><input type="checkbox" id="read-${c.id}" name="confirm" value="yes" required> <label for="read-${c.id}">I have read this change</label></p>
+      ${without.length ? html`<p class="confirm"><input type="checkbox" id="all-${c.id}" name="everyone" value="yes"> <label for="all-${c.id}">Send it to ${andList(without)} too</label></p>` : ""}
       <label class="note-label" for="note-${c.id}">Note for ${from}, sent only if you reject</label>
       <textarea id="note-${c.id}" name="note" rows="1" maxlength="2000" placeholder="What should ${from} change?"></textarea>
       ${ctx.passphrase ? html`<label class="note-label" for="pass-${c.id}">Approval passphrase, needed only to approve</label>
       <input type="password" id="pass-${c.id}" name="passphrase" autocomplete="current-password" maxlength="1000">` : ""}
       <p class="buttons">
-        <button type="submit" name="decision" value="approve" class="primary">Approve and send to ${to}</button>
+        <button type="submit" name="decision" value="approve" class="primary">${approveLabel(d, to)}</button>
         <button type="submit" name="decision" value="reject" class="refuse">Reject and return to ${from}</button>
       </p>
     </form>
@@ -308,7 +341,8 @@ function boxDecision(d: Declaration, ctx: PageContext, back: string): Html {
     ${c.status === "rejected" ? html`<p>Only ${from} sees this change, with your note.</p>` : ""}
     ${c.approvalHolds === false
       ? html`<p>It is not signed with your approval passphrase, or it changed after it was signed, so no agent gets it. If you want to send it, review it and run <strong>changehop approve ${c.id}</strong> in your terminal.</p>`
-      : c.status === "approved" ? html`<p>${to} get${d.receivers.length === 1 ? "s" : ""} it the next time ${d.receivers.length === 1 ? "it calls" : "they call"} get_updates.</p>` : ""}
+      : c.status === "approved" && d.receivers.length ? html`<p>${to} get${d.receivers.length === 1 ? "s" : ""} it the next time ${d.receivers.length === 1 ? "it calls" : "they call"} get_updates, or from its hook when a session or task starts.</p>` : ""}
+    ${c.approvedAt ? targetList(d, ctx) : ""}
   </div>
   <div class="slot">${s.stamp ? stamp(c) : c.approvalHolds === false ? html`<span class="slot-label">No stamp: you did not approve this with your passphrase</span>` : html`<span class="slot-label">No stamp: changehop closed this, not you</span>`}</div>
 </section>`;
@@ -354,6 +388,7 @@ function codeDetails(d: Declaration): Html {
       <dl><dt>Request</dt><dd><pre>${e.requestShape}</pre></dd><dt>Response</dt><dd><pre>${e.responseShape}</pre></dd></dl>`,
     )}
     ${d.net?.length ? html`<h4>Changed since the last version the other agents got</h4><ul class="plain">${d.net.map((e) => html`<li><pre>${netLine(e, false)}</pre></li>`)}</ul>` : ""}
+    ${d.against.length ? html`<h4>What the contradicting changes say</h4><ul class="plain">${d.against.map((x) => html`<li>${x.what}<pre>${c.id}: ${x.mine}</pre><pre>${x.other.id}: ${x.theirs}</pre></li>`)}</ul>` : ""}
     ${d.drafts.length ? html`<h4>Merged drafts</h4><ul class="plain">${d.drafts.map((x) => html`<li>${code(x.id)}: ${x.summary} Why: ${x.reason}</li>`)}</ul>` : ""}
     ${d.warnings.length ? html`<h4>What the git and lane checks found</h4><ul class="plain">${d.warnings.map((w) => html`<li>${w.message}${d.drafts.length ? ` (${w.changeId})` : ""}</li>`)}</ul>` : ""}
     ${c.decisions.length ? html`<h4>Decisions recorded with it</h4><ul class="plain">${c.decisions.map((x) => html`<li>${x.decision}${x.why ? ` (why: ${x.why})` : ""}</li>`)}</ul>` : ""}
@@ -467,7 +502,7 @@ export function waitingBody(items: Declaration[], ctx: PageContext, open: Requir
     return html`${extra}<h1>Nothing is waiting for you</h1>
 <div class="empty">
   <p>When an agent publishes an API change, it appears here as a declaration: what changed, why, and what could break, in plain English. You approve it before any other agent sees it.</p>
-  <p>This page checks again every 20 seconds. Decisions you already made are in <a href="/history">History</a>.</p>
+  <p>This page checks again every ${String(REFRESH_SECONDS)} seconds. Decisions you already made are in <a href="/history">History</a>.</p>
 </div>`;
   }
   const breaking = items.filter((d) => d.breaking).length;
@@ -566,10 +601,27 @@ function agentSkills(id: string, info: AgentSkillsInfo | undefined): Html {
   }.</p>`;
 }
 
-export function agentsBody(activity: AgentActivity[], reqOf: (id: string) => Requirement[], ctx: PageContext, lanes?: LanesInfo, skills?: AgentSkillsInfo, waitingFor: NotPickedUp[] = []): Html {
-  return html`<h1>What each agent did</h1>
+/** What each agent is doing now, what is unfinished and what is blocked: the same as `changehop status`. */
+function statusSection(list: AgentStatus[]): Html {
+  const lines = (items: string[], none: string) => (items.length ? html`<ul class="plain">${items.map((i) => html`<li>${i}</li>`)}</ul>` : html`<span class="none">${none}</span>`);
+  return html`${list.map(
+    (a) => html`<section class="agent-log">
+  <h2>${a.name}</h2>
+  <dl class="status">
+    <dt>Now</dt><dd>${a.now}</dd>
+    <dt>Unfinished</dt><dd>${lines(a.unfinished, "Nothing changehop knows of")}</dd>
+    <dt>Blocked</dt><dd>${lines(a.blocked, "Nothing")}</dd>
+    <dt>Gets changes</dt><dd>${a.gets}</dd>
+  </dl>
+</section>`,
+  )}`;
+}
+
+export function agentsBody(activity: AgentActivity[], reqOf: (id: string) => Requirement[], ctx: PageContext, lanes?: LanesInfo, skills?: AgentSkillsInfo, waitingFor: NotPickedUp[] = [], status: AgentStatus[] = []): Html {
+  return html`${status.length ? html`<h1>What each agent is doing</h1>${statusSection(status)}` : ""}
 ${notPickedUpSection(waitingFor, ctx)}
 ${lanes ? lanesSection(lanes, ctx) : ""}
+${status.length ? html`<h2 class="label">What each agent did</h2>` : html`<h1>What each agent did</h1>`}
 ${
   activity.length
     ? activity.map(

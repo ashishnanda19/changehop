@@ -240,7 +240,7 @@ What you review and what an agent receives are cut down to what is still needed:
 
 Anything changehop skips is listed under "Skipped, nothing for you to do", and `changehop show` records it (for example "Grok Build (skipped: undone before they applied it)").
 
-Route detection understands one-line `app.get("/path", ...)`-style routes (Express, Fastify shorthand, Hono, Koa router) in server files. It does not yet understand file-based routing such as Next.js, or routes defined across several lines.
+Route detection understands `app.get("/path", ...)`-style routes (Express, Fastify shorthand, Hono, Koa router), on one line or several, and Next.js `route` files. A route that answers every method (`app.all`, a Next.js `pages/api` file) is not compared at publish, because changehop cannot tell which method changed.
 
 ## Commands
 
@@ -250,7 +250,9 @@ Reviewing changes (for you, not your agents):
 | ------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | `changehop pending`                | What is waiting for approval, in plain English: what changed, why, and what could break. Breaking changes are marked. No code |
 | `changehop show <id>`              | One change in full, including the request and response shapes, and which agents have handled it     |
-| `changehop approve <id>`           | Shows the change and asks `[y/N]`. Only then do other agents see it                                   |
+| `changehop approve <id> [--to A,B\|all] [--over <id>]` | Shows the change, who gets it and why it waits, and asks `[y/N]`. Only then do other agents see it. `--to` chooses the agents yourself; `--over` answers a contradiction in advance. See [Agents working together](#agents-working-together) |
+| `changehop send <id> <agent>`      | Gives an approved change to an agent it was not sent to |
+| `changehop status`                 | What each agent is doing now, what is unfinished, what is blocked, and how it gets a change |
 | `changehop reject <id> [note...]`  | Rejects it. Other agents never see it; the publishing agent sees the rejection and your note          |
 | `changehop log`                    | Every change, newest first (`merged` = a draft of a newer change, `dropped` = no net change). Filters: `--status pending\|approved\|rejected\|superseded`, `--agent cursor`, `--limit 20` |
 | `changehop check`                  | Do the frontend's API calls match the backend? Wrong paths, methods and field names, with file and line. See [Contract check](#contract-check) |
@@ -280,6 +282,7 @@ Setup:
 | `changehop mcp`  | Run the MCP server over stdio. Your agents start this, not you. |
 | `changehop hook stop --agent A --worktree DIR` | Run by an agent's stop hook. Your agents run this, not you. See [Stop hooks](#stop-hooks-a-reminder-to-publish) |
 | `changehop hook deliver --agent A --worktree DIR` | Run by an agent's session and task hooks to hand it approved updates. Your agents run this, not you |
+| `changehop hook guard --agent A --worktree DIR` | Run by an agent's hook before an edit, to stop it once when another agent is on the same file. Your agents run this, not you |
 | `changehop help` | Show help                                                       |
 
 Ids look like `c3`; `3` works too.
@@ -414,6 +417,39 @@ changehop handoff cursor --from claude-code --task "Add a Pay button to each ord
   - The API map comes from the same reader as `changehop check`: JavaScript and TypeScript backends.
   - Only a person can hand off or record a decision. Both commands refuse to run from an agent's shell.
 
+## Agents working together
+
+**Changes travel both ways.** Any agent can publish an API change, a database table, a shared type, a package or an environment variable name (never its value). When an agent is about to stop, its hook also asks once about packages, variables and schema files the session changed and did not publish.
+
+**Each change goes only to the agents it affects.** With [lanes](#lanes) set, changehop searches each agent's folders and the shared files for the names in the change. You see the result before you approve:
+
+```
+  Goes to: Grok Build (frontend/app.js mentions GET /api/users/:id)
+  Not sent to: Antigravity (nothing in docs/ or the shared files mentions GET /api/users/:id)
+```
+
+- changehop withholds a change only when it can tell. If no lanes are set, a file is too large, or a name is too short to search for, it sends the change.
+- `changehop approve c3 --to all` overrides it. `changehop send c3 <agent>` sends it later. The agent also sees one line saying that it was not sent c3.
+- The search never opens `.env` or key files.
+- It is a text search, so code that builds a name out of pieces (`"/api/" + kind`) is not found.
+
+**How each agent gets it.** When you approve, and in `changehop status`, changehop says for each agent whether it starts the agent, whether you can start it, or why it cannot be started. In that last case the agent's hook hands the change over the next time you use it. In automatic mode you also get a notification naming the agent to open.
+
+**Two changes that contradict each other become a question to you.** For example, two agents describe `GET /api/users/:id` with different fields. Neither is approved, in either mode, until you choose:
+
+```sh
+changehop approve c2             # shows both versions and asks: use c2 and refuse c1?
+changehop approve c2 --over c1   # the same answer in one line; it still asks you to confirm
+changehop reject c2              # keep the other one
+```
+
+- The agent whose change you refused is told which one you chose.
+- An agent that applied a version and then changes it is not contradicting it.
+
+**Two agents on one file.** Before an edit, a hook checks whether another agent is editing that file in the same checkout, or changed it on another branch that is not merged here. If so, changehop stops the edit once and tells the agent why. The agent can repeat the edit, so this is a warning, not a lock. changehop stores file paths only, never their text.
+
+**`changehop status`** (also at the top of the dashboard's Agents page) shows, per agent, what it is doing now, what is unfinished and what is blocked.
+
 ## Notifications and delivery
 
 **Desktop notifications.** Each time an agent publishes a change that waits for you, changehop shows one notification: "changehop: a change is waiting. c3 from Claude Code (breaking): …".
@@ -463,7 +499,8 @@ Run it in your own terminal, not through an agent. It prints a link like `http:/
 
 - **Waiting** shows each pending change as a form with numbered boxes: what changed, why, the requirement it is for, the net change for the other agents, what could break, and your decision. Tick **I have read this change**, then **Approve and send** or **Reject** (with an optional note for the agent). The page has no code on it until you open **Show code**.
 - **History** lists every change with its decision (Cleared, Refused, merged, replaced or dropped) and its requirement.
-- **Agents** shows what each agent did: what it published, which updates it applied, and which it skipped.
+- If a waiting change contradicts another one, its form asks **Which one is right?** and the button says which change it refuses. The form also shows why the change waits, who gets it and who does not. Tick **Send it to … too** to send it to everyone.
+- **Agents** starts with what each agent is doing, what is unfinished and what is blocked, then shows what each agent did: what it published, which updates it applied, and which it skipped.
 - **Requirements** is where you write down what you asked the agents for. On a change, link it to one (or type a new one). Agents never see requirements.
 
 The dashboard refreshes by itself, without JavaScript. Pages with nothing to type in reload every 5 seconds. Pages with a form (Waiting, a pending change, Requirements) are never reloaded under you, so nothing you typed is lost. Instead, a small strip at the top checks every 5 seconds and says "New since this page loaded: 1 change waiting. Reload".
@@ -593,6 +630,7 @@ changehop undo c3                # take back a change changehop approved automat
 ```
 
 **In automatic mode,** when an agent publishes a change, changehop checks it against fixed rules in code (`src/core/auto.ts`), not a model's judgement. The change still waits for you if it:
+- **contradicts another agent's change:** changehop never picks a side;
 - **may delete data:** a `DELETE` endpoint, or delete, drop, truncate, wipe, purge, destroy or erase in what it says;
 - **changes the database schema:** a schema item, or a migration, `.sql` or `.prisma` file;
 - **touches authentication, payments or secrets:** words like auth, login, session, token, password, role, payment, billing, checkout, secret, credential or API key, or any environment variable;
@@ -650,6 +688,8 @@ When a change touches another agent's folder, changehop warns you. In `changehop
 
 `changehop check` also uses the lanes to tell backend code from frontend code (see [Contract check](#contract-check)).
 
+Lanes also decide [which agents a change is sent to](#agents-working-together).
+
 Lanes only warn. Nothing is blocked, and approving is still up to you. The most specific folder wins (`backend/client` can belong to Grok Build inside Claude Code's `backend`), and files in no lane are shared. If the file has a mistake, lanes are turned off and `changehop pending` says what to fix. `changehop lanes` shows the lanes and each worktree's uncommitted edits, grouped by lane.
 
 ## Skills
@@ -705,11 +745,21 @@ Any other agent gets its updates at its next session or prompt, through its hook
 **Untested with the real program:**
 - **Grok Build:**
   - its terminal hooks;
+  - whether its desktop app names itself when it runs Claude Code's hooks (changehop then does nothing there);
   - its prompt and edit capture in `grok`;
   - its runner.
 - **Antigravity's** runner.
 - **Codex** as a whole (opt-in: `changehop init --agents codex`).
 - **WSL.**
+
+**Two agents, one file:**
+- changehop does not see files changed by shell commands (`sed`, a formatter), or edits by agents set up with `changehop connect`.
+- The hook before an edit is **untested** in the real apps. The docs of Grok Build and Codex do not name the field that holds the file. If changehop cannot read it, the edit goes ahead, and `changehop doctor` says so.
+
+**Contradictions:**
+- changehop compares field names and types, not meaning. Two changes with the same shape and different behaviour are not noticed.
+- It cannot compare descriptions of a database table, so two agents changing the same table is always a question.
+- It does not detect shared types that nobody published; the agents' rules ask for them.
 
 **Mid-chat delivery:**
 - Claude Code gets an update approved mid-chat with your next prompt.

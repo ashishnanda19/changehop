@@ -65,12 +65,14 @@ export function adaptersFor(ids: string[]): AgentAdapter[] {
 }
 
 /**
- * The agent program running a hook, when one says so in the environment
- * (only programs declared as `surfaces` do). Such a program may run other
- * agents' hook files for compatibility; those hooks must then do nothing.
+ * The agent program running a hook, when it says so: in the environment
+ * (programs declared as `surfaces`) or in the hook's input. Such a program may
+ * run other agents' hook files for compatibility; those hooks must then do
+ * nothing. `surface` is null for an agent's main program.
  */
-export function runningSurface(env: AgentEnv): { adapter: AgentAdapter; surface: AgentSurface } | null {
+export function runningProgram(env: AgentEnv, input: Record<string, unknown>): { adapter: AgentAdapter; surface: AgentSurface | null } | null {
   for (const adapter of ADAPTERS) for (const surface of adapter.surfaces ?? []) if (surface.runsHooks(env)) return { adapter, surface };
+  for (const adapter of ADAPTERS) if (adapter.runsHooks?.(input)) return { adapter, surface: null };
   return null;
 }
 

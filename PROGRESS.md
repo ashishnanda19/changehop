@@ -287,6 +287,73 @@ Antigravity is the third agent. Its adapter writes `.agents/mcp_config.json` and
 | 7 | Ready to ship: renamed changehop, one-command install and remove | **Done and published (0.1.0); waiting for your check of the real agents on a clean machine** |
 | 8 | Prove it in the real apps: Grok Build, `changehop doctor`, checklists, root-proof tests, Known limits | **Built; waiting for your checklist results (CHECKLISTS.md)** |
 | 9 | Never start from zero: turns saved by hooks, agents' notes, solo mode, a short brief, memory you control, the continue benchmark | **Built; waiting for your check in the real apps, and your benchmark run** |
+| 10 | Agents working together: changes sent only to agents they affect, contradictions as questions, one warning per shared file, `changehop status` | **Built; waiting for your check in the real apps** |
+
+## Phase 10: Agents working together (2026-12-24)
+
+**Done when:** a backend rename by one agent becomes a tested frontend update by another, and two contradicting changes produce a question to you instead of an overwrite. **Reached with stand-in agents only.** It needs your run in the real apps (below).
+
+**Built** (DECISIONS #136; SPEC "Phase 10" and "as built"):
+- **Changes travel both ways, only to the agents they affect.** You see who gets a change and why, before you approve.
+  - `changehop approve c3 --to all` and `changehop send c3 <agent>` override it.
+  - The stop hook also asks once about packages, variable names and schema files nobody published.
+- **How each agent gets a change** is shown per agent: changehop starts it, you can start it, or it cannot be started and why. In automatic mode you get a notification for the last kind.
+- **Why a change waits,** in one sentence, in `pending`, `status`, the dashboard and the notification.
+- **Contradictions are questions.** Nothing approves either change, in either mode, until you choose (`--over`, or the dashboard's "Use c2 and refuse c1").
+- **Two agents on one file:** a hook before each edit stops the second agent once, and tells it why.
+- **`changehop status`** and the top of the dashboard's Agents page: what each agent is doing, what is unfinished and what is blocked.
+- **Limits, stop and undo** are unchanged, and tested again with the parts above.
+
+**Fixed on the way:**
+- Grok Build's desktop app also runs Claude Code's hooks, and changehop took them for Claude Code. They now do nothing there.
+- README said changehop cannot read Next.js routes or routes over several lines. It can.
+
+**Tests:** 591 (57 files), all passing on 2026-12-24, and the type check passes. New: `test/conflicts.test.ts`, `test/affects.test.ts`, `test/guard.test.ts`, `test/status.test.ts`, and three in `test/dashboard.test.ts`.
+
+**Checked by hand:** the hook before an edit, run as its installed command in a new demo project (it stopped the second agent once, then let it go on), and the two dashboard pages in Chrome.
+
+**Not checked:**
+- the hook before an edit in any real agent. The docs of Grok Build and Codex do not name the field that holds the file;
+- whether Grok Build's desktop app names itself when it runs Claude Code's hooks;
+- a run that changehop starts with a real agent. On this computer it can start none: Claude Code is signed in with a subscription, and `grok` and `agy` are not installed.
+
+### How to try Phase 10
+1. **Use this copy, and make a demo with lanes:**
+
+   ```sh
+   cd ~/Desktop/Bridge && npm run build && alias changehop="node ~/Desktop/Bridge/bin/changehop.js"
+   npm run demo -- ~/changehop-p10 && cd ~/changehop-p10
+   echo '{ "lanes": { "claude-code": ["backend"], "cursor": ["frontend"], "antigravity": ["docs"] } }' > changehop.config.json
+   mkdir docs && echo "# Guide" > docs/guide.md
+   ```
+
+   In a project you already use, run `changehop init` again and restart the agents: the hook before an edit is new.
+2. **A rename travels.** In Claude Code (`claude` in that folder): `Rename the user field name to fullName in the backend API. Only edit files in backend/.`
+3. **Review it:** `changehop pending`.
+
+   **Expect:**
+   - "Why it waits: the project is in manual mode, so every change waits for your yes.";
+   - "Goes to: Grok Build", naming `frontend/app.js`;
+   - "Not sent to: Antigravity".
+4. **Approve it:** `changehop approve c1`.
+
+   **Expect:** one line on how Grok Build gets it.
+5. **The other agent updates the frontend.** Open the folder in Grok Build, turn **changehop** on in **Customize**, and ask in a new chat: `Add a "Loading users…" message to the users list.` Then run `changehop check`.
+
+   **Expect:** Grok Build also changed `name` to `fullName`, and `changehop check` ends with exit code 0.
+6. **Two changes that contradict.**
+   1. Claude Code: `In the backend API, add a field phone (string) to users. Only edit files in backend/.` Do not approve it.
+   2. Grok Build: `Publish a changehop change for GET /api/users/:id that adds a field phoneNumbers (a list of strings) to the response. Do not edit any files.`
+   3. Run `changehop pending`, then `changehop dashboard` and open the link.
+
+   **Expect:** both show "Which one is right?", and neither change is approved until you choose. Choose one; the other is refused.
+7. **Two agents, one file.** While Claude Code is busy with `Add a comment above every function in frontend/app.js, one edit at a time`, ask Grok Build: `In frontend/app.js, change the text "Orders for" to "Purchases by".`
+
+   **Expect:** Grok Build says changehop stopped its edit once, and why. `changehop status` lists it.
+8. **What is everyone doing:** `changehop status`, then `changehop doctor`.
+
+   **Expect:** "guard hook: last ran …" for each agent that edited a file. **A `?` there after an edit is a bug for me to fix**, so please paste it back.
+9. **Optional, costs money:** the automatic version needs an `ANTHROPIC_API_KEY`, since changehop may start Claude Code only with a key. See README, "Manual and automatic modes".
 
 ## Phase 9: Never start from zero (2026-12-24)
 

@@ -127,6 +127,7 @@ function hookLines(db: Db, adapter: AgentAdapter, surface: AgentSurface | null, 
   const formats = surface ?? adapter;
   const events: string[] = [];
   if (formats.stopHook) events.push("stop");
+  if (formats.guard) events.push("guard");
   if (opts.deliver && adapter.deliver && formats.deliver) events.push("deliver");
   if (opts.capture && adapter.capture && formats.capture) events.push("prompt", "edit");
   const help = surface?.hookHelp ?? adapter.hookHelp ?? `start a session in ${adapter.displayName} in this folder and finish one task, then run \`changehop doctor\` again.`;
@@ -139,12 +140,15 @@ function hookLines(db: Db, adapter: AgentAdapter, surface: AgentSurface | null, 
     const name = `${event} hook`;
     // The checkpoint hook runs only when a turn is cut short, so never having run is normal.
     if (!own && event === "checkpoint") lines.push({ mark: "info", text: `${name}: runs only when a turn is cut short (an error or a usage limit); not needed yet` });
+    // The guard runs only before an edit, so a session without one proves nothing.
+    else if (!own && event === "guard" && rows.length === 0) lines.push({ mark: "unknown", text: `${name}: has not run yet`, fix: `ask ${formats.displayName} to edit a file in this folder. If it still has not run: ${help}` });
     else if (!own) lines.push({ mark: "unknown", text: `${name}: has not run yet`, fix: help });
     else if (own.last_outcome === "failed") lines.push({ mark: "problem", text: `${name}: its last run failed (${ago(own.last_at)}): ${own.last_note ?? "no reason recorded"}`, fix: `run \`changehop init\` to rewrite the hook; if it keeps failing, ${help}` });
     else lines.push({ mark: "ok", text: `${name}: last ran ${ago(own.last_at)} (${own.runs} time${own.runs === 1 ? "" : "s"})` });
     for (const other of rows.filter((r) => r.ran_in !== "")) {
       const [hostId, hostSurface] = other.ran_in.split("/");
-      const host = ADAPTERS.find((a) => a.id === hostId)?.surfaces?.find((s) => s.id === hostSurface);
+      const hostAgent = ADAPTERS.find((a) => a.id === hostId);
+      const host = hostSurface ? hostAgent?.surfaces?.find((s) => s.id === hostSurface) : hostAgent;
       lines.push({ mark: "info", text: `${name}: also run by ${host?.displayName ?? other.ran_in}, where it does nothing, as it should (last ${ago(other.last_at)})` });
     }
   }

@@ -3,7 +3,9 @@
 import { itemLine } from "../core/itemtext.js";
 import type { Untrusted } from "../core/approval.js";
 import type { AgentRecord } from "../core/agents.js";
-import { isBreaking, type Change, type NetEndpoint } from "../core/changes.js";
+import { contradicted, isBreaking, type Change, type NetEndpoint } from "../core/changes.js";
+import type { Contradiction } from "../core/contradictions.js";
+import type { Target } from "../core/affects.js";
 import type { ContractReport, LaneSort } from "../core/contract/check.js";
 import type { WorktreeUnpublished } from "../core/unpublished.js";
 import type { NotPickedUp } from "../core/updates.js";
@@ -37,7 +39,7 @@ export function namesFrom(agents: AgentRecord[]): Names {
 }
 
 export { ago } from "../core/words.js";
-import { ago } from "../core/words.js";
+import { ago, andList } from "../core/words.js";
 
 export function localTime(iso: string): string {
   const d = new Date(iso);
@@ -68,7 +70,39 @@ function whatCouldBreak(endpoints: Array<{ method: string; path: string; breakin
   return lines;
 }
 
+/** "<agent> (frontend/app.js mentions GET /api/users/:id)": agents with the same reason are named together. */
+export function targetText(targets: readonly Target[], names: Names): string {
+  const byWhy = new Map<string, string[]>();
+  for (const t of targets) byWhy.set(t.why, [...(byWhy.get(t.why) ?? []), names(t.agentId)]);
+  return [...byWhy].map(([why, who]) => `${andList(who)} (${why})`).join("; ");
+}
+
+/** Who gets a change and who does not, each with the reason. */
+function targetLines(targets: readonly Target[], names: Names, s: Style): string[] {
+  const sent = targets.filter((t) => t.sent);
+  const not = targets.filter((t) => !t.sent);
+  return [...(sent.length ? [`${s.bold("Goes to:")} ${targetText(sent, names)}`] : []), ...(not.length ? [`${s.bold("Not sent to:")} ${targetText(not, names)}`] : [])];
+}
+
+/** The question two contradicting changes ask the person: both versions, side by side. */
+function questionLines(c: Change, against: readonly Contradiction[], names: Names, s: Style): string[] {
+  if (!against.length) return [];
+  const lines = [s.red(s.bold("Which one is right?"))];
+  for (const x of against) {
+    lines.push(`  About ${x.what}:`, `    ${c.id} (this change): ${x.mine}`, `    ${x.other.id} from ${names(x.other.fromAgent)}, ${x.other.status === "pending" ? "waiting too" : "approved"}: ${x.theirs}`);
+  }
+  const ids = contradicted(against).map((o) => o.id);
+  lines.push(`  To use this one: changehop approve ${c.id} --over ${ids.join(",")}. To keep the other: changehop reject ${c.id}.`);
+  return lines;
+}
+
 export interface PendingContext {
+  /** Who each pending change goes to, and why (affects.ts). */
+  targets?: Map<number, Target[]>;
+  /** What each pending change contradicts. */
+  against?: Map<number, Contradiction[]>;
+  /** One sentence each: why it waits. */
+  waits?: Map<number, string>;
   replaces: Map<number, Change[]>;
   /** Earlier pending changes merged into each pending change. */
   drafts: Map<number, Change[]>;
@@ -80,8 +114,6 @@ export interface PendingContext {
   lanesError?: string | null;
   /** For changes with files changehop cannot read: the person's commands on that code. */
   verified?: Map<number, VerifyNote | null>;
-  /** In automatic mode: why changehop left each change for the person. */
-  asked?: Map<number, string>;
 }
 
 /** `changehop check`: the code changehop did not read, and what covers it. */
@@ -146,6 +178,9 @@ export function formatPendingOne(c: Change, ctx: PendingContext, s: Style): stri
   const breaking = net.some((e) => e.breaking) || items.some((i) => i.breaking);
   const header = `${s.bold(c.id)}  from ${ctx.names(c.fromAgent)}, ${ago(c.createdAt, ctx.now)}, ${commitText(c)}`;
   const lines = [header];
+  const waits = ctx.waits?.get(c.seq);
+  if (waits) lines.push(`  ${s.bold("Why it waits:")} ${waits}`);
+  lines.push(...questionLines(c, ctx.against?.get(c.seq) ?? [], ctx.names, s).map((l) => `  ${l}`));
   if (breaking) lines.push(s.red(s.bold("  ⚠ BREAKING: other agents' code will stop working until they update it.")));
   lines.push(`  ${s.bold("What changed:")} ${c.summary}`);
   lines.push(`  ${s.bold("Why:")} ${c.reason}`);
@@ -196,8 +231,7 @@ export function formatPendingOne(c: Change, ctx: PendingContext, s: Style): stri
   lines.push(`  ${s.bold("Files:")} ${[...new Set([...drafts, c].flatMap((m) => m.files))].sort().join(", ")}`);
   const note = ctx.verified?.get(c.seq);
   if (note) lines.push(`  ${s.bold("Your commands:")} ${verifyLine(note, ctx.now)}`);
-  const asked = ctx.asked?.get(c.seq);
-  if (asked) lines.push(`  ${s.bold("Automatic mode left it for you:")} ${asked}`);
+  lines.push(...targetLines(ctx.targets?.get(c.seq) ?? [], ctx.names, s).map((l) => `  ${l}`));
   const skills = [...new Set([...drafts, c].flatMap((m) => m.skillsUsed))].sort();
   if (skills.length) lines.push(`  ${s.bold("Skills used:")} ${skills.join(", ")}`);
   lines.push(s.dim(`  Details: changehop show ${c.id}   Approve: changehop approve ${c.id}   Reject: changehop reject ${c.id} "why"`));
@@ -223,6 +257,11 @@ export interface ShowContext {
   acks: Array<{ agentId: string; ackedAt: string; autoReason: string | null }>;
   /** Agents other than the publisher; each is tracked separately. */
   receivers?: string[];
+  /** Who it goes to, or was sent to, and why. */
+  targets?: Target[];
+  /** Only for a pending change. */
+  against?: Contradiction[];
+  waits?: string | null;
 }
 
 export function formatShow(c: Change, ctx: ShowContext, s: Style): string {
@@ -242,7 +281,9 @@ export function formatShow(c: Change, ctx: ShowContext, s: Style): string {
     `From:      ${ctx.names(c.fromAgent)} (${c.fromAgent}), ${localTime(c.createdAt)}`,
     `Where:     ${commitText(c)}`,
   ];
+  if (ctx.waits) lines.push(`Waits:     ${ctx.waits}`);
   if (c.rejectReason) lines.push(`Your note: ${c.rejectReason}`);
+  if (ctx.against?.length) lines.push("", ...questionLines(c, ctx.against, ctx.names, s));
   lines.push("", `${s.bold("What changed:")} ${c.summary}`, `${s.bold("Why:")} ${c.reason}`);
   if (c.endpoints.length) lines.push("", s.bold("Endpoints:"));
   c.endpoints.forEach((e, i) => {
@@ -268,6 +309,7 @@ export function formatShow(c: Change, ctx: ShowContext, s: Style): string {
   if (others.length) {
     lines.push("", s.yellow(s.bold("Check against git (when it was published):")), ...others.map((w) => `  ${s.yellow("?")} ${w.message}`));
   }
+  lines.push(...targetLines(ctx.targets ?? [], ctx.names, s));
   if (c.approvedAt || ctx.acks.length) {
     const how = (a: ShowContext["acks"][number]) =>
       a.autoReason === "reverted"
@@ -276,7 +318,7 @@ export function formatShow(c: Change, ctx: ShowContext, s: Style): string {
           ? `${ctx.names(a.agentId)} (skipped: a newer change covered it)`
           : `${ctx.names(a.agentId)} (${localTime(a.ackedAt)})`;
     lines.push(`${s.bold("Handled by:")} ${ctx.acks.length ? ctx.acks.map(how).join(", ") : "nobody yet"}`);
-    const waiting = (ctx.receivers ?? []).filter((id) => !ctx.acks.some((a) => a.agentId === id));
+    const waiting = (ctx.receivers ?? []).filter((id) => !ctx.acks.some((a) => a.agentId === id) && ctx.targets?.find((t) => t.agentId === id)?.sent !== false);
     if (c.status === "approved" && ctx.acks.length && waiting.length) lines.push(`${s.bold("Not yet:")} ${waiting.map(ctx.names).join(", ")}`);
   }
   if (c.status === "pending") lines.push("", s.dim(`Approve: changehop approve ${c.id}   Reject: changehop reject ${c.id} "why"`));

@@ -22,6 +22,8 @@ import { endpointKey, isBreaking, formatId, hydrateMany, loadChange, parseIds, t
 import { now, transaction, type Db } from "./db.js";
 import { BridgeError } from "./errors.js";
 import { sameShape } from "./shapes.js";
+import { withheldFrom, type Withheld } from "./affects.js";
+import { overrules, thingsOf } from "./contradictions.js";
 
 export interface MergedEndpoint extends Endpoint {
   /** Id of the change the final shape comes from. */
@@ -49,6 +51,8 @@ export interface UpdateItem {
   items: Array<ChangeItem & { from: string }>;
   /** Decisions recorded with the members, oldest first. */
   decisions: Array<Decision & { from: string }>;
+  /** Parts of the members that another agent's approved change replaced: left out of the update. */
+  overruled?: Array<{ what: string; from: string; by: string }>;
 }
 
 export interface Dropped {
@@ -60,6 +64,8 @@ export interface Dropped {
 export interface ReaderView {
   items: UpdateItem[];
   dropped: Dropped[];
+  /** Recent approved changes not sent to this reader, because nothing of its uses them (affects.ts). */
+  withheld?: Withheld[];
 }
 
 /** One endpoint, however its path parameters are spelled (see routeKey). */
@@ -100,6 +106,10 @@ function rows(db: Db, sql: string, params: Record<string, string | number>): Cha
 /** Approved (now or before being superseded), from someone else. */
 const EVER_APPROVED = "c.approved_at IS NOT NULL AND c.status IN ('approved', 'superseded')";
 
+/** Sent to the reader, or acknowledged by it anyway (it may ask for a change it was not sent). */
+const SENT =
+  "(NOT EXISTS (SELECT 1 FROM change_targets t WHERE t.change_seq = c.seq AND t.agent_id = :me AND t.sent = 0) OR EXISTS (SELECT 1 FROM acks k WHERE k.change_seq = c.seq AND k.agent_id = :me))";
+
 function ackState(db: Db, me: string): Map<number, string | null> {
   const list = db.prepare("SELECT change_seq, auto_reason FROM acks WHERE agent_id = ?").all(me) as Array<{
     change_seq: number;
@@ -122,11 +132,36 @@ export function readerView(db: Db, me: string, record: boolean): ReaderView {
   const trusted = trustFilter(db);
   let open = rows(
     db,
-    `SELECT c.* FROM changes c WHERE c.from_agent != :me AND ${EVER_APPROVED}
+    `SELECT c.* FROM changes c WHERE c.from_agent != :me AND ${EVER_APPROVED} AND ${SENT}
        AND NOT EXISTS (SELECT 1 FROM acks a WHERE a.agent_id = :me AND a.change_seq = c.seq)
      ORDER BY c.seq`,
     { me },
   ).filter((c) => trusted(c.seq));
+
+  // 1c. What another agent's approved change replaced no longer reaches
+  // anyone; the replacement does. Not recorded: undoing the replacement brings it back.
+  const overruledBy = overrules(db);
+  const overruled = new Map<number, NonNullable<UpdateItem["overruled"]>>();
+  /** Things a reader never applied that broke, and which change now carries the break. */
+  const inherited = new Set<string>();
+  open = open.flatMap((c) => {
+    const gone = thingsOf(c).flatMap((t) => {
+      const by = overruledBy(c, t.key);
+      return by === null ? [] : [{ thing: t, by }];
+    });
+    if (!gone.length) return [c];
+    for (const { thing, by } of gone) if (thing.endpoint?.breaking || thing.item?.breaking) inherited.add(`${by} ${thing.key}`);
+    overruled.set(c.seq, gone.map(({ thing, by }) => ({ what: thing.what, from: c.id, by: formatId(by) })));
+    const endpoints = c.endpoints.filter((e) => !gone.some((g) => g.thing.endpoint === e));
+    const items = c.items.filter((i) => !gone.some((g) => g.thing.item === i));
+    return endpoints.length || items.length ? [{ ...c, endpoints, items }] : [];
+  });
+  if (inherited.size) {
+    open = open.map((c) => ({
+      ...c,
+      endpoints: c.endpoints.map((e) => (inherited.has(`${c.seq} ${key(e)}`) ? { ...e, breaking: true } : e)),
+    }));
+  }
   const dropped: Dropped[] = [];
   const drop = (changes: Change[], reason: Dropped["reason"], note: string) => {
     if (changes.length === 0) return;
@@ -174,7 +209,7 @@ export function readerView(db: Db, me: string, record: boolean): ReaderView {
     db
       .prepare(
         `SELECT DISTINCT c.* FROM changes c JOIN change_endpoints ce ON ce.change_seq = c.seq
-         WHERE c.from_agent != :me AND ${EVER_APPROVED} AND ce.route_key IN (SELECT value FROM json_each(:keys)) ORDER BY c.seq`,
+         WHERE c.from_agent != :me AND ${EVER_APPROVED} AND ${SENT} AND ce.route_key IN (SELECT value FROM json_each(:keys)) ORDER BY c.seq`,
       )
       .all({ me, keys }) as unknown as ChangeRow[]
   ).filter((r) => trusted(r.seq));
@@ -220,7 +255,12 @@ export function readerView(db: Db, me: string, record: boolean): ReaderView {
       const before = [...on(item.fromAgent, e)].reverse().find((n) => n.seq < first);
       const shape = before?.endpoints.find((x) => key(x) === key(e));
       e.before = before && shape ? { id: before.id, requestShape: shape.requestShape, responseShape: shape.responseShape } : null;
+      // Another agent's version this update replaced, when the reader has it: its own, or one it applied.
+      const other = replacedVersion(db, me, item.members, key(e));
+      if (other) e.before = other;
     }
+    const left = item.members.flatMap((m) => overruled.get(m.seq) ?? []);
+    if (left.length) item.overruled = left;
     const backToStart = item.endpoints.length > 0 && item.items.length === 0 && item.endpoints.every(
       (e) => e.before && sameShape(e.before.requestShape, e.requestShape) && sameShape(e.before.responseShape, e.responseShape),
     );
@@ -242,6 +282,21 @@ export function readerView(db: Db, me: string, record: boolean): ReaderView {
 
   const order = (a: UpdateItem, b: UpdateItem) => Number(b.breaking) - Number(a.breaking) || a.members[0]!.seq - b.members[0]!.seq;
   return { items: [...items.sort(order), ...rejected], dropped };
+}
+
+/** The newest version of an endpoint from another agent that these changes replaced and the reader has. */
+function replacedVersion(db: Db, me: string, members: Change[], routeKey: string): MergedEndpoint["before"] {
+  const row = db
+    .prepare(
+      `SELECT c.seq, ce.request_shape, ce.response_shape FROM change_overrules o
+       JOIN changes c ON c.from_agent = o.loser_agent AND c.seq <= o.loser_max_seq
+       JOIN change_endpoints ce ON ce.change_seq = c.seq AND ce.route_key = o.thing
+       WHERE o.winner_seq IN (SELECT value FROM json_each(:members)) AND o.thing = :key AND ${EVER_APPROVED}
+         AND (c.from_agent = :me OR EXISTS (SELECT 1 FROM acks a WHERE a.agent_id = :me AND a.change_seq = c.seq AND a.auto_reason IS NULL))
+       ORDER BY c.approved_at DESC, c.seq DESC LIMIT 1`,
+    )
+    .get({ me, key: routeKey, members: JSON.stringify(members.map((m) => m.seq)) }) as { seq: number; request_shape: string | null; response_shape: string | null } | undefined;
+  return row ? { id: formatId(row.seq), requestShape: row.request_shape ?? "none", responseShape: row.response_shape ?? "" } : null;
 }
 
 export interface NotPickedUp {
@@ -282,7 +337,10 @@ export function listUpdates(db: Db, me: string): UpdateItem[] {
 }
 
 export function getUpdates(db: Db, me: string): ReaderView {
-  return transaction(db, () => readerView(db, me, true));
+  return transaction(db, () => ({
+    ...readerView(db, me, true),
+    withheld: withheldFrom(db, me, (seqs) => seqs.flatMap((seq) => loadChange(db, seq) ?? [])),
+  }));
 }
 
 // ---------------------------------------------------------------------------

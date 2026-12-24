@@ -123,7 +123,7 @@ describe("the rules (code, not a model)", () => {
     const [asked] = listDecisions(db);
     expect(asked).toMatchObject({ action: "asked", changeSeq: 1 });
     expect(asked!.reason).toContain("may delete data");
-    expect((await changehop(repo, ["pending"], env)).out).toContain("Automatic mode left it for you: It may delete data (DELETE /api/sessions)");
+    expect((await changehop(repo, ["pending"], env)).out).toContain("Why it waits: automatic mode left it for you: it may delete data (DELETE /api/sessions)");
   });
 });
 
@@ -147,7 +147,8 @@ describe("automatic mode", () => {
     expect(readFileSync(join(repo, "frontend/app.js"), "utf8")).toContain("u.name");
     expect(git(repo, "branch", "--merged", "HEAD")).not.toContain("changehop/claude-code-c1");
     expect(getMode(db)).toBe("automatic");
-    expect(listDecisions(db).map((d) => d.action)).toEqual(["could-not-run", "ran", "approved", "mode"]);
+    // Newest first: the person hears about the agent that cannot be started before the run, not after it.
+    expect(listDecisions(db).map((d) => d.action)).toEqual(["ran", "could-not-run", "approved", "mode"]);
     // Once per change: a second auto-run starts nothing.
     await changehop(repo, ["auto-run", "c1"], env);
     expect((db.prepare("SELECT count(*) AS n FROM agent_runs").get() as { n: number }).n).toBe(1);

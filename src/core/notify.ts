@@ -7,7 +7,9 @@
 import { spawnSync } from "node:child_process";
 import { listAgents } from "./agents.js";
 import { isBreaking, type Change } from "./changes.js";
+import { contradictions } from "./contradictions.js";
 import { now, type Db } from "./db.js";
+import { andList } from "./words.js";
 
 export interface NotifyCommand {
   command: string;
@@ -90,7 +92,12 @@ export function notifyWaiting(db: Db, change: Change, autoReasons?: string[], en
     // In automatic mode the person is always told when a change waits for them.
     if (!notifyEnabled(db) && !autoReasons) return;
     const name = listAgents(db).find((a) => a.id === change.fromAgent)?.displayName ?? change.fromAgent;
-    const why = autoReasons?.length ? ` Automatic mode did not approve it: it ${autoReasons[0]}.` : "";
+    const against = autoReasons ? [] : contradictions(db, change);
+    const why = autoReasons?.length
+      ? ` Automatic mode did not approve it: it ${autoReasons[0]}.`
+      : against.length
+        ? ` It contradicts ${andList([...new Set(against.map((x) => x.other.id))])} about ${against[0]!.what}: which one is right?`
+        : "";
     const body = `${change.id} from ${name}${isBreaking(change) ? " (breaking)" : ""}: ${cut(change.summary, 120)}${cut(why, 160)} Review it with changehop pending or the dashboard.`;
     sendNotification(db, "changehop: a change is waiting", body, env);
   } catch {

@@ -16,7 +16,10 @@ import {
   type Change,
   type NetEndpoint,
 } from "../core/changes.js";
+import { affected, storedTargets, type Target } from "../core/affects.js";
+import { contradictions, type Contradiction } from "../core/contradictions.js";
 import type { Db } from "../core/db.js";
+import { whyItWaits } from "../core/handover.js";
 import type { Warning } from "../core/diffcheck.js";
 import { listRequirements, requirementsFor, type Requirement } from "../core/requirements.js";
 
@@ -52,14 +55,22 @@ export interface Declaration {
   skillsUsed: string[];
   /** Agents other than the publisher (who would receive it). */
   receivers: AgentRecord[];
+  /** Every other agent: whether it gets the change, and why. Empty when that was never decided: all of them. */
+  targets: Target[];
+  /** What a pending change contradicts: the person chooses. */
+  against: Contradiction[];
+  /** Pending only: why it waits, in one sentence. */
+  waits: string | null;
   acks: Array<{ agentId: string; ackedAt: string; autoReason: string | null }>;
 }
 
-export function declaration(db: Db, change: Change): Declaration {
+export function declaration(db: Db, change: Change, root: string): Declaration {
   const drafts = draftsOf(db, change.seq);
   const pending = change.status === "pending";
   const net = pending ? netEndpoints(db, change) : null;
   const members = [...drafts, change];
+  const against = pending ? contradictions(db, change) : [];
+  const targets = pending ? affected(db, root, change) : storedTargets(db, change.seq);
   const warnings = members.flatMap((m) => m.warnings.map((w) => ({ ...w, changeId: m.id })));
   return {
     change,
@@ -71,18 +82,21 @@ export function declaration(db: Db, change: Change): Declaration {
     warnings,
     files: [...new Set(members.flatMap((m) => m.files))].sort(),
     skillsUsed: [...new Set(members.flatMap((m) => m.skillsUsed))].sort(),
-    receivers: listAgents(db).filter((a) => a.id !== change.fromAgent),
+    receivers: listAgents(db).filter((a) => a.id !== change.fromAgent && targets.find((t) => t.agentId === a.id)?.sent !== false),
+    targets,
+    against,
+    waits: pending ? whyItWaits(db, change, against) : null,
     acks: acksFor(db, change.seq),
   };
 }
 
-export function waiting(db: Db): Declaration[] {
-  return listPending(db).map((c) => declaration(db, c));
+export function waiting(db: Db, root: string): Declaration[] {
+  return listPending(db).map((c) => declaration(db, c, root));
 }
 
-export function findDeclaration(db: Db, seq: number): Declaration | null {
+export function findDeclaration(db: Db, seq: number, root: string): Declaration | null {
   const change = loadChange(db, seq);
-  return change ? declaration(db, change) : null;
+  return change ? declaration(db, change, root) : null;
 }
 
 /** What a change's status means, in a few words. Stamps are only for a human's decision. */

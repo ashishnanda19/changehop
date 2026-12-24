@@ -64,6 +64,7 @@ changehop hook <event> --agent <id> --worktree <dir>
 | `deliver` | a session or task starts, or before the next model call | hands over approved updates, once per session |
 | `prompt` | the person sends a message (only after `changehop capture on`) | records the request and tells the agent its id |
 | `edit` | the agent edited files (only after `changehop capture on`) | records which files |
+| `guard` | before the agent edits a file | notes which files the agent is on, and stops the edit once when another agent is on the same file. If the hook fails, it answers "go ahead" |
 | `checkpoint` | a turn ended early: an error, a usage limit, or cancelled (for agents with a hook for it, like Claude Code's `StopFailure`) | only records the turn, for the next session's brief; prints nothing |
 
 The `stop` hook records every turn too, before anything else.
@@ -98,7 +99,7 @@ Add one file to `src/adapters/` whose **default export** is an `AgentAdapter`. T
 | `id` | yes | the value of `CHANGEHOP_AGENT`, e.g. `"cursor"` |
 | `displayName` | yes | the name people see, e.g. `"Grok Build"` |
 | `aliases` | no | other names a person may type, the first shown in help: for an agent its vendor renamed, the new name, while `id` stays (Grok Build: `["grok-build", "grok"]`, id `cursor`) |
-| `surfaces` | no | further programs of the same agent that read their own config and run hooks in their own format (Grok Build's terminal, `grok`). Each has `id`, `displayName`, `runsHooks(env)` (true when that program started the hook) and its own `stopHook`, `deliver` and `capture` formats. `install` writes their files too, with `--surface <id>` in their hook commands. A hook that finds another agent's program running it does nothing |
+| `surfaces` | no | further programs of the same agent that read their own config and run hooks in their own format (Grok Build's terminal, `grok`). Each has `id`, `displayName`, `runsHooks(env)` (true when that program started the hook) and its own `stopHook`, `guard`, `deliver` and `capture` formats. `install` writes their files too, with `--surface <id>` in their hook commands. A hook that finds another agent's program running it does nothing |
 | `hookHelp` | no | what to try when one of its hooks has never run, shown by `changehop doctor` |
 | `install(ctx)` | yes | writes the agent's MCP config, its rules and its stop hook into `ctx.worktree`, launching changehop with `ctx.launch`; returns the files with `created`, `updated` or `unchanged` |
 | `remove(worktree)` | no, but please | takes out everything `install`, `capture` and `deliver` wrote, keeping the rest of each file, for `changehop remove` and `changehop uninstall`. `removeFiles(worktree, { json, sections, owned, toml })` in `src/adapters/remove.ts` does it from a list of the files. Without it, `changehop remove` says which agent's files it left |
@@ -108,6 +109,8 @@ Add one file to `src/adapters/` whose **default export** is an `AgentAdapter`. T
 | `untested` | no | `true` until someone has run it with the real agent; `changehop init` and the help say so |
 | `optIn` | no | `true` to leave it out of a plain `changehop init` until it is listed once in `--agents` |
 | `stopHook` | no | `skip(input)`: true when changehop must not ask now (the agent is already continuing because of a hook). `reply(message)`: what makes the agent go on with `message`. `turn(input, env)`: the session id, whether the turn finished, was cut short (and why) or was cancelled, and the agent's last message if the hook sends it. `cutoffs`: `"hook"` when `install` adds a `checkpoint` hook for turns cut short, `"status"` when the stop hook's input says so; left out when the agent has neither |
+| `guard` | no | the hook before an edit: `session(input)`, the same id the stop hook gives (a turn's end releases its files); `paths(input)`, the files about to be edited, absolute or relative; `reply(reason)`, the agent's "deny" answer, or its "allow" answer when `reason` is null. `install` writes the hook entry, matched to the agent's edit tools |
+| `runsHooks(input)` | no | for an agent whose main program also runs other agents' hook files: true when this program sent the hook's input. Those hooks then do nothing |
 | `deliver` | no | `install` and `remove` for the deliver hooks; `session(input)`: the session id, so the same updates go out once per session; `reply(text, input)`: `text` in the agent's "add context" format, or its "nothing to add" answer when `text` is null. `startsAt`: `"first-tool-call"` when its first deliver hook of a session runs only after a tool call (the brief arrives then) |
 | `instructions` | no | the project instruction files the agent loads by itself, e.g. `["CLAUDE.md", ".claude/rules/*.md"]`. The brief points other agents to them, and quotes their lines that match the task |
 | `capture` | no | `install` and `remove` for the prompt and edit hooks; `prompt(input)`, `promptReply(message)`, `editPath(input)` (one path, several, or null) and `editReply()` |

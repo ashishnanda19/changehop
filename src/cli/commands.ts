@@ -1,10 +1,13 @@
-import { listDecisions } from "../core/auto.js";
 import { lastNotification, notifyCommand, notifyEnabled, sendNotification, setNotify } from "../core/notify.js";
-import { inAdapterOrder, inAgentShell } from "../adapters/index.js";
+import { affected, chosenTargets, isSentTo, sendTo, storedTargets, type Target } from "../core/affects.js";
+import { contradictions } from "../core/contradictions.js";
+import { routeTo, whyItWaits } from "../core/handover.js";
+import { agentIdFor, inAdapterOrder, inAgentShell } from "../adapters/index.js";
 import { listAgents } from "../core/agents.js";
 import {
   acksFor,
   approveChange,
+  contradicted,
   draftsOf,
   listChanges,
   listPending,
@@ -26,7 +29,7 @@ import { coverageOf, verifyNoteFor } from "../core/projectcmds.js";
 import { unreadCodeFiles } from "../core/languages.js";
 import { loadLanes, uncommittedByWorktree } from "../core/lanes.js";
 import { andList } from "../core/words.js";
-import { formatCheck, formatLanes, formatLog, formatPending, formatPendingOne, formatNotPickedUp, formatShow, formatUnpublished, formatUntrusted, localTime, makeStyle, namesFrom, unreadLine, type Style } from "./format.js";
+import { formatCheck, formatLanes, formatLog, formatPending, formatPendingOne, formatNotPickedUp, formatShow, formatUnpublished, formatUntrusted, localTime, targetText, makeStyle, namesFrom, unreadLine, type Style } from "./format.js";
 import { findUnpublished, findUnpublishedAll, takeSnapshot } from "../core/unpublished.js";
 import { notPickedUp } from "../core/updates.js";
 import { approvalKey, approvedCount, MIN_PASSPHRASE, removePassphrase, setPassphrase, signChange, unlock, untrustedApprovals, type Untrusted } from "../core/approval.js";
@@ -117,12 +120,10 @@ function pendingContext(db: Db, root: string) {
   const drafts = new Map(pending.map((c) => [c.seq, draftsOf(db, c.seq)]));
   const net = new Map(pending.map((c) => [c.seq, netEndpoints(db, c)]));
   const verified = new Map(pending.map((c) => [c.seq, verifyNoteFor(db, root, [...draftsOf(db, c.seq), c].flatMap((m) => m.files), c.gitSnapshot)]));
-  const asked = new Map<number, string>();
-  for (const c of pending) {
-    const d = listDecisions(db, 20, c.seq).find((x) => x.action === "asked");
-    if (d) asked.set(c.seq, d.reason);
-  }
-  return { pending, ctx: { replaces, drafts, net, names: namesFrom(listAgents(db)), verified, asked } };
+  const against = new Map(pending.map((c) => [c.seq, contradictions(db, c)]));
+  const waits = new Map(pending.map((c) => [c.seq, whyItWaits(db, c, against.get(c.seq)!)]));
+  const targets = new Map(pending.map((c) => [c.seq, affected(db, root, c)]));
+  return { pending, ctx: { replaces, drafts, net, names: namesFrom(listAgents(db)), verified, against, waits, targets } };
 }
 
 export function pending(io: CommandIo): void {
@@ -235,12 +236,17 @@ export function show(io: CommandIo, args: string[]): void {
     }
     const s = makeStyle(io.color);
     io.out(formatUntrusted(untrustedApprovals(db).filter((u) => u.seq === change.seq), s));
-    io.out(formatShow(change, showContext(db, change), s));
+    io.out(formatShow(change, showContext(db, change, resolveLocation(io.cwd, io.env).root), s));
   });
 }
 
-function showContext(db: Db, change: Change) {
+function showContext(db: Db, change: Change, root: string) {
+  const pending = change.status === "pending";
+  const against = pending ? contradictions(db, change) : [];
   return {
+    targets: pending ? affected(db, root, change) : storedTargets(db, change.seq),
+    against,
+    waits: pending ? whyItWaits(db, change, against) : null,
     names: namesFrom(listAgents(db)),
     acks: acksFor(db, change.seq),
     receivers: inAdapterOrder(listAgents(db).map((a) => a.id)).filter((id) => id !== change.fromAgent),
@@ -255,7 +261,25 @@ function otherAgents(db: Db, change: Change, s: Style): string {
   return others.length ? andList(others.map((a) => s.bold(names(a.id)))) : "other agents";
 }
 
-export async function approve(io: CommandIo, args: string[]): Promise<void> {
+/** Agent names typed by the person ("a,b"), as ids of registered agents other than the publisher. */
+function agentArgs(db: Db, change: Change, typed: string, command: string): string[] {
+  const agents = listAgents(db);
+  return typed.split(",").map((x) => x.trim()).filter(Boolean).map((name) => {
+    const agent = agents.find((a) => a.id === agentIdFor(name));
+    if (!agent) throw new BridgeError(`There is no agent "${name}" in this project.`, `Use one of: ${agents.filter((a) => a.id !== change.fromAgent).map((a) => a.id).join(", ")}.`);
+    if (agent.id === change.fromAgent) throw new BridgeError(`${change.id} is ${agent.displayName}'s own change, so there is nothing to send it.`, `Name another agent: \`${command}\`.`);
+    return agent.id;
+  });
+}
+
+export interface ApproveFlags {
+  /** "c1" or "c1,c3": the contradicting changes this one is chosen over. */
+  over?: string | undefined;
+  /** "all" or agent names: who gets it, instead of changehop's own answer. */
+  to?: string | undefined;
+}
+
+export async function approve(io: CommandIo, args: string[], flags: ApproveFlags = {}): Promise<void> {
   requirePerson(io, "approve");
   const location = resolveLocation(io.cwd, io.env);
   const s = makeStyle(io.color);
@@ -266,7 +290,7 @@ export async function approve(io: CommandIo, args: string[]): Promise<void> {
     if (unsigned) {
       // Marked approved without the passphrase: the person can confirm it now.
       const change = findChange(db, seq);
-      io.out(formatShow(change, showContext(db, change), s) + "\n\n");
+      io.out(formatShow(change, showContext(db, change, location.root), s) + "\n\n");
       io.out(`${change.id} is marked approved, but ${unsigned.reason}, so no agent gets it.\n`);
       if (!yes(await io.ask(`Approve ${change.id} as it is now and send it to ${otherAgents(db, change, s)}? [y/N] `))) {
         io.out(`Not approved. No agent gets ${change.id}.\n`);
@@ -277,21 +301,71 @@ export async function approve(io: CommandIo, args: string[]): Promise<void> {
       return;
     }
     const change = requirePending(db, seq, "approved");
-    const { ctx } = pendingContext(db, resolveLocation(io.cwd, io.env).root);
+    const { ctx } = pendingContext(db, location.root);
+    const against = ctx.against.get(seq) ?? [];
+    const rivals = contradicted(against);
+    const over = (flags.over ?? "").split(",").map((x) => x.trim()).filter(Boolean).map((id) => parseId(id, "changehop approve --over", "Give the ids it contradicts, for example --over c1."));
+    const extra = over.find((o) => !rivals.some((x) => x.seq === o));
+    if (extra !== undefined) throw new BridgeError(`${change.id} does not contradict c${extra}, so there is nothing to choose between.`, rivals.length ? `It contradicts ${andList(rivals.map((x) => x.id))}.` : `Run \`changehop approve ${change.id}\` without --over.`);
+    let targets: Target[] = ctx.targets.get(seq) ?? [];
+    if (flags.to !== undefined) targets = chosenTargets(targets, flags.to.trim() === "all" ? "all" : agentArgs(db, change, flags.to, `changehop approve ${change.id} --to all`));
+    ctx.targets.set(seq, targets);
     io.out(formatPendingOne(change, ctx, s) + "\n\n");
-    const answer = await io.ask(`Approve ${change.id} and send it to ${otherAgents(db, change, s)}? [y/N] `);
-    if (!yes(answer)) {
-      io.out(`Not approved. ${change.id} is still pending.\n`);
+
+    const sent = targets.filter((t) => t.sent);
+    const to = andList(sent.map((t) => s.bold(ctx.names(t.agentId))));
+    const waiting = rivals.filter((x) => x.status === "pending").map((x) => x.id);
+    const inForce = rivals.filter((x) => x.status !== "pending").map((x) => x.id);
+    const question = rivals.length
+      ? `Use ${change.id}${waiting.length ? ` and refuse ${andList(waiting)}` : ""}${inForce.length ? `${waiting.length ? "," : ""} instead of ${andList(inForce)}, which you approved before` : ""}?${to ? ` It goes to ${to}.` : ""} [y/N] `
+      : to
+        ? `Approve ${change.id} and send it to ${to}? [y/N] `
+        : `Approve ${change.id}? No agent gets it now. [y/N] `;
+    if (!yes(await io.ask(question))) {
+      io.out(`Not approved. ${change.id} is still pending${waiting.length ? `, and so ${waiting.length === 1 ? "is" : "are"} ${andList(waiting)}` : ""}.\n`);
       return;
     }
     const signer = approvalKey(db) ? unlock(db, await askSecret(io, "Approval passphrase: ")) : undefined;
-    const replaced = approveChange(db, seq, signer);
-    const others = otherAgents(db, change, s);
-    const several = listAgents(db).filter((a) => a.id !== change.fromAgent).length > 1;
-    io.out(`${s.green("Approved")} ${change.id}. ${others} will get it the next time ${several ? "they call" : "it calls"} get_updates${several ? ", and changehop tracks each of them separately" : ""}.\n`);
+    // Exactly the contradictions shown: one that arrived meanwhile is refused, not decided by this answer.
+    const replaced = approveChange(db, seq, signer, { over: rivals.map((x) => x.seq), targets });
+    io.out(`${s.green("Approved")} ${change.id}.${to ? ` ${to} will get it${sent.length > 1 ? "; changehop tracks each of them separately" : ""}.` : ""}\n`);
+    for (const t of sent) io.out(`  ${ctx.names(t.agentId)}: ${routeTo(db, t.agentId, io.env, { id: change.id }).text}\n`);
+    const not = targets.filter((t) => !t.sent);
+    if (not.length) io.out(`Not sent to ${targetText(not, ctx.names)}. To send it anyway: changehop send ${change.id} ${not[0]!.agentId}\n`);
+    if (waiting.length) io.out(`${s.red("Refused")} ${andList(waiting)}: ${andList([...new Set(rivals.filter((x) => x.status === "pending").map((x) => ctx.names(x.fromAgent)))])} will see that you chose ${change.id}.\n`);
+    if (inForce.length) io.out(`What ${andList(inForce)} said about ${andList([...new Set(against.map((x) => x.what))])} is no longer sent to anyone.\n`);
     const drafts = ctx.drafts.get(seq) ?? [];
     if (drafts.length) io.out(`It includes ${drafts.map((d) => d.id).join(", ")}, which go out with it as one update.\n`);
     if (replaced.length) io.out(`It replaces ${replaced.join(", ")}. An agent that has not applied ${replaced.length === 1 ? "that" : "those"} yet gets ${replaced.length === 1 ? "it" : "them"} merged with ${change.id} into one update.\n`);
+  } finally {
+    db.close();
+  }
+}
+
+/** `changehop send <change> <agent>`: give an approved change to an agent it was not sent to. */
+export async function send(io: CommandIo, args: string[]): Promise<void> {
+  requirePerson(io, "send", "send a change to an agent");
+  const location = resolveLocation(io.cwd, io.env);
+  const s = makeStyle(io.color);
+  const db = openDatabase(location.dbPath);
+  try {
+    if (args.length !== 2) throw new BridgeError("`changehop send` needs a change id and an agent.", `For example: changehop send c3 ${listAgents(db)[0]?.id ?? "<agent>"}`);
+    const change = findChange(db, idArg(args, "send"));
+    const [agentId] = agentArgs(db, change, args[1]!, `changehop send ${change.id} <agent>`) as [string];
+    if (change.status === "superseded" && change.supersededBy) throw new BridgeError(`${change.id} was replaced by c${change.supersededBy}.`, `Send that one: \`changehop send c${change.supersededBy} ${agentId}\`.`);
+    if (change.status !== "approved") throw new BridgeError(`${change.id} is ${change.status}, and changehop sends only what you approved.`, change.status === "pending" ? `Approve it for that agent too: \`changehop approve ${change.id} --to all\`.` : "Run `changehop log` to see the changes.");
+    const name = namesFrom(listAgents(db))(agentId);
+    if (isSentTo(db, change.seq, agentId)) {
+      io.out(`${name} already gets ${change.id}. Run \`changehop show ${change.id}\` to see whether it applied it.\n`);
+      return;
+    }
+    io.out(formatShow(change, showContext(db, change, location.root), s) + "\n");
+    if (!yes(await io.ask(`Send ${change.id} to ${s.bold(name)}? [y/N] `))) {
+      io.out("Nothing was sent.\n");
+      return;
+    }
+    sendTo(db, change, agentId);
+    io.out(`${s.green("Sent")} ${change.id} to ${name}: ${routeTo(db, agentId, io.env, { id: change.id }).text}\n`);
   } finally {
     db.close();
   }

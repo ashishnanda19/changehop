@@ -22,7 +22,10 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { homedir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { formatId, loadChange, parseId, approveChange, rejectChange, listChanges } from "../core/changes.js";
+import { affected, chosenTargets } from "../core/affects.js";
+import { contradictions } from "../core/contradictions.js";
+import { agentStatus } from "../core/status.js";
+import { contradicted, formatId, loadChange, parseId, approveChange, rejectChange, listChanges } from "../core/changes.js";
 import type { Db } from "../core/db.js";
 import { BridgeError } from "../core/errors.js";
 import { tryGit } from "../core/git.js";
@@ -271,14 +274,14 @@ export function startDashboard(opts: DashboardOptions): Promise<Dashboard> {
     ctx.live = { token: model.stateToken(db), path: path + url.search };
     const open = listRequirements(db).filter((r) => !r.doneAt);
     if (path === "/") {
-      const items = model.waiting(db);
+      const items = model.waiting(db, opts.root);
       ctx.breaks = breaksFor(items);
       const body = waitingBody(items, ctx, open, findUnpublishedAll(db, opts.root), notPickedUp(db), untrustedApprovals(db), workView(db));
       return send(res, 200, page(ctx, { title: items.length ? `${items.length} waiting` : "Nothing waiting", section: "waiting", body, rail: sideRail(ctx), }));
     }
     const m = path.match(/^\/c\/([A-Za-z]?\d+)$/);
     if (m) {
-      const d = model.findDeclaration(db, changeSeq(m[1]!));
+      const d = model.findDeclaration(db, changeSeq(m[1]!), opts.root);
       if (!d) throw new HttpError(404, `There is no change ${m[1]}.`, "Open a change from the Waiting or History page.");
       ctx.breaks = breaksFor([d]);
       return send(res, 200, page(ctx, { title: `${d.change.id}: ${d.change.summary}`, section: "change", body: changeBody(d, ctx, open), rail: sideRail(ctx) }));
@@ -290,7 +293,7 @@ export function startDashboard(opts: DashboardOptions): Promise<Dashboard> {
     }
     if (path === "/agents") {
       const reqOf = (id: string) => requirementsFor(db, [parseId(id, "dashboard")]);
-      return send(res, 200, page(ctx, { title: "Agents", section: "agents", body: agentsBody(model.activity(db, 50), reqOf, ctx, lanesInfo(ctx), skillsInfo(), notPickedUp(db)) }));
+      return send(res, 200, page(ctx, { title: "Agents", section: "agents", body: agentsBody(model.activity(db, 50), reqOf, ctx, lanesInfo(ctx), skillsInfo(), notPickedUp(db), agentStatus(db, process.env)) }));
     }
     if (path === "/check") {
       const { scan, error } = scanned();
@@ -343,7 +346,10 @@ export function startDashboard(opts: DashboardOptions): Promise<Dashboard> {
           const change = loadChange(db, seq);
           if (!change) throw new HttpError(404, `There is no change ${id}.`, "Open a change from the Waiting or History page.");
           const names = model.names(db);
-          const others = model.declaration(db, change).receivers.map((a) => names(a.id));
+          const everyone = form.get("everyone") === "yes";
+          const found = change.status === "pending" ? affected(db, opts.root, change) : [];
+          const targets = everyone ? chosenTargets(found, "all") : found;
+          const others = targets.filter((t) => t.sent).map((t) => names(t.agentId));
           const to = others.length ? andList(others) : "the other agents";
           if (decision === "approve") {
             let signer: Signer | undefined;
@@ -352,9 +358,13 @@ export function startDashboard(opts: DashboardOptions): Promise<Dashboard> {
               if (!typed) return fail(`Type your approval passphrase to approve. ${id} is still waiting; nothing was sent.`, back);
               signer = unlock(db, typed);
             }
-            const replaced = approveChange(db, seq, signer);
+            // The contradictions the page showed: one that arrived since is refused, not decided by this answer.
+            const over = (form.get("over") ?? "").split(",").filter(Boolean).map((x) => parseId(x, "dashboard"));
+            const rivals = change.status === "pending" ? contradicted(contradictions(db, change)).filter((x) => x.status === "pending" && over.includes(x.seq)).map((x) => x.id) : [];
+            const replaced = approveChange(db, seq, signer, { over, targets });
             return ok(
-              `Cleared ${id}. ${to} get${others.length === 1 ? "s" : ""} it the next time ${others.length === 1 ? "it calls" : "they call"} get_updates.` +
+              `Cleared ${id}. ${others.length ? `${to} get${others.length === 1 ? "s" : ""} it the next time ${others.length === 1 ? "it calls" : "they call"} get_updates.` : "No agent is sent it."}` +
+                (rivals.length ? ` Refused ${andList(rivals)}, which it contradicted.` : "") +
                 (replaced.length ? ` It replaces ${replaced.join(", ")}.` : ""),
               `/c/${id}`,
             );

@@ -13,7 +13,7 @@
  */
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { join } from "node:path";
 import { z } from "zod";
 import { listAgents } from "./agents.js";
 import { now, transaction, type Db } from "./db.js";
@@ -22,7 +22,7 @@ import { BridgeError } from "./errors.js";
 import { changedBetween, currentCommit, tryGit, worktreeTree } from "./git.js";
 import { isDataPath } from "./location.js";
 import { findSecret, isSecretFile, readEnvValues, redactSecrets } from "./secrets.js";
-import { captureEnabled, formatRequestId } from "./work.js";
+import { captureEnabled, formatRequestId, insideWorktree } from "./work.js";
 import { ago, matchesWords, STOP, taskWords } from "./words.js";
 
 export const MEMORY_KINDS = ["goal", "done", "next", "decision", "failed", "question"] as const;
@@ -136,13 +136,6 @@ export function fileHash(worktree: string, path: string): string {
   } catch {
     return "missing";
   }
-}
-
-function insideWorktree(worktree: string, path: string): string | null {
-  const abs = isAbsolute(path) ? path : resolve(worktree, path);
-  const rel = relative(worktree, abs);
-  if (!rel || rel.startsWith("..") || isAbsolute(rel)) return null;
-  return rel.split(sep).join("/");
 }
 
 // ---------------------------------------------------------------------------

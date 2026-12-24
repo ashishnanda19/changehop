@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { removeFiles } from "./remove.js";
 import { GUIDANCE_BODY, GUIDANCE_TITLE } from "../core/guidance.js";
-import { CAPTURE_HOOK_TIMEOUT, hookCommand, isBridgeHook, listAt, objectAt, setKey, STOP_HOOK_TIMEOUT, stopHookCommand, str, updateJsonFile, withGroup } from "./hooks.js";
+import { CAPTURE_HOOK_TIMEOUT, denyReply, hookCommand, isBridgeHook, listAt, objectAt, setKey, STOP_HOOK_TIMEOUT, stopHookCommand, str, updateJsonFile, withGroup } from "./hooks.js";
 import { upsertMcpServer } from "./json-config.js";
 import { upsertSection } from "./text-files.js";
 import type { AgentAdapter } from "./types.js";
@@ -45,6 +45,9 @@ export const claudeCode: AgentAdapter = {
         let next = setKey(hooks, "StopFailure", withGroup(listAt(hooks.StopFailure, '"hooks.StopFailure"', shown), "checkpoint", cutoff));
         // Interrupt: the person stopped the turn (Esc, Ctrl+C); Stop does not run then.
         next = setKey(next, "Interrupt", withGroup(listAt(next.Interrupt, '"hooks.Interrupt"', shown), "checkpoint", cutoff));
+        // Guard: before an edit, so two agents do not change one file unnoticed (Phase 10).
+        const guard = { matcher: EDIT_TOOLS, hooks: [{ type: "command", command: hookCommand(launch, "guard", "claude-code", worktree), timeout: CAPTURE_HOOK_TIMEOUT }] };
+        next = setKey(next, "PreToolUse", withGroup(listAt(next.PreToolUse, '"hooks.PreToolUse"', shown), "guard", guard));
         return { ...config, hooks: { ...next, Stop: [...groups, ours] } };
       }),
     ];
@@ -127,6 +130,18 @@ export const claudeCode: AgentAdapter = {
           ? { session: str(input.session_id), ended: "cancelled" }
           : { session: str(input.session_id), ended: "finished", lastMessage: str(input.last_assistant_message) },
     cutoffs: "hook",
+  },
+  // PreToolUse: permissionDecision "deny" stops the call and shows Claude the
+  // reason; exit 0 with no output goes on as usual. file_path is absolute.
+  // Source: https://code.claude.com/docs/en/hooks (checked 2026-12-24).
+  guard: {
+    session: (input) => str(input.session_id),
+    paths: (input) => {
+      const toolInput = (input.tool_input ?? {}) as Record<string, unknown>;
+      const path = str(toolInput.file_path) ?? str(toolInput.notebook_path);
+      return path ? [path] : [];
+    },
+    reply: denyReply,
   },
   // Loaded at launch: CLAUDE.md and .claude/rules/*.md (https://code.claude.com/docs/en/memory).
   instructions: ["CLAUDE.md", ".claude/rules/*.md"],

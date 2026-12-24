@@ -163,7 +163,8 @@ describe("changehop approve", () => {
     expect(r.code).toBe(0);
     expect(r.questions).toEqual(["Approve c1 and send it to Grok Build and Antigravity? [y/N] "]);
     expect(r.out).toContain("What changed:");
-    expect(r.out).toContain("Approved c1. Grok Build and Antigravity will get it the next time they call get_updates, and changehop tracks each of them separately.");
+    expect(r.out).toContain("Approved c1. Grok Build and Antigravity will get it; changehop tracks each of them separately.");
+    expect(r.out).toMatch(/Antigravity: changehop cannot start it \(.*\); its hook hands c1 over the next time you use it\./);
     expect(withDb((db) => listUpdates(db, "cursor").map((c) => c.id))).toEqual(["c1"]);
   });
 

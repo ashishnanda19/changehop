@@ -599,3 +599,62 @@ describe("the Check page uses lanes (Phase 4)", () => {
     expect(t).toContain("/api/legacy");
   });
 });
+
+describe("Phase 10 on the dashboard", () => {
+  const split = { ...rename, summary: "Users have firstName and lastName.", endpoints: [{ ...rename.endpoints[0], response_shape: "{ id: number; firstName: string; lastName: string; email: string }" }] };
+
+  it("two contradicting changes ask which one is right, in plain words, and only the choice made decides", async () => {
+    const { db, repo, publish, browser } = await setup();
+    publish();
+    publishChange({ db, agentId: "cursor", worktree: repo, root: repo }, split);
+    const { get, post } = await browser();
+    const html = (await get("/")).body;
+    const seen = text(shownByDefault(html));
+    expect(seen).toContain("Which one is right?");
+    expect(seen).toContain("Why it waits: it contradicts c1 from Claude Code about GET /api/users/:id, so you have to choose.");
+    expect(seen).toContain("Response: only c2 has firstName, lastName; only c1 has fullName.");
+    expect(seen).not.toContain("{ id: number");
+    expect(seen).toContain("Use c2 and refuse c1");
+
+    // A page loaded before c1 arrived does not know about it: nothing is decided.
+    const stale = await post("/c/c2/decide", { decision: "approve", confirm: "yes", back: "/" });
+    expect(stale.headers.location).toBe("/");
+    expect(text((await get("/")).body)).toMatch(/c2 contradicts c1/);
+    expect(loadChange(db, 2)!.status).toBe("pending");
+
+    await post("/c/c2/decide", { decision: "approve", confirm: "yes", over: "c1", back: "/" });
+    expect(loadChange(db, 2)!.status).toBe("approved");
+    expect(loadChange(db, 1)).toMatchObject({ status: "rejected", rejectReason: expect.stringContaining("chose c2") });
+  });
+
+  it("shows who a change goes to, who not and why; one box sends it to everyone", async () => {
+    const { db, repo, publish, browser } = await setup();
+    writeFile(join(repo, "frontend/app.js"), 'fetch("/api/users/1");\n');
+    writeFile(join(repo, "docs/guide.md"), "# Install\n");
+    writeFile(join(repo, "changehop.config.json"), JSON.stringify({ lanes: { "claude-code": ["backend"], cursor: ["frontend"], antigravity: ["docs"] } }));
+    publish();
+    const { get, post } = await browser();
+    const seen = text(shownByDefault((await get("/")).body));
+    expect(seen).toMatch(/Goes to Grok Build: frontend\/app\.js mentions GET \/api\/users\/:id/);
+    expect(seen).toMatch(/Not sent to Antigravity: nothing in docs\//);
+    expect(seen).toContain("Approve and send to Grok Build");
+    expect(seen).toContain("Send it to Antigravity too");
+    await post("/c/c1/decide", { decision: "approve", confirm: "yes" });
+    expect(listUpdates(db, "cursor").map((u) => u.id)).toEqual(["c1"]);
+    expect(listUpdates(db, "antigravity")).toEqual([]);
+    expect(text((await get("/c/c1")).body)).toMatch(/Not sent to Antigravity/);
+
+    publish({ ...rename, endpoints: [{ ...rename.endpoints[0], path: "/api/users/:id/card" }], files: ["backend/card.js"] });
+    await post("/c/c2/decide", { decision: "approve", confirm: "yes", everyone: "yes" });
+    expect(listUpdates(db, "antigravity").map((u) => u.id)).toEqual(["c2"]);
+  });
+
+  it("the Agents page starts with what each agent is doing now, what is unfinished and what is blocked", async () => {
+    const { publish, browser } = await setup();
+    publish();
+    const { get } = await browser();
+    const seen = text((await get("/agents")).body);
+    expect(seen).toMatch(/What each agent is doing.*Claude Code Now .*Unfinished .*Blocked c1 \(breaking\) waits for you: the project is in manual mode/);
+    expect(seen).toMatch(/Grok Build Now changehop has seen nothing from it yet/);
+  });
+});

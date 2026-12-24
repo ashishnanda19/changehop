@@ -1,7 +1,7 @@
 import { isAbsolute, join, resolve } from "node:path";
 import { removeFiles } from "./remove.js";
 import { GUIDANCE_BODY, GUIDANCE_TITLE } from "../core/guidance.js";
-import { CAPTURE_HOOK_TIMEOUT, hookCommand, type HookEvent, listAt, objectAt, setKey, STOP_HOOK_TIMEOUT, str, updateJsonFile, withGroup } from "./hooks.js";
+import { CAPTURE_HOOK_TIMEOUT, denyReply, hookCommand, type HookEvent, listAt, objectAt, setKey, STOP_HOOK_TIMEOUT, str, updateJsonFile, withGroup } from "./hooks.js";
 import { upsertTomlMcpServer } from "./toml-config.js";
 import { upsertSection } from "./text-files.js";
 import type { AgentAdapter, InstallContext } from "./types.js";
@@ -55,6 +55,8 @@ export const codex: AgentAdapter = {
       // Stop: {"hooks": {"Stop": [{"hooks": [{"type": "command", "command", "timeout"}]}]}}, timeout in seconds.
       // Hooks in a trusted project's .codex/hooks.json run once reviewed in /hooks.
       setGroups(worktree, ["Stop"], "stop", group(ctx, "stop", STOP_HOOK_TIMEOUT)),
+      // Guard: before a patch, so two agents do not change one file unnoticed (Phase 10).
+      setGroups(worktree, ["PreToolUse"], "guard", group(ctx, "guard", CAPTURE_HOOK_TIMEOUT, EDIT_MATCHER)),
     ];
   },
   remove: (worktree) => removeFiles(worktree, { toml: [".codex/config.toml"], json: [".codex/hooks.json"], sections: ["AGENTS.md"] }),
@@ -66,6 +68,14 @@ export const codex: AgentAdapter = {
     skip: (input) => input.stop_hook_active === true,
     reply: (message) => JSON.stringify({ decision: "block", reason: message }),
     turn: (input) => ({ session: str(input.session_id), ended: "finished", lastMessage: str(input.last_assistant_message) }),
+  },
+  // PreToolUse takes permissionDecision "deny" with a reason; "ask" and a bare
+  // "allow" are not supported, and no output changes nothing (Codex's source,
+  // read 2026-12-24). The patch's place in the input is not confirmed.
+  guard: {
+    session: (input) => str(input.session_id),
+    paths: (input) => patchPaths(str(((input.tool_input ?? {}) as Record<string, unknown>).command) ?? "", str(input.cwd)),
+    reply: denyReply,
   },
   instructions: ["AGENTS.md"],
   // Capture (only after `changehop capture on`): UserPromptSubmit has `prompt`

@@ -13,6 +13,9 @@ import { takeSnapshot } from "./unpublished.js";
 import { approvalKey, signChange, trustFilter, type Signer } from "./approval.js";
 import { unlistedWarnings } from "./unlisted.js";
 import { notifyWaiting } from "./notify.js";
+import { contradictions, recordOverrules, type Contradiction } from "./contradictions.js";
+import { storeTargets, type Target } from "./affects.js";
+import { andList } from "./words.js";
 
 /**
  * Nothing reaches another agent without human approval: publish_change
@@ -646,6 +649,8 @@ export interface PublishResult {
   dropped: { since: string | null } | null;
   /** Set in automatic mode. */
   auto?: AutoOutcome;
+  /** What it says differently from another agent's change: the person decides which is right. */
+  contradicts?: string[];
 }
 
 /** reverts must name this agent's own earlier changes that were not rejected. */
@@ -699,8 +704,10 @@ function checkLanes(ctx: PublishContext, branch: string, listed: string[], git: 
 }
 
 export function publishChange(ctx: PublishContext, raw: unknown): PublishResult {
-  const result = publishOnly(ctx, raw);
-  if (result.dropped || result.change.status !== "pending") return result;
+  const published = publishOnly(ctx, raw);
+  if (published.dropped || published.change.status !== "pending") return published;
+  const against = [...new Set(contradictions(ctx.db, published.change).map((x) => x.what))];
+  const result = against.length ? { ...published, contradicts: against } : published;
   const auto = ctx.decide?.(result.change) ?? null;
   if (!auto) {
     notifyWaiting(ctx.db, result.change);
@@ -824,7 +831,7 @@ function deliveredDrafts(db: Db, seq: number): Change[] {
 }
 
 export interface NetEndpoint extends Endpoint {
-  /** The last approved version of this endpoint from the same agent: what the other agents last received. */
+  /** The version in force, which the other agents last received: the newest approved one, from any agent. */
   base: { id: string; requestShape: string; responseShape: string } | null;
   /** True when the shapes are exactly what the other agents already have. */
   same: boolean;
@@ -844,6 +851,21 @@ export function baselineFor(db: Db, agent: string, e: { method: string; path: st
   return row ? { id: formatId(row.seq), requestShape: row.request_shape ?? "none", responseShape: row.response_shape ?? "" } : null;
 }
 
+/** The version of an endpoint in force before `change`, whoever published it: the newest approval. */
+function inForce(db: Db, e: { method: string; path: string }, change: Change): NetEndpoint["base"] {
+  const at = change.approvedAt ?? "9999";
+  const rows = db
+    .prepare(
+      `SELECT c.seq, ce.request_shape, ce.response_shape FROM changes c JOIN change_endpoints ce ON ce.change_seq = c.seq
+       WHERE c.seq != ? AND c.approved_at IS NOT NULL AND (c.approved_at < ? OR (c.approved_at = ? AND c.seq < ?)) AND ce.route_key = ?
+       ORDER BY c.approved_at DESC, c.seq DESC`,
+    )
+    .all(change.seq, at, at, change.seq, endpointKey(e)) as Array<{ seq: number; request_shape: string | null; response_shape: string | null }>;
+  const trusted = trustFilter(db);
+  const row = rows.find((r) => trusted(r.seq));
+  return row ? { id: formatId(row.seq), requestShape: row.request_shape ?? "none", responseShape: row.response_shape ?? "" } : null;
+}
+
 /**
  * A pending change as the human reviews it: its endpoints compared with
  * what the other agents last received. An endpoint is breaking if the
@@ -852,7 +874,7 @@ export function baselineFor(db: Db, agent: string, e: { method: string; path: st
 export function netEndpoints(db: Db, change: Change): NetEndpoint[] {
   const drafts = draftsOf(db, change.seq);
   return change.endpoints.map((e) => {
-    const base = baselineFor(db, change.fromAgent, e, change.seq);
+    const base = inForce(db, e, change);
     const breaking = e.breaking || drafts.some((d) => d.endpoints.some((x) => endpointKey(x) === endpointKey(e) && x.breaking));
     const same = base !== null && sameShape(base.requestShape, e.requestShape) && sameShape(base.responseShape, e.responseShape);
     return { ...e, breaking, base, same };
@@ -945,9 +967,44 @@ export function requirePending(db: Db, seq: number, action: "approved" | "reject
   return change;
 }
 
+export interface ApproveOptions {
+  /** Changes (by seq) the person chose this one over, for every contradiction it has. */
+  over?: readonly number[];
+  /** Which agents it goes to (affects.ts). Left out, every other agent gets it. */
+  targets?: readonly Target[];
+}
+
+/** The changes a contradiction names, each once: "c1 and c3". */
+export function contradicted(list: readonly Contradiction[]): Change[] {
+  return [...new Map(list.map((x) => [x.other.seq, x.other])).values()].sort((a, b) => a.seq - b.seq);
+}
+
+/** The person chose `change`: refuse the waiting changes it contradicts. Approved ones are overruled by recordOverrules. */
+function refuseLosers(db: Db, change: Change, against: readonly Contradiction[]): void {
+  const name = (db.prepare("SELECT display_name FROM agents WHERE id = ?").get(change.fromAgent) as { display_name: string } | undefined)?.display_name ?? change.fromAgent;
+  for (const loser of contradicted(against)) {
+    if (loser.status !== "pending") continue;
+    const about = andList([...new Set(against.filter((x) => x.other.seq === loser.seq).map((x) => x.what))]);
+    db.prepare("UPDATE changes SET status = 'rejected', decided_at = ?, reject_reason = ? WHERE seq = ?").run(
+      now(),
+      `The two changes contradict each other about ${about}, and the person chose ${change.id} from ${name}. Match it; publish the rest of this change again if it is still needed.`,
+      loser.seq,
+    );
+  }
+}
+
 /** approveChange inside a transaction the caller holds. */
-export function approveWithin(db: Db, seq: number, signer?: Signer): string[] {
+export function approveWithin(db: Db, seq: number, signer?: Signer, opts: ApproveOptions = {}): string[] {
   const change = requirePending(db, seq, "approved");
+  const against = contradictions(db, change);
+  const open = contradicted(against.filter((x) => !opts.over?.includes(x.other.seq)));
+  if (open.length) {
+    const ids = open.map((c) => c.id);
+    throw new BridgeError(
+      `${change.id} contradicts ${andList(ids)} about ${andList([...new Set(against.map((x) => x.what))])}, so changehop did not approve it: it never picks a side.`,
+      `Look at both with \`changehop pending\`. To use ${change.id}: \`changehop approve ${change.id} --over ${ids.join(",")}\`. To keep the other: \`changehop reject ${change.id}\`.`,
+    );
+  }
   if (!signer && approvalKey(db)) {
     throw new BridgeError("An approval passphrase is set, so an approval needs it.", "Approve with `changehop approve` in your terminal, or from the dashboard, and give the passphrase when asked.");
   }
@@ -958,6 +1015,9 @@ export function approveWithin(db: Db, seq: number, signer?: Signer): string[] {
   const drafts = deliveredDrafts(db, seq);
   for (const d of drafts) approveDraft.run(at, d.seq);
   if (signer) for (const s of [seq, ...drafts.map((d) => d.seq)]) signChange(db, s, signer);
+  refuseLosers(db, change, against);
+  recordOverrules(db, change, against);
+  if (opts.targets) storeTargets(db, change, drafts.map((d) => d.seq), opts.targets);
   const replaced = wouldSupersede(db, change);
   const mark = db.prepare("UPDATE changes SET status = 'superseded', superseded_by = ? WHERE seq = ?");
   for (const old of replaced) mark.run(seq, old.seq);
@@ -969,8 +1029,8 @@ export function approveWithin(db: Db, seq: number, signer?: Signer): string[] {
  * With an approval passphrase set, `signer` (unlocked with it) is required.
  * Only the CLI and the dashboard call this.
  */
-export function approveChange(db: Db, seq: number, signer?: Signer): string[] {
-  return transaction(db, () => approveWithin(db, seq, signer));
+export function approveChange(db: Db, seq: number, signer?: Signer, opts: ApproveOptions = {}): string[] {
+  return transaction(db, () => approveWithin(db, seq, signer, opts));
 }
 
 /** Reject a pending change. Only the publisher will see it again, with the note. Only the CLI calls this. */

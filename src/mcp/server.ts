@@ -106,9 +106,9 @@ export const TOOLS: ToolDef[] = [
       name: "publish_change",
       title: "Publish an API change",
       description:
-        "Tell the other agents about an API change you made: changed routes, request shapes or response shapes. " +
-        "Call it after changing any API route, request or response. Give the complete shapes after the change, because the reader may not have your files. " +
-        "A human approves the change before other agents see it.",
+        "Tell the other agents about a change they may depend on, in the frontend or the backend: API routes, request or response shapes, database schema, shared types, packages, or environment variable names (never values). " +
+        "Call it after making such a change. Give the complete shapes after the change, because the reader may not have your files. " +
+        "A human approves the change before other agents see it, and changehop sends it only to the agents it affects.",
       inputSchema: jsonSchema(publishInputSchema),
       annotations: { readOnlyHint: false, idempotentHint: false, destructiveHint: false, openWorldHint: false },
     },
@@ -211,7 +211,7 @@ export const TOOLS: ToolDef[] = [
 const INSTRUCTIONS =
   "changehop passes short, human-approved updates between the coding agents on this repo. " +
   "Before a task (always before frontend work), call get_updates; apply each update (it has the new shapes and files; get_details has the reasons), then ack_update. " +
-  "After changing any API route, request or response, call publish_change with the complete new shapes (if it undoes an earlier change of yours, list that id in reverts). " +
+  "After changing an API route, request or response, or a table, shared type, package or environment variable name another agent uses, call publish_change with the complete new shapes (if it undoes an earlier change of yours, list that id in reverts). " +
   "At the start of a fresh chat, call get_context for a short brief of the project (it points to files; open only those you need). " +
   "When you finish a task, call report_work: what you did, the files, and the request each change serves. " +
   "As you work, call save_progress with short notes (goal, done, next, decisions and why, failed approaches, questions), so the next session can continue without the person explaining again. " +

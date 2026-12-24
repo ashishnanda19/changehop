@@ -72,6 +72,14 @@ export interface AgentAdapter {
    * adapter knows the agent's input and output format.
    */
   stopHook?: StopHook;
+  /** How this agent's hook before an edit talks to `changehop hook guard`. `install` writes the hook entry. */
+  guard?: GuardHook;
+  /**
+   * True when this agent's main program runs the hook, as far as the hook's
+   * input says. For a program that also runs other agents' hook files: those
+   * hooks then do nothing (see AgentSurface.runsHooks).
+   */
+  runsHooks?(input: Record<string, unknown>): boolean;
   capture?: CaptureHooks;
   deliver?: DeliverHooks;
   /**
@@ -94,6 +102,7 @@ export interface AgentSurface {
   /** True when `env` is a hook started by this program. */
   runsHooks(env: AgentEnv): boolean;
   stopHook?: StopHook;
+  guard?: GuardHook;
   capture?: Pick<CaptureHooks, "prompt" | "promptReply" | "editPath" | "editReply">;
   deliver?: Pick<DeliverHooks, "session" | "reply" | "startsAt">;
   /** What to try when one of its hooks has never run, for `changehop doctor`. */
@@ -182,6 +191,16 @@ export interface CaptureHooks {
   editPath(input: Record<string, unknown>): string | string[] | null;
   /** What to print after an edit. */
   editReply(): string;
+}
+
+/** The hook that runs before an edit (`changehop hook guard`), so two agents do not change one file unnoticed. */
+export interface GuardHook {
+  /** The session or conversation id: the same one the stop hook gives, since a turn's end releases its files. */
+  session(input: Record<string, unknown>): string | null;
+  /** The files about to be edited; empty when the input names none. */
+  paths(input: Record<string, unknown>): string[];
+  /** What to print: `reason` stops this edit and is shown to the agent; null lets it go ahead. */
+  reply(reason: string | null): string;
 }
 
 export interface StopHook {

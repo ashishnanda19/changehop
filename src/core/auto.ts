@@ -15,6 +15,9 @@ import { approvalKey } from "./approval.js";
 import { approveWithin, loadChange, wouldSupersede, type AutoOutcome, type Change } from "./changes.js";
 import { now, transaction, type Db } from "./db.js";
 import { BridgeError } from "./errors.js";
+import { affected, storedTargets, type Target } from "./affects.js";
+import { contradictions } from "./contradictions.js";
+import { contradictsText } from "./handover.js";
 import { notifyWaiting, sendNotification } from "./notify.js";
 import { coverageOf, folderText, listCommands } from "./projectcmds.js";
 import { dataDirOf } from "./location.js";
@@ -90,10 +93,11 @@ export function autoApproved(db: Db, seq: number): boolean {
 
 // ---------------------------------------------------------------- the rules
 
-export type RuleId = "deletes-data" | "schema" | "sensitive" | "dependencies" | "unverified" | "from-a-run" | "limit" | "passphrase";
+export type RuleId = "contradiction" | "deletes-data" | "schema" | "sensitive" | "dependencies" | "unverified" | "from-a-run" | "limit" | "passphrase";
 
 /** The rules, as `changehop mode` shows them. A change that matches any of them waits for the person. */
 export const RULES: ReadonlyArray<{ id: RuleId; text: string }> = [
+  { id: "contradiction", text: "it contradicts another agent's change, such as two shapes for one endpoint: changehop never picks a side" },
   { id: "deletes-data", text: "it may delete data: a DELETE endpoint, or delete, drop, truncate, wipe, purge, destroy or erase in what it says" },
   { id: "schema", text: "it changes the database schema: a schema item, or a migration, .sql or .prisma file" },
   { id: "sensitive", text: "it touches authentication, payments or secrets: words like auth, login, session, token, password, role, payment, billing, checkout, secret, credential or API key, or any environment variable" },
@@ -146,10 +150,10 @@ function firstWord(re: RegExp, change: Change): string | null {
   return null;
 }
 
-/** The agents a change goes to: registered, not its publisher, with an adapter. */
-function receivers(db: Db, change: Change): AgentAdapter[] {
+/** The agents a change goes to: registered, not its publisher, sent it (affects.ts), with an adapter. */
+function receivers(db: Db, change: Change, targets: readonly Target[]): AgentAdapter[] {
   const ids = new Set(listAgents(db).map((a) => a.id));
-  return ADAPTERS.filter((a) => ids.has(a.id) && a.id !== change.fromAgent);
+  return ADAPTERS.filter((a) => ids.has(a.id) && a.id !== change.fromAgent && targets.find((t) => t.agentId === a.id)?.sent !== false);
 }
 
 function underDir(path: string, dir: string): boolean {
@@ -188,6 +192,9 @@ export function autoRules(db: Db, change: Change, ctx: RuleContext): RuleMatch[]
     if (!out.some((m) => m.rule === rule)) out.push({ rule, why });
   };
 
+  const against = contradictions(db, change);
+  if (against.length) add("contradiction", `contradicts ${contradictsText(db, against)}`);
+
   for (const c of all) {
     const del = c.endpoints.find((e) => e.method === "DELETE");
     if (del) add("deletes-data", `may delete data (DELETE ${del.path})`);
@@ -219,11 +226,11 @@ export function autoRules(db: Db, change: Change, ctx: RuleContext): RuleMatch[]
   if (coverage?.uncoveredFolders.length) {
     add("unverified", `cannot be verified: changehop cannot read ${coverage.languages} and no command covers ${coverage.uncoveredFolders.map(folderText).join(", ")}`);
   }
-  const targets = receivers(db, change);
+  const targets = receivers(db, change, affected(db, ctx.root, change));
   const startable = targets.filter((a) => termsAccepted(db, a.id) && runnerReady(a, ctx.env, db).ok);
   if (!startable.length) {
     const names = targets.map((a) => a.displayName).join(", ");
-    add("unverified", `cannot be verified: changehop can start none of the agents that receive it${names ? ` (${names})` : ""}`);
+    add("unverified", names ? `cannot be verified: changehop can start none of the agents that receive it (${names})` : "cannot be verified: changehop found no agent whose code uses it, so there is no run to test it");
   }
 
   if (fromRunWorktree(db, ctx.root, ctx.worktree, ctx.env)) add("from-a-run", "was published from a run changehop started, and agents must not keep waking each other");
@@ -248,21 +255,33 @@ export function decideAutomatically(db: Db, change: Change, ctx: DecideContext):
   } catch (e) {
     matches = [{ rule: "unverified", why: `could not be checked against the rules (${(e as Error).message.split("\n")[0]})` }];
   }
-  if (matches.length) {
+  // The publishing agent is told that it contradicts a change, not which: that one may not be approved.
+  const forAgent = (list: RuleMatch[]) => list.map((m) => (m.rule === "contradiction" ? "contradicts another agent's change" : m.why));
+  const ask = (matches: RuleMatch[]): AutoOutcome => {
     logDecision(db, { action: "asked", changeSeq: change.seq, agentId: change.fromAgent, reason: `It ${matches.map((m) => m.why).join("; it ")}.`, detail: { rules: matches.map((m) => m.rule) } });
     notifyWaiting(db, change, matches.map((m) => m.why), ctx.env);
-    return { action: "asked", reasons: matches.map((m) => m.why), superseded: [] };
-  }
+    return { action: "asked", reasons: forAgent(matches), superseded: [] };
+  };
+  if (matches.length) return ask(matches);
 
   // What undo puts back: the status of each change this approval replaces, and the drafts it approves.
   const replaced = wouldSupersede(db, change).map((c) => ({ seq: c.seq, status: c.status }));
   const drafts = (db.prepare("SELECT seq FROM changes WHERE draft_of = ? AND approved_at IS NULL").all(change.seq) as Array<{ seq: number }>).map((r) => r.seq);
-  const superseded = transaction(db, () => {
-    const ids = approveWithin(db, change.seq);
-    db.prepare("UPDATE changes SET auto_approved = 1 WHERE seq = ?").run(change.seq);
-    logDecision(db, { action: "approved", changeSeq: change.seq, agentId: change.fromAgent, reason: "It matched none of the rules, so changehop approved it.", detail: { replaced, drafts } });
-    return ids;
-  });
+  const targets = affected(db, ctx.root, change);
+  let superseded: string[];
+  try {
+    superseded = transaction(db, () => {
+      const ids = approveWithin(db, change.seq, undefined, { targets });
+      db.prepare("UPDATE changes SET auto_approved = 1 WHERE seq = ?").run(change.seq);
+      logDecision(db, { action: "approved", changeSeq: change.seq, agentId: change.fromAgent, reason: "It matched none of the rules, so changehop approved it.", detail: { replaced, drafts } });
+      return ids;
+    });
+  } catch (e) {
+    // Another change arrived meanwhile that this one contradicts: a question for the person, not an error for the agent.
+    const against = contradictions(db, change);
+    if (!against.length) throw e;
+    return ask([{ rule: "contradiction", why: `contradicts ${contradictsText(db, against)}` }]);
+  }
   try {
     sendNotification(db, "changehop approved a change", `${change.id}: ${change.summary.slice(0, 120)} changehop is starting the agents that receive it.`, ctx.env);
   } catch {
@@ -330,29 +349,32 @@ export async function autoRun(db: Db, opts: AutoRunOptions): Promise<void> {
 
   db.prepare("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(pidKey(seq), String(process.pid));
   try {
-    for (const adapter of receivers(db, change)) {
+    const couldNot = (adapter: AgentAdapter, reason: string) => {
+      logDecision(db, { action: "could-not-run", changeSeq: seq, agentId: adapter.id, reason });
+      say(reason);
+    };
+    const targets = receivers(db, change, storedTargets(db, seq));
+    // First the agents changehop cannot start: the person is told now, not after the others' runs.
+    const startable = targets.filter((adapter) => {
+      const ready = runnerReady(adapter, opts.env, db);
+      if (ready.ok && termsAccepted(db, adapter.id)) return true;
+      if (listDecisions(db, 200, seq).some((d) => d.action === "could-not-run" && d.agentId === adapter.id)) return false;
+      const name = adapter.displayName;
+      couldNot(
+        adapter,
+        ready.ok
+          ? `You have not confirmed the cost and terms of starting ${name}. Run \`changehop mode automatic\` again, or \`changehop run ${adapter.id}\` once.`
+          : `changehop could not start ${name}: ${ready.why} It gets ${change.id} from get_updates and its hooks.`,
+      );
+      notify(db, opts.env, `changehop: ${name} needs you for ${change.id}`, `changehop cannot start ${name}${ready.ok ? " until you confirm its terms" : ` (${ready.short})`}. Open it in this project: it gets ${change.id} when you next use it.`);
+      return false;
+    });
+    for (const adapter of startable) {
       if (getMode(db) !== "automatic") return say("Automatic mode was turned off; changehop stops here.");
       const name = adapter.displayName;
       if (db.prepare("SELECT 1 FROM agent_runs WHERE change_seq = ? AND agent_id = ? AND mode = 'automatic'").get(seq, adapter.id)) continue;
-      const couldNot = (reason: string) => {
-        logDecision(db, { action: "could-not-run", changeSeq: seq, agentId: adapter.id, reason });
-        say(reason);
-      };
-      if (!adapter.runner) {
-        couldNot(`changehop cannot start ${name} by itself; it gets ${change.id} from get_updates and its hooks.`);
-        continue;
-      }
-      const ready = runnerReady(adapter, opts.env, db);
-      if (!ready.ok) {
-        couldNot(`changehop could not start ${name}: ${ready.why} It gets ${change.id} from get_updates and its hooks.`);
-        continue;
-      }
-      if (!termsAccepted(db, adapter.id)) {
-        couldNot(`You have not confirmed the cost and terms of starting ${name}. Run \`changehop mode automatic\` again, or \`changehop run ${adapter.id}\` once.`);
-        continue;
-      }
       if (automaticRunsInLastHour(db) >= AUTO_RUNS_PER_HOUR) {
-        couldNot(`changehop did not start ${name}: it already started ${AUTO_RUNS_PER_HOUR} agents in the past hour, the limit.`);
+        couldNot(adapter, `changehop did not start ${name}: it already started ${AUTO_RUNS_PER_HOUR} agents in the past hour, the limit.`);
         notify(db, opts.env, "changehop: limit reached", `changehop did not start ${name} on ${change.id}: ${AUTO_RUNS_PER_HOUR} automatic runs in the past hour.`);
         return;
       }
@@ -360,7 +382,7 @@ export async function autoRun(db: Db, opts: AutoRunOptions): Promise<void> {
       try {
         plan = planRun(db, { root: opts.root, env: opts.env, adapter, changeSeq: seq });
       } catch (e) {
-        couldNot(`changehop could not start ${name}: ${(e as Error).message}`);
+        couldNot(adapter, `changehop could not start ${name}: ${(e as Error).message}`);
         notify(db, opts.env, `changehop could not start ${name}`, `${change.id}: ${(e as Error).message.slice(0, 160)}`);
         continue;
       }

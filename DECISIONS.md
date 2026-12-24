@@ -652,3 +652,23 @@ Small technical decisions, made without asking, with the reason. Newest at the b
       - **The cost:** a change to such a file is not listed among what a session or request changed. Listing it would need a stand-in blob, which is more than this is worth.
       - **What is left:** the snapshot taken at publish is `git stash create`, which holds tracked files only. A `.env` the person committed to git is still in it.
       - **Copies already made** are objects no branch points to. git deletes them by itself, normally after two weeks.
+136. **Phase 10: agents working together.**
+    - **changehop withholds a change only when it can tell.** The decision is a text search in code, not a model's judgement. A change sent for nothing costs a few lines; one withheld by mistake breaks an agent's code. So every doubt (no lanes, a large file, a short name) means "send".
+      - Names are compared without case or punctuation, so `order-items`, `orderItems` and `order_items` are one name.
+      - A text search over git's file list is enough. An index would have to be kept up to date, and ten waiting changes in 6,000 files took about 0.5 s.
+      - The withheld agent sees one line about it. Otherwise it could never notice a mistake.
+    - **A contradiction needs the agent not to have applied the other version.** An acknowledgement before publishing is the only record that an agent knew what it was changing. With it, the change is a follow-up; without it, it is a question.
+    - **The check is in `approveWithin`,** the one place every approval goes through. The terminal, the dashboard and automatic mode cannot skip it.
+    - **Overrules are recorded against the winning change,** not by editing the losing one. When the winner is undone or rejected, the other version is in force again with nothing to restore.
+    - **The guard denies once and is not a lock.**
+      - "Ask the person" is not enforced by Grok Build's desktop app and not supported by Codex, so it would have worked in only some agents.
+      - A lock would leave files blocked after a crash.
+      - It answers "go ahead" on any failure. An agent that cannot edit because changehop broke is worse than a missed warning.
+    - **An edit that was stopped leaves no claim.** Otherwise two agents could stop each other over an edit neither made.
+    - **Which program runs a hook** is now decided from the environment and the hook's input. Grok Build's desktop app also runs Claude Code's hooks and names itself only in the input (`cursor_version`). Before this, its turns could be recorded as Claude Code's.
+    - **The publishing agent hears that it contradicts another change, never which or how.** That change may not be approved yet.
+    - **`changehop status` is for the person only,** like `pending`: it names waiting changes.
+    - **Tests whose expectations changed on purpose:**
+      - two agents publishing the same endpoint now give one update, not two (`test/noise.test.ts`);
+      - in the 40-change test, the other publisher's change waits, because approving it is now a choice;
+      - the log lists an agent that cannot be started before the runs.

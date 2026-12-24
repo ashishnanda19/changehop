@@ -6,15 +6,42 @@
  */
 import { createHash } from "node:crypto";
 import { now, type Db } from "./db.js";
+import type { GitCheck } from "./diffcheck.js";
 import { BridgeError } from "./errors.js";
+import { changedBetween, worktreeTree } from "./git.js";
 import { notesThisSession, sessionChangedFiles, soloEnabled } from "./memory.js";
+import { unlistedWarnings } from "./unlisted.js";
 import { findUnpublished } from "./unpublished.js";
 import { quoteRequest, workToReport } from "./work.js";
 
 /** True the first time this agent is asked about this exact thing in this worktree. */
-function firstTime(db: Db, agentId: string, worktree: string, key: string): boolean {
+export function firstTime(db: Db, agentId: string, worktree: string, key: string): boolean {
   const fingerprint = createHash("sha256").update(key).digest("hex");
   return db.prepare("INSERT INTO hook_prompts (agent_id, worktree, fingerprint, asked_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING").run(agentId, worktree, fingerprint, now()).changes > 0;
+}
+
+/**
+ * New or removed packages, new variable names and schema files changed since
+ * this session began, that no change published since then lists. Names only.
+ */
+function unlistedSince(db: Db, worktree: string, agentId: string, session: string | null): string[] {
+  const s = db.prepare("SELECT started_at, start_tree FROM sessions WHERE agent_id = ? AND session = ? AND worktree = ?").get(agentId, session ?? "", worktree) as { started_at: string; start_tree: string | null } | undefined;
+  const tree = s?.start_tree ? worktreeTree(worktree) : null;
+  if (!s?.start_tree || !tree) return [];
+  const changed = tree === s.start_tree ? [] : (changedBetween(worktree, s.start_tree, tree) ?? []);
+  if (!changed.length) return [];
+  const items = db
+    .prepare("SELECT i.kind, i.name, i.renamed_from FROM change_items i JOIN changes c ON c.seq = i.change_seq WHERE c.created_at >= ? AND c.status != 'rejected'")
+    .all(s.started_at) as Array<{ kind: string; name: string; renamed_from: string | null }>;
+  const of = (kind: string) => items.filter((i) => i.kind === kind);
+  const git: GitCheck = { warnings: [], baseCommit: s.start_tree, baseSeq: null, baseLabel: "this session began", changed, untracked: [] };
+  return unlistedWarnings(worktree, git, {
+    schema: of("schema"),
+    dependencies: of("dependency"),
+    env: of("env").map((i) => ({ name: i.name, ...(i.renamed_from ? { renamed_from: i.renamed_from } : {}) })),
+  })
+    .filter((w) => w.kind === "unlisted")
+    .map((w) => w.message.replace(/, but the change .*$/, "."));
 }
 
 export function stopHookMessage(db: Db, root: string, worktree: string, agentId: string, session: string | null = null): string | null {
@@ -37,6 +64,17 @@ export function stopHookMessage(db: Db, root: string, worktree: string, agentId:
         ].join("\n"),
       );
     }
+  }
+  const others = solo ? [] : unlistedSince(db, worktree, agentId, session);
+  if (others.length && firstTime(db, agentId, worktree, others.join("\n"))) {
+    parts.push(
+      [
+        "changehop: This session also changed things other agents may use, and no published change says so:",
+        ...others.map((l) => `- ${l}`),
+        "",
+        "If you made these changes, publish them with publish_change: packages in dependencies, variables in env (the NAME only, never its value), tables in schema. If another agent does not need to know, leave it.",
+      ].join("\n"),
+    );
   }
   const work = workToReport(db, agentId, worktree);
   if (work && firstTime(db, agentId, worktree, `work:${work.request.id}:${work.files.join("\n")}`)) {

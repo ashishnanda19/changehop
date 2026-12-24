@@ -50,6 +50,7 @@ describe("changehop init installs a Stop hook for each agent", () => {
     const { repo } = demo();
     const command = `"${process.execPath}" "/opt/my tools/changehop/bin/changehop.js" hook stop`;
     const deliver = (agent: string) => `"${process.execPath}" "/opt/my tools/changehop/bin/changehop.js" hook deliver --agent ${agent} --worktree "${repo}"`;
+    const guard = (agent: string) => `"${process.execPath}" "/opt/my tools/changehop/bin/changehop.js" hook guard --agent ${agent} --worktree "${repo}"`;
     const claudeDeliver = [{ hooks: [{ type: "command", command: deliver("claude-code"), timeout: 10 }] }];
     expect(json(repo, ".claude/settings.local.json")).toEqual({
       hooks: {
@@ -57,6 +58,8 @@ describe("changehop init installs a Stop hook for each agent", () => {
         // Phase 9: a turn cut short (StopFailure) is only recorded.
         StopFailure: [{ hooks: [{ type: "command", command: `"${process.execPath}" "/opt/my tools/changehop/bin/changehop.js" hook checkpoint --agent claude-code --worktree "${repo}"`, timeout: 10 }] }],
         Interrupt: [{ hooks: [{ type: "command", command: `"${process.execPath}" "/opt/my tools/changehop/bin/changehop.js" hook checkpoint --agent claude-code --worktree "${repo}"`, timeout: 10 }] }],
+        // Phase 10: before an edit, for the files another agent is on.
+        PreToolUse: [{ matcher: "Write|Edit|MultiEdit|NotebookEdit", hooks: [{ type: "command", command: guard("claude-code"), timeout: 10 }] }],
         SessionStart: claudeDeliver,
         UserPromptSubmit: claudeDeliver,
       },
@@ -67,11 +70,13 @@ describe("changehop init installs a Stop hook for each agent", () => {
         stop: [{ command: `${command} --agent cursor --worktree "${repo}"`, timeout: 30, loop_limit: 1 }],
         sessionStart: [{ command: deliver("cursor"), timeout: 10 }],
         postToolUse: [{ command: deliver("cursor"), timeout: 10 }],
+        preToolUse: [{ command: guard("cursor"), timeout: 10, matcher: "Write" }],
       },
     });
     const agDeliver = [{ type: "command", command: deliver("antigravity"), timeout: 10 }];
     expect(json(repo, ".agents/hooks.json")).toEqual({
       "changehop-publish-check": { Stop: [{ type: "command", command: `${command} --agent antigravity --worktree "${repo}"`, timeout: 30 }] },
+      "changehop-guard": { PreToolUse: [{ matcher: "write_file|edit_file", hooks: [{ type: "command", command: guard("antigravity"), timeout: 10 }] }] },
       "changehop-deliver": { SessionStart: agDeliver, PreInvocation: agDeliver },
     });
   });
@@ -87,12 +92,12 @@ describe("changehop init installs a Stop hook for each agent", () => {
     });
     const claude = json(repo, ".claude/settings.local.json");
     expect(claude.permissions).toEqual({ allow: ["Bash(ls)"] });
-    expect(claude.hooks.PreToolUse).toHaveLength(1);
+    expect(claude.hooks.PreToolUse).toEqual([{ matcher: "Bash", hooks: [{ type: "command", command: "x" }] }, expect.objectContaining({ matcher: "Write|Edit|MultiEdit|NotebookEdit" })]);
     expect(claude.hooks.Stop.map((g: { hooks: Array<{ command: string }> }) => g.hooks[0]!.command)).toEqual(["say done", expect.stringContaining("hook stop --agent claude-code")]);
     const cursor = json(repo, ".cursor/hooks.json");
     expect(cursor.hooks.afterFileEdit).toEqual([{ command: "./fmt.sh" }]);
     expect(cursor.hooks.stop.map((h: { command: string }) => h.command)).toEqual(["./mine.sh", expect.stringContaining("hook stop --agent cursor")]);
-    expect(Object.keys(json(repo, ".agents/hooks.json"))).toEqual(["lint", "changehop-publish-check", "changehop-deliver"]);
+    expect(Object.keys(json(repo, ".agents/hooks.json"))).toEqual(["lint", "changehop-publish-check", "changehop-guard", "changehop-deliver"]);
 
     const again = init({ cwd: repo, env: {}, launch });
     for (const file of [".claude/settings.local.json", ".cursor/hooks.json", ".agents/hooks.json"]) {

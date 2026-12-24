@@ -41,7 +41,9 @@ function oldProject() {
       .replaceAll("`changehop init`", "`bridge init`")
       .replaceAll("# changehop", "# bridge")
       .replaceAll(".changehop/", ".bridge/");
-    writeFileSync(path.replace(/changehop(\.mdc?)$/, "bridge$1"), old);
+    // bridge had no guard hook: an old project has none to replace.
+    const without = f === ".agents/hooks.json" ? JSON.stringify(Object.fromEntries(Object.entries(JSON.parse(old)).filter(([name]) => name !== "bridge-guard")), null, 2) : old;
+    writeFileSync(path.replace(/changehop(\.mdc?)$/, "bridge$1"), without);
     if (/changehop\.mdc?$/.test(f)) spawnSync("rm", [path]);
   }
   renameSync(join(repo, ".changehop"), join(repo, ".bridge"));

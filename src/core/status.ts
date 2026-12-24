@@ -1,0 +1,119 @@
+/**
+ * Phase 10: what each agent is doing now, what is unfinished and what is
+ * blocked, from what changehop already records: hooks, runs, changes, notes.
+ * What changehop cannot know, it says.
+ */
+import { listAgents } from "./agents.js";
+import { acksFor, isBreaking, listChanges, listPending } from "./changes.js";
+import { activeClaims, editWarnings } from "./claims.js";
+import type { Db } from "./db.js";
+import { routeTo, whyItWaits } from "./handover.js";
+import { getMode } from "./auto.js";
+import { listMemories } from "./memory.js";
+import { listRuns } from "./runs.js";
+import { notPickedUp } from "./updates.js";
+import { captureEnabled, openRequests, quoteRequest, type Request } from "./work.js";
+import { ago, andList } from "./words.js";
+
+export interface AgentStatus {
+  agentId: string;
+  name: string;
+  /** One sentence, without its full stop. */
+  now: string;
+  unfinished: string[];
+  blocked: string[];
+  /** How it gets an approved change. */
+  gets: string;
+}
+
+interface Turn {
+  worktree: string;
+  last_at: string;
+  turns: number;
+  ended: string | null;
+  ended_why: string | null;
+}
+
+const LISTED = 3;
+const DAY = 86_400_000;
+
+/** "a, b and 2 more" */
+function some(items: string[]): string {
+  return items.length <= LISTED ? andList(items) : `${items.slice(0, LISTED).join(", ")} and ${items.length - LISTED} more`;
+}
+
+function turnText(t: Turn): string {
+  if (t.turns === 0) return `a session started ${ago(t.last_at)}`;
+  const how = t.ended === "cut" ? `was cut short${t.ended_why ? ` (${t.ended_why})` : ""}` : t.ended === "cancelled" ? "was stopped by you" : "finished";
+  return `its last turn ${how} ${ago(t.last_at)}`;
+}
+
+export function agentStatus(db: Db, env: Readonly<Record<string, string | undefined>>): AgentStatus[] {
+  const agents = listAgents(db);
+  const name = (id: string) => agents.find((a) => a.id === id)?.displayName ?? id;
+  const runs = listRuns(db, 100);
+  const waitingFor = notPickedUp(db);
+  const pending = listPending(db);
+  const refused = listChanges(db, { status: "rejected" });
+  const warnings = editWarnings(db, new Date(Date.now() - DAY).toISOString());
+  const capture = captureEnabled(db);
+  const automatic = getMode(db) === "automatic";
+
+  return agents.map((agent): AgentStatus => {
+    const id = agent.id;
+    const turns = db.prepare("SELECT worktree, last_at, turns, ended, ended_why FROM sessions WHERE agent_id = ? ORDER BY last_at DESC").all(id) as unknown as Turn[];
+    const last = turns[0];
+    const claims = activeClaims(db, id);
+    const running = runs.find((r) => r.agentId === id && r.status === "running");
+    const asked = (worktree: string): Request | undefined => (capture ? openRequests(db, id, worktree, 1)[0] : undefined);
+    const worktrees = capture ? (db.prepare("SELECT DISTINCT worktree FROM requests WHERE agent_id = ?").all(id) as Array<{ worktree: string }>).map((r) => r.worktree) : [];
+    const request = claims[0] ? asked(claims[0].worktree) : worktrees.flatMap((w) => asked(w) ?? []).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+    // A request newer than its last finished turn is the one it is on.
+    const current = request && (claims.length || !last || last.turns === 0 || request.createdAt > last.last_at) ? request : undefined;
+    const on = current ? `on ${current.id} "${quoteRequest(current.text)}"` : "";
+
+    let now: string;
+    if (running) now = `applying c${running.changeSeq} on its own branch ${running.branch} (${running.id}, started ${ago(running.startedAt)})`;
+    else if (claims.length) now = `editing ${some([...new Set(claims.map((c) => c.path))])}${on ? `, ${on}` : ""}`;
+    else if (on) now = `${on}, asked ${ago(current!.createdAt)}`;
+    else if (last) now = `nothing changehop can see: ${turnText(last)}`;
+    else if (agent.lastSeenAt) now = `changehop cannot tell: it last called changehop ${ago(agent.lastSeenAt)}, and its hooks have not run yet`;
+    else now = "changehop has seen nothing from it yet";
+
+    const unfinished: string[] = [];
+    if (last?.ended === "cut") unfinished.push(`${turnText(last)}: ask it to continue`);
+    const notes = listMemories(db, { agents: [id], open: true });
+    const steps = (goal: number | null) => notes.filter((m) => m.kind === "next" && m.goalSeq === goal).reverse().map((m) => m.text);
+    for (const goal of notes.filter((m) => m.kind === "goal").slice(0, LISTED)) {
+      const next = steps(goal.seq);
+      unfinished.push(`${goal.text}${next.length ? `. Next: ${some(next)}` : ""}`);
+    }
+    if (steps(null).length) unfinished.push(`next: ${some(steps(null))}`);
+    for (const u of waitingFor.find((w) => w.agentId === id)?.items.slice(0, LISTED) ?? []) unfinished.push(`has not applied ${u.id} (${u.breaking ? "breaking, " : ""}approved ${ago(u.approvedAt)})`);
+    if (request && !current) unfinished.push(`${request.id} "${quoteRequest(request.text)}": it has not reported what it did`);
+
+    const blocked: string[] = [];
+    for (const c of pending.filter((x) => x.fromAgent === id)) blocked.push(`${c.id}${isBreaking(c) ? " (breaking)" : ""} waits for you: ${whyItWaits(db, c)}`);
+    for (const q of notes.filter((m) => m.kind === "question").slice(0, LISTED)) blocked.push(`asks: ${q.text}`);
+    for (const c of refused.filter((x) => x.fromAgent === id && !acksFor(db, x.seq).some((a) => a.agentId === id)).slice(0, LISTED)) blocked.push(`you refused ${c.id}, and it has not read that yet`);
+    const seen = new Set<number>();
+    for (const r of runs.filter((x) => x.agentId === id)) {
+      // Newest first: a later run on the same change replaces an earlier one.
+      if (seen.has(r.changeSeq)) continue;
+      seen.add(r.changeSeq);
+      if (r.cleanedAt || r.status === "running") continue;
+      const wrong = r.status === "timeout" ? "ran out of time" : r.status === "failed" ? "the run failed" : r.verifyExit === 1 ? "your commands failed" : r.verifyExit === 2 ? "your commands could not verify everything" : null;
+      if (wrong) blocked.push(`${r.id}: ${wrong} on ${r.branch}`);
+    }
+    const told = new Set<string>();
+    for (const w of warnings.filter((x) => x.agentId === id)) {
+      const key = `${w.worktree}\n${w.path}\n${w.otherAgent}`;
+      // It made the edit after all: no longer blocked.
+      const wentOn = db.prepare("SELECT 1 FROM file_claims WHERE agent_id = ? AND worktree = ? AND path = ? AND at > ?").get(id, w.worktree, w.path, w.at);
+      if (told.has(key) || wentOn) continue;
+      told.add(key);
+      blocked.push(`was stopped before editing ${w.path}, which ${name(w.otherAgent)} ${w.worktree === w.otherWorktree ? "was editing" : "changed on another branch"} (${ago(w.at)})`);
+    }
+    return { agentId: id, name: agent.displayName, now, unfinished, blocked, gets: routeTo(db, id, env, { automatic }).text };
+  });
+}

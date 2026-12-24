@@ -31,6 +31,7 @@ ${GUIDANCE_BODY}
 const HOOK_NAME = "changehop-publish-check";
 const CAPTURE_NAME = "changehop-capture";
 const DELIVER_NAME = "changehop-deliver";
+const GUARD_NAME = "changehop-guard";
 
 /**
  * The same hooks under the names `bridge init` gave them before the rename.
@@ -116,6 +117,17 @@ export const antigravity: AgentAdapter = {
     },
     cutoffs: "status",
   },
+  // PreToolUse: {"decision": "deny", "reason"} stops the tool call; `{}`
+  // leaves it to Antigravity. write_file and edit_file give toolCall.args.Path.
+  // Source: https://antigravity.google/docs/hooks (checked 2026-12-24).
+  guard: {
+    session: (input) => str(input.conversationId),
+    paths: (input) => {
+      const path = str(((input.toolCall ?? {}) as { args?: Record<string, unknown> }).args?.Path);
+      return path ? [path] : [];
+    },
+    reply: (reason) => JSON.stringify(reason ? { decision: "deny", reason } : {}),
+  },
   instructions: [".agents/rules/*.md", "AGENTS.md"],
   id: "antigravity",
   displayName: "Antigravity",
@@ -144,6 +156,8 @@ export const antigravity: AgentAdapter = {
       updateJsonFile(join(worktree, ".agents", "hooks.json"), worktree, (config) => ({
         ...withoutLegacy(config, HOOK_NAME),
         [HOOK_NAME]: { Stop: [{ type: "command", command: stopHookCommand(launch, "antigravity", worktree), timeout: STOP_HOOK_TIMEOUT }] },
+        // Guard: before an edit, so two agents do not change one file unnoticed (Phase 10).
+        [GUARD_NAME]: { PreToolUse: [{ matcher: "write_file|edit_file", hooks: [{ type: "command", command: hookCommand(launch, "guard", "antigravity", worktree), timeout: CAPTURE_HOOK_TIMEOUT }] }] },
       })),
     ];
   },

@@ -57,6 +57,12 @@ async function runAllHooks(repo: string) {
   }
   const grok = { GROK_HOOK_EVENT: "stop" };
   for (const event of ["stop", "deliver"]) await cli(repo, ["hook", event, "--agent", "cursor", "--surface", "terminal", "--worktree", repo], grok, JSON.stringify({ stopHookActive: false, reason: "end_turn" }));
+  // Before an edit: each agent names the file in its own way.
+  const file = join(repo, "README.md");
+  for (const [agent, input] of [["claude-code", { tool_input: { file_path: file } }], ["cursor", { cursor_version: "2.0.0", tool_input: { file_path: file } }], ["antigravity", { toolCall: { args: { Path: file } } }]] as const) {
+    await cli(repo, ["hook", "guard", "--agent", agent, "--worktree", repo], {}, JSON.stringify(input));
+  }
+  await cli(repo, ["hook", "guard", "--agent", "cursor", "--surface", "terminal", "--worktree", repo], { GROK_HOOK_EVENT: "pre_tool_use" }, JSON.stringify({ toolInput: { file_path: file } }));
   const db = openDatabase(join(repo, ".changehop", "changehop.db"));
   db.prepare("UPDATE agents SET last_seen_at = ?").run(new Date().toISOString());
   db.close();
@@ -74,6 +80,7 @@ describe("changehop doctor", () => {
     expect(r.out).toContain("Antigravity");
     expect(r.out).toMatch(/✓ config: .*\.mcp\.json.* as `changehop init` writes them/);
     expect(r.out).toContain("? stop hook: has not run yet");
+    expect(r.out).toMatch(/\? guard hook: has not run yet\n\s+Fix: ask Claude Code to edit a file/);
     expect(r.out).toContain("Grok Build's terminal (grok)");
     expect(r.out).toContain("/hooks-trust");
     expect(r.out).toContain("? MCP server: has not called changehop yet");

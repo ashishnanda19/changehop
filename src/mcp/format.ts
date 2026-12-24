@@ -37,6 +37,12 @@ export function history(item: UpdateItem, max = 5): string[] {
   return [...keep.map(line), `(+${skipped} smaller non-breaking change${skipped === 1 ? "" : "s"}; the shapes include them)`];
 }
 
+/** One line naming approved changes the reader was not sent, so a withheld change is never hidden. */
+function withheldLines(view: ReaderView): string[] {
+  if (!view.withheld?.length) return [];
+  return ["", `Not sent to you, because changehop found nothing in your folders that uses it: ${view.withheld.map((w) => `${w.id} (${w.what})`).join(", ")}. If you do use it, call get_details with that id.`];
+}
+
 function droppedLines(dropped: Dropped[]): string[] {
   if (!dropped.length) return [];
   return ["", "Skipped, nothing for you to do:", ...dropped.map((d) => `- ${d.note}`)];
@@ -106,6 +112,7 @@ function shortItem(item: UpdateItem, has: HasFiles): string[] {
     if (item.members.length === 1) lines.push(`    What changed: ${c.summary}`);
     else lines.push("    What changed, oldest first:", ...history(item).map((h) => `      - ${h}`));
   }
+  for (const o of item.overruled ?? []) lines.push(`    Left out: what ${o.from} said about ${o.what}. ${o.by}, from another agent, replaced it.`);
   lines.push(filesLine(item, has));
   return lines;
 }
@@ -118,7 +125,7 @@ function diffIsEmpty(was: string, now: string): boolean {
 export function formatUpdates(view: ReaderView, agentId: string, has: HasFiles = () => true): string {
   const { items } = view;
   if (items.length === 0) {
-    return ["No new updates. You have handled everything other agents published.", ...droppedLines(view.dropped)].join("\n");
+    return ["No new updates. You have handled everything other agents published.", ...droppedLines(view.dropped), ...withheldLines(view)].join("\n");
   }
   const lines = [
     `${items.length} update${items.length === 1 ? "" : "s"} to handle (breaking first).`,
@@ -136,7 +143,7 @@ export function formatUpdates(view: ReaderView, agentId: string, has: HasFiles =
     }
     lines.push(...shortItem(item, has));
   }
-  lines.push(...droppedLines(view.dropped));
+  lines.push(...droppedLines(view.dropped), ...withheldLines(view));
   return lines.join("\n");
 }
 
@@ -209,6 +216,11 @@ export function formatPublished(result: PublishResult): string {
         : `Published ${c.id}. It is waiting for human approval; other agents see it only after it is approved. Tell the user: "Published ${c.id}; review it with \`changehop pending\`."`,
     `Recorded: ${where(c)}; ${c.endpoints.length} endpoint${c.endpoints.length === 1 ? "" : "s"}; ${c.items.length ? `${c.items.length} other item${c.items.length === 1 ? "" : "s"}; ` : ""}${c.files.length} file${c.files.length === 1 ? "" : "s"}.`,
   ];
+  if (result.contradicts?.length) {
+    lines.push(
+      `It contradicts another agent's change about ${result.contradicts.join(", ")}: the two describe it differently. The user decides which one is right, and nobody gets this one until then. Tell the user, and do not publish it again to get around that: call get_updates later for the answer.`,
+    );
+  }
   if (c.gitDirty) lines.push("Some listed files are not committed yet. That is fine; readers are told the commit may not contain them.");
   if (result.drafts.length) {
     lines.push(

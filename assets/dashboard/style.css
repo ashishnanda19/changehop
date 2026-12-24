@@ -160,6 +160,8 @@ h1 {
 .risk strong { color: var(--refuse); }
 .check { margin-top: 0.625rem; font-size: var(--size-s); }
 .box .check-list { margin-top: 0.125rem; font-size: var(--size-s); color: var(--ink-2); }
+.question { margin: 0.75rem 0; padding: 0.5rem 0.75rem 0.625rem; border: 1px solid var(--refuse); }
+.question h4 { font-size: var(--size-m); font-weight: 800; }
 .box .check-list li + li { margin-top: 0.125rem; }
 
 .reqs { list-style: none; padding: 0; }
@@ -302,6 +304,9 @@ textarea { resize: vertical; }
 
 .agent-log { background: var(--form); border: var(--rule); padding: 0.75rem 1rem 1rem; }
 .agent-log h2 { font-size: var(--size-m); font-weight: 800; }
+.status { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: 0.375rem 0.75rem; margin-top: 0.5rem; max-width: 60rem; }
+.status dt { font-size: var(--size-s); font-weight: 800; padding-top: 0.125rem; }
+.status dd { margin: 0; overflow-wrap: anywhere; }
 .events.long { margin-top: 0.5rem; font-size: var(--size-m); }
 .for { display: block; color: var(--ink-2); font-size: var(--size-s); }
 
@@ -333,6 +338,8 @@ textarea { resize: vertical; }
   .decision { grid-template-columns: minmax(0, 1fr); }
   .decision .act { border-right: 0; border-bottom: var(--hair); }
   .life { grid-auto-flow: row; gap: 0.5rem; }
+  .status { grid-template-columns: minmax(0, 1fr); gap: 0.125rem; }
+  .status dt { margin-top: 0.5rem; }
   .ledger thead { display: none; }
   .ledger, .ledger tbody, .ledger tr, .ledger th, .ledger td { display: block; }
   .ledger tr { border-bottom: var(--rule); }
