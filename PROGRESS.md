@@ -337,7 +337,7 @@ You approved `c1`, and ran checklist 4 in Antigravity IDE 2.9.0 (its agent is `a
 - **Checked apart from what it says:** `changehop show c1` has "Handled by: Antigravity"; `changehop check` verifies all 3 API calls; the page shows all three names in Chrome; the MCP server and the deliver, guard and stop hooks ran.
 - **Not shown:** a change going from Antigravity to Claude Code, and anything in Grok Build (no subscription).
 
-**Found and fixed, not in 0.2.0:** with prompt capture off (the default), work was shown as "Not part of any request" and "Work nobody asked for", although changehop did not know (DECISIONS #139). The demo script also no longer copies `.DS_Store`. `changehop log | head` ends quietly instead of with a stack trace. The directions to Antigravity's MCP menu, which its newer panel does not have, now say that the ping is enough. 666 tests and the type check pass.
+**Found and fixed in 0.2.1:** with prompt capture off (the default), work was shown as "Not part of any request" and "Work nobody asked for", although changehop did not know (DECISIONS #139). The demo script also no longer copies `.DS_Store`. `changehop log | head` ends quietly instead of with a stack trace. The directions to Antigravity's MCP menu, which its newer panel does not have, now say that the ping is enough. 666 tests and the type check pass.
 
 ### How to try Phase 12
 1. **Install it the way a user would:**
