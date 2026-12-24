@@ -1436,7 +1436,7 @@ First quit the app from its menu bar icon. This version upgrades the database of
 
 ## Phase 13e: packaging and the first run (2026-12-24)
 
-**Status: built and tested. changehop 0.3.0 is on npm since 2026-12-24; the disk image is not on GitHub yet, which needs your yes. "Done when" is not met until someone has tried it on a Mac without Node, git and changehop.**
+**Status: built and tested. changehop 0.3.0 is on npm and the disk image is on GitHub as a pre-release, both since 2026-12-24. "Done when" is not met until someone has tried it on a Mac without Node, git and changehop.**
 
 Built:
 - **The first run.** The window shows five steps: Node, git, changehop, your first project, Touch ID. It ticks what is there and notices by itself when an installer is done.
@@ -1451,14 +1451,15 @@ Checked:
 - What npm really answers for a version that is not published, which the app then says.
 - macOS rejects the packaged app, as README says it will.
 - Pictures of the steps on pretended Macs: everything missing, everything too old, git missing, changehop missing, no project, Touch ID.
+- **The button Install changehop, pressed by you:** the app's own copy is there, starts, and is the same as 0.3.0 on npm, file by file.
+- **The disk image on GitHub,** downloaded without a login: the same file as the one checked before.
 - **0.3.0 from npm, after it was published:** the file has the checksum of the one checked before (`1702a964…`, 217 files). The whole-way test passes with it, downloaded from npm into an empty home folder.
 - The first half of `scripts/clean-machine.sh` with 0.3.0, also from npm: the install, and a ping through the config of each agent.
 
 Not checked:
 - **A Mac that really has no Node or git.** This one has both, and there is no virtual Mac here. The buttons **Download Node** and **Install git** were not pressed.
-- **Pressing the button Install changehop** with the published 0.3.0. The test calls what the button calls.
 - The other half of that script: the questions and `changehop uninstall`. changehop refuses both to an agent's shell, so this part is yours (step 5 below).
-- **Open Anyway** by hand, and the app on an Intel Mac or on macOS older than 27.
+- **Open Anyway.** You reported that it worked, but the app in Applications came from the disk image built on this Mac (copied at 17:12, before the release at 17:37), and has no mark of a download. macOS blocks only downloaded apps, so this is not proof yet. Also not checked: the app on an Intel Mac or on macOS older than 27.
 
 ### How to try 13e now
 
