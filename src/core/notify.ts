@@ -8,6 +8,7 @@ import { spawnSync } from "node:child_process";
 import { listAgents } from "./agents.js";
 import { isBreaking, type Change } from "./changes.js";
 import { contradictions } from "./contradictions.js";
+import { appTakesNotices, handOver } from "./appnotices.js";
 import { now, type Db } from "./db.js";
 import { andList } from "./words.js";
 
@@ -47,6 +48,8 @@ export interface NotifyResult {
   at: string;
   ok: boolean;
   error: string | null;
+  /** Handed to the Mac app, which has not said yet whether it showed it. */
+  handed?: boolean;
 }
 
 export function lastNotification(db: Db): NotifyResult | null {
@@ -59,12 +62,23 @@ export function lastNotification(db: Db): NotifyResult | null {
   }
 }
 
-function record(db: Db, result: NotifyResult): void {
+export function recordNotification(db: Db, result: NotifyResult): void {
   db.prepare("INSERT INTO settings (key, value) VALUES ('notify_last', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(JSON.stringify(result));
 }
 
-/** Show one notification now (at most 3 s), and record whether the notifier said it worked. */
-export function sendNotification(db: Db, title: string, body: string, env: NodeJS.ProcessEnv | Record<string, string | undefined> = process.env): NotifyResult {
+/** Show one notification now (at most 3 s), and record whether the notifier said it worked. While the Mac app shows them, it gets it instead. */
+export function sendNotification(db: Db, title: string, body: string, env: NodeJS.ProcessEnv | Record<string, string | undefined> = process.env, changeSeq: number | null = null): NotifyResult {
+  if (appTakesNotices(env)) {
+    handOver(db, title, body, changeSeq);
+    const handed: NotifyResult = { at: now(), ok: true, error: null, handed: true };
+    recordNotification(db, handed);
+    return handed;
+  }
+  return showNotification(db, title, body, env);
+}
+
+/** The same with the system's own notifier, whether the app is there or not. */
+export function showNotification(db: Db, title: string, body: string, env: NodeJS.ProcessEnv | Record<string, string | undefined> = process.env): NotifyResult {
   const cmd = notifyCommand(env);
   let result: NotifyResult;
   if (!cmd) {
@@ -80,7 +94,7 @@ export function sendNotification(db: Db, title: string, body: string, env: NodeJ
         : null;
     result = { at: now(), ok: error === null, error };
   }
-  record(db, result);
+  recordNotification(db, result);
   return result;
 }
 
@@ -99,7 +113,7 @@ export function notifyWaiting(db: Db, change: Change, autoReasons?: string[], en
         ? ` It contradicts ${andList([...new Set(against.map((x) => x.other.id))])} about ${against[0]!.what}: which one is right?`
         : "";
     const body = `${change.id} from ${name}${isBreaking(change) ? " (breaking)" : ""}: ${cut(change.summary, 120)}${cut(why, 160)} Review it with changehop pending or the dashboard.`;
-    sendNotification(db, "changehop: a change is waiting", body, env);
+    sendNotification(db, "changehop: a change is waiting", body, env, change.seq);
   } catch {
     // The result is recorded when the notifier ran; anything else must not break the publish.
   }

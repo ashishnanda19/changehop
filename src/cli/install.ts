@@ -115,8 +115,8 @@ export async function uninstall(io: CommandIo): Promise<void> {
   await askRunsAndData(io, [...new Set(all.map((p) => p.root))].filter((r) => existsSync(r)));
   const keys = keyFolders(io.env);
   if (keys.length) {
-    io.out(`\nApproval keys (your passphrase's public keys): ${keys.join(", ")}\n`);
-    if (yes(await io.ask("Delete them? Approvals made with your passphrase can then no longer be checked. [y/N] "))) {
+    io.out(`\nApproval keys (the public keys of your passphrase and of the Mac app): ${keys.join(", ")}\n`);
+    if (yes(await io.ask("Delete them? Approvals made with your passphrase can then no longer be checked, and the Mac app has to be paired again. [y/N] "))) {
       const { rmSync } = await import("node:fs");
       for (const k of keys) rmSync(k, { recursive: true, force: true });
       io.out("  Deleted.\n");

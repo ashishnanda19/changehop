@@ -16,14 +16,12 @@ import { openDatabase } from "./db.js";
 import { CHANGEHOP_DIR, DB_FILE, LEGACY_DB_FILE, LEGACY_DIR } from "./location.js";
 import { cleanRun, listRuns, type RunRecord } from "./runs.js";
 import { bridgeBinPath } from "./self.js";
+import { stateDir } from "./statedir.js";
 import { now } from "./db.js";
 
 type Env = Readonly<Record<string, string | undefined>>;
 
-/** changehop's own folder in the person's home: the project list and run worktrees. */
-export function stateDir(env: Env = process.env): string {
-  return env.CHANGEHOP_STATE_DIR || join(env.HOME || homedir(), ".changehop");
-}
+export { stateDir };
 
 export interface ProjectRecord {
   worktree: string;

@@ -9,6 +9,7 @@ Reviewed on 2026-12-24, by changehop's own author and tools. Nobody independent 
 | Risk | What changehop does |
 | --- | --- |
 | **An agent sends something to another agent without you** | Agents have no tool to approve. `changehop approve` needs a person's terminal and refuses in an agent's shell it recognises. Automatic mode, solo mode and prompt capture start only when you turn them on. |
+| **A program uses the Mac app's interface to approve or read** | `changehop app serve` shows only counts, and approves nothing, without a signature from the key you paired, which needs your fingerprint or Mac password each time. |
 | **A repository you clone brings commands or approvals** | changehop runs only commands that you confirmed on this computer. They are kept in `.changehop/`, and changehop refuses a `.changehop/` folder that git tracks. `changehop.config.json`, which is shared, holds only folder names. |
 | **A repository you clone contains links** | changehop writes its setup files only inside the project, also through links. |
 | **A file or folder name contains shell commands** | Paths in hook commands are quoted, and changehop passes file names to programs without a shell. |
@@ -20,6 +21,7 @@ Reviewed on 2026-12-24, by changehop's own author and tools. Nobody independent 
 ## What it does not protect against
 
 - **An agent that sets out to get around it.** Agents run as you. One could fake a terminal, edit `.changehop/changehop.db`, read the dashboard's link, or change changehop itself. The [approval passphrase](README.md#approval-passphrase-optional) makes edited approvals invalid, but it does not stop the rest.
+- **A program that pairs its own key before you pair the Mac app, or that raises a fingerprint prompt you did not ask for.** changehop notifies you when a key is paired. Cancel prompts you did not cause. See [The Mac app](README.md#the-mac-app-being-built).
 - **What an agent does with its own powers.** changehop does not limit which files an agent can change or which commands it can run. Use the agent's own permission settings or a sandbox for that.
 - **False or manipulated text that you approve.** Updates and notes are instructions another agent will read. Notes in an agent's own memory reach its next session without your approval, and in solo mode those of every agent do. `changehop memory` shows them all.
 - **Your own commands.** `changehop verify` runs your test commands, which run the project's code, including code an agent has just written.

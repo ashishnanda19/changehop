@@ -1,11 +1,12 @@
 import { ADAPTERS, adaptersFor, agentIdFor } from "../adapters/index.js";
 import type { FileChange } from "../adapters/types.js";
 import { listAgents } from "../core/agents.js";
-import { openDatabase, type Db } from "../core/db.js";
+import { openDatabase } from "../core/db.js";
 import { BridgeError } from "../core/errors.js";
 import { resolveLocation } from "../core/location.js";
 import { defaultLaunch } from "../core/self.js";
-import { captureEnabled, checkoutChanges, recordRequest, setCapture, workView, type AgentWork, type RequestView } from "../core/work.js";
+import { captureAgents, turnCaptureOff, turnCaptureOn } from "../core/capture.js";
+import { captureEnabled, checkoutChanges, recordRequest, workView, type AgentWork, type RequestView } from "../core/work.js";
 import { deliveryEnabled, setDelivery } from "../core/delivery.js";
 import { personCanSee, requirePerson, withDb, type CommandIo } from "./commands.js";
 import { localTime, makeStyle, type Style } from "./format.js";
@@ -16,14 +17,6 @@ function shownFiles(changes: FileChange[], worktree: string): string {
   const touched = changes.filter((f) => f.action !== "unchanged").map((f) => f.path.replace(worktree + "/", ""));
   return touched.length ? touched.join(", ") : "nothing (already set)";
 }
-
-/** Turn capture on here: the setting, and the prompt and edit hooks of the agents set up in this worktree. */
-export function turnCaptureOn(db: Db, worktree: string): FileChange[] {
-  setCapture(db, true);
-  return captureAgents(db).flatMap((a) => a.capture!.install({ worktree, launch: defaultLaunch() }));
-}
-
-const captureAgents = (db: Db) => ADAPTERS.filter((a) => a.capture && listAgents(db).some((r) => r.id === a.id));
 
 export { shownFiles };
 
@@ -70,8 +63,7 @@ export async function capture(io: CommandIo, args: string[]): Promise<void> {
       io.out(`Nothing changed. Capture is ${on ? "on" : "off"}.\n`);
       return;
     }
-    setCapture(db, false);
-    const files = agents.flatMap((a) => a.capture!.remove(location.worktree));
+    const files = turnCaptureOff(db, location.worktree);
     io.out(`Capture is off. Updated: ${shownFiles(files, location.worktree)}. Hooks left in other worktrees record nothing now.\n`);
   } finally {
     db.close();

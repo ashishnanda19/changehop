@@ -283,7 +283,7 @@ export function decideAutomatically(db: Db, change: Change, ctx: DecideContext):
     return ask([{ rule: "contradiction", why: `contradicts ${contradictsText(db, against)}` }]);
   }
   try {
-    sendNotification(db, "changehop approved a change", `${change.id}: ${change.summary.slice(0, 120)} changehop is starting the agents that receive it.`, ctx.env);
+    sendNotification(db, "changehop approved a change", `${change.id}: ${change.summary.slice(0, 120)} changehop is starting the agents that receive it.`, ctx.env, change.seq);
   } catch {
     // A notifier that fails must not undo the approval.
   }

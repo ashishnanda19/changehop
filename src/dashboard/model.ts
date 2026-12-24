@@ -18,7 +18,10 @@ import {
 } from "../core/changes.js";
 import { affected, storedTargets, type Target } from "../core/affects.js";
 import { contradictions, type Contradiction } from "../core/contradictions.js";
+import { approvedShapes, checkContract, scanWorktree, segmentsOf, type Finding, type Scanned, type ShapeVersion } from "../core/contract/check.js";
 import type { Db } from "../core/db.js";
+import { BridgeError } from "../core/errors.js";
+import { loadLanes } from "../core/lanes.js";
 import { whyItWaits } from "../core/handover.js";
 import type { Warning } from "../core/diffcheck.js";
 import { ackGroups, ackText } from "../core/timeline.js";
@@ -123,6 +126,42 @@ export function statusLabel(c: Change): StatusLabel {
   return { text: "Superseded", stamp: null, link: null };
 }
 
+/** Read the worktree for the contract check; null (with the reason) if it cannot run. */
+export function scanned(db: Db, root: string, worktree: string): { scan: Scanned | null; error: string | null } {
+  try {
+    return { scan: scanWorktree(worktree, { lanes: loadLanes(root, agentIds(db)).config }), error: null };
+  } catch (e) {
+    return { scan: null, error: e instanceof BridgeError ? `${e.problem} ${e.next}` : (e as Error).message };
+  }
+}
+
+/** For each pending change: frontend lines that approving it would break (new problems only). */
+export function breaksFor(db: Db, items: Declaration[], root: string, worktree: string): Map<number, Finding[]> {
+  const out = new Map<number, Finding[]>();
+  const pending = items.filter((d) => d.change.status === "pending" && d.change.endpoints.length);
+  if (pending.length === 0) return out;
+  const { scan } = scanned(db, root, worktree);
+  if (!scan) return out;
+  const approved = approvedShapes(db);
+  const key = (f: Finding) => `${f.kind}|${f.file}|${f.line}|${f.field ?? ""}`;
+  const before = new Set(checkContract({ ...scan, shapes: approved }).problems.map(key));
+  for (const d of pending) {
+    const c = d.change;
+    const mine: ShapeVersion[] = c.endpoints.map((e) => ({
+      id: c.id,
+      seq: c.seq,
+      method: e.method,
+      path: e.path,
+      segments: segmentsOf(e.path),
+      request: e.requestShape,
+      response: e.responseShape,
+    }));
+    const after = checkContract({ ...scan, shapes: [...mine, ...approved] }).problems.filter((f) => !before.has(key(f)));
+    if (after.length) out.set(c.seq, after);
+  }
+  return out;
+}
+
 export type HistoryFilter = "all" | "waiting" | "cleared" | "refused" | "other";
 
 export interface HistoryRow {
@@ -201,6 +240,7 @@ export function stateToken(db: Db): string {
     n("SELECT max(seq) AS n FROM memories"),
     n("SELECT max(rowid) AS n FROM auto_decisions"),
     n("SELECT max(seq) AS n FROM handoffs"),
+    n("SELECT count(*) AS n FROM decisions WHERE hidden_at IS NOT NULL OR replaced_by IS NOT NULL"),
   ].join(".");
 }
 
@@ -223,5 +263,6 @@ export function whatChanged(since: string, current: string): string | null {
   if (is[10]! > was[10]!) parts.push("An agent saved a note.");
   if (is[11]! > was[11]!) parts.push("changehop decided something automatically.");
   if (is[12]! > was[12]!) parts.push("A new handoff.");
+  if (is[13]! > was[13]!) parts.push("A decision was corrected or deleted.");
   return parts.length ? parts.join(" ") : "Something changed.";
 }

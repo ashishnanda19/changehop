@@ -80,6 +80,12 @@ changehop memory export notes.json     # on the old one
 changehop memory import notes.json     # on the new one, after `changehop init`
 ```
 
+## "The app key in this project is not the one paired on this Mac"
+
+changehop keeps the Mac app's public key in two places, and they differ. This happens if you restored an old copy of the project's data or deleted `~/.config/changehop/`. It can also mean that a program changed one of them.
+
+Run `changehop app unpair` in the project, in your own terminal, then pair the app again. Look at `changehop log` for approvals you do not remember.
+
 ## Still stuck?
 
 [Open an issue](https://github.com/ashishnanda19/changehop/issues) with the output of `changehop doctor`. It contains folder names: take out anything private first. For an "Unexpected error", run the command again with `CHANGEHOP_DEBUG=1` in front, and add that output.

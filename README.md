@@ -276,12 +276,14 @@ Reviewing changes (for you, not your agents):
 | `changehop handoff <agent> [--from A] [--task "..."]` | Shows a short brief for the next agent and asks `[y/N]`; on yes the agent gets it from `get_context`. See [Handoff and project map](#handoff-and-project-map) |
 | `changehop decision add "text" [--why "..."] [--files a,b]` | Record a decision the agents should keep, with its reason |
 | `changehop decisions`              | The decision log: yours, and those in approved changes |
+| `changehop decision edit <id> "text" [--why "..."]`, `changehop decision delete <id>` | Correct a decision or take it out. One that came with a change is replaced or hidden in the log and in briefs; the change itself keeps what you approved |
 | `changehop memory [--all]`         | What the agents noted as they worked, outdated ones marked. Also `memory search <words>`, `show`, `edit <id> "text" [--why]`, `keep <id>`, `delete <id>` and `memory brief [--agent A] [--task T]`. See [Never start from zero](#never-start-from-zero). `memory export [file]` and `memory import <file>` move notes and decisions to another computer |
 | `changehop solo [on\|off]`         | One agent at a time: each new session of any agent starts from where the last one left off, with nothing to approve. Asks `[y/N]` first |
 | `changehop lanes`                  | Which folders belong to which agent, and the uncommitted edits in each agent's folders. See [Lanes](#lanes) |
 | `changehop notify [on\|off\|test]` | Desktop notifications when a change is waiting: whether they are on, the last result, or send a test. See [Notifications and delivery](#notifications-and-delivery) |
 | `changehop delivery [on\|off]`     | Whether approved updates are handed to each agent by its hooks when a session or task starts. Asks `[y/N]` to change it |
 | `changehop dashboard [--port N]`   | In your browser, on this computer only: what needs you, what each agent did, a searchable timeline, the same review, and your requirements. See [Dashboard](#dashboard) |
+| `changehop app [unpair]`           | Is the changehop Mac app paired, so that it can approve? `unpair` takes that back. See [The Mac app](#the-mac-app-being-built) |
 
 Setup:
 
@@ -293,6 +295,7 @@ Setup:
 | `changehop hook stop --agent A --worktree DIR` | Run by an agent's stop hook. Your agents run this, not you. See [Stop hooks](#stop-hooks-a-reminder-to-publish) |
 | `changehop hook deliver --agent A --worktree DIR` | Run by an agent's session and task hooks to hand it approved updates. Your agents run this, not you |
 | `changehop hook guard --agent A --worktree DIR` | Run by an agent's hook before an edit, to stop it once when another agent is on the same file. Your agents run this, not you |
+| `changehop app serve` | How the Mac app talks to changehop. The app runs this, not you |
 | `changehop help` | Show help                                                       |
 
 Ids look like `c3`; `3` works too.
@@ -848,6 +851,24 @@ What it still does **not** protect against:
 - **A forgotten passphrase.** It cannot be recovered. To start again, delete this database's entry in `~/.config/changehop/approval-keys.json` and the row in its `approval_key` table. Every approval then counts without a signature again, so check `changehop log` before you set a new one.
 
 changehop never stores secrets on purpose: published changes are checked for keys, tokens and `.env` values, and refused if any are found. The check is pattern-based, so it is a safety net and not a guarantee.
+
+### The Mac app (being built)
+
+A menu bar app for macOS is being built. It is not available yet, but the part of changehop it will use is here: `changehop app serve`, which the app starts itself. It opens no network port.
+
+**How it approves.** The app makes a key in your Mac's Secure Enclave. The key cannot be copied, and each use needs your fingerprint or your Mac password. You pair the app with a project once; changehop keeps only the public key, in the project's database and in `~/.config/changehop/app-key.json`. To approve, reject, hand off, turn on automatic mode, correct or delete memory, or remove a project, changehop sends the app a one-time challenge about exactly that action, and does nothing without the right signature. If the change is different from what you looked at, it refuses.
+
+**What is shown.** Until you unlock the app, it gets only counts, such as how many changes wait. That also holds for any other program that starts `changehop app serve`. Stop and switching to manual never need a signature.
+
+`changehop app` says whether an app is paired, and `changehop doctor` lists it. `changehop app unpair` takes it back, in your terminal only.
+
+What it does **not** protect against:
+
+- **A hostile program that runs as you.** It can edit the database, replace the paired key or change changehop's files. A passphrase still keeps a forged approval from reaching agents; pairing alone does not.
+- **A program that pairs before you do.** changehop cannot tell a key in the Secure Enclave from one a program made, so the first pairing is trusted. You get a notification when a key is paired. A passphrase stops such a key from approving anything.
+- **A prompt you did not ask for.** Another program can make macOS ask for your fingerprint for this key. Cancel any prompt that does not follow something you just did in the app.
+- **You, approving without reading.** Also, anyone who knows your Mac password can use it in place of your fingerprint.
+- **What your agents may do by themselves.** Their own accounts and permissions are outside changehop.
 
 ## Development
 

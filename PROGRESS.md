@@ -1290,3 +1290,22 @@ Measured, nothing built. `eval/bench/bench.mjs` times bridge's real code and che
 3. Skill fit: `node eval/bench/skillfit.mjs` prints every set (`dev`, `heldout`, `real`, `real2`, `real3`; or one of them), with what was missed and what was wrongly suggested. `real3` is the newest: only the two bug fixes in DECISIONS #115 came after it. Labels you disagree with can be edited in the JSON files; the scores move accordingly.
 4. Edit the labels in `eval/bench/skills.json` if you disagree with them, and run it again to see the skill-fit numbers move.
 
+## Phase 13, step 13a: the Mac app's core (2026-12-24)
+
+**Status: done, waiting for your check.** No app screens yet; those start with 13b.
+
+Built:
+- The Secure Enclave spike: an app without a developer signature made a key, macOS refused to use it without a person, it signed after a fingerprint, and Node accepted the signature. The spike is not in the repository.
+- `changehop app serve`: JSON lines for the app, with one-time signed challenges, pairing, unlocking, events and notifications.
+- `changehop app` and `changehop app unpair`; the pairing in `changehop doctor`.
+- `changehop decision edit` and `decision delete`.
+- `doctor`, memory search and correction, and agent status existed since Phases 8 to 12 and are reused.
+
+Found and fixed on the way:
+- The preview of removing changehop would have deleted JSON config files.
+- A call named after a built-in JavaScript function was not refused as unknown.
+- After the app had answered a notification, the next one reused its number, and the app would have skipped it.
+
+Tests: 45 new ones in `test/app-approval.test.ts` and `test/app.test.ts`. They cover the spec's check for 13a: an agent shell cannot read waiting contents or approve, a changed change is refused, and the passphrase is enforced.
+
+Not checked: the real app with this interface (it does not exist yet), the Mac password instead of a fingerprint, an Intel Mac, macOS 14.

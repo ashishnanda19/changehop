@@ -4,6 +4,7 @@ import { basename, relative } from "node:path";
 import { ADAPTERS, type AgentAdapter, type AgentSurface } from "../adapters/index.js";
 import { dryRun } from "../adapters/write.js";
 import { listAgents } from "./agents.js";
+import { fingerprint, macKey, pairingOf } from "./appkey.js";
 import { openDatabase, SCHEMA_VERSION, type Db } from "./db.js";
 import { deliveryEnabled } from "./delivery.js";
 import { BridgeError } from "./errors.js";
@@ -226,6 +227,13 @@ export function doctor(options: DoctorOptions): DoctorReport {
         : { mark: "info", text: "memory search: this SQLite has no full-text search (FTS5), so memory is matched by plain words" },
     );
     install.push({ mark: "info", text: soloEnabled(db) ? "solo mode: on (every agent's new session starts from every agent's notes)" : "solo mode: off (each agent's new session starts from its own notes; `changehop solo on` for one agent at a time)" });
+    const pairing = pairingOf(db, env);
+    if (pairing === "here") {
+      const key = macKey(env)!;
+      install.push({ mark: "ok", text: `Mac app: paired since ${key.pairedAt.slice(0, 10)} (key ${fingerprint(key.publicKey)}); it approves only with your fingerprint or Mac password. Not yours? Run \`changehop app unpair\`.` });
+    } else if (pairing === "mismatch") {
+      install.push({ mark: "problem", text: "Mac app: the key stored in this project is not the one paired on this Mac, so the app can approve nothing here", fix: "if you did not expect this, something wrote to changehop's files. Run `changehop app unpair` here in your terminal, then pair the app again." });
+    } else if (pairing === "elsewhere") install.push({ mark: "info", text: "Mac app: paired, but not with this project" });
     const agents = listAgents(db);
     for (const agent of agents) {
       const adapter = ADAPTERS.find((a) => a.id === agent.id);

@@ -18,7 +18,7 @@ import { dataDirOf, findMainRoot, findWorktree, refuseTrackedData } from "../cor
 import { setSolo } from "../core/memory.js";
 import { captureEnabled } from "../core/work.js";
 import { personCanSee, type CommandIo } from "./commands.js";
-import { turnCaptureOn } from "./work.js";
+import { turnCaptureOn } from "../core/capture.js";
 
 export function wantsGuide(io: CommandIo, values: { yes?: boolean | undefined; guided?: boolean | undefined }): boolean {
   if (values.yes || !io.interactive || !personCanSee(io)) return false;

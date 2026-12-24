@@ -109,10 +109,16 @@ export function unlock(db: Db, passphrase: string): Signer {
 
 /** What a signature covers: everything an agent receives from the change, plus when it was approved. */
 export function signedContent(db: Db, seq: number): Buffer | null {
+  const content = changeContent(db, seq);
+  return content?.approvedAt ? Buffer.from(JSON.stringify(content)) : null;
+}
+
+/** Everything an agent receives from the change. The order of its keys is part of old signatures. */
+export function changeContent(db: Db, seq: number): Record<string, unknown> | null {
   const c = db.prepare("SELECT seq, from_agent, summary, reason, approved_at, draft_of FROM changes WHERE seq = ?").get(seq) as
     | { seq: number; from_agent: string; summary: string; reason: string; approved_at: string | null; draft_of: number | null }
     | undefined;
-  if (!c || !c.approved_at) return null;
+  if (!c) return null;
   const endpoints = db.prepare("SELECT method, path, request_shape, response_shape, breaking FROM change_endpoints WHERE change_seq = ? ORDER BY position").all(seq);
   const files = (db.prepare("SELECT path FROM change_files WHERE change_seq = ? ORDER BY path").all(seq) as Array<{ path: string }>).map((r) => r.path);
   const reverts = (db.prepare("SELECT reverts_seq FROM change_reverts WHERE change_seq = ? ORDER BY reverts_seq").all(seq) as Array<{ reverts_seq: number }>).map((r) => r.reverts_seq);
@@ -122,7 +128,7 @@ export function signedContent(db: Db, seq: number): Buffer | null {
   if (items.length) signed.items = items;
   const decisions = db.prepare("SELECT decision, why FROM decisions WHERE change_seq = ? ORDER BY seq").all(seq);
   if (decisions.length) signed.decisions = decisions;
-  return Buffer.from(JSON.stringify(signed));
+  return signed;
 }
 
 export function signChange(db: Db, seq: number, signer: Signer): void {

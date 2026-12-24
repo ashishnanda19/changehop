@@ -35,7 +35,7 @@ import { skillsOnDisk, skillsUsed } from "../core/skills.js";
 import { skillDirs } from "../adapters/index.js";
 import { addRequirement, linkChange, parseRequirementId, setRequirementDone, unlinkChange, listRequirements, requirementsFor } from "../core/requirements.js";
 import * as model from "./model.js";
-import { approvedShapes, checkContract, scanWorktree, segmentsOf, type Finding, type Scanned, type ShapeVersion } from "../core/contract/check.js";
+import { approvedShapes, checkContract } from "../core/contract/check.js";
 import { homeBody, sessionsBody, timelineBody, SESSIONS_PER_PAGE, EVENTS_PER_PAGE, HOME_STORIES } from "./story.js";
 import { needsYou } from "../core/needs.js";
 import { lastLooked, markLooked } from "../core/seen.js";
@@ -241,42 +241,6 @@ export function startDashboard(opts: DashboardOptions): Promise<Dashboard> {
     }
   }
 
-  /** Read the worktree for the contract check; null (with the reason) if it cannot run. */
-  function scanned(): { scan: Scanned | null; error: string | null } {
-    try {
-      return { scan: scanWorktree(opts.worktree, { lanes: loadLanes(opts.root, model.agentIds(db)).config }), error: null };
-    } catch (e) {
-      return { scan: null, error: e instanceof BridgeError ? `${e.message} ${e.next}` : (e as Error).message };
-    }
-  }
-
-  /** For each pending change: frontend lines that approving it would break (new problems only). */
-  function breaksFor(items: model.Declaration[]): Map<number, Finding[]> {
-    const out = new Map<number, Finding[]>();
-    const pending = items.filter((d) => d.change.status === "pending" && d.change.endpoints.length);
-    if (pending.length === 0) return out;
-    const { scan } = scanned();
-    if (!scan) return out;
-    const approved = approvedShapes(db);
-    const key = (f: Finding) => `${f.kind}|${f.file}|${f.line}|${f.field ?? ""}`;
-    const before = new Set(checkContract({ ...scan, shapes: approved }).problems.map(key));
-    for (const d of pending) {
-      const c = d.change;
-      const mine: ShapeVersion[] = c.endpoints.map((e) => ({
-        id: c.id,
-        seq: c.seq,
-        method: e.method,
-        path: e.path,
-        segments: segmentsOf(e.path),
-        request: e.requestShape,
-        response: e.responseShape,
-      }));
-      const after = checkContract({ ...scan, shapes: [...mine, ...approved] }).problems.filter((f) => !before.has(key(f)));
-      if (after.length) out.set(c.seq, after);
-    }
-    return out;
-  }
-
   /** An agent this project has, or none: an unknown one shows everything. */
   function agentParam(url: URL): string | undefined {
     return model.agentIds(db).find((id) => id === url.searchParams.get("agent"));
@@ -326,7 +290,7 @@ export function startDashboard(opts: DashboardOptions): Promise<Dashboard> {
     }
     if (path === "/waiting") {
       const items = model.waiting(db, opts.root);
-      ctx.breaks = breaksFor(items);
+      ctx.breaks = model.breaksFor(db, items, opts.root, opts.worktree);
       const body = waitingBody(items, ctx, open, findUnpublishedAll(db, opts.root), notPickedUp(db), untrustedApprovals(db), workView(db));
       return send(res, 200, page(ctx, { title: items.length ? `${items.length} waiting` : "Nothing waiting", section: "waiting", body, rail: sideRail(ctx), }));
     }
@@ -334,7 +298,7 @@ export function startDashboard(opts: DashboardOptions): Promise<Dashboard> {
     if (m) {
       const d = model.findDeclaration(db, changeSeq(m[1]!), opts.root);
       if (!d) throw new HttpError(404, `There is no change ${m[1]}.`, "Open a change from the Waiting or Timeline page.");
-      ctx.breaks = breaksFor([d]);
+      ctx.breaks = model.breaksFor(db, [d], opts.root, opts.worktree);
       return send(res, 200, page(ctx, { title: `${d.change.id}: ${d.change.summary}`, section: "change", body: changeBody(d, ctx, open), rail: sideRail(ctx) }));
     }
     if (path === "/history") {
@@ -347,7 +311,7 @@ export function startDashboard(opts: DashboardOptions): Promise<Dashboard> {
       return send(res, 200, page(ctx, { title: "Agents", section: "agents", body: agentsBody(model.activity(db, 50), reqOf, ctx, lanesInfo(ctx), skillsInfo(), notPickedUp(db), agentStatus(db, process.env)) }));
     }
     if (path === "/check") {
-      const { scan, error } = scanned();
+      const { scan, error } = model.scanned(db, opts.root, opts.worktree);
       const report = scan ? checkContract({ ...scan, shapes: approvedShapes(db) }) : null;
       return send(res, 200, page(ctx, { title: report ? (report.problems.length ? `${report.problems.length} problems` : "Contract check") : "Contract check", section: "check", body: checkBody(report, error, [findUnpublished(db, opts.root, opts.worktree)]) }));
     }

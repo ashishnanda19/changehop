@@ -1621,4 +1621,17 @@ The terminal rule covers changehop. The agents themselves must already be instal
 - **Notifications.** When the app says it can show notifications, changehop hands them to it. While the app is locked they say only that something waits. If the app is gone, changehop shows them itself again.
 - **Decisions.** The person's own can be corrected or deleted. For one that came with an approved change, correcting adds an entry that replaces it and deleting hides it; the change itself is never edited. The CLI gets the same: `changehop decision edit` and `changehop decision delete`.
 
-**What this does not protect against** (README and SECURITY.md): the list in section 3 above, and one more. The first pairing trusts whoever pairs first: a program running as you could pair its own key before you do. changehop tells you when a key is paired; a passphrase stops such a key from approving anything.
+**What this does not protect against** (README and SECURITY.md): the list in section 3 above, and one more. The first pairing trusts whoever pairs first: a program running as you could pair its own key before you do. changehop tells you when a key is paired; a passphrase stops such a key from approving anything. And since the key's handle is a file, another program can ask macOS to use it, which shows a Touch ID prompt the person did not cause. The app shows its own sheet first, and the README says to cancel any other prompt.
+
+### 13a as built (2026-12-24)
+
+As designed, with these additions:
+
+- `project.removal` shows what removing would delete, and needs the unlock. `settings` works while locked and holds only on/off states. `notifications.ready` and `notice.done` carry notifications. Before it is unlocked, `mode` leaves out the reasons, because a reason can quote a waiting change.
+- `begin` also returns `say`, one sentence the app shows on its own sheet before Touch ID, and `passphrase`, whether the action needs it.
+- Unlocking ends when the key on this Mac is unpaired or replaced, in processes that are already running too.
+- The data moved to schema 24: `app_key`, `app_notices`, and `replaced_by` and `hidden_at` on `decisions`.
+- `handoff` saves the exact text that `brief` showed, so nothing can change in between.
+- The core checks every second whether something changed. With five projects open that took about 0.1 s of processor time in 30 s.
+
+**Not covered by the tests:** a real Secure Enclave signature. The spike showed that Node accepts one; the tests use a P-256 key made in Node. The Mac password in place of a fingerprint, an Intel Mac and macOS 14 have not been tried.

@@ -27,7 +27,8 @@ import { sizeText } from "../core/words.js";
 import { captureEnabled } from "../core/work.js";
 import { personCanSee, requirePerson, type CommandIo } from "./commands.js";
 import { localTime } from "./format.js";
-import { shownFiles, turnCaptureOn } from "./work.js";
+import { turnCaptureOn } from "../core/capture.js";
+import { shownFiles } from "./work.js";
 
 const yes = (answer: string) => /^\s*y(es)?\s*$/i.test(answer);
 

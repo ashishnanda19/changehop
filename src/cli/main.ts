@@ -48,6 +48,8 @@ Review changes (you, not your agents):
   undo <change>            Take back a change changehop approved automatically
   dashboard [--port N]     The same review in your browser, on this computer only,
                            with history, each agent's activity and your requirements
+  app [unpair]             Is the changehop Mac app paired, so it can approve with your
+                           fingerprint or Mac password? unpair takes that back
   accept                   Say the backend code as it is now needs no publishing, so changehop
                            stops warning about changes nobody published (asks to confirm)
   passphrase [set | off]   An optional approval passphrase: with it, a change counts as
@@ -62,6 +64,9 @@ Review changes (you, not your agents):
                            key files, decisions, unfinished work. Shown to you first
   decision add "text" [--why "..."] [--files a,b]
                            Record a decision the agents should keep, with its reason
+  decision edit <id> "text" [--why "..."] | delete <id>
+                           Correct a decision or take it out. One that came with a change is
+                           replaced or hidden; the change itself keeps what it said
   decisions                The decision log: yours, and those in approved changes
   memory [--all]           What the agents noted as they worked (goals, steps, decisions,
                            failed approaches, questions), with outdated ones marked
@@ -456,6 +461,10 @@ export async function main(argv: string[], partial: Io = defaultIo): Promise<num
         noArgs("check", positionals);
         return commands.check(cmdIo, values);
       }
+      case "app": {
+        const { app } = await import("./app.js");
+        return await app(cmdIo, parse(rest).positionals);
+      }
       case "accept":
         noArgs("accept", rest);
         await commands.accept(cmdIo);
@@ -497,8 +506,8 @@ export async function main(argv: string[], partial: Io = defaultIo): Promise<num
       }
       case "decision": {
         const { positionals, values } = parse(rest, { why: { type: "string" }, files: { type: "string" } });
-        const { decisionAdd } = await import("./context.js");
-        decisionAdd(cmdIo, positionals, values);
+        const { decision } = await import("./context.js");
+        await decision(cmdIo, positionals, values);
         return 0;
       }
       case "memory": {

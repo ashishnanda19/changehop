@@ -466,6 +466,27 @@ export const MIGRATIONS: readonly string[] = [
   `ALTER TABLE hook_runs ADD COLUMN last_ms INTEGER;
    ALTER TABLE hook_runs ADD COLUMN max_ms INTEGER;
    ALTER TABLE agent_runs ADD COLUMN owner_pid INTEGER;`,
+  // 24: the Mac app (Phase 13). app_key: the public key the person paired with
+  // this project; it counts only while it is also the one kept outside the
+  // project (core/appkey.ts). app_notices: notifications handed to the app.
+  // decisions: a corrected one points to its replacement, a deleted one that
+  // came with a change is hidden; the change keeps the original.
+  // AUTOINCREMENT: answered notices are deleted, and the app would take a
+  // reused id for one it already showed.
+  `CREATE TABLE app_key (
+     id         INTEGER PRIMARY KEY CHECK (id = 1),
+     public_key TEXT NOT NULL,
+     paired_at  TEXT NOT NULL
+   ) STRICT;
+   CREATE TABLE app_notices (
+     id         INTEGER PRIMARY KEY AUTOINCREMENT,
+     at         TEXT NOT NULL,
+     title      TEXT NOT NULL,
+     body       TEXT NOT NULL,
+     change_seq INTEGER
+   ) STRICT;
+   ALTER TABLE decisions ADD COLUMN replaced_by INTEGER;
+   ALTER TABLE decisions ADD COLUMN hidden_at TEXT;`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

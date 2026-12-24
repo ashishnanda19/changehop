@@ -3,6 +3,7 @@ import { ADAPTERS, agentIdFor } from "../adapters/index.js";
 import { listAgents } from "../core/agents.js";
 import { addDecision, handoffBrief, listDecisions, saveHandoff } from "../core/context.js";
 import { openDatabase } from "../core/db.js";
+import { deleteDecision, editDecision, findDecision, parseDecisionId } from "../core/decisions.js";
 import { BridgeError } from "../core/errors.js";
 import { resolveLocation } from "../core/location.js";
 import { requirePerson, withDb, type CommandIo } from "./commands.js";
@@ -46,10 +47,40 @@ export async function handoff(io: CommandIo, args: string[], opts: { from?: stri
   }
 }
 
+/** `changehop decision add | edit | delete`. */
+export async function decision(io: CommandIo, args: string[], opts: { why?: string | undefined; files?: string | undefined }): Promise<void> {
+  const [sub, id, ...words] = args;
+  if (sub !== "edit" && sub !== "delete") return decisionAdd(io, args, opts);
+  if (opts.files !== undefined) throw new BridgeError(`\`changehop decision ${sub}\` does not take --files.`, "A corrected decision keeps its files.");
+  if (sub === "delete" && (words.length || opts.why !== undefined)) throw new BridgeError("`changehop decision delete` takes one decision id.", "For example: changehop decision delete d3.");
+  requirePerson(io, `decision ${sub}`, sub === "edit" ? "correct a decision" : "delete a decision");
+  const location = resolveLocation(io.cwd, io.env);
+  const db = openDatabase(location.dbPath);
+  try {
+    const old = findDecision(db, parseDecisionId(id));
+    if (sub === "edit") {
+      const text = words.join(" ").trim();
+      if (!text) throw new BridgeError("`changehop decision edit` needs the corrected text.", 'For example: changehop decision edit d3 "Money is stored as integer cents".');
+      const now = editDecision(db, old.seq, { decision: text, why: opts.why }, location.worktree);
+      io.out(`Saved as d${now.seq}: ${now.decision}${now.why ? ` (why: ${now.why})` : ""}.${old.by === "person" ? "" : ` It replaces the one from ${old.by}, which still shows what it said.`}\n`);
+      return;
+    }
+    io.out(`d${old.seq}: ${old.decision}${old.why ? ` (why: ${old.why})` : ""}\n`);
+    if (!yes(await io.ask(old.by === "person" ? `Delete d${old.seq} for good? [y/N] ` : `Take d${old.seq} out of what agents are given? ${old.by} still shows it. [y/N] `))) {
+      io.out("Nothing changed.\n");
+      return;
+    }
+    deleteDecision(db, old.seq);
+    io.out(old.by === "person" ? `Deleted d${old.seq}.\n` : `No agent is given d${old.seq} from now on.\n`);
+  } finally {
+    db.close();
+  }
+}
+
 /** `changehop decision add "text" [--why "..."] [--files a,b]`. */
-export function decisionAdd(io: CommandIo, args: string[], opts: { why?: string | undefined; files?: string | undefined }): void {
+function decisionAdd(io: CommandIo, args: string[], opts: { why?: string | undefined; files?: string | undefined }): void {
   const [sub, ...words] = args;
-  if (sub !== "add") throw new BridgeError('Usage: changehop decision add "the decision" [--why "the reason"] [--files a,b].', "List them with `changehop decisions`.");
+  if (sub !== "add") throw new BridgeError('Usage: changehop decision add "the decision" [--why "the reason"] [--files a,b], decision edit <id> "text", or decision delete <id>.', "List them with `changehop decisions`.");
   const decision = words.join(" ").trim();
   if (!decision) throw new BridgeError("`changehop decision add` needs the decision.", 'For example: changehop decision add "Money is stored as integer cents" --why "No float rounding".');
   requirePerson(io, "decision add", "record a decision");
@@ -71,7 +102,7 @@ export function decisions(io: CommandIo): void {
     }
     const lines = ["Decisions, newest first (yours, and those in approved changes):", ""];
     for (const d of list) {
-      lines.push(`${d.id.padEnd(4)}  ${d.decision.replace(/\.$/, "")}.${d.why ? ` Why: ${d.why.replace(/\.$/, "")}.` : ""}${d.files.length ? ` Files: ${d.files.join(", ")}` : ""}`);
+      lines.push(`${`d${d.seq}`.padEnd(4)}  ${d.decision.replace(/\.$/, "")}.${d.why ? ` Why: ${d.why.replace(/\.$/, "")}.` : ""}${d.files.length ? ` Files: ${d.files.join(", ")}` : ""}`);
       lines.push(`      ${d.by === "person" ? "you" : `with change ${d.by}`}, ${localTime(d.createdAt)}`);
     }
     io.out(`${lines.join("\n")}\n`);

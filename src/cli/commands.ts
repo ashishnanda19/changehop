@@ -195,7 +195,9 @@ export function notify(io: CommandIo, args: string[]): void {
     if (action === "test") {
       const r = sendNotification(db, "changehop: test", "This is how changehop tells you a change is waiting.", io.env);
       io.out(
-        r.ok
+        r.handed
+          ? "changehop handed a test notification to the changehop app. If you do not see it, allow notifications for changehop in System Settings > Notifications.\n"
+          : r.ok
           ? "changehop sent a test notification. If you do not see it, allow notifications for your terminal (macOS: System Settings > Notifications > Script Editor).\n"
           : `The test notification failed: ${r.error}.\n`,
       );
@@ -210,7 +212,7 @@ export function notify(io: CommandIo, args: string[]): void {
           ? `Desktop notifications are on: changehop shows one when a change is waiting for your approval${cmd ? `, through ${cmd.how}` : ""}.`
           : "Desktop notifications are off. Turn them on with `changehop notify on`.",
         ...(on && !cmd ? [`changehop has no desktop notifier for ${process.platform} yet, so none are shown. Set CHANGEHOP_NOTIFY_COMMAND to a program that takes a title and a message.`] : []),
-        ...(last ? [`Last one: ${localTime(last.at)}, ${last.ok ? "the notifier said it was shown" : `failed (${last.error})`}.`] : []),
+        ...(last ? [`Last one: ${localTime(last.at)}, ${last.handed ? "handed to the changehop app, which has not said yet whether it showed it" : last.ok ? "the notifier said it was shown" : `failed (${last.error})`}.`] : []),
         "",
       ].join("\n"),
     );
