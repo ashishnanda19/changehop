@@ -1343,7 +1343,7 @@ Not checked:
 
 ## Phase 13c: approve, reject, mode, stop, undo and handoff in the app (2026-12-24)
 
-**Status: built, waiting for your check.** Its check needs you: a real change, approved in the app with your fingerprint and received by a second agent.
+**Status: done. The real check passed on 2026-12-24** in `~/changehop-check`: Claude Code published c3 (`itemCount` in GET /api/orders/:id), it was approved for Antigravity only, and Antigravity acknowledged it 94 seconds later. The app had been paired there 3 minutes before. changehop's records show the pairing, the choice of agents and the acknowledgement. They do not show whether an approval came from the app or the terminal. The frontend needed no edit, because it does not call that endpoint.
 
 Built:
 - Approve and Reject with a note, who gets the change, and which side to keep when two changes contradict. A sheet shows changehop's own sentence, then macOS asks for the fingerprint or password.
@@ -1365,8 +1365,8 @@ Checked:
 - CPU of the app and its core: 0.09 s (Mode) and 0.12 s (Home) in 25 s, about 0.5% at most. The window was on another desktop then, so this is not proof for a window in view.
 
 Not checked:
-- Touch ID and the Mac password in the app, and real agents: that needs you.
-- Clicking the buttons and using the keys. The tests call what the buttons call.
+- The Mac password instead of a fingerprint.
+- Reject, Undo, Handoff, Stop and Mode by hand, and the keys. The tests call what the buttons call.
 - A picture of the sheet that turns on automatic mode: changehop can start none of the agents on this Mac. The refusal was seen, and turning it on is tested without a picture.
 - Reduce Motion, VoiceOver, an Intel Mac, and macOS older than 27.
 
