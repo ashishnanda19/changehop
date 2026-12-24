@@ -12,12 +12,12 @@ You need:
 1. **Install this version:**
 
    ```sh
-   cd ~/Desktop/Bridge && npm pack && npm install -g ./changehop-0.1.1.tgz
+   npm install -g changehop@latest
    ```
 
-   **Expect:** `changehop help | head -1` prints `changehop 0.1.1: ...`.
+   **Expect:** `changehop help | head -1` prints `changehop 0.2.0: ...`.
 
-   It is still called 0.1.1 because 0.1.1 is not on npm yet. The package file holds this phase's work.
+   This works once 0.2.0 is on npm.
 2. **Make the demo project:**
 
    ```sh
@@ -42,7 +42,7 @@ You need:
    2. Approve the **changehop** server when it asks.
    3. Ask: `call the changehop ping tool`.
 
-   **Expect:** `pong: changehop 0.1.1 is connected.` and `You are: claude-code (Claude Code)`.
+   **Expect:** `pong: changehop 0.2.0 is connected.` and `You are: claude-code (Claude Code)`.
 3. **Hooks:**
    1. In the same session, ask: `What does backend/store.js do? Do not change anything.` Wait until it finishes.
    2. In another terminal, run `changehop doctor`.

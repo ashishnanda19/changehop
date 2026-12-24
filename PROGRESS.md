@@ -324,7 +324,7 @@ Antigravity is the third agent. Its adapter writes `.agents/mcp_config.json` and
 1. **Install this copy the way a user would:**
 
    ```sh
-   cd ~/Desktop/Bridge && npm pack && npm install -g ./changehop-0.1.1.tgz
+   cd ~/Desktop/Bridge && npm pack && npm install -g ./changehop-0.2.0.tgz
    ```
 
    If you made an alias for an earlier phase, run `unalias changehop` first.
@@ -341,7 +341,7 @@ Antigravity is the third agent. Its adapter writes `.agents/mcp_config.json` and
 6. **Clean removal on macOS,** in your own terminal. It uses only a temporary folder, not your real setup:
 
    ```sh
-   cd ~/Desktop/Bridge && scripts/clean-machine.sh "$PWD/changehop-0.1.1.tgz" "$PWD/scripts/ping-configs.mjs" "$(mktemp -d)/w"
+   cd ~/Desktop/Bridge && scripts/clean-machine.sh "$PWD/changehop-0.2.0.tgz" "$PWD/scripts/ping-configs.mjs" "$(mktemp -d)/w"
    ```
 
    **Expect:** four times "pong", and under "left over" only empty brackets.

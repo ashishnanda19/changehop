@@ -31,4 +31,4 @@ Reviewed on 2026-12-24, by changehop's own author and tools. Nobody independent 
 
 ## Report a problem
 
-Please report security problems privately, through [GitHub's "Report a vulnerability"](https://github.com/ashishnanda19/changehop/security/advisories/new). Do not put them in a public issue.
+Please report security problems privately, through [GitHub's "Report a vulnerability"](https://github.com/ashishnanda19/changehop/security/advisories/new). If that page is not available, open an issue that says only that you found a security problem, without any details, and you will be told where to send them.
