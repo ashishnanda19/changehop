@@ -1,4 +1,4 @@
-# changehop — Roadmap (from 2026-12-23; Phases 8 to 12 added 2026-12-24)
+# changehop — Roadmap (from 2026-12-23; Phases 8 to 13 added 2026-12-24)
 
 This is the current plan. Where it conflicts with VISION.md or prompt.md, this wins. SPEC.md is updated before each phase is built. Phases 1 to 7 are done (the product was called bridge until Phase 7).
 
@@ -122,6 +122,11 @@ Done when: someone who has not read the code can say what each agent did.
 6. Write a quickstart, troubleshooting and privacy page. Check clean install and removal on macOS and Linux.
 
 Done when: a developer who has never seen it follows the quickstart without my help.
+
+## PHASE 13: MACOS MENU BAR APP
+A native window onto the changehop core. Same database, same rules. Approval stays a human act. Built in steps 13a to 13e (SPEC.md, "Phase 13"); stop after each one.
+
+Done when: the app is installed on a clean Mac and a person sets up a project, approves a real change and hands off to another agent without opening a terminal.
 
 ## NOT NOW
 Team sync, accounts, cloud, payments and a custom vector store.

@@ -1425,3 +1425,200 @@ Checked on throwaway repositories on 2026-12-24. These holes are real, and are c
 - **Links out of the project** are found by a trial run of the whole setup, so `init` stops before it has written anything.
 - **Found by running on the oldest Node:** `changehop pending`, among others, crashed on Node 22.13 to 22.15, because it used `db.location()`, which those versions do not have. Fixed.
 - **`changehop remove`** leaves `changehop.config.json`, because it may be shared through git, and says so.
+
+## Phase 13: changehop for Mac
+
+The person's spec, 2026-12-24, as written. What changed since is under "13a as designed" below, which wins where the two differ.
+
+Written against changehop 0.1.0. If later phases added `doctor`, solo memory or agent status, reuse them instead of building them again.
+
+Screens: https://claude.ai/artifact/FvQMu9jTFf8vg2FhBrmy32 (a clickable, animated prototype with sample data, project "shop-demo"). The screen names below match the titles there.
+
+### 1. Decisions
+
+| Topic | Decision |
+| --- | --- |
+| Language | Swift and SwiftUI. No third-party packages. I found no reason to use anything else. |
+| macOS | 14 or later |
+| Shape | `MenuBarExtra` popover plus one main window (sidebar and content) |
+| Location | `app/macos/`, not part of the npm package |
+| Data | Only through the installed changehop package. The app never opens the database. |
+| Network | None, except downloading Node or changehop when the person presses Install |
+| Accounts, telemetry | None |
+| Cost | Nothing. An unsigned build needs no paid account. |
+| Icon | The final changehop mark. App icon: white mark on blue #2F46D8. Menu bar: one-colour template version. |
+| Look | Light by default on first launch, whatever the Mac is set to. A full dark mode is one click away, and the choice is remembered. A glass window over the desktop. System font. One accent: #2F46D8, lightened in dark mode. Coral for breaking changes, amber for "needs attention", green for confirmed. Section 6b has the motion. |
+
+### 2. Rules that do not change
+
+1. Nothing reaches another agent without the person's approval, unless they turned on automatic mode.
+2. No second database and no second set of rules. The app shows what the core says and calls core functions.
+3. No fake terminal. No bypass of the CLI's checks.
+4. Notifications never approve or reject.
+5. Never store secrets or `.env` values. Never report success for something that was not checked.
+6. Pending contents stay hidden from anything that has not proved a person is there.
+7. Ask before anything that costs money, and before publishing to npm.
+
+### 3. Approval path
+
+This is the part that needs the most care.
+
+**The problem.** Today `approve` needs an interactive terminal and refuses agent shells. An app cannot use that. A plain "approve over JSON" command would be a new door: any agent with a shell could call it. It could also read pending changes through it.
+
+**The design.**
+
+1. The app creates a signing key in the Mac's Secure Enclave, set to require Touch ID or the Mac password for each use. The private key cannot be read or copied.
+2. **Pairing.** On first launch the app shows the key and the person confirms it with Touch ID. The core stores the public key in the database and outside the project, next to the approval keys. If a passphrase is set, pairing also needs the passphrase.
+3. For each approve, reject, handoff, turn-on-automatic, memory edit or delete, and project removal, the core issues a one-time challenge. It covers the action, the change id and a hash of the change's content. The app signs it. The core checks the signature, then runs the same function the CLI and dashboard run.
+4. If the change was edited after the person looked at it, the hash differs and the action is refused.
+5. **Reading** pending contents needs one unlock per app launch, signed the same way. Without it the interface returns counts only.
+6. **Passphrase.** If one is set, the app asks for it, sends it over the pipe to the core and never stores it. Approvals are signed with it as they are now.
+7. **Stop** and **switch to manual** need no proof, as today.
+
+**What this does not protect against (goes into README).**
+
+- A hostile program running as your user can edit the database, replace the paired public key or change changehop's files. A passphrase still stops a forged approval from reaching agents. The pairing alone does not.
+- A person can approve without reading.
+- Someone who knows the Mac password can use it in place of Touch ID.
+- The person's own Claude Code, Cursor or Antigravity account and its permissions are outside changehop.
+
+**Spike before building (13a).** Confirm that an unsigned, un-notarised app can create and use a Secure Enclave key through CryptoKit, on the Mac that will build it. A command-line tool ([age-plugin-se](https://github.com/remko/age-plugin-se)) does this, which suggests it can. The keychain APIs that need [signing entitlements](https://developer.apple.com/forums/thread/777179) are avoided by saving the key's opaque handle to a file. If the spike fails, stop and report. The fallback choices (passphrase made mandatory in the app, or a paid Developer account) are the person's decision.
+
+### 4. App interface in the core
+
+One new command, `changehop app serve`: JSON lines over stdin and stdout, started by the app as a child process. No port is opened.
+
+- `hello` returns the core version and protocol version. The app refuses a mismatch and says which side to update.
+- Read calls: projects, summary, changes, change, code, mode, runs, run report, brief preview, requests, memory, doctor.
+- Write calls: the signed actions in section 3, plus stop, set manual, add project, repair setup, run tests, capture on or off, notification settings.
+- Events: the core pushes "something changed" using the dashboard's existing state token. The app then reloads.
+- Plain-English wording comes from the dashboard model (`src/dashboard/model.ts`), so the two never disagree.
+- Errors carry the same message and next step the CLI prints.
+
+### 5. Core work needed first
+
+| Needed | State in 0.1.0 | Work |
+| --- | --- | --- |
+| `changehop doctor` | Missing | Add the command and a JSON result. Each problem has a fix or plain steps. |
+| Machine-readable reads | Missing | The app interface in section 4 |
+| App approval path | Missing | Section 3 |
+| Memory search, correct, delete, notes | Only add and list decisions | Add them. See the rule below. |
+| Agent activity | Last seen, publishes, reports, runs | Derive one status line. Do not invent live activity. |
+| Unfinished and blocked | No such idea | Define as below |
+| Notifications | Sent with `osascript` | When the app is running, the app sends them and the core does not |
+
+**Memory rule.** A decision that arrived with an approved change may be covered by its passphrase signature. Editing it in place would break the signature. So "correct" adds a new entry that replaces the old one, and "delete" hides the entry from briefs and `get_context`. The change history keeps the original. Decisions the person typed can be edited and deleted directly.
+
+**Agent status,** first match wins: a run is in progress; its change is waiting for you; an approved change it has not picked up; last connected (time).
+
+**Blocked:** an agent cannot receive a change because it waits for review, or its run failed or was stopped. changehop does not know what an agent needs for its task, so the app never claims that.
+
+**Unfinished:** a request with no work report, a run that did not finish, or an API change in the code that nothing published.
+
+### 6. Screens
+
+| # | Screen | Shows | Actions | Empty or problem state |
+| --- | --- | --- | --- | --- |
+| 1 | Menu bar icon | Number needing you; "Auto" in automatic mode; "!" after a failed run; "?" when not set up | Opens the popover | No number when nothing needs you |
+| 1b | Popover | Project, mode, waiting changes, agent lines | Review, Stop all runs, Open | "Nothing needs you" |
+| 2 | Home | A live map: the sending agent, you in the middle, the receiving agents. Waiting changes, unfinished and blocked | Review, Stop all runs | "All clear" and last activity |
+| 3 | Change | Summary, why, affected endpoints, what could break with file and line, who gets it, git check, last test run, branch and commit. Code only behind "Show code". | Approve, Reject with note, Previous, Next; Waiting and History | Says when changehop could not check something, and why |
+| 3d | Locked | Count of waiting changes, before the first unlock | Unlock with Touch ID | Stop and Manual still work |
+| 3b | Approve with Touch ID | What happens next | Touch ID or password, passphrase if set | Failure keeps the change waiting |
+| 3c | The hop | Which agents the change is on its way to. A rejected change hops back, and a brief hops to its agent. | Review the next change, Back to Home | Shown only after the core confirms the action |
+| 4 | Mode | Current mode, what still asks, limits, automatic decisions | Switch per project, Stop all, Undo (automatic approvals only) | Turning on is refused, with the reason, if there is no test command or startable agent |
+| 4b | Turn on automatic | Costs per agent, what runs, test command | Confirm with Touch ID | Cancel leaves manual |
+| | Run report (click Antigravity on Home) | Change, branch, time used, files changed, test result, that nothing was merged | Show changes, Close | A failed run says why |
+| 5 | Handoff | Agent, from, next task, brief preview, warning when the brief reveals a waiting change | Send, Copy the line to say | Needs two agents |
+| 6 | Asked and done | Each request, what the agent says it did, what git confirms, "You did not ask for this" | Open the change, Copy a message to undo, Add a request | Explains capture and offers to turn it on |
+| 7 | Memory | Search, decisions and notes, why, files | Add, correct, delete | "No decisions yet" |
+| 8 | Projects | Name, folder, agents, mode, what needs you | Add, switch, remove, locate a moved folder | "Add your first project" |
+| | Add project (from Projects) | Every file it will add or edit, agents, test command | Add, Cancel | Refuses a folder that is not a git repository |
+| 9 | Setup | Doctor results | Fix, Repair setup, Check again | Each problem has one fix |
+| 9b | First run | Node, git, changehop, first project, pairing | Install or choose | A clear message when Node or changehop is missing |
+| 10 | Notifications | Change waiting, run finished or failed, not picked up | Click opens the matching screen | No code or secrets in the text |
+| 11 | Settings | Open at login, appearance (Light or Dark, Light by default), notifications, passphrase, capture, shortcuts, limits of approval | Set, change or remove the passphrase | |
+
+#### 6b. Motion
+
+The logo is the idea: a circle hops across an arc and lands as a square. Changes move the same way.
+
+| Moment | Motion | SwiftUI |
+| --- | --- | --- |
+| Home | Waiting changes float above you. Light travels the arcs. A ring turns around an agent only while its run is in progress. | `TimelineView` with `Canvas` |
+| Approve | The fingerprint fills as it is confirmed, then the change flies to each agent and lands with a squash and a ripple | System Touch ID prompt, then `KeyframeAnimator` |
+| Mode | Labelled changes move along a belt. Risky ones turn up to you. | `Canvas` |
+| Rename in a change | The old field is struck out and an arc draws to the new one | `trim` on a `Path` |
+| Asked and done | Lines draw from the request to each result. Work nobody asked for has no line back to it. | `trim` on a `Path` |
+| Setup | Checks tick off one at a time as real results arrive | `PhaseAnimator` |
+| Moving around | The selected item slides, screens rise in, pressed buttons give | `matchedGeometryEffect`, springs |
+
+Rules for motion:
+
+- It never claims something that did not happen. The hop plays only after the core confirms the approval.
+- It never delays an action. Any click skips the rest of an animation.
+- Nothing animates when the window is hidden or the popover is closed. Target under 1% CPU when idle, measured in 13b.
+- With Reduce Motion on, everything appears in place. Reduce Transparency gives a solid window.
+- The Touch ID prompt itself belongs to macOS, so in the real app Apple's own prompt appears over our sheet.
+
+**Agent marks.** The prototype uses simple marks drawn for changehop, not the companies' logos. In the real app, an agent installed as a Mac app shows its own icon, read from that app. The rest keep these marks.
+
+Keyboard: ⌘1 to ⌘6 switch screens, ⌘↩ approve, ⌘⌫ reject, ⌘. stop all, ⌘F search memory, ⌘O add project. Every control can be reached by keyboard and has a VoiceOver label. The person still confirms with Touch ID or the password after ⌘↩.
+
+### 7. A clean Mac, no terminal
+
+- **Node missing:** the app says so and opens the official installer page. It finds Node in the usual places or lets the person choose it, because apps do not get the shell's PATH.
+- **git missing:** the app starts Apple's command line tools installer.
+- **changehop missing:** with consent, the app installs a private copy from npm into `~/Library/Application Support/changehop`. An existing global install is used if it is new enough. Agent configs then point at whichever copy is in use, and Setup shows it.
+- **Gatekeeper:** an unsigned app is blocked on first open. The person allows it in System Settings, Privacy & Security. The README shows the steps.
+- **Before release:** a new npm version with the app interface has to be published. Ask first.
+
+A paid Apple Developer account would remove the Gatekeeper warning. It is not needed for this phase. Ask before buying.
+
+### 8. Build order
+
+Stop after each step, report what was checked and what was not, and wait.
+
+| Step | Builds | Check |
+| --- | --- | --- |
+| 13a | Secure Enclave spike, then doctor, app interface and approval path, with tests | An agent shell cannot read pending contents or approve through the interface. A changed change is refused. Passphrase is enforced. |
+| 13b | App shell, menu bar, Home, Change (read only) | Numbers match `changehop pending` |
+| 13c | Approve, reject, mode, stop, undo, handoff | Real change approved and received by a second agent |
+| 13d | Asked vs done, memory, projects, setup, notifications, settings | Every row in section 6 |
+| 13e | Packaging, README, clean-Mac test | The done-when below |
+
+### 9. Done when
+
+On a Mac with none of Node, git or changehop, a person installs the app, sets up a project, approves a real change made by a real agent and hands off to another agent, without opening a terminal.
+
+The terminal rule covers changehop. The agents themselves must already be installed and signed in.
+
+### Checked before building (2026-12-24)
+
+- **Secure Enclave spike: passed**, on macOS 27.2 (Apple silicon) with Xcode 27.3. A throwaway app with an ad-hoc signature, no Team ID and no entitlements created a P-256 key that needs a person, kept its handle in a file, and used it from a new process. Without a person macOS refused to sign (LocalAuthentication -1004). With a fingerprint it signed a one-time challenge; Node verified it and refused an altered one. Not checked: the Mac password instead of a fingerprint, an Intel Mac, macOS 14 itself.
+- **Found by the spike:** the handle is not tied to the app. A second app with another bundle id loaded the same file. It cannot sign without a person, but it can bring up a Touch ID prompt of its own for this key. So the file is readable by the user only, the app shows its own sheet before every prompt, and README tells people to cancel a prompt they did not ask for.
+- **The core is at 0.2.3, not 0.1.0.** Already there and reused: `changehop doctor`, memory search, edit, keep and delete, agent status with unfinished and blocked, "needs you", sessions, the timeline, solo mode. Still missing: a JSON interface, the approval path, correcting and deleting decisions, and handing notifications to the app.
+- Cursor is Grok Build now (Phase 8). The app uses the names the core gives.
+
+### 13a as designed
+
+`changehop app serve` speaks JSON lines. A request is `{"id": 1, "call": "changes", "project": "/path", "params": {}}`. The answer is `{"id": 1, "ok": true, "result": {}}` or `{"id": 1, "ok": false, "error": {"problem": "", "next": ""}}`. An event is `{"event": "changed", "project": "", "text": ""}`.
+
+**One rule for every call: the interface never asks for less proof than the command line does.**
+
+| Proof | Calls |
+| --- | --- |
+| None: any shell may do it today | `hello`, `projects`, `summary` (counts only while locked), `mode`, `runs`, `doctor`, `stop`, `mode.manual`, `project.plan`, `project.add`, `project.locate`, `repair`, `commands`, `test` |
+| Unlocked: one signature per app launch | `changes`, `change`, `code`, `run`, `brief`, `requests`, `memory`, `mode.plan`, full `summary`, `request.add`, `decision.add`, `memory.keep`, `capture`, `notifications` |
+| Its own signature, every time | `pair`, `unlock`, `approve`, `reject`, `send`, `handoff`, `mode.automatic`, `undo`, `memory.edit`, `memory.delete`, `decision.edit`, `decision.delete`, `command.set`, `passphrase.set`, `passphrase.off`, `project.remove` |
+
+- **Signing.** `begin` names the action. The core checks that it is possible now and answers with a one-time challenge: the action, the project, every parameter, a hash of the content, a random value and an end time two minutes later. `confirm` returns the signature. A challenge is spent by the first try, right or wrong, and lives only in the process that made it.
+- **What the person looked at.** `change` returns a hash of what it showed: the change, its drafts, what it contradicts and who gets it. `begin` must send that hash back, and the core compares it again at `confirm`. If anything differs, it refuses and says to look again. `brief` and `memory` work the same way.
+- **Pairing** is per project, with one key per Mac. The public key is kept in `app-key.json` next to the approval keys, and in the project's database. Both must agree. A different key is refused until the person runs `changehop app unpair` in a terminal. Pairing needs the passphrase if one is set. changehop shows a desktop notification when a key is paired, and `changehop doctor` lists it, so pairing never happens unseen.
+- **Agent shells.** `app serve` refuses to start in a shell it knows is an agent's, as `changehop approve` does.
+- **Passphrase.** It is a field of `confirm` only. It is never logged, stored or repeated in an error.
+- **Run tests** starts `changehop verify` as a child process, so Stop still answers while tests run.
+- **Notifications.** When the app says it can show notifications, changehop hands them to it. While the app is locked they say only that something waits. If the app is gone, changehop shows them itself again.
+- **Decisions.** The person's own can be corrected or deleted. For one that came with an approved change, correcting adds an entry that replaces it and deleting hides it; the change itself is never edited. The CLI gets the same: `changehop decision edit` and `changehop decision delete`.
+
+**What this does not protect against** (README and SECURITY.md): the list in section 3 above, and one more. The first pairing trusts whoever pairs first: a program running as you could pair its own key before you do. changehop tells you when a key is paired; a passphrase stops such a key from approving anything.
