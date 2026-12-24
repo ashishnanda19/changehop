@@ -66,8 +66,11 @@ import Testing
     }
 
     func store(signer: any Signer = MemorySigner(), agentShell: Bool = false, path: String? = nil, notices: (any Notices)? = nil) -> Store {
-        let environment = environment.merging(agentShell ? ["CLAUDECODE": "1"] : [:]) { $1 }.merging(path.map { ["PATH": "\($0):\(environment["PATH"]!)"] } ?? [:]) { $1 }
-        return Store(signer: signer, defaults: defaults, notices: notices) { try CoreProcess(CorePlace(node: Self.node, program: Self.program), environment: environment) }
+        var environment = self.environment
+        if agentShell { environment["CLAUDECODE"] = "1" }
+        if let path { environment["PATH"] = "\(path):\(environment["PATH"]!)" }
+        let its = environment
+        return Store(signer: signer, defaults: defaults, notices: notices) { try CoreProcess(CorePlace(node: Self.node, program: Self.program), environment: its) }
     }
 
     /// Run JavaScript in a project's database, as another program would. `changes`, `auto`, `approval` and `updates` are the core's modules.
