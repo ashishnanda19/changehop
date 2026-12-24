@@ -350,6 +350,13 @@ You approved `c1`, and ran checklist 4 in Antigravity IDE 2.9.0 (its agent is `a
 - A new Claude Code session, asked only for a curl command that creates an order, used `price` and named `c2` and Antigravity: the hook had told it. Asked to check for updates, it found that the code already matched and acknowledged `c2`.
 - **Not shown:** a change that Claude Code still had to apply in code (Antigravity had done both sides), and anything in Grok Build (no subscription).
 
+**One agent is cut off, the other continues** (new project `~/changehop-continue`, solo mode on):
+- The real Claude Code was asked to let people cancel an order, backend first, and stopped once the backend could. It had saved no notes and published nothing.
+- You typed `continue` in Antigravity. It finished the feature: a Cancel button on the orders page, switched off for shipped orders.
+- Checked in Chrome: cancelling order 1 works and says so, the shipped order's button is off, and the API refuses it (409). `eval/continue/check.mjs` finds no failures.
+- **Open:** Antigravity never called a changehop tool there, so it did not report its work or save notes. Its hooks ran, and changehop's server was running. In a copy of the situation, changehop's stop hook does ask for both. Why it did not happen is not known yet.
+- Fixed on the way, not in 0.2.2: a false alarm in `doctor`, and the demo script now sets up every agent (DECISIONS #143).
+
 **Found and fixed there, in 0.2.2** (DECISIONS #140 to #142):
 - Claude Code said `c1` was still waiting for approval, from an old note. Notes now come with what happened to the change since. Asked again in the same project, it no longer says so.
 - The check on `c2` blamed Antigravity for the route Claude Code had changed in `c1`.
