@@ -446,6 +446,20 @@ export const MIGRATIONS: readonly string[] = [
      other_agent    TEXT NOT NULL,
      other_worktree TEXT NOT NULL
    ) STRICT;`,
+  // 22: plain-language visibility (Phase 11). sessions.files: what the session
+  // changed (names and line counts), kept because git may delete the snapshots.
+  // briefs: the size of each text changehop handed an agent, never the text.
+  `ALTER TABLE sessions ADD COLUMN files TEXT;
+   CREATE TABLE briefs (
+     id       INTEGER PRIMARY KEY,
+     at       TEXT NOT NULL,
+     agent_id TEXT NOT NULL,
+     worktree TEXT NOT NULL,
+     session  TEXT,
+     kind     TEXT NOT NULL CHECK (kind IN ('session', 'updates', 'project', 'handoff', 'run')),
+     chars    INTEGER NOT NULL
+   ) STRICT;
+   CREATE INDEX briefs_by_agent ON briefs (agent_id, worktree, at);`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

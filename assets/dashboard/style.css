@@ -395,3 +395,35 @@ body.live-body { margin: 0; padding: 0.35rem 0; background: transparent; font-si
 .live-quiet { margin: 0; color: var(--muted, #666); }
 .live-news { margin: 0; }
 .live-news a { margin-left: 0.5rem; font-weight: 600; }
+
+/* Home, Sessions and Timeline (Phase 11): the same ruled form, in sentences. */
+.reqlist .req .meta { font-size: inherit; }
+.since { margin-top: 2.5rem; }
+.since > * + *, .day > * + * { margin-top: 1rem; }
+.since > .label:first-child { margin-top: 0; }
+.since > h3.label { margin-top: 2rem; }
+.agent-log h3 { font-size: var(--size-m); font-weight: 800; }
+.story { max-width: 72rem; }
+.story h2, .story h3 { max-width: 60rem; overflow-wrap: anywhere; }
+.story .status { grid-template-columns: 11rem minmax(0, 1fr); gap: 0.5rem 0.75rem; }
+.story .status li { max-width: 72ch; }
+.more-files > summary { cursor: pointer; color: var(--ink-2); font-size: var(--size-s); padding: 0.25rem 0; }
+.more-files > summary:hover { color: var(--ink); }
+.more-files { font-size: var(--size-s); }
+.more-files p { margin-top: 0.5rem; }
+.day { margin-top: 1.75rem; }
+.day .events, .since .events { max-width: 60rem; }
+.day > .events { margin-top: 0.5rem; border-top: var(--rule); }
+.day time { display: inline-block; min-width: 3.25rem; font-variant-numeric: tabular-nums; }
+.events.long li { overflow-wrap: anywhere; }
+.since .events .code, .day .events .code { text-decoration: underline; }
+.search { display: flex; flex-wrap: wrap; align-items: end; gap: 0.5rem 0.75rem; max-width: 60rem; }
+.search p { display: grid; gap: 0.25rem; }
+.search .wide { flex: 1 1 18rem; min-width: 0; }
+.search label { font-size: var(--size-s); color: var(--ink-2); }
+.search input, .search select { width: 100%; min-height: 2.5rem; }
+
+@media (max-width: 40rem) {
+  .story .status { grid-template-columns: minmax(0, 1fr); gap: 0.125rem; }
+  .search p { flex: 1 1 8rem; }
+}

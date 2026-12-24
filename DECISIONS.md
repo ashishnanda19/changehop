@@ -672,3 +672,19 @@ Small technical decisions, made without asking, with the reason. Newest at the b
       - two agents publishing the same endpoint now give one update, not two (`test/noise.test.ts`);
       - in the 40-change test, the other publisher's change waits, because approving it is now a choice;
       - the log lists an agent that cannot be started before the runs.
+137. **Phase 11: plain-language visibility.**
+    - **"Looked" is a button, not a visit.** A tab left open, or a page that checks for news, would otherwise mark things as seen that nobody read. The button sends the time the page was made, so what arrived while you read stays new.
+    - **Home replaced the review forms at `/`;** they are at `/waiting`. History and Asked keep their addresses, linked from Timeline and Sessions, so the bar stays at seven links.
+    - **Nothing is guessed into a session.**
+      - A request goes to its conversation's session, otherwise by time. What fits none stays on Asked.
+      - If an agent has two sessions open at once, a report goes to its request's session, or else to the one started last.
+      - Without a recorded request, "You did not ask for" says changehop cannot tell. An empty row would read as "nothing".
+    - **A session's file list is stored at each turn** (names and line counts, at most 300), because git may delete the trees it comes from. It is worked out after the turn is saved, so a slow or failing git never loses the turn.
+    - **A session with no finished turn** is compared with the next session's start in that folder, or with the code as it is now, and then says it can include your own edits.
+    - **Sessions that did nothing are left out.** Opening an agent and closing it is not something it did.
+    - **Briefs: only the size is stored,** never the text. Tokens are shown as a range because each model counts differently.
+    - **No savings claim anywhere.** `eval/continue/results` is empty: the benchmark has not been run with a real agent.
+    - **The timeline is built from the existing tables at each load,** with no event log to keep in step. It took about 13 ms on the demo.
+    - **No cache for the unpublished-changes check,** which is nearly all of Home's time (1.7 s with 6,000 files). A wrong cache would hide a change nobody published. The old first page ran this check as well, so it is not slower than before. Speed is Phase 12's job.
+    - **An empty Waiting page still reloads by itself.** It has nothing to read or type in.
+    - **Tests whose expectations changed on purpose:** the review forms are fetched from `/waiting`, and `changehop memory brief` prints tokens after the characters.

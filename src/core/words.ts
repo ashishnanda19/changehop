@@ -16,6 +16,13 @@ export function ago(iso: string, now = Date.now()): string {
   return `${days} days ago`;
 }
 
+/** How long a brief is. Characters are exact; tokens depend on the model, so they are only an estimate. */
+export function sizeText(chars: number): string {
+  const n = (x: number) => x.toLocaleString("en-US");
+  const tokens = (perToken: number) => Math.max(10, Math.round(chars / perToken / 10) * 10);
+  return `${n(chars)} characters, roughly ${n(tokens(4))} to ${n(tokens(3))} tokens`;
+}
+
 // Matching a task's words against file names, routes and text, loosely (stems, prefixes).
 export const STOP = new Set(["the", "and", "for", "with", "add", "each", "new", "make", "from", "into", "this", "that", "page", "button", "feature", "api", "app", "use", "show", "list", "get", "set", "can", "should", "when"]);
 

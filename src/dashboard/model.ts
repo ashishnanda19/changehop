@@ -21,6 +21,7 @@ import { contradictions, type Contradiction } from "../core/contradictions.js";
 import type { Db } from "../core/db.js";
 import { whyItWaits } from "../core/handover.js";
 import type { Warning } from "../core/diffcheck.js";
+import { ackGroups, ackText } from "../core/timeline.js";
 import { listRequirements, requirementsFor, type Requirement } from "../core/requirements.js";
 
 export interface Names {
@@ -160,31 +161,13 @@ export interface AgentActivity {
  */
 export function activity(db: Db, perAgent = 12): AgentActivity[] {
   const all = listChanges(db, { limit: 500 });
+  const acks = ackGroups(db);
   return listAgents(db).map((agent) => {
     const events: ActivityEvent[] = all
       .filter((c) => c.fromAgent === agent.id)
       .map((c) => ({ at: c.createdAt, text: `published: ${c.summary}`, ids: [c.id] }));
-    const acks = db
-      .prepare("SELECT change_seq, acked_at, auto_reason FROM acks WHERE agent_id = ? ORDER BY acked_at, change_seq")
-      .all(agent.id) as Array<{ change_seq: number; acked_at: string; auto_reason: string | null }>;
-    const groups = new Map<string, { at: string; reason: string | null; ids: string[] }>();
-    for (const a of acks) {
-      const key = `${a.acked_at} ${a.auto_reason ?? ""}`;
-      const g = groups.get(key) ?? { at: a.acked_at, reason: a.auto_reason, ids: [] };
-      g.ids.push(formatId(a.change_seq));
-      groups.set(key, g);
-    }
-    for (const g of groups.values()) {
-      const own = g.ids.every((id) => all.find((c) => c.id === id)?.fromAgent === agent.id);
-      const text =
-        g.reason === "reverted"
-          ? "skipped (undone before it applied it)"
-          : g.reason === "replaced"
-            ? "skipped (a newer change covered it)"
-            : own
-              ? "read your refusal"
-              : "applied the update";
-      events.push({ at: g.at, text, ids: g.ids });
+    for (const g of acks.filter((x) => x.agentId === agent.id)) {
+      events.push({ at: g.at, text: ackText(g, g.ids.every((id) => all.find((c) => c.id === id)?.fromAgent === agent.id)), ids: g.ids });
     }
     events.sort((a, b) => b.at.localeCompare(a.at));
     return { agent, events: events.slice(0, perAgent) };
@@ -198,7 +181,8 @@ export function requirements(db: Db): Array<Requirement & { linked: Change[] }> 
 /**
  * What the dashboard shows, in one short token: the newest change, how many
  * are waiting, how many were decided, acknowledgements, and the newest
- * request, report, decision and handoff. The live strip compares tokens.
+ * request, report, decision and handoff, finished turns and runs, notes and
+ * automatic decisions. The live strip compares tokens.
  * Code-only differences (unpublished backend changes) are not in it.
  */
 export function stateToken(db: Db): string {
@@ -212,6 +196,11 @@ export function stateToken(db: Db): string {
     n("SELECT max(seq) AS n FROM work_reports"),
     n("SELECT max(seq) AS n FROM decisions"),
     n("SELECT count(*) AS n FROM handoffs WHERE picked_up_at IS NOT NULL"),
+    n("SELECT sum(turns) AS n FROM sessions"),
+    n("SELECT count(*) AS n FROM agent_runs WHERE finished_at IS NOT NULL"),
+    n("SELECT max(seq) AS n FROM memories"),
+    n("SELECT max(rowid) AS n FROM auto_decisions"),
+    n("SELECT max(seq) AS n FROM handoffs"),
   ].join(".");
 }
 
@@ -229,5 +218,10 @@ export function whatChanged(since: string, current: string): string | null {
   if (is[4]! > was[4]! || is[5]! > was[5]!) parts.push("New requests or work reports.");
   if (is[6]! > was[6]!) parts.push("A new decision.");
   if (is[7]! > was[7]!) parts.push("A handoff was picked up.");
+  if (is[8]! > was[8]!) parts.push("An agent finished a turn.");
+  if (is[9]! > was[9]!) parts.push("A run finished.");
+  if (is[10]! > was[10]!) parts.push("An agent saved a note.");
+  if (is[11]! > was[11]!) parts.push("changehop decided something automatically.");
+  if (is[12]! > was[12]!) parts.push("A new handoff.");
   return parts.length ? parts.join(" ") : "Something changed.";
 }

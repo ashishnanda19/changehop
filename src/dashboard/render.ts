@@ -19,7 +19,7 @@ import { LIMITS_NOTE, type ContractReport, type Finding } from "../core/contract
 import { esc, html, raw, toString, type Html } from "./html.js";
 import { statusLabel, type ActivityEvent, type AgentActivity, type Declaration, type HistoryFilter, type HistoryRow, type Names } from "./model.js";
 
-export type Section = "waiting" | "history" | "agents" | "asked" | "requirements" | "check" | "change";
+export type Section = "home" | "waiting" | "sessions" | "timeline" | "agents" | "requirements" | "check" | "change";
 
 export interface Flash {
   kind: "ok" | "error";
@@ -52,22 +52,21 @@ const TYPED_FIELD = /<textarea\b|<input\b(?![^>]*\btype="(?:hidden|submit|checkb
 
 // ---------------------------------------------------------------- helpers
 
-function plural(n: number, word: string): string {
+export function plural(n: number, word: string): string {
   return `${n} ${word}${n === 1 ? "" : "s"}`;
 }
 
-
-function time(iso: string): string {
+export function time(iso: string): string {
   const d = new Date(iso);
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-function when(iso: string, now: number): Html {
+export function when(iso: string, now: number): Html {
   return html`<time datetime="${iso}" title="${time(iso)}">${ago(iso, now)}</time>`;
 }
 
-function code(id: string): Html {
+export function code(id: string): Html {
   return html`<a class="code" href="/c/${id}">${id}</a>`;
 }
 
@@ -75,7 +74,7 @@ function receiversOf(d: Declaration, names: Names): string {
   return d.receivers.length ? andList(d.receivers.map((a) => names(a.id))) : "the other agents";
 }
 
-function csrfField(ctx: PageContext): Html {
+export function csrfField(ctx: PageContext): Html {
   return html`<input type="hidden" name="csrf" value="${ctx.csrf}">`;
 }
 
@@ -96,17 +95,18 @@ function statusText(c: Change): Html {
 // ---------------------------------------------------------------- layout
 
 const NAV: Array<[Exclude<Section, "change">, string, string]> = [
-  ["waiting", "/", "Waiting"],
-  ["history", "/history", "History"],
+  ["home", "/", "Home"],
+  ["waiting", "/waiting", "Waiting"],
+  ["sessions", "/sessions", "Sessions"],
+  ["timeline", "/timeline", "Timeline"],
   ["agents", "/agents", "Agents"],
-  ["asked", "/asked", "Asked"],
   ["requirements", "/requirements", "Requirements"],
   ["check", "/check", "Check"],
 ];
 
 export function page(
   ctx: PageContext,
-  opts: { title: string; section: Section; body: Html; rail?: Html; refreshSeconds?: number },
+  opts: { title: string; section: Section; body: Html; rail?: Html; refreshSeconds?: number; /** Something to read: never reload it, only say when there is news. */ still?: boolean },
 ): string {
   const nav = NAV.map(([key, href, label]) => {
     const text = key === "waiting" ? `${label} (${ctx.pendingCount})` : label;
@@ -115,7 +115,7 @@ export function page(
   const flash = ctx.flash
     ? html`<p class="flash ${ctx.flash.kind}" role="${ctx.flash.kind === "error" ? "alert" : "status"}">${ctx.flash.text}</p>`
     : "";
-  const typed = TYPED_FIELD.test(toString(opts.body));
+  const typed = opts.still || TYPED_FIELD.test(toString(opts.body));
   const refresh = opts.refreshSeconds ?? (typed ? 0 : REFRESH_SECONDS);
   const live =
     typed && ctx.live
@@ -508,11 +508,11 @@ export function waitingBody(items: Declaration[], ctx: PageContext, open: Requir
   const breaking = items.filter((d) => d.breaking).length;
   return html`${extra}<div class="heading"><h1>${plural(items.length, "change")} waiting for your stamp${breaking ? html`, <span class="risk-word">${breaking} breaking</span>` : ""}</h1>
 ${items.length > 1 ? html`<p class="jump">Oldest first: ${items.map((d, i) => html`${i ? ", " : ""}<a href="#${d.change.id}">${d.change.id}</a>`)}</p>` : ""}</div>
-${items.map((d) => declaration(d, ctx, open, `/#${d.change.id}`))}`;
+${items.map((d) => declaration(d, ctx, open, `/waiting#${d.change.id}`))}`;
 }
 
 export function changeBody(d: Declaration, ctx: PageContext, open: Requirement[]): Html {
-  return html`<p class="crumb"><a href="${d.change.status === "pending" ? "/" : "/history"}">${d.change.status === "pending" ? "Waiting" : "History"}</a></p>
+  return html`<p class="crumb"><a href="${d.change.status === "pending" ? "/waiting" : "/history"}">${d.change.status === "pending" ? "Waiting" : "History"}</a></p>
 <h1 class="vh">Change ${d.change.id}</h1>
 ${declaration(d, ctx, open, `/c/${d.change.id}`)}`;
 }
@@ -526,7 +526,9 @@ const FILTERS: Array<[HistoryFilter, string]> = [
 ];
 
 export function historyBody(rows: HistoryRow[], filter: HistoryFilter, ctx: PageContext): Html {
-  return html`<h1>History</h1>
+  return html`<p class="crumb"><a href="/timeline">Timeline</a></p>
+<h1>History</h1>
+<p class="lede">Every change an agent published, and what was decided.</p>
 <nav class="filters" aria-label="Show">${FILTERS.map(
     ([key, label]) => html`<a href="/history${key === "all" ? "" : `?show=${key}`}"${key === filter ? raw(' aria-current="page"') : ""}>${label}</a>`,
   )}</nav>
@@ -699,7 +701,8 @@ ${a.requests.slice(0, 20).map(
 </article>`,
 )}
 </section>`;
-  return html`<h1>What you asked, and what was done</h1>
+  return html`<p class="crumb"><a href="/sessions">Sessions</a></p>
+<h1>What you asked, and what was done</h1>
 <p class="lede">Each request you gave an agent, what the agent says it did, and, apart from that, what git shows changed. Work that matches no request is marked.</p>
 ${shown.length ? shown.map(agentBlock) : html`<p class="none">No requests recorded yet. Turn on capture with <strong>changehop capture on</strong> in your terminal, or record one below.</p>`}
 ${[...unattributed].filter(([, f]) => f.length).map(([w, files]) => html`<p class="meta">Changed in ${w}, and changehop cannot tell by whom (several agents work there, and no edit hook saw these): ${files.map((f, i) => html`${i ? ", " : ""}${filePath(f)}`)}</p>`)}

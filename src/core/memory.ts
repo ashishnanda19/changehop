@@ -152,7 +152,7 @@ export interface TurnEnd {
   lastMessage?: string | null;
 }
 
-interface SessionRow {
+export interface SessionRow {
   agent_id: string;
   session: string;
   worktree: string;
@@ -166,6 +166,8 @@ interface SessionRow {
   ended: TurnEnd["ended"] | null;
   ended_why: string | null;
   last_message: string | null;
+  /** SessionFiles as JSON, written at the end of each turn. */
+  files: string | null;
 }
 
 const sessionKey = (session: string | null) => session ?? "";
@@ -223,20 +225,57 @@ export function recordTurn(db: Db, agentId: string, worktree: string, turn: Turn
        WHERE agent_id = ? AND session = ? AND worktree = ?`,
     ).run(at, head, tree, turn.ended, turn.why ?? null, message, agentId, key, worktree);
   });
+  rememberFiles(db, agentId, worktree, key);
+}
+
+const FILES_KEPT = 300;
+
+/** What a session changed, kept in the database: git may delete the snapshots it was read from after about two weeks. */
+export interface SessionFiles {
+  total: number;
+  /** At most FILES_KEPT. `own`: a hook saw this session edit it. */
+  files: Array<FileStat & { own: boolean }>;
+}
+
+/** Files this session's hooks saw it edit: before the edit (guard), or after it while capture is on. */
+export function filesSeenEdited(db: Db, s: Pick<SessionRow, "agent_id" | "session" | "worktree">): Set<string> {
+  const rows = db
+    .prepare(
+      `SELECT path FROM file_claims WHERE agent_id = :agent AND worktree = :worktree AND session = :session
+       UNION SELECT e.path FROM file_edits e JOIN requests q ON q.seq = e.request_seq
+       WHERE q.agent_id = :agent AND q.worktree = :worktree AND q.conversation = :session`,
+    )
+    .all({ agent: s.agent_id, worktree: s.worktree, session: s.session }) as Array<{ path: string }>;
+  return new Set(rows.map((r) => r.path));
+}
+
+export function storedFiles(s: Pick<SessionRow, "files">): SessionFiles | null {
+  return s.files === null ? null : (JSON.parse(s.files) as SessionFiles);
+}
+
+function rememberFiles(db: Db, agentId: string, worktree: string, key: string): void {
+  const row = db.prepare("SELECT * FROM sessions WHERE agent_id = ? AND session = ? AND worktree = ?").get(agentId, key, worktree) as SessionRow | undefined;
+  const files = row ? sessionFiles(worktree, row) : null;
+  // Unknown now (no recorded start, or git lost it): keep what an earlier turn stored.
+  if (!row || !files) return;
+  const seen = filesSeenEdited(db, row);
+  for (const f of storedFiles(row)?.files ?? []) if (f.own) seen.add(f.path);
+  const kept: SessionFiles = { total: files.length, files: files.slice(0, FILES_KEPT).map((f) => ({ ...f, own: seen.has(f.path) })) };
+  db.prepare("UPDATE sessions SET files = ? WHERE agent_id = ? AND session = ? AND worktree = ?").run(JSON.stringify(kept), agentId, key, worktree);
 }
 
 function latestSession(db: Db, agentId: string, worktree: string): SessionRow | null {
   return (db.prepare("SELECT * FROM sessions WHERE agent_id = ? AND worktree = ? ORDER BY last_at DESC LIMIT 1").get(agentId, worktree) as SessionRow | undefined) ?? null;
 }
 
-interface FileStat {
+export interface FileStat {
   path: string;
   added: number | null;
   removed: number | null;
 }
 
 /** Files that differ between a session's start and its last turn, with lines added and removed. */
-function sessionFiles(worktree: string, s: SessionRow): FileStat[] | null {
+export function sessionFiles(worktree: string, s: SessionRow): FileStat[] | null {
   if (!s.start_tree || !s.last_tree) return null;
   if (s.start_tree === s.last_tree) return [];
   const out = tryGit(worktree, ["diff-tree", "-r", "--numstat", "--no-renames", s.start_tree, s.last_tree]);
@@ -254,7 +293,7 @@ function sessionFiles(worktree: string, s: SessionRow): FileStat[] | null {
     .filter((f) => f.path && !isDataPath(f.path));
 }
 
-function sessionCommits(worktree: string, s: SessionRow): string[] {
+export function sessionCommits(worktree: string, s: SessionRow): string[] {
   if (!s.start_head || !s.last_head || s.start_head === s.last_head) return [];
   const out = tryGit(worktree, ["log", "--format=%h %s", "-n", "5", `${s.start_head}..${s.last_head}`]);
   return out ? out.split("\n").filter(Boolean) : [];

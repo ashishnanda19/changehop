@@ -6,6 +6,7 @@ import { openDatabase } from "../core/db.js";
 import { BridgeError } from "../core/errors.js";
 import { resolveLocation } from "../core/location.js";
 import { requirePerson, withDb, type CommandIo } from "./commands.js";
+import { sizeText } from "../core/words.js";
 import { localTime } from "./format.js";
 
 const yes = (answer: string) => /^\s*y(es)?\s*$/i.test(answer);
@@ -24,7 +25,7 @@ export async function handoff(io: CommandIo, args: string[], opts: { from?: stri
   try {
     const brief = handoffBrief({ db, root: location.root, worktree: location.worktree, to, from: opts.from, task: opts.task });
     const name = listAgents(db).find((a) => a.id === to)?.displayName ?? to;
-    io.out(`${brief}\n\n`);
+    io.out(`${brief}\n\nThis brief is ${sizeText(brief.length)}.\n\n`);
     io.out(
       `${opts.from ? `This includes what you asked ${listAgents(db).find((a) => a.id === opts.from)?.displayName ?? opts.from} and its unfinished work, which agents never see without a handoff. ` : ""}Nothing is sent until you say yes.\n`,
     );

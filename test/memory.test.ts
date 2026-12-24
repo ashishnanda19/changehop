@@ -401,7 +401,7 @@ describe("outdated memories, and the person's control", () => {
     expect(out).toContain("Grok Build's next session here starts with no brief");
     out = "";
     expect(await run(["brief", "--agent", "claude-code", "--task", "payments"])).toBe(0);
-    expect(out).toMatch(/What Claude Code's next session here starts with \(\d+ characters\)[\s\S]*Payments are stored in whole cents/);
+    expect(out).toMatch(/What Claude Code's next session here starts with \(\d+ characters, roughly \d+ to \d+ tokens\)[\s\S]*Payments are stored in whole cents/);
     expect(await run(["delete", "m1"])).toBe(0);
     expect(withDb(repo, (db) => listMemories(db))).toEqual([]);
   });

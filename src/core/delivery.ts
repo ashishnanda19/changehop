@@ -6,6 +6,7 @@
  * it is not acknowledgement: the agent still calls ack_update after applying.
  */
 import { createHash } from "node:crypto";
+import { recordBrief } from "./briefs.js";
 import { handoffWaiting } from "./context.js";
 import { now, transaction, type Db } from "./db.js";
 import { readerView } from "./updates.js";
@@ -79,6 +80,8 @@ export function deliveryText(db: Db, agentId: string, worktree: string, session:
     }
     return parts.join("\n\n");
   });
+  if (briefText) recordBrief(db, { agentId, worktree, session, kind: "session", chars: briefText.length });
+  if (updates) recordBrief(db, { agentId, worktree, session, kind: "updates", chars: updates.length });
   const all = [briefText, updates].filter((t): t is string => Boolean(t));
   return all.length ? all.join("\n\n") : null;
 }

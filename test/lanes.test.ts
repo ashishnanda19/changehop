@@ -97,7 +97,7 @@ describe("done when: an edit published by Grok Build in a backend folder raises 
     expect((await changehop(["log"])).out).toMatch(/c1 .*\[outside its lane\] The users list now has a total\./);
 
     const get = await dashboardFor(db, repo);
-    const waiting = await get("/");
+    const waiting = await get("/waiting");
     expect(waiting).toContain("<strong>Outside its lane:</strong>");
     expect(waiting).toContain("It changes 1 file in backend/, which belongs to Claude Code.");
     expect(waiting).toContain("backend/app.js is in Claude Code&#39;s lane"); // exact note under Show code
@@ -148,7 +148,7 @@ describe("found in git, not in what the agent published", () => {
     edit("backend/db.js");
     publish("cursor", change(["frontend/app.js"]));
     const get = await dashboardFor(db, repo);
-    expect(await get("/")).toContain("git shows 2 other files in backend/ (Claude Code&#39;s folder) edited, not listed in this change. changehop cannot tell who edited them.");
+    expect(await get("/waiting")).toContain("git shows 2 other files in backend/ (Claude Code&#39;s folder) edited, not listed in this change. changehop cannot tell who edited them.");
   });
 });
 

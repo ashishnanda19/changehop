@@ -271,7 +271,7 @@ Reviewing changes (for you, not your agents):
 | `changehop lanes`                  | Which folders belong to which agent, and the uncommitted edits in each agent's folders. See [Lanes](#lanes) |
 | `changehop notify [on\|off\|test]` | Desktop notifications when a change is waiting: whether they are on, the last result, or send a test. See [Notifications and delivery](#notifications-and-delivery) |
 | `changehop delivery [on\|off]`     | Whether approved updates are handed to each agent by its hooks when a session or task starts. Asks `[y/N]` to change it |
-| `changehop dashboard [--port N]`   | The same review in your browser, on this computer only, with history, what each agent did and your requirements. See [Dashboard](#dashboard) |
+| `changehop dashboard [--port N]`   | In your browser, on this computer only: what needs you, what each agent did, a searchable timeline, the same review, and your requirements. See [Dashboard](#dashboard) |
 
 Setup:
 
@@ -497,13 +497,26 @@ changehop dashboard
 
 Run it in your own terminal, not through an agent. It prints a link like `http://127.0.0.1:52817/?key=…`. Open it in your browser. **The link works once, in one browser**; that browser stays signed in until you stop the dashboard with Ctrl+C. To use another browser, stop it and run `changehop dashboard` again. Do not paste the link into an agent: whoever opens it can approve changes.
 
+- **Home** opens on two things:
+  - **What needs you:** changes waiting for your yes, changes that contradict each other, runs that failed, an agent that was cut off, an agent's open questions, approved changes an agent has not applied, backend changes nobody published, and a hook that failed. Each is one sentence with a link.
+  - **Since you last looked:** what each agent did, and the approvals, decisions and handoffs. Press **I have seen this** to start fresh. Only that button counts as looking; an open page does not. Before you first press it, you see the last 7 days.
 - **Waiting** shows each pending change as a form with numbered boxes: what changed, why, the requirement it is for, the net change for the other agents, what could break, and your decision. Tick **I have read this change**, then **Approve and send** or **Reject** (with an optional note for the agent). The page has no code on it until you open **Show code**.
-- **History** lists every change with its decision (Cleared, Refused, merged, replaced or dropped) and its requirement.
+- **Sessions** has one entry per agent session, always with the same rows: **You asked**, **It says it did**, **Git confirms**, **You did not ask for**, **Unfinished**, and the size of the **brief it got**. File names are behind **Show files**.
+  - Requests are recorded only while capture is on (`changehop capture on`). Without them, changehop says it cannot tell what you did not ask for.
+  - When two agents worked in one folder at the same time, a file counts as an agent's only if its hook saw the edit. The rest are listed as "cannot tell who".
+  - The names of changed files are kept with the session, because git may delete the snapshots they were read from after about two weeks. Older sessions may say that git no longer knows.
+  - **Asked** (linked at the top) shows each request on its own, and lets you record one.
+- **Timeline** lists every change, decision and handoff by day. Search it by any word, change id, endpoint or file name, or show one kind or one agent.
+- **History** (linked from Timeline) lists every change with its decision (Cleared, Refused, merged, replaced or dropped) and its requirement.
 - If a waiting change contradicts another one, its form asks **Which one is right?** and the button says which change it refuses. The form also shows why the change waits, who gets it and who does not. Tick **Send it to … too** to send it to everyone.
 - **Agents** starts with what each agent is doing, what is unfinished and what is blocked, then shows what each agent did: what it published, which updates it applied, and which it skipped.
 - **Requirements** is where you write down what you asked the agents for. On a change, link it to one (or type a new one). Agents never see requirements.
 
-The dashboard refreshes by itself, without JavaScript. Pages with nothing to type in reload every 5 seconds. Pages with a form (Waiting, a pending change, Requirements) are never reloaded under you, so nothing you typed is lost. Instead, a small strip at the top checks every 5 seconds and says "New since this page loaded: 1 change waiting. Reload".
+The dashboard refreshes by itself, without JavaScript. Pages with nothing to type in reload every 5 seconds. Pages you read or type in (Home, Sessions, Timeline, Waiting with changes on it, a pending change, Requirements) are never reloaded under you, so nothing you typed is lost. Instead, a small strip at the top checks every 5 seconds and says "New since this page loaded: 1 change waiting. Reload".
+
+**Brief sizes** are counted in characters, which is exact; the tokens are an estimate (3 to 4 characters each). `changehop memory brief` and `changehop handoff` print the size too. changehop does not say briefs save tokens or time, because that has not been measured.
+
+On a large project, Home and Waiting take a moment, because they read the code to find backend changes nobody published. With 6,000 files, Home took about 2 seconds and Waiting about 5.
 
 ## Contract check
 

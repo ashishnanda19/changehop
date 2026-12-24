@@ -21,6 +21,7 @@ import {
   soloEnabled,
   type Memory,
 } from "../core/memory.js";
+import { sizeText } from "../core/words.js";
 import { captureEnabled } from "../core/work.js";
 import { personCanSee, requirePerson, type CommandIo } from "./commands.js";
 import { localTime } from "./format.js";
@@ -171,7 +172,7 @@ export async function memory(io: CommandIo, args: string[], values: { why?: stri
         }
         const text = sessionBrief({ ...briefScope(db, root, worktree, agentId), task: values.task ?? null, currentSession: null });
         const name = listAgents(db).find((a) => a.id === agentId)?.displayName ?? agentId;
-        io.out(text ? `What ${name}'s next session here starts with (${text.length} characters):\n\n${text}\n` : `${name}'s next session here starts with no brief: changehop remembers nothing it may see yet.\n`);
+        io.out(text ? `What ${name}'s next session here starts with (${sizeText(text.length)}):\n\n${text}\n` : `${name}'s next session here starts with no brief: changehop remembers nothing it may see yet.\n`);
         return;
       }
       default:

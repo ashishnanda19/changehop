@@ -288,6 +288,61 @@ Antigravity is the third agent. Its adapter writes `.agents/mcp_config.json` and
 | 8 | Prove it in the real apps: Grok Build, `changehop doctor`, checklists, root-proof tests, Known limits | **Built; waiting for your checklist results (CHECKLISTS.md)** |
 | 9 | Never start from zero: turns saved by hooks, agents' notes, solo mode, a short brief, memory you control, the continue benchmark | **Built; waiting for your check in the real apps, and your benchmark run** |
 | 10 | Agents working together: changes sent only to agents they affect, contradictions as questions, one warning per shared file, `changehop status` | **Built; waiting for your check in the real apps** |
+| 11 | Plain-language visibility: what needs you, what happened since you last looked, each session in the same rows, a searchable timeline, brief sizes | **Built; waiting for your check in the real apps** |
+
+## Phase 11: Plain-language visibility (2026-12-24)
+
+**Done when:** someone who has not read the code can say what each agent did. **Not proven yet:** no such person has tried it, and no real agent has filled the pages. It needs your run (below).
+
+**Built** (DECISIONS #137; SPEC "Phase 11" and "as built"):
+- **Home** is the dashboard's new first page: what needs you, then what happened since you pressed "I have seen this".
+- **Sessions:** per session, what you asked, what the agent says it did, what git confirms, what you did not ask for, and what is unfinished. When changehop cannot tell, it says so and why.
+- **Timeline:** changes, decisions and handoffs, with search and filters.
+- **Brief sizes** in each session, for handoffs, and in `changehop memory brief` and `changehop handoff`. No savings are claimed, because the benchmark has not been run.
+- **The review forms moved** from the first page to **Waiting**. History is linked from Timeline, and Asked from Sessions.
+
+**Tests:** 610 (58 files), all passing on 2026-12-24, and the type check passes. New: `test/story.test.ts`, and five in `test/dashboard.test.ts`.
+
+**Checked by hand:** Home, Sessions and Timeline in Chrome with a made-up project of three agents, and Home at a narrow width (500 px) too. The installed Claude Code hook commands, fired by a script, produced a correct session entry; the end-of-turn hook took 0.26 s with 6,000 files.
+
+**Not checked:**
+- the pages with sessions from real agents. They depend on the Phase 8 and 9 hooks, which are not proven in the real apps either;
+- whether a person who has not read the code understands them.
+
+**Known to be slow:** with 6,000 files, Home takes about 2 seconds and Waiting about 5, because they read the code. Phase 12 covers speed.
+
+### How to try Phase 11
+1. **Use this copy, and make a demo:**
+
+   ```sh
+   cd ~/Desktop/Bridge && npm run build && alias changehop="node ~/Desktop/Bridge/bin/changehop.js"
+   npm run demo -- ~/changehop-p11 && cd ~/changehop-p11
+   changehop capture on
+   ```
+
+   In a project you already use, restart the agents. Its database is upgraded the first time, and an older changehop cannot open it afterwards.
+2. **Give an agent one job.** In Claude Code (`claude` in that folder): `Rename the user field name to fullName in the backend API. Only edit files in backend/.` Wait until it finishes.
+3. **Open the dashboard:** `changehop dashboard`, in your own terminal, and open the link.
+
+   **Expect on Home:**
+   - under "What needs you": "c1 from Claude Code (breaking) waits for your yes: …";
+   - under "Since you last looked": one entry for Claude Code with your request, what it says it did, and "… files changed" from git.
+4. **Work nobody asked for.** Ask Claude Code: `Add a comment above the users route. Also add a file backend/notes.md with anything you like, and report that file as work I did not ask for.` Reload Home when the strip says there is something new.
+
+   **Expect:** the notes file in red under "You did not ask for".
+5. **Mark it seen:** press **I have seen this**.
+
+   **Expect:** "Nothing new since you last looked". What needs you is still there.
+6. **A second agent, cut off.** Open the folder in Grok Build, turn **changehop** on in **Customize**, ask `Write a guide to every file in this project in docs/guide.md`, and stop it halfway.
+
+   **Expect on Sessions:** an entry for Grok Build. In the desktop app, whether it says "you stopped it" depends on a hook I could not test there, so please tell me what it says.
+7. **Decide and search.** Approve c1 on **Waiting**, then run `changehop decision add "Names are one field" --why "Some people have one name"`. On **Timeline**, search for `fullName`, then for `one name`.
+
+   **Expect:** the first finds c1 being published and approved. The second finds your decision.
+8. **Brief size:** `changehop memory brief --agent claude-code`.
+
+   **Expect:** "(… characters, roughly … to … tokens)".
+9. **The real test:** show **Sessions** to someone who has not seen the code, and ask them what each agent did. Tell me any row they misread.
 
 ## Phase 10: Agents working together (2026-12-24)
 

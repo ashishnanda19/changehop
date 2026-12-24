@@ -1277,3 +1277,75 @@ As planned above, with these differences and details:
 - **A change that no agent's code uses** waits in automatic mode: no run could test it.
 - **Migration 21:** `change_targets`, `change_overrules`, `file_claims`, `edit_warnings`.
 - **Measured:** the hook before an edit took 0.17 to 0.28 s. The dashboard's Waiting page took about 0.5 s with ten changes in a project of 6,000 files.
+
+## PHASE 11: PLAIN-LANGUAGE VISIBILITY (detailed 2026-12-24, before building)
+
+**Done when:** someone who has not read the code can say what each agent did.
+
+No new agent hooks, network access, model calls or JavaScript. Everything shown comes from what changehop already records, plus two additions (migration 22): the files each session changed, and the size of each brief handed over.
+
+### Pages
+
+The top bar becomes: **Home, Waiting (n), Sessions, Timeline, Agents, Requirements, Check.**
+- Home is the new first page (`/`). The review forms move from `/` to `/waiting`, unchanged.
+- History (the table of changes) and Asked (each request, and the form to record one) keep their addresses. Timeline links to History, Sessions links to Asked.
+- Pages where you read or type for a while (Home, Waiting, Sessions, Timeline) are never reloaded under you. The live strip says when something is new. It now also notices a finished turn, a run, a note and an automatic decision.
+
+### 1. Home: what needs you, and what happened since you last looked
+
+**What needs you** (`src/core/needs.ts`): one plain sentence each, with a link to where you act. In this order:
+1. approvals that do not hold (passphrase);
+2. changes waiting for you, with why. Changes that contradict each other are one question;
+3. runs that failed, or whose commands failed;
+4. an agent's last session that was cut off;
+5. an agent's open questions;
+6. approved changes an agent has not applied, naming the agent to open;
+7. backend changes nobody published;
+8. a hook whose last run failed (`changehop doctor`).
+
+When there is nothing, it says so.
+
+**Since you last looked:** the sessions active since then (item 2), then approvals, refusals, updates applied, decisions, handoffs and automatic decisions.
+- **"Looked" means you pressed "I have seen this".** An open page or an automatic check does not count, so nothing can pass unseen. The mark is the time the page was made: what arrived later stays new.
+- Before the first press, it shows the last 7 days and says so.
+- The mark is stored in the project's database. It never moves back or into the future.
+
+### 2. Sessions: what each agent did (`src/core/story.ts`)
+
+One entry per agent session, and per run changehop started. Always the same rows, in this order:
+- **You asked:** your requests in that session. If capture was off, it says changehop did not record them.
+- **It says it did:** its work reports, its "done" notes and the changes it published. With none of these, its last message (kept only while capture is on).
+- **Git confirms:** how many files and lines changed between the session's start and its last turn, and the commits. File names are behind "Show files". It also says:
+  - which files the agent says it changed and git shows no change in;
+  - which files changed without the agent mentioning them;
+  - when another agent worked in the same folder at the same time: only files its hooks saw count as its own, and the rest are "cannot tell who".
+- **You did not ask for:** what the agent reported under no request. If no request was recorded, changehop says it cannot tell.
+- **Unfinished:** a turn cut off, its open next steps and questions, requests it did not report on, changes of its that still wait for you.
+
+What an agent says and what git shows are never mixed.
+
+**Which session something belongs to:** a request by its conversation id. Otherwise, requests and reports go by time. What fits no session is listed on Asked, not guessed.
+
+**Kept after git forgets:** git may delete the snapshots changehop compares, after about two weeks. So the hook at the end of each turn now also stores the session's changed files (names and line counts, at most 300, never content). For older sessions without that list, the page says git can no longer tell.
+
+### 3. Timeline: changes, decisions and handoffs (`src/core/timeline.ts`)
+
+- **Changes:** published, approved (by you or automatically), refused, applied, skipped; runs; undone.
+- **Decisions:** yours, those in approved changes, and those agents noted (marked as the agent's own). Also mode switches.
+- **Handoffs:** given and picked up, with the brief behind "Show brief".
+- **Search:** every word must appear, in the text, reason, id, agent, endpoint, name or file. Filters: kind and agent. Newest first, by day, 50 a page.
+
+### 4. The size of each brief
+
+- Recorded when changehop hands one over: a session's brief, approved updates, `get_context`'s brief, a handoff, a run's brief.
+- Shown in the session's entry, on the Timeline for handoffs, and by `changehop memory brief` and `changehop handoff`.
+- In characters, which is exact. Tokens are labelled as an estimate (3 to 4 characters each).
+- **No claim about tokens or time saved.** The benchmark has not been run with a real agent, so the page says the savings are not measured.
+
+### As built (differences from the plan above)
+- **An empty Waiting page** still reloads every 5 seconds, as before; with changes on it, it uses the live strip.
+- **A run changehop started** has the same rows. "You did not ask for" says changehop does not check that for runs.
+- **Home shows at most 5 sessions and 12 events,** then links to the rest. A change published in a session shown above is not repeated.
+- **The reason a turn was cut off** is shown without the underscore ("rate limit").
+- **Not in the live strip:** backend changes nobody published, because finding them means reading the code.
+- **Speed:** Home 1.8 s and Waiting 5.1 s in a project of 6,000 files, nearly all of it reading the code. Sessions and Timeline took 13 ms with three sessions. Left for Phase 12.

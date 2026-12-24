@@ -214,7 +214,7 @@ The stamp is the one shape that is not square to the page. It has a 2px border i
 ## Components
 
 ### Top bar
-The customs green band. changehop in 800 weight, then Waiting (n), History, Agents and Requirements, then the repo and branch on the right in small type. Links are Bar Ink 2. The current page is Bar Ink, 700, with a 2px underline. Focus rings turn Bar Ink on the bar.
+The customs green band. changehop in 800 weight, then Home, Waiting (n), Sessions, Timeline, Agents, Requirements and Check, then the repo and branch on the right in small type. Links are Bar Ink 2. The current page is Bar Ink, 700, with a 2px underline. Focus rings turn Bar Ink on the bar.
 
 ### Declaration
 Form Stock with a 1.5px Ink rule. The head shows the change code, who sent it to whom, when, and "Breaking" in red capitals when it breaks. Below sit the numbered boxes: 1 What changed, 2 Why, 3 For requirement, 4 Net change, 5 What could break, 6 Your decision. Each box has a small capital label with its number in Ink and the label in Ink 2.
@@ -248,6 +248,12 @@ Small inline state words. Cleared is blue, Refused is red, Waiting is Ink with a
 
 ### Rail, ledger and log
 The rail has two parts with small capital labels: what each agent did last, then recently stamped. The history ledger is a Form Stock table with Ink rules and small capital column heads. The agents log and the requirements list use the same rules and paper.
+
+### Session entry (Home and Sessions)
+A Form Stock sheet with an Ink rule. Title in 800: the agent, then what it was about. Then the same six rows every time: You asked, It says it did, Git confirms, You did not ask for, Unfinished, Brief it got. Row labels are Small in 800, in an 11rem column that stacks above the text at 40rem. A row with nothing to say states it in italic Ink 3; it is never left out. Stamp Red marks only a cut-off session, work nobody asked for, and a claim git does not support. File names stay behind "Show files".
+
+### Timeline
+Small capital day headings over an Ink rule, then one sentence per event with the time in tabular figures. The search form is a single row of plain fields that wraps.
 
 ## Do's and Don'ts
 

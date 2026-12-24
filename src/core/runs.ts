@@ -12,6 +12,7 @@ import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
 import type { AgentAdapter, AgentRunner } from "../adapters/types.js";
 import { formatUpdates } from "../mcp/format.js";
+import { recordBrief } from "./briefs.js";
 import { storedTargets } from "./affects.js";
 import { loadChange, type Change } from "./changes.js";
 import { now, type Db } from "./db.js";
@@ -332,6 +333,7 @@ export async function startRun(db: Db, plan: RunPlan, opts: StartOptions): Promi
     .prepare("INSERT INTO agent_runs (change_seq, agent_id, mode, branch, worktree, base_commit, started_at, status) VALUES (?, ?, ?, ?, ?, ?, ?, 'running')")
     .run(plan.change.seq, plan.adapter.id, opts.mode ?? "manual", plan.branch, plan.worktree, start, now());
   const seq = Number(inserted.lastInsertRowid);
+  recordBrief(db, { agentId: plan.adapter.id, worktree: plan.worktree, session: `r${seq}`, kind: "run", chars: plan.brief.length });
 
   const outputFile = join(plan.worktree, ".changehop-run-output.txt");
   // An empty folder outside the worktree for the CLI's own files (see RunContext.scratchDir); removed after the run.

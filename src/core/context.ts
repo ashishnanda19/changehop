@@ -31,6 +31,7 @@ import { agentWork, openRequests } from "./work.js";
 import { matchesWords, taskWords } from "./words.js";
 import { listDecisions } from "./decisions.js";
 import { briefScope } from "./briefscope.js";
+import { recordBrief } from "./briefs.js";
 import { memoryText, sessionBrief } from "./memory.js";
 
 export { addDecision, decisionInputSchema, listDecisions, type DecisionRecord } from "./decisions.js";
@@ -471,7 +472,10 @@ export function getContext(scope: ContextScope, raw: unknown): string {
 
   if (!asked) {
     const handoff = takeHandoff(scope.db, scope.agentId);
-    if (handoff) return handoff;
+    if (handoff) {
+      recordBrief(scope.db, { agentId: scope.agentId, worktree: scope.worktree, session: null, kind: "handoff", chars: handoff.length });
+      return handoff;
+    }
   }
   const map = projectMap(scope.worktree);
   const withTask = { ...scope, task: args.task ?? scope.task ?? null };
@@ -480,7 +484,9 @@ export function getContext(scope: ContextScope, raw: unknown): string {
   if (args.file !== undefined) return fileText(withTask, map, args.file);
   // Where the work left off comes first (Phase 9), then the project.
   const left = sessionBrief({ ...briefScope(scope.db, scope.root, scope.worktree, scope.agentId), task: withTask.task });
-  return left ? `${left}\n\n${projectBrief(withTask, map)}` : projectBrief(withTask, map);
+  const text = left ? `${left}\n\n${projectBrief(withTask, map)}` : projectBrief(withTask, map);
+  recordBrief(scope.db, { agentId: scope.agentId, worktree: scope.worktree, session: null, kind: "project", chars: text.length });
+  return text;
 }
 
 // ---------------------------------------------------------------------------

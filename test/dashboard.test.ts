@@ -5,10 +5,15 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { main, type Io } from "../src/cli/main.js";
 import { setPassphrase } from "../src/core/approval.js";
-import { loadChange, publishChange } from "../src/core/changes.js";
+import { loadChange, publishChange, rejectChange } from "../src/core/changes.js";
 import { openDatabase, type Db } from "../src/core/db.js";
 import { init } from "../src/core/init.js";
 import { addRequirement, linkChange, listRequirements } from "../src/core/requirements.js";
+import { recordBrief } from "../src/core/briefs.js";
+import { addDecision } from "../src/core/decisions.js";
+import { recordTurn, saveProgress, startSession } from "../src/core/memory.js";
+import { lastLooked } from "../src/core/seen.js";
+import { recordRequest, reportWork, setCapture } from "../src/core/work.js";
 import { ackUpdate, getUpdates, listUpdates } from "../src/core/updates.js";
 import { startDashboard, type Dashboard } from "../src/dashboard/server.js";
 import { makeRepo, writeFile } from "./helpers.js";
@@ -105,7 +110,7 @@ describe("changehop dashboard: who can use it", () => {
 
   it("refuses every page without the session, and says how to get in", async () => {
     const { send } = await setup();
-    for (const path of ["/", "/c/c1", "/history", "/agents", "/requirements"]) {
+    for (const path of ["/", "/waiting", "/sessions", "/timeline", "/asked", "/c/c1", "/history", "/agents", "/requirements"]) {
       const r = await send("GET", path);
       expect(r.status).toBe(403);
       expect(text(r.body)).toMatch(/only opens from the link printed in your terminal.*run `changehop dashboard` again/);
@@ -140,7 +145,7 @@ describe("changehop dashboard: who can use it", () => {
 
   it("sends headers that stop framing, scripts and caching", async () => {
     const { browser } = await setup();
-    const r = await (await browser()).get("/");
+    const r = await (await browser()).get("/waiting");
     const csp = String(r.headers["content-security-policy"]);
     expect(csp).toContain("default-src 'none'");
     expect(csp).toContain("frame-ancestors 'none'");
@@ -182,7 +187,7 @@ describe("changehop dashboard: who can use it", () => {
     const page = await b.get(String(r.headers.location));
     expect(text(page.body)).toContain(`Tick "I have read this change" first. ${c.id} is still waiting; nothing was sent.`);
     // The flash shows once.
-    expect(text((await b.get("/")).body)).not.toContain("Tick");
+    expect(text((await b.get("/waiting")).body)).not.toContain("Tick");
   });
 
   it("only redirects back to pages on the dashboard", async () => {
@@ -198,9 +203,9 @@ describe("changehop dashboard: reviewing a change", () => {
   it("says when the project is in automatic mode, and how to stop it", async () => {
     const { db, browser } = await setup();
     const b = await browser();
-    expect((await b.get("/")).body).not.toContain("Automatic mode is on");
+    expect((await b.get("/waiting")).body).not.toContain("Automatic mode is on");
     db.prepare("INSERT INTO settings (key, value) VALUES ('mode', 'automatic')").run();
-    const page = (await b.get("/")).body;
+    const page = (await b.get("/waiting")).body;
     expect(page).toContain("Automatic mode is on: changehop approves ordinary changes itself and starts the agents that receive them.");
     expect(page).toContain("<code>changehop stop</code>");
   });
@@ -225,7 +230,7 @@ describe("changehop dashboard: reviewing a change", () => {
     setPassphrase(db, "correct horse battery", null);
     const c = publish();
     const b = await browser();
-    const form = (await b.get("/")).body;
+    const form = (await b.get("/waiting")).body;
     expect(form).toMatch(/<input type="password"[^>]*name="passphrase"/);
     await b.post(`/c/${c.id}/decide`, { decision: "approve", confirm: "yes", passphrase: "" });
     expect(text((await b.get(`/c/${c.id}`)).body)).toContain("Type your approval passphrase to approve.");
@@ -237,7 +242,7 @@ describe("changehop dashboard: reviewing a change", () => {
     const forged = publish({ ...rename, summary: "Another change." });
     const at = new Date().toISOString();
     db.prepare("UPDATE changes SET status = 'approved', decided_at = ?, approved_at = ? WHERE seq = ?").run(at, at, forged.seq);
-    const home = (await b.get("/")).body;
+    const home = (await b.get("/waiting")).body;
     expect(text(home)).toContain(`${forged.id} is marked approved, but the approval is not signed with your passphrase, so no agent gets it.`);
     // It is never shown as cleared: not in the rail, History or on its own page.
     expect(home.match(/class="stamp cleared/g)).toHaveLength(1);
@@ -286,7 +291,7 @@ describe("changehop dashboard: reviewing a change", () => {
     const { browser, publish } = await setup();
     const c = publish();
     const b = await browser();
-    for (const path of ["/", `/c/${c.id}`]) {
+    for (const path of ["/waiting", `/c/${c.id}`]) {
       const html = (await b.get(path)).body;
       const shown = text(shownByDefault(html));
       expect(shown).toContain("What changed Users now have fullName instead of name.");
@@ -306,7 +311,7 @@ describe("changehop dashboard: reviewing a change", () => {
   it("escapes everything an agent wrote", async () => {
     const { browser, publish } = await setup();
     publish({ ...rename, summary: 'Adds <script>alert("x")</script> & <b>bold</b>.' });
-    const html = (await (await browser()).get("/")).body;
+    const html = (await (await browser()).get("/waiting")).body;
     expect(html).not.toContain("<script>");
     expect(html).not.toContain("<b>bold</b>");
     expect(html).toContain("&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; &amp; &lt;b&gt;bold&lt;/b&gt;.");
@@ -314,7 +319,7 @@ describe("changehop dashboard: reviewing a change", () => {
 
   it("explains an empty queue", async () => {
     const { browser } = await setup();
-    const html = (await (await browser()).get("/")).body;
+    const html = (await (await browser()).get("/waiting")).body;
     expect(text(html)).toContain("Nothing is waiting for you");
     expect(html).toContain('<meta http-equiv="refresh" content="5">');
   });
@@ -382,7 +387,7 @@ describe("changehop dashboard: the contract check", () => {
     const b = await browser();
     const c = publish();
     await b.post(`/c/${c.id}/decide`, { decision: "approve", confirm: "yes" });
-    for (const path of ["/", "/agents"]) {
+    for (const path of ["/waiting", "/agents"]) {
       const t = text((await b.get(path)).body);
       expect(t).toContain("Approved but not picked up yet");
       expect(t).toContain(`Grok Build has not picked up ${c.id} (breaking, approved just now). It has never connected to changehop.`);
@@ -393,7 +398,7 @@ describe("changehop dashboard: the contract check", () => {
     const { repo, browser } = await setup();
     writeFile(join(repo, "backend/app.js"), 'import express from "express";\nconst app = express();\napp.get("/api/users", (req, res) => res.json([{ id: 1 }]));\n');
     const b = await browser();
-    for (const path of ["/", "/check"]) {
+    for (const path of ["/waiting", "/check"]) {
       const t = text((await b.get(path)).body);
       expect(t).toContain("Changed in the backend code but not published");
       expect(t).toContain("GET /api/users is new in the code (backend/app.js line 3). No published change says so.");
@@ -424,13 +429,13 @@ describe("changehop dashboard: the contract check", () => {
     const c1 = publish(listUsers("{ id: number; name: string }[]"));
     await b.post(`/c/${c1.id}/decide`, { decision: "approve", confirm: "yes" });
     const c2 = publish(listUsers("{ id: number; fullName: string }[]", true));
-    for (const path of ["/", `/c/${c2.id}`]) {
+    for (const path of ["/waiting", `/c/${c2.id}`]) {
       expect(text((await b.get(path)).body)).toContain('Breaks in the frontend as it is now: frontend/app.js line 2 uses "name" from GET /api/users.');
     }
     // A change that removes nothing the frontend uses gets no warning.
     await b.post(`/c/${c2.id}/decide`, { decision: "reject", confirm: "yes" });
     publish(listUsers("{ id: number; name: string; avatarUrl: string }[]"));
-    expect(text((await b.get("/")).body)).not.toContain("Breaks in the frontend");
+    expect(text((await b.get("/waiting")).body)).not.toContain("Breaks in the frontend");
   });
 });
 
@@ -509,7 +514,7 @@ describe("changehop dashboard: done when you can understand and approve a change
     await b.post("/requirements", { title: "Profile page shows full names" });
     await b.post(`/c/${c3.id}/link`, { requirement: "r1" });
 
-    const shown = text(shownByDefault((await b.get("/")).body));
+    const shown = text(shownByDefault((await b.get("/waiting")).body));
     expect(shown).toContain("1 change waiting for your stamp, 1 breaking");
     expect(shown).toContain(`Includes 1 earlier pending change to the same endpoints ( ${c2.id} ), merged into this one`);
     expect(shown).toContain("For requirement r1 Profile page shows full names");
@@ -545,15 +550,15 @@ describe("changehop dashboard: refreshes by itself (Phase 4)", () => {
   it("reloads a page with nothing to type in, and never one with a form", async () => {
     const { browser, publish } = await setup();
     const b = await browser();
-    for (const path of ["/", "/history", "/agents"]) {
+    for (const path of ["/waiting", "/history", "/agents"]) {
       const html = (await b.get(path)).body;
       expect(html, path).toContain('<meta http-equiv="refresh" content="5">');
       expect(html, path).not.toContain('<iframe class="live"');
     }
     publish();
-    const waiting = await b.get("/");
+    const waiting = await b.get("/waiting");
     expect(waiting.body).not.toContain('http-equiv="refresh"');
-    expect(waiting.body).toMatch(/<iframe class="live" src="\/live\?since=[\w.-]+&amp;page=%2F" title="Live updates"><\/iframe>/);
+    expect(waiting.body).toMatch(/<iframe class="live" src="\/live\?since=[\w.-]+&amp;page=%2Fwaiting" title="Live updates"><\/iframe>/);
     const csp = String(waiting.headers["content-security-policy"]);
     expect(csp).toContain("frame-src 'self'");
     expect(csp).not.toContain("script-src");
@@ -563,7 +568,7 @@ describe("changehop dashboard: refreshes by itself (Phase 4)", () => {
     const { browser, publish } = await setup();
     const b = await browser();
     publish();
-    const since = (await b.get("/")).body.match(/\/live\?since=([\w.-]+)/)![1]!;
+    const since = (await b.get("/waiting")).body.match(/\/live\?since=([\w.-]+)/)![1]!;
     const quiet = await b.get(`/live?since=${since}&page=%2F`);
     expect(quiet.status).toBe(200);
     expect(text(quiet.body)).toMatch(/Up to date \(checked \d\d:\d\d:\d\d\)/);
@@ -608,7 +613,7 @@ describe("Phase 10 on the dashboard", () => {
     publish();
     publishChange({ db, agentId: "cursor", worktree: repo, root: repo }, split);
     const { get, post } = await browser();
-    const html = (await get("/")).body;
+    const html = (await get("/waiting")).body;
     const seen = text(shownByDefault(html));
     expect(seen).toContain("Which one is right?");
     expect(seen).toContain("Why it waits: it contradicts c1 from Claude Code about GET /api/users/:id, so you have to choose.");
@@ -619,7 +624,7 @@ describe("Phase 10 on the dashboard", () => {
     // A page loaded before c1 arrived does not know about it: nothing is decided.
     const stale = await post("/c/c2/decide", { decision: "approve", confirm: "yes", back: "/" });
     expect(stale.headers.location).toBe("/");
-    expect(text((await get("/")).body)).toMatch(/c2 contradicts c1/);
+    expect(text((await get("/waiting")).body)).toMatch(/c2 contradicts c1/);
     expect(loadChange(db, 2)!.status).toBe("pending");
 
     await post("/c/c2/decide", { decision: "approve", confirm: "yes", over: "c1", back: "/" });
@@ -634,7 +639,7 @@ describe("Phase 10 on the dashboard", () => {
     writeFile(join(repo, "changehop.config.json"), JSON.stringify({ lanes: { "claude-code": ["backend"], cursor: ["frontend"], antigravity: ["docs"] } }));
     publish();
     const { get, post } = await browser();
-    const seen = text(shownByDefault((await get("/")).body));
+    const seen = text(shownByDefault((await get("/waiting")).body));
     expect(seen).toMatch(/Goes to Grok Build: frontend\/app\.js mentions GET \/api\/users\/:id/);
     expect(seen).toMatch(/Not sent to Antigravity: nothing in docs\//);
     expect(seen).toContain("Approve and send to Grok Build");
@@ -656,5 +661,108 @@ describe("Phase 10 on the dashboard", () => {
     const seen = text((await get("/agents")).body);
     expect(seen).toMatch(/What each agent is doing.*Claude Code Now .*Unfinished .*Blocked c1 \(breaking\) waits for you: the project is in manual mode/);
     expect(seen).toMatch(/Grok Build Now changehop has seen nothing from it yet/);
+  });
+});
+
+describe("changehop dashboard: in plain language (Phase 11)", () => {
+  /** A finished session with one request, one asked and one unasked item, and one file git shows. */
+  async function withSession() {
+    const s = await setup();
+    setCapture(s.db, true);
+    startSession(s.db, "claude-code", s.repo, "s1");
+    recordBrief(s.db, { agentId: "claude-code", worktree: s.repo, session: "s1", kind: "session", chars: 1430 });
+    const q = recordRequest(s.db, { agentId: "claude-code", worktree: s.repo, text: "Let people cancel an <order>", source: "hook", conversation: "s1" })!;
+    writeFile(join(s.repo, "backend/cancel.js"), "export const cancel = 1;\n");
+    reportWork({ db: s.db, agentId: "claude-code", worktree: s.repo }, {
+      items: [
+        { did: "Orders can be cancelled.", files: ["backend/cancel.js", "backend/never.js"], request: q.id },
+        { did: "Added dark mode.", files: [], request: null },
+      ],
+    });
+    saveProgress({ db: s.db, agentId: "claude-code", worktree: s.repo }, { next: ["Add the Cancel button"] });
+    recordTurn(s.db, "claude-code", s.repo, { session: "s1", ended: "finished" });
+    return { ...s, ...(await s.browser()) };
+  }
+
+  it("opens on what needs me and what happened since I last looked, and only my button moves the mark", async () => {
+    const { get, post, publish, db } = await withSession();
+    publish();
+    const home = await get("/");
+    const seen = text(shownByDefault(home.body));
+    expect(seen).toMatch(/What needs you.*c1 from Claude Code \(breaking\) waits for your yes: Users now have fullName instead of name\./);
+    expect(home.body).toContain('href="/waiting#c1"');
+    expect(seen).toMatch(/You have not marked anything as seen yet, so this is the last 7 days/);
+    expect(seen).toMatch(/Claude Code.*Let people cancel an &lt;order&gt;/);
+    expect(home.body).not.toContain("<order>");
+    // It never reloads under the reader; the live strip tells.
+    expect(home.body).not.toContain('http-equiv="refresh"');
+    expect(home.body).toContain('class="live"');
+
+    await get("/");
+    expect(lastLooked(db)).toBeNull();
+    const at = home.body.match(/name="at" value="([^"]+)"/)![1]!;
+    expect((await post("/seen", { at }, { csrf: "wrong" })).status).toBe(403);
+    expect(lastLooked(db)).toBeNull();
+    const r = await post("/seen", { at });
+    expect(r.headers.location).toBe("/");
+    expect(lastLooked(db)).toBe(at);
+    const after = text((await get("/")).body);
+    expect(after).toMatch(/What needs you.*c1 from Claude Code/);
+    expect(after).toContain("Nothing new since you last looked");
+    expect(after).not.toContain("Let people cancel");
+    // A bad time is refused with a reason, and changes nothing.
+    await post("/seen", { at: "tomorrow" });
+    expect(text((await get("/")).body)).toContain("is not a time changehop wrote");
+    expect(lastLooked(db)).toBe(at);
+  });
+
+  it("shows each session in the same rows, with file names behind Show files", async () => {
+    const { get } = await withSession();
+    const page = await get("/sessions");
+    const seen = text(shownByDefault(page.body));
+    expect(seen).toMatch(/You asked “Let people cancel an &lt;order&gt;”.*It says it did Orders can be cancelled\..*Git confirms 1 file changed \(1 line added\).*You did not ask for Added dark mode\..*Unfinished Next: Add the Cancel button\./);
+    expect(seen).toContain("It says it changed 1 file where git shows no change.");
+    expect(seen).not.toContain("backend/cancel.js");
+    expect(text(page.body)).toContain("backend/cancel.js");
+    expect(text(page.body)).toContain("backend/never.js");
+    expect(text((await get("/sessions?agent=cursor")).body)).toContain("No sessions");
+    expect((await get("/asked")).body).toMatch(/href="\/sessions" aria-current="page"/);
+  });
+
+  it("shows how big a brief was, and claims no savings", async () => {
+    const { get } = await withSession();
+    for (const path of ["/", "/sessions"]) {
+      const seen = text((await get(path)).body);
+      expect(seen, path).toMatch(/Brief it got \d[\d,]* characters, roughly [\d,]+ to [\d,]+ tokens/);
+      expect(seen, path).not.toMatch(/saved (you )?[\d~]|saves [\d~]|% (less|fewer|faster)/i);
+    }
+    expect(text((await get("/sessions")).body)).toContain("has not been measured");
+  });
+
+  it("searches one timeline of changes, decisions and handoffs", async () => {
+    const { get, publish, db, repo } = await withSession();
+    publish();
+    rejectChange(db, 1, "Not <now>");
+    addDecision(db, { decision: "Use SQLite", why: "One file" }, [repo]);
+    const all = await get("/timeline");
+    expect(all.body).not.toContain("<now>");
+    const seen = text(all.body);
+    expect(seen).toMatch(/You decided: Use SQLite\. Why: One file.*You refused c1.*Claude Code published c1/);
+    expect(all.body).toContain('<a class="code" href="/c/c1">c1</a>');
+    const found = text((await get("/timeline?q=sqlite")).body);
+    expect(found).toContain("You decided: Use SQLite");
+    expect(found).not.toContain("published c1");
+    expect(text((await get("/timeline?kind=change")).body)).not.toContain("SQLite");
+    const none = await get(`/timeline?q=${encodeURIComponent('"><script>')}`);
+    expect(none.body).not.toContain("<script>");
+    expect(text(none.body)).toContain("Nothing matches");
+    expect((await get("/history")).body).toMatch(/href="\/timeline" aria-current="page"/);
+  });
+
+  it("a finished turn shows up in the live strip", async () => {
+    const { get, db, repo } = await withSession();
+    const since = (await get("/")).body.match(/\/live\?since=([\w.-]+)/)![1]!;
+    recordTurn(db, "claude-code", repo, { session: "s1", ended: "finished" });
+    expect(text((await get(`/live?since=${since}&page=%2F`)).body)).toContain("An agent finished a turn.");
   });
 });

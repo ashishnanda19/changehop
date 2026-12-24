@@ -26,7 +26,7 @@ import { affected, chosenTargets } from "../core/affects.js";
 import { contradictions } from "../core/contradictions.js";
 import { agentStatus } from "../core/status.js";
 import { contradicted, formatId, loadChange, parseId, approveChange, rejectChange, listChanges } from "../core/changes.js";
-import type { Db } from "../core/db.js";
+import { now as timestamp, type Db } from "../core/db.js";
 import { BridgeError } from "../core/errors.js";
 import { tryGit } from "../core/git.js";
 import { loadLanes, uncommittedByWorktree } from "../core/lanes.js";
@@ -36,6 +36,11 @@ import { skillDirs } from "../adapters/index.js";
 import { addRequirement, linkChange, parseRequirementId, setRequirementDone, unlinkChange, listRequirements, requirementsFor } from "../core/requirements.js";
 import * as model from "./model.js";
 import { approvedShapes, checkContract, scanWorktree, segmentsOf, type Finding, type Scanned, type ShapeVersion } from "../core/contract/check.js";
+import { homeBody, sessionsBody, timelineBody, SESSIONS_PER_PAGE, EVENTS_PER_PAGE, HOME_STORIES } from "./story.js";
+import { needsYou } from "../core/needs.js";
+import { lastLooked, markLooked } from "../core/seen.js";
+import { stories } from "../core/story.js";
+import { timeline, type TimelineKind } from "../core/timeline.js";
 import { agentsBody, changeBody, checkBody, errorPage, historyBody, livePage, page, rail, requirementsBody, requestsBody, waitingBody, type Flash, type PageContext } from "./render.js";
 
 export const SESSION_COOKIE = "changehop_session";
@@ -221,7 +226,7 @@ export function startDashboard(opts: DashboardOptions): Promise<Dashboard> {
     try {
       return parseId(raw, "dashboard");
     } catch {
-      throw new HttpError(404, `There is no change ${raw}.`, "Open a change from the Waiting or History page.");
+      throw new HttpError(404, `There is no change ${raw}.`, "Open a change from the Waiting or Timeline page.");
     }
   }
 
@@ -261,6 +266,17 @@ export function startDashboard(opts: DashboardOptions): Promise<Dashboard> {
     return out;
   }
 
+  /** An agent this project has, or none: an unknown one shows everything. */
+  function agentParam(url: URL): string | undefined {
+    return model.agentIds(db).find((id) => id === url.searchParams.get("agent"));
+  }
+
+  /** Pages count from 1 in the address, from 0 here. */
+  function pageParam(url: URL): number {
+    const n = Number(url.searchParams.get("page") ?? "1");
+    return Number.isInteger(n) && n > 1 && n < 100_000 ? n - 1 : 0;
+  }
+
   function getPage(req: IncomingMessage, res: ServerResponse, url: URL, s: Session) {
     const path = url.pathname;
     if (path === "/live") {
@@ -274,6 +290,30 @@ export function startDashboard(opts: DashboardOptions): Promise<Dashboard> {
     ctx.live = { token: model.stateToken(db), path: path + url.search };
     const open = listRequirements(db).filter((r) => !r.doneAt);
     if (path === "/") {
+      // Taken before anything is read: what arrives later is still new after the button.
+      const at = timestamp();
+      const looked = lastLooked(db);
+      const since = looked ?? new Date(Date.parse(at) - 7 * 86_400_000).toISOString();
+      const needs = needsYou(db, opts.root);
+      const did = stories(db, { since, limit: HOME_STORIES + 1, root: opts.root });
+      const body = homeBody({ needs, stories: did, events: timeline(db, { since }).events, looked, at }, ctx);
+      return send(res, 200, page(ctx, { title: needs.length ? `${needs.length} need${needs.length === 1 ? "s" : ""} you` : "Nothing needs you", section: "home", body, still: true }));
+    }
+    if (path === "/sessions") {
+      const agent = agentParam(url);
+      const from = pageParam(url);
+      const list = stories(db, { agentId: agent, offset: from * SESSIONS_PER_PAGE, limit: SESSIONS_PER_PAGE + 1, root: opts.root });
+      return send(res, 200, page(ctx, { title: "Sessions", section: "sessions", body: sessionsBody(list, { agent, page: from, agentIds: model.agentIds(db) }, ctx), still: true }));
+    }
+    if (path === "/timeline") {
+      const agent = agentParam(url);
+      const from = pageParam(url);
+      const kind = (["change", "decision", "handoff"] as const).find((k) => k === url.searchParams.get("kind")) as TimelineKind | undefined;
+      const query = (url.searchParams.get("q") ?? "").slice(0, 200).trim();
+      const found = timeline(db, { query, kind, agentId: agent, offset: from * EVENTS_PER_PAGE, limit: EVENTS_PER_PAGE });
+      return send(res, 200, page(ctx, { title: "Timeline", section: "timeline", body: timelineBody(found, { query, kind, agent, page: from, agentIds: model.agentIds(db) }, ctx), still: true }));
+    }
+    if (path === "/waiting") {
       const items = model.waiting(db, opts.root);
       ctx.breaks = breaksFor(items);
       const body = waitingBody(items, ctx, open, findUnpublishedAll(db, opts.root), notPickedUp(db), untrustedApprovals(db), workView(db));
@@ -282,14 +322,14 @@ export function startDashboard(opts: DashboardOptions): Promise<Dashboard> {
     const m = path.match(/^\/c\/([A-Za-z]?\d+)$/);
     if (m) {
       const d = model.findDeclaration(db, changeSeq(m[1]!), opts.root);
-      if (!d) throw new HttpError(404, `There is no change ${m[1]}.`, "Open a change from the Waiting or History page.");
+      if (!d) throw new HttpError(404, `There is no change ${m[1]}.`, "Open a change from the Waiting or Timeline page.");
       ctx.breaks = breaksFor([d]);
       return send(res, 200, page(ctx, { title: `${d.change.id}: ${d.change.summary}`, section: "change", body: changeBody(d, ctx, open), rail: sideRail(ctx) }));
     }
     if (path === "/history") {
       const show = url.searchParams.get("show") ?? "all";
       const filter = (["all", "waiting", "cleared", "refused", "other"].includes(show) ? show : "all") as model.HistoryFilter;
-      return send(res, 200, page(ctx, { title: "History", section: "history", body: historyBody(model.history(db, filter), filter, ctx) }));
+      return send(res, 200, page(ctx, { title: "History", section: "timeline", body: historyBody(model.history(db, filter), filter, ctx) }));
     }
     if (path === "/agents") {
       const reqOf = (id: string) => requirementsFor(db, [parseId(id, "dashboard")]);
@@ -304,7 +344,7 @@ export function startDashboard(opts: DashboardOptions): Promise<Dashboard> {
       const view = workView(db);
       const worktrees = [...new Set(view.flatMap((a) => a.requests.map((q) => q.worktree)))];
       const unattributed = new Map(worktrees.map((w) => [w, checkoutChanges(db, w).unattributed]));
-      return send(res, 200, page(ctx, { title: "Asked", section: "asked", body: requestsBody(view, ctx, unattributed, model.agentIds(db)) }));
+      return send(res, 200, page(ctx, { title: "Asked", section: "sessions", body: requestsBody(view, ctx, unattributed, model.agentIds(db)) }));
     }
     if (path === "/requirements") {
       return send(res, 200, page(ctx, { title: "Requirements", section: "requirements", body: requirementsBody(model.requirements(db), ctx) }));
@@ -344,7 +384,7 @@ export function startDashboard(opts: DashboardOptions): Promise<Dashboard> {
             return fail(`Tick "I have read this change" first. ${id} is still waiting; nothing was sent.`, back);
           }
           const change = loadChange(db, seq);
-          if (!change) throw new HttpError(404, `There is no change ${id}.`, "Open a change from the Waiting or History page.");
+          if (!change) throw new HttpError(404, `There is no change ${id}.`, "Open a change from the Waiting or Timeline page.");
           const names = model.names(db);
           const everyone = form.get("everyone") === "yes";
           const found = change.status === "pending" ? affected(db, opts.root, change) : [];
@@ -396,6 +436,15 @@ export function startDashboard(opts: DashboardOptions): Promise<Dashboard> {
       }
     }
 
+    if (path === "/seen") {
+      try {
+        markLooked(db, form.get("at") ?? "");
+        return ok("Marked as seen. Only what happens from here on is shown as new.", "/");
+      } catch (e) {
+        if (e instanceof BridgeError) return fail(`${e.message} ${e.next}`, "/");
+        throw e;
+      }
+    }
     if (path === "/asked") {
       try {
         const agent = form.get("agent") ?? "";

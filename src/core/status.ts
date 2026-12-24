@@ -10,7 +10,7 @@ import type { Db } from "./db.js";
 import { routeTo, whyItWaits } from "./handover.js";
 import { getMode } from "./auto.js";
 import { listMemories } from "./memory.js";
-import { listRuns } from "./runs.js";
+import { listRuns, type RunRecord } from "./runs.js";
 import { notPickedUp } from "./updates.js";
 import { captureEnabled, openRequests, quoteRequest, type Request } from "./work.js";
 import { ago, andList } from "./words.js";
@@ -46,6 +46,26 @@ function turnText(t: Turn): string {
   if (t.turns === 0) return `a session started ${ago(t.last_at)}`;
   const how = t.ended === "cut" ? `was cut short${t.ended_why ? ` (${t.ended_why})` : ""}` : t.ended === "cancelled" ? "was stopped by you" : "finished";
   return `its last turn ${how} ${ago(t.last_at)}`;
+}
+
+/** What went wrong in a run, in a few words; null when nothing did, or it is still going. */
+export function runProblem(r: RunRecord): string | null {
+  if (r.status === "running") return null;
+  if (r.status === "timeout") return "ran out of time";
+  if (r.status === "failed") return "the run failed";
+  return r.verifyExit === 1 ? "your commands failed" : r.verifyExit === 2 ? "your commands could not verify everything" : null;
+}
+
+/** Runs still on their branch that went wrong. `runs` newest first: a later run on the same change replaces an earlier one. */
+export function runsWithProblems(runs: RunRecord[]): Array<{ run: RunRecord; wrong: string }> {
+  const seen = new Set<string>();
+  return runs.flatMap((run) => {
+    const key = `${run.agentId} ${run.changeSeq}`;
+    if (seen.has(key)) return [];
+    seen.add(key);
+    const wrong = run.cleanedAt ? null : runProblem(run);
+    return wrong ? [{ run, wrong }] : [];
+  });
 }
 
 export function agentStatus(db: Db, env: Readonly<Record<string, string | undefined>>): AgentStatus[] {
@@ -96,15 +116,7 @@ export function agentStatus(db: Db, env: Readonly<Record<string, string | undefi
     for (const c of pending.filter((x) => x.fromAgent === id)) blocked.push(`${c.id}${isBreaking(c) ? " (breaking)" : ""} waits for you: ${whyItWaits(db, c)}`);
     for (const q of notes.filter((m) => m.kind === "question").slice(0, LISTED)) blocked.push(`asks: ${q.text}`);
     for (const c of refused.filter((x) => x.fromAgent === id && !acksFor(db, x.seq).some((a) => a.agentId === id)).slice(0, LISTED)) blocked.push(`you refused ${c.id}, and it has not read that yet`);
-    const seen = new Set<number>();
-    for (const r of runs.filter((x) => x.agentId === id)) {
-      // Newest first: a later run on the same change replaces an earlier one.
-      if (seen.has(r.changeSeq)) continue;
-      seen.add(r.changeSeq);
-      if (r.cleanedAt || r.status === "running") continue;
-      const wrong = r.status === "timeout" ? "ran out of time" : r.status === "failed" ? "the run failed" : r.verifyExit === 1 ? "your commands failed" : r.verifyExit === 2 ? "your commands could not verify everything" : null;
-      if (wrong) blocked.push(`${r.id}: ${wrong} on ${r.branch}`);
-    }
+    for (const { run, wrong } of runsWithProblems(runs).filter((x) => x.run.agentId === id)) blocked.push(`${run.id}: ${wrong} on ${run.branch}`);
     const told = new Set<string>();
     for (const w of warnings.filter((x) => x.agentId === id)) {
       const key = `${w.worktree}\n${w.path}\n${w.otherAgent}`;

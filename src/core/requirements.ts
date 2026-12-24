@@ -109,7 +109,7 @@ export function setRequirementDone(db: Db, seq: number, done: boolean): Requirem
 
 export function linkChange(db: Db, changeSeq: number, requirementSeq: number): void {
   transaction(db, () => {
-    if (!loadChange(db, changeSeq)) throw new BridgeError(`There is no change ${formatId(changeSeq)}.`, "Open the change from the Waiting or History page.");
+    if (!loadChange(db, changeSeq)) throw new BridgeError(`There is no change ${formatId(changeSeq)}.`, "Open the change from the Waiting or Timeline page.");
     requireRequirement(db, requirementSeq);
     db.prepare("INSERT OR IGNORE INTO change_requirements (change_seq, requirement_seq, linked_at) VALUES (?, ?, ?)").run(changeSeq, requirementSeq, now());
   });
