@@ -148,7 +148,7 @@ struct SettingsScreen: View {
     }
 }
 
-/// The same limits as in the README.
+/// The same limits as in docs/REFERENCE.md.
 struct LimitsSheet: View {
     @Environment(\.palette) private var palette
     @Environment(\.dismiss) private var dismiss

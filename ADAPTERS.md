@@ -160,7 +160,7 @@ export default nova;
 ### Checklist
 
 1. Read the agent's **current official docs** for MCP config, rules and hooks. Put the links and the date in comments next to each format you write.
-2. Write only what the docs describe. If the agent cannot do something (no hook that can add context, for example), leave the field out and say so in `afterInstall` or the README.
+2. Write only what the docs describe. If the agent cannot do something (no hook that can add context, for example), leave the field out and say so in `afterInstall` or docs/REFERENCE.md.
 3. Keep the person's files: change only changehop's own entries, and refuse to overwrite anything changehop did not write.
 4. Add tests. Look at `test/codex.test.ts`: it installs, starts the server from the written config, and runs each installed hook through `sh`.
 5. Run `npm test`. The neutral-core test fails if the agent's name appears anywhere outside `src/adapters/`.

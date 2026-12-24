@@ -10,7 +10,7 @@ struct HandoffScreen: View {
             LockedView(store: store)
         } else if store.agentsToHandTo.isEmpty {
             VStack(spacing: 12) {
-                LogoMark(color: palette.arc).frame(width: 110, height: 110)
+                LogoMark().frame(width: 110, height: 110)
                 Text("Handoff needs two agents").font(.system(size: 26, weight: .bold)).tracking(-0.5)
                 Text("This project has one agent. Add another one to hand work over.").foregroundStyle(palette.ink2)
                 if let path = store.projectPath { Button("Add an agent") { Task { await store.startAdding(path) } }.buttonStyle(SoftButton(kind: .main, height: 40)).padding(.top, 4) }

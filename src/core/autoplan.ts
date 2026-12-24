@@ -59,7 +59,7 @@ export function automaticPlan(db: Db, env: Env): AutoPlan {
   if (!agents.some((a) => a.ready.ok)) {
     throw new BridgeError(
       `changehop can start none of this project's agents, so every change would wait for you anyway:\n${agents.map((a) => `  - ${a.name}: ${a.ready.ok ? "" : a.ready.why}`).join("\n")}`,
-      'See README, "Running the other agent for you".',
+      'See docs/REFERENCE.md, "Running the other agent for you".',
     );
   }
   return { agents, tests };

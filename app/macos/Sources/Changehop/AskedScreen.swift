@@ -76,7 +76,7 @@ struct AskedScreen: View {
 
     private func empty(_ r: Wire.Requests) -> some View {
         VStack(spacing: 12) {
-            LogoMark(color: palette.arc).frame(width: 110, height: 110)
+            LogoMark().frame(width: 110, height: 110)
             Text(r.capture ? "No requests yet" : "See what you asked next to what was done").font(.system(size: 26, weight: .bold)).tracking(-0.5).multilineTextAlignment(.center)
             Text(r.capture ? "changehop saves what you ask your agents. The next thing you ask shows up here." : "changehop can save what you type to your agents and compare it with what they say they did and what git shows. It stays on this Mac, and secrets are taken out.")
                 .foregroundStyle(palette.ink2).multilineTextAlignment(.center).frame(width: 430)

@@ -38,7 +38,7 @@ struct FirstRunScreen: View {
         ScrollView {
             VStack(spacing: 22) {
                 VStack(spacing: 10) {
-                    LogoMark(color: palette.arc).frame(width: 84, height: 84)
+                    LogoMark().frame(width: 84, height: 84)
                     Text("Set up changehop").font(.system(size: 28, weight: .bold)).tracking(-0.8).accessibilityAddTraits(.isHeader)
                     Text("It carries changes between your coding agents, and nothing passes without your yes.").foregroundStyle(palette.ink2).multilineTextAlignment(.center)
                 }

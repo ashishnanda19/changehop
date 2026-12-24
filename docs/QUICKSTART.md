@@ -82,4 +82,4 @@ Your own files and settings stay as they were.
 - [Troubleshooting](TROUBLESHOOTING.md)
 - [What changehop stores, and where](PRIVACY.md)
 - [What it protects you from, and what it does not](../SECURITY.md)
-- [Everything else](../README.md)
+- [Everything else](REFERENCE.md)

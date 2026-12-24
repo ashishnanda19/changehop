@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { main } from "../src/cli/main.js";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const pages = ["docs/QUICKSTART.md", "docs/TROUBLESHOOTING.md", "docs/PRIVACY.md", "SECURITY.md", "README.md", "TRYING.md"];
+const pages = ["docs/QUICKSTART.md", "docs/TROUBLESHOOTING.md", "docs/PRIVACY.md", "docs/REFERENCE.md", "SECURITY.md", "README.md", "TRYING.md"];
 const read = (p: string) => readFileSync(join(root, p), "utf8");
 
 /** GitHub's anchor for a heading. */
@@ -21,6 +21,12 @@ describe("the pages for users", () => {
       expect(existsSync(target), `${page} links to ${link}`).toBe(true);
       if (hash) expect(anchors(readFileSync(target, "utf8")), `${page} links to ${link}`).toContain(hash);
     }
+  });
+
+  it("the README is short, and says which agents nobody has tried yet", () => {
+    const readme = read("README.md");
+    expect(readme.split("\n").length).toBeLessThan(130);
+    for (const name of ["Codex", "Grok Build", "Any other MCP agent"]) expect(readme).toMatch(new RegExp(`\\| ${name}.*\\| Not yet \\|`));
   });
 
   it.each(pages)("%s: every changehop command exists", async (page) => {

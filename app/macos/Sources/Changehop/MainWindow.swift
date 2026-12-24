@@ -37,7 +37,7 @@ struct MainWindow: View {
             FirstRunScreen(store: store)
         case .stopped(let trouble):
             VStack(spacing: 16) {
-                LogoMark(color: palette.arc).frame(width: 110, height: 110)
+                LogoMark().frame(width: 110, height: 110)
                 TroubleNote(trouble: trouble).frame(maxWidth: 520)
                 Button("Try again") { Task { await store.open() } }.buttonStyle(SoftButton(kind: .main, height: 40)).keyboardShortcut(.defaultAction)
             }

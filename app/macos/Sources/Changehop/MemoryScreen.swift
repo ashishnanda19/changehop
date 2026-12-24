@@ -90,7 +90,7 @@ struct MemoryScreen: View {
     @ViewBuilder private var empty: some View {
         if store.memoryQuery.isEmpty {
             VStack(spacing: 12) {
-                LogoMark(color: palette.arc).frame(width: 110, height: 110)
+                LogoMark().frame(width: 110, height: 110)
                 Text("No decisions yet").font(.system(size: 26, weight: .bold)).tracking(-0.5)
                 Text("Write down what every agent should know, such as “Money is whole cents”. Agents also save notes here while they work.").foregroundStyle(palette.ink2).multilineTextAlignment(.center).frame(width: 380)
                 Button("Add a decision") { adding = true }.buttonStyle(SoftButton(kind: .main, height: 40)).padding(.top, 4)

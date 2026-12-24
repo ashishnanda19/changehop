@@ -131,7 +131,7 @@ export const codex: AgentAdapter = {
   afterInstall: [
     "Run `codex` in this folder and trust the project when it asks: Codex reads .codex/config.toml and .codex/hooks.json only in trusted projects.",
     "Type `/hooks` and trust changehop's hooks: Codex skips new hooks until you review them.",
-    "Type `/mcp` and check that \"changehop\" is listed. If it is not, see \"Codex\" in changehop's README.",
+    "Type `/mcp` and check that \"changehop\" is listed. If it is not, see \"Codex\" in changehop's docs/REFERENCE.md.",
     "Ask it: \"call the changehop ping tool\".",
   ],
 };

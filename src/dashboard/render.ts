@@ -129,12 +129,12 @@ export function page(
 <meta name="referrer" content="no-referrer">
 ${refresh ? raw(`<meta http-equiv="refresh" content="${refresh}">`) : ""}
 <title>${opts.title} · changehop</title>
-<link rel="stylesheet" href="/assets/style.css">
+<link rel="icon" type="image/svg+xml" href="/assets/logo.svg"><link rel="stylesheet" href="/assets/style.css">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header class="bar">
-  <a class="brand" href="/">changehop</a>
+  <a class="brand" href="/"><img src="/assets/logo.svg" width="28" height="28" alt="">changehop</a>
   <nav aria-label="Sections">${nav}</nav>
   <span class="where">${ctx.where}</span>
 </header>
@@ -736,7 +736,7 @@ ${done.length ? html`<h2 class="label">Met</h2><ul class="reqlist">${done.map(it
 }
 
 export function errorPage(status: number, title: string, next: string): string {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)} · changehop</title><link rel="stylesheet" href="/assets/style.css"></head><body><header class="bar"><span class="brand">changehop</span></header><div class="layout single"><main id="main"><h1>${esc(title)}</h1><div class="empty"><p>${esc(next)}</p></div><p class="meta">HTTP ${status}</p></main></div></body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)} · changehop</title><link rel="icon" type="image/svg+xml" href="/assets/logo.svg"><link rel="stylesheet" href="/assets/style.css"></head><body><header class="bar"><span class="brand"><img src="/assets/logo.svg" width="28" height="28" alt="">changehop</span></header><div class="layout single"><main id="main"><h1>${esc(title)}</h1><div class="empty"><p>${esc(next)}</p></div><p class="meta">HTTP ${status}</p></main></div></body></html>`;
 }
 
 export function checkBody(report: ContractReport | null, error: string | null, unpublished: WorktreeUnpublished[] = []): Html {
@@ -774,7 +774,7 @@ export function livePage(news: string | null, checkedAt: string, back: string): 
 <meta charset="utf-8">
 <meta http-equiv="refresh" content="${String(REFRESH_SECONDS)}">
 <title>Live updates · changehop</title>
-<link rel="stylesheet" href="/assets/style.css">
+<link rel="icon" type="image/svg+xml" href="/assets/logo.svg"><link rel="stylesheet" href="/assets/style.css">
 </head>
 <body class="live-body">${body}</body>
 </html>

@@ -120,6 +120,8 @@ describe("changehop dashboard: who can use it", () => {
       expect(text(r.body)).toMatch(/only opens from the link printed in your terminal.*run `changehop dashboard` again/);
     }
     expect((await send("GET", "/assets/style.css")).status).toBe(200);
+    const logo = await send("GET", "/assets/logo.svg");
+    expect([logo.status, logo.headers["content-type"]]).toEqual([200, "image/svg+xml"]);
   });
 
   it("exchanges the one-time key for an HttpOnly, SameSite=Strict cookie, and the key then stops working", async () => {

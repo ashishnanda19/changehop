@@ -64,7 +64,7 @@ const LIVE_HEADERS: Record<string, string> = {
   "X-Frame-Options": "SAMEORIGIN",
 };
 
-const ASSET_TYPES: Record<string, string> = { ".css": "text/css; charset=utf-8", ".woff2": "font/woff2" };
+const ASSET_TYPES: Record<string, string> = { ".css": "text/css; charset=utf-8", ".woff2": "font/woff2", ".svg": "image/svg+xml" };
 
 export interface DashboardOptions {
   db: Db;
@@ -464,9 +464,9 @@ export function startDashboard(opts: DashboardOptions): Promise<Dashboard> {
     const url = new URL(req.url ?? "/", `http://${host}`);
 
     if (req.method === "GET" && url.pathname.startsWith("/assets/")) {
-      const name = url.pathname === "/assets/style.css" ? "style.css" : url.pathname.match(/^\/assets\/fonts\/([a-z0-9-]+\.woff2)$/)?.[1];
+      const name = url.pathname === "/assets/style.css" || url.pathname === "/assets/logo.svg" ? url.pathname.slice("/assets/".length) : url.pathname.match(/^\/assets\/fonts\/([a-z0-9-]+\.woff2)$/)?.[1];
       if (!name) throw new HttpError(404, "There is no such file.", "Reload the page.");
-      const file = name === "style.css" ? join(ASSETS, name) : join(ASSETS, "fonts", name);
+      const file = name.endsWith(".woff2") ? join(ASSETS, "fonts", name) : join(ASSETS, name);
       let body: Buffer;
       try {
         body = readFileSync(file);

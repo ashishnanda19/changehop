@@ -10,7 +10,7 @@
  * so the first pairing trusts whoever pairs first. That is why pairing is
  * announced and listed by `changehop doctor`, why another key is refused
  * until the person unpairs in a terminal, and why a passphrase, if set, is
- * needed too. See README for what this does not protect against.
+ * needed too. See docs/REFERENCE.md for what this does not protect against.
  */
 import { createHash, createPublicKey, verify, type KeyObject } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";

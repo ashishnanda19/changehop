@@ -51,7 +51,7 @@ struct ChangesView: View {
             }
         } else {
             VStack(spacing: 12) {
-                LogoMark(color: palette.arc).frame(width: 110, height: 110)
+                LogoMark().frame(width: 110, height: 110)
                 Text(store.list == .waiting ? "Nothing is waiting" : "No change has been decided yet").font(.system(size: 26, weight: .bold)).tracking(-0.7)
                 Text("When an agent publishes a change, it stops here first.").foregroundStyle(palette.ink2)
             }
@@ -382,7 +382,7 @@ struct EndpointCard: View {
     }
 }
 
-/// The logo's hop, from the first field that goes to the first that comes. Draws itself once.
+/// A hop, from the first field that goes to the first that comes. Draws itself once.
 struct HopArrow: View {
     @Environment(\.palette) private var palette
     @Environment(\.accessibilityReduceMotion) private var still

@@ -23,7 +23,7 @@ struct OutcomeView: View {
                 .frame(maxWidth: 620)
                 .padding(.top, 14)
                 if outcome.landings.isEmpty {
-                    LogoMark(color: palette.arc).frame(width: 120, height: 120).padding(.vertical, 44)
+                    LogoMark().frame(width: 120, height: 120).padding(.vertical, 44)
                 } else {
                     way.frame(height: max(300, CGFloat(outcome.landings.count) * 130 + 80))
                 }

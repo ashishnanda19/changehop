@@ -1,6 +1,6 @@
 # Trying changehop for a week
 
-Thanks for trying changehop. This page explains what to do, and what to send back after a week. The [README](README.md) has the details behind each step.
+Thanks for trying changehop. This page explains what to do, and what to send back after a week. The [reference](docs/REFERENCE.md) has the details behind each step.
 
 ## What changehop is for
 
@@ -19,8 +19,8 @@ Everything stays on your machine. There are no accounts, no telemetry and no net
 
 ## Setup (about 15 minutes)
 
-1. **Install:** `npm install -g changehop` (one command; see the README's "Install").
-2. **Optional warm-up:** run `npm run demo -- ~/changehop-demo` and do the README's "Ping" steps there. This shows each agent connecting before you touch your own repo.
+1. **Install:** `npm install -g changehop` (one command; see the [README](README.md)).
+2. **Optional warm-up:** run `npm run demo -- ~/changehop-demo` and do the reference's ["Ping" steps](docs/REFERENCE.md#3-ping-from-claude-code) there. This shows each agent connecting before you touch your own repo.
 3. **Your project:** in your project, run `changehop init` and answer its few questions (or follow the [quickstart](docs/QUICKSTART.md)). It adds a `.changehop/` folder (gitignored), a `changehop` entry in each agent's MCP config, and a short rules section for each agent. It leaves your own text and other MCP servers alone.
 4. **Connect:** restart or reload each agent and ask it to "call the changehop ping tool". Each should answer "pong" and name itself. If one doesn't, the reply says what to fix.
 
@@ -29,7 +29,7 @@ Everything stays on your machine. There are no accounts, no telemetry and no net
 - **Work as usual.** After an agent changes an API, it should publish a change and tell you. You don't need to change how you prompt.
 - **Review in your own terminal:** use `changehop pending`, or `changehop dashboard` for a local page.
   - Approve with `changehop approve <id>`, or reject with `changehop reject <id> "why"`.
-  - Agents are told never to approve, and changehop refuses to approve or open the dashboard from an agent's shell. This is not a hard security boundary; the README's security note says why.
+  - Agents are told never to approve, and changehop refuses to approve or open the dashboard from an agent's shell. This is not a hard security boundary; the reference's [security note](docs/REFERENCE.md#security-note-approval-is-not-a-security-boundary) says why.
 - **Optional:** `changehop check` compares the frontend's API calls with the backend.
 - **If you work with one agent at a time:** run `changehop solo on`. When an agent stops halfway (usage limit, crash, closed), open the next one and type only `continue`. Note whether it carried on without you explaining. `changehop memory` shows what it was given.
 - **Note anything odd as it happens:**

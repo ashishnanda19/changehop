@@ -11,7 +11,7 @@
  * (~/.config/changehop/approval-keys.json). Either one keeps the passphrase on,
  * so deleting the database row does not turn it off, and an agent whose
  * sandbox lets it write only inside the project cannot remove the copy.
- * See README for what this does not protect against.
+ * See docs/REFERENCE.md for what this does not protect against.
  */
 import { createPrivateKey, createPublicKey, randomBytes, scryptSync, sign, verify, type KeyObject } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";

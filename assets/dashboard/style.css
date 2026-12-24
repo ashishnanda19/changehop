@@ -91,7 +91,7 @@ a:hover { text-decoration-thickness: 2px; }
   background: var(--bar); color: var(--bar-ink);
 }
 .bar :focus-visible { outline-color: var(--bar-ink); }
-.brand { color: var(--bar-ink); font-weight: 800; letter-spacing: 0.02em; text-decoration: none; }
+.brand { display: inline-flex; align-items: center; gap: 0.5rem; color: var(--bar-ink); font-weight: 800; letter-spacing: 0.02em; text-decoration: none; }
 .bar nav { display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; }
 .bar nav a { color: var(--bar-ink-2); text-decoration: none; padding: 0.25rem 0; border-bottom: 2px solid transparent; }
 .bar nav a:hover { color: var(--bar-ink); border-bottom-color: var(--bar-ink-2); }

@@ -565,7 +565,7 @@ export async function passphrase(io: CommandIo, args: string[]): Promise<void> {
     io.out(
       `${s.green("Approval passphrase set.")} From now on a change reaches other agents only if you approve it with this passphrase` +
         `${result.signed ? `; ${result.signed === 1 ? "1 change" : `${result.signed} changes`} already approved ${result.signed === 1 ? "was" : "were"} signed with it` : ""}.\n` +
-        "changehop stores no copy of it. If you forget it, `changehop passphrase off` cannot help: see README, \"Approval passphrase\".\n",
+        "changehop stores no copy of it. If you forget it, `changehop passphrase off` cannot help: see docs/REFERENCE.md, \"Approval passphrase\".\n",
     );
   } finally {
     db.close();

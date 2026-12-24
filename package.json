@@ -1,6 +1,6 @@
 {
   "name": "changehop",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Short, human-approved updates between the coding agents working on one repo (Claude Code, Grok Build, Antigravity, Codex), over MCP.",
   "license": "MIT",
   "repository": {

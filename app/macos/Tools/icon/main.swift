@@ -1,4 +1,4 @@
-// Draws AppIcon.icns: the white mark on changehop's blue. Run Tools/icon.sh after changing the logo.
+// Draws AppIcon.icns: Hop's face on changehop's blue. Run Tools/icon.sh after changing the logo (brand/make.mjs).
 import AppKit
 
 let folder = URL(fileURLWithPath: CommandLine.arguments[1])
@@ -15,16 +15,12 @@ for size in [16, 32, 128, 256, 512] {
         c.addPath(CGPath(roundedRect: box, cornerWidth: 185, cornerHeight: 185, transform: nil))
         c.setFillColor(CGColor(srgbRed: 0x2F / 255, green: 0x46 / 255, blue: 0xD8 / 255, alpha: 1))
         c.fillPath()
-        c.translateBy(x: box.minX + 41, y: box.minY + 41)
-        c.scaleBy(x: 7.42, y: 7.42)
-        c.setStrokeColor(.white)
-        c.setFillColor(.white)
-        c.setLineWidth(9)
-        c.setLineCap(.round)
-        c.addPath(Logo.arc.cgPath)
-        c.strokePath()
-        c.addPath(Logo.solid.cgPath)
-        c.fillPath()
+        c.translateBy(x: box.minX, y: box.minY)
+        c.scaleBy(x: 8.24, y: 8.24)
+        c.translateBy(x: Logo.onTile.x, y: Logo.onTile.y)
+        c.scaleBy(x: Logo.onTile.scale, y: Logo.onTile.scale)
+        // Under 32 pixels the mouth and the cheeks are only dirt.
+        Logo.draw(px <= 32 ? Logo.small : Logo.face, in: c)
         context.flushGraphics()
         try rep.representation(using: .png, properties: [:])!.write(to: folder.appending(path: "icon_\(size)x\(size)\(scale == 2 ? "@2x" : "").png"))
     }
