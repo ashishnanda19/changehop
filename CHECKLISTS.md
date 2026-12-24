@@ -16,8 +16,6 @@ You need:
    ```
 
    **Expect:** `changehop help | head -1` prints `changehop 0.2.0: ...`.
-
-   This works once 0.2.0 is on npm.
 2. **Make the demo project:**
 
    ```sh

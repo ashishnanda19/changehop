@@ -318,13 +318,18 @@ Antigravity is the third agent. Its adapter writes `.agents/mcp_config.json` and
 - the quickstart with a new person, and any of this in the real agent apps;
 - hook speed on a slower computer. Up to 490 ms leaves little room under 500.
 
-**Before anyone else can use it:** npm still has 0.1.1, without Phases 8 to 12. The quickstart is true only after you publish a new version.
+**Published as 0.2.0** on 2026-12-24 at 07:47 UTC, and pushed to GitHub (both your choice). It is the first npm version with Phases 8 to 12.
+- The file on npm is the one that was tested (shasum d29b552…, 195 files), and matches the repository at c9f3296.
+- Installed from npm into an empty HOME, all agents' configs answered `pong`, on macOS and on Linux with Node 22.13. On Linux, `uninstall` left nothing.
+- npm reviewed the version for about five minutes ("Validating") before it could be installed.
+- GitHub's push protection flagged a made-up Stripe key in a Phase 9 test. You allowed it, and the test now builds the key from two pieces.
+- GitHub's private vulnerability reporting is off, so SECURITY.md's first way to report a problem does not work until you turn it on.
 
 ### How to try Phase 12
-1. **Install this copy the way a user would:**
+1. **Install it the way a user would:**
 
    ```sh
-   cd ~/Desktop/Bridge && npm pack && npm install -g ./changehop-0.2.0.tgz
+   npm install -g changehop
    ```
 
    If you made an alias for an earlier phase, run `unalias changehop` first.
@@ -341,7 +346,7 @@ Antigravity is the third agent. Its adapter writes `.agents/mcp_config.json` and
 6. **Clean removal on macOS,** in your own terminal. It uses only a temporary folder, not your real setup:
 
    ```sh
-   cd ~/Desktop/Bridge && scripts/clean-machine.sh "$PWD/changehop-0.2.0.tgz" "$PWD/scripts/ping-configs.mjs" "$(mktemp -d)/w"
+   cd ~/Desktop/Bridge && scripts/clean-machine.sh changehop@latest "$PWD/scripts/ping-configs.mjs" "$(mktemp -d)/w"
    ```
 
    **Expect:** four times "pong", and under "left over" only empty brackets.
