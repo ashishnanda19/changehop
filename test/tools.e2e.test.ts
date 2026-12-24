@@ -231,9 +231,7 @@ describe("the four tools over stdio", () => {
     expect(acks.filter((r) => r.isError)).toEqual([]);
     expect((await cursor("get_updates")).text).toContain("No new updates");
     expect((await claude("get_updates")).text).toContain(`${N} updates to handle`);
-    // 50 publishes over stdio take about 25 s on their own, before and after Phase 1;
-    // with the whole suite running in parallel that can pass the 30 s default.
-  }, 60_000);
+  });
 });
 
 describe("save_progress over stdio (Phase 9)", () => {

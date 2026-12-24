@@ -104,7 +104,7 @@ struct ChangeView: View {
                     head
                     if let problem = change.approvalProblem { TroubleNote(trouble: Trouble(problem: problem, next: "If you did not approve it, something wrote to changehop's database directly. If you want it, read it and approve it now.")) }
                     ForEach(Array(change.contradictions.enumerated()), id: \.offset) { _, c in contradiction(c) }
-                    ForEach(Array(change.endpoints.enumerated()), id: \.offset) { i, e in EndpointCard(endpoint: e).rises(i + 1) }
+                    ForEach(Array(change.endpoints.enumerated()), id: \.offset) { i, e in EndpointCard(endpoint: e, waits: change.waits).rises(i + 1) }
                     if !change.items.isEmpty { bullets("Beyond the API", change.items.map { ($0.text, $0.breaking) }) }
                     if change.waits { risks }
                     if !change.decisions.isEmpty { bullets("Decisions it records", change.decisions.map { d in (d.why.map { "\(d.decision). Why: \($0)" } ?? d.decision, false) }) }
@@ -317,13 +317,14 @@ struct ChangeView: View {
 struct EndpointCard: View {
     @Environment(\.palette) private var palette
     let endpoint: Wire.Endpoint
+    let waits: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline) {
                 Text("\(endpoint.method) \(endpoint.path)").font(.system(size: 13, weight: .bold, design: .monospaced)).textSelection(.enabled)
                 Spacer()
-                Text(endpoint.comparedWith.map { "Compared with \($0)" } ?? "New to the other agents").font(.system(size: 12, weight: .semibold)).foregroundStyle(palette.ink3)
+                if let standing = endpoint.standing(waits: waits) { Text(standing).font(.system(size: 12, weight: .semibold)).foregroundStyle(palette.ink3) }
             }
             if endpoint.request.fields?.isEmpty != true { shape("You send", endpoint.request) }
             shape("You get back", endpoint.response)

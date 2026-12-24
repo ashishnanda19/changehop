@@ -1,0 +1,15 @@
+name: An idea
+description: Something changehop should do.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What were you trying to do, and what got in the way?
+      description: The problem helps more than the solution. Everything here is public.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?

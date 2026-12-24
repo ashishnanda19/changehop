@@ -1,5 +1,5 @@
 import { isDataPath } from "./location.js";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
@@ -7,11 +7,11 @@ import { BridgeError } from "./errors.js";
 import { isSecretFile } from "./secrets.js";
 
 /**
- * What one short piece of work (a hook) already learned from git. Asking git
- * for the same thing three times was half of what a stop hook cost. Only a
- * hook sets it: it lives for well under a second, and nothing it does
- * changes the files. Long-lived programs (the MCP server, the dashboard)
- * always ask again.
+ * What one short piece of work (a hook, one publish) already learned from
+ * git. Asking git for the same thing three times was half of what a stop hook
+ * cost. It lives for well under a second, and nothing that work does changes
+ * the files. Long-lived programs (the MCP server, the dashboard) ask again
+ * for the next piece.
  */
 let known: Map<string, unknown> | null = null;
 
@@ -20,6 +20,17 @@ export async function askingGitOnce<T>(fn: () => Promise<T>): Promise<T> {
   known = new Map();
   try {
     return await fn();
+  } finally {
+    known = before;
+  }
+}
+
+/** The same for work that does not wait for anything: one publish in a running MCP server. */
+export function askingGitOnceSync<T>(fn: () => T): T {
+  const before = known;
+  known = new Map();
+  try {
+    return fn();
   } finally {
     known = before;
   }
@@ -48,6 +59,27 @@ export function tryGit(cwd: string, args: string[]): string | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * The ids behind many names (`<commit>^{tree}`), from one git process. Null
+ * for what git does not have, and for everything when git cannot answer.
+ */
+export function objectIds(cwd: string, names: string[]): Map<string, string | null> {
+  const ids = new Map<string, string | null>(names.map((n) => [n, null]));
+  const asked = [...ids.keys()];
+  if (!asked.length) return ids;
+  const r = spawnSync("git", ["cat-file", "--batch-check=%(objectname)"], { cwd, input: `${asked.join("\n")}\n`, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
+  const lines = r.status === 0 ? r.stdout.split("\n") : [];
+  asked.forEach((name, i) => {
+    if (/^[0-9a-f]{40,64}$/.test(lines[i] ?? "")) ids.set(name, lines[i]!);
+  });
+  return ids;
+}
+
+/** A file as it was in a commit, or null when it was not there. */
+export function fileAt(worktree: string, commit: string, file: string): string | null {
+  return once(`show:${worktree}:${commit}:${file}`, () => tryGit(worktree, ["show", `${commit}:${file}`]));
 }
 
 /** Every file git knows about or would add, ignored files left out. Throws when git fails. */

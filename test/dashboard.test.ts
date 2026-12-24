@@ -55,7 +55,7 @@ async function setup() {
 
   const send = (method: string, path: string, opts: { headers?: Record<string, string>; body?: string } = {}): Promise<Reply> =>
     new Promise((resolve, reject) => {
-      const req = httpRequest({ host: "127.0.0.1", port: d.port, method, path: path.startsWith("/assets/") || path.startsWith(d.base) ? path : d.base + path, headers: { host, ...opts.headers } }, (res) => {
+      const req = httpRequest({ agent: false, host: "127.0.0.1", port: d.port, method, path: path.startsWith("/assets/") || path.startsWith(d.base) ? path : d.base + path, headers: { host, ...opts.headers } }, (res) => {
         let body = "";
         res.setEncoding("utf8");
         res.on("data", (c) => (body += c));
@@ -503,7 +503,7 @@ describe("changehop dashboard: the command", () => {
     expect(r.out()).toMatch(/works once, in one browser/);
     expect(r.out()).toMatch(/Do not paste the link into an agent/);
     const status = await new Promise<number>((resolve, reject) => {
-      httpRequest({ host: "127.0.0.1", port: url.port, path: url.pathname + url.search, headers: { host: url.host } }, (res) => {
+      httpRequest({ agent: false, host: "127.0.0.1", port: url.port, path: url.pathname + url.search, headers: { host: url.host } }, (res) => {
         res.resume();
         resolve(res.statusCode ?? 0);
       })

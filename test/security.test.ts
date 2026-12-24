@@ -151,7 +151,7 @@ describe("what others can read or reach", () => {
     const d = await startDashboard({ db, root: repo, worktree: repo });
     const get = (path: string, cookie = "") =>
       new Promise<{ status: number; headers: Record<string, unknown>; body: string }>((resolve, reject) => {
-        const req = request({ host: "127.0.0.1", port: d.port, path, headers: { host: `127.0.0.1:${d.port}`, cookie } }, (res) => {
+        const req = request({ agent: false, host: "127.0.0.1", port: d.port, path, headers: { host: `127.0.0.1:${d.port}`, cookie } }, (res) => {
           let body = "";
           res.on("data", (c) => (body += c));
           res.on("end", () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body }));

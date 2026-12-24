@@ -38,6 +38,22 @@ import Testing
         store.close()
     }
 
+    /// Once it was sent, the core compares nothing: "new to the other agents" would not be true.
+    @Test func aSentChangeIsNotCalledNew() async throws {
+        let desk = try Desk()
+        _ = try desk.project("shop")
+        let store = await ready(desk)
+        let waiting = try #require(store.change)
+        #expect(waiting.waits && waiting.endpoints.allSatisfy { $0.standing(waits: waiting.waits) != nil })
+        await store.askApprove()
+        await store.confirm()
+        await store.show(change: waiting.id)
+        let sent = try #require(store.change)
+        #expect(sent.id == waiting.id && !sent.waits && !sent.endpoints.isEmpty)
+        #expect(sent.endpoints.map { $0.standing(waits: sent.waits) }.allSatisfy { $0 == nil })
+        store.close()
+    }
+
     @Test func onlyTheTickedAgentsGetIt() async throws {
         let desk = try Desk()
         let shop = try desk.project("shop")

@@ -9,7 +9,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Db } from "./db.js";
-import { currentBranch, tryGit, git } from "./git.js";
+import { currentBranch, currentCommit, fileAt, git, objectIds, once, tryGit } from "./git.js";
 import { CODE_FILE, extractRoutes, looksLikeServerCode, sameRoute, type RouteDef } from "./routes.js";
 
 export type WarningKind = "file-unchanged" | "unpublished-route" | "no-diff" | "lane-listed" | "lane-git" | "not-checked" | "unlisted";
@@ -37,6 +37,10 @@ interface Base {
 }
 
 export function isAncestor(worktree: string, maybeAncestor: string, commit: string): boolean {
+  return once(`ancestor:${worktree}:${maybeAncestor}:${commit}`, () => askAncestor(worktree, maybeAncestor, commit));
+}
+
+function askAncestor(worktree: string, maybeAncestor: string, commit: string): boolean {
   try {
     execFileSync("git", ["merge-base", "--is-ancestor", maybeAncestor, commit], { cwd: worktree, stdio: "ignore" });
     return true;
@@ -54,13 +58,13 @@ function short(commit: string): string {
  * `git stash create` when there are uncommitted edits, else HEAD.
  */
 export function snapshot(worktree: string): string | null {
-  const head = tryGit(worktree, ["rev-parse", "--verify", "--quiet", "HEAD"]);
+  const head = currentCommit(worktree);
   if (!head) return null;
-  return tryGit(worktree, ["stash", "create"]) || head;
+  return once(`snapshot:${worktree}`, () => tryGit(worktree, ["stash", "create"])) || head;
 }
 
 function exists(worktree: string, commit: string): boolean {
-  return tryGit(worktree, ["cat-file", "-e", `${commit}^{commit}`]) !== null;
+  return once(`exists:${worktree}:${commit}`, () => tryGit(worktree, ["cat-file", "-e", `${commit}^{commit}`]) !== null);
 }
 
 /**
@@ -68,14 +72,7 @@ function exists(worktree: string, commit: string): boolean {
  * previous publish on this branch, so the diff is exactly "everything since
  * you last published", committed or not. Without one: the last commit when
  * the listed files have uncommitted edits, otherwise the commit before HEAD.
- */
-function treeOf(worktree: string, commit: string | null): string | null {
-  return commit ? tryGit(worktree, ["rev-parse", "--verify", "--quiet", `${commit}^{tree}`]) || null : null;
-}
-
-/**
- * What to diff against. Normally the agent's previous publish on this
- * branch. But an agent often makes one set of edits and then publishes it
+ * But an agent often makes one set of edits and then publishes it
  * as several logical changes, one after another: an earlier publish made
  * from exactly the same files, for other endpoints, is a sibling, not a
  * starting point. Those are skipped (their endpoints count as published),
@@ -88,7 +85,7 @@ export function pickBase(
   files: string[],
   endpoints: ReadonlyArray<{ method: string; path: string }> = [],
 ): Base {
-  const head = tryGit(worktree, ["rev-parse", "--verify", "--quiet", "HEAD"]);
+  const head = currentCommit(worktree);
   if (!head) return { commit: EMPTY_TREE, label: "the start of the repository", alreadyPublished: [] };
 
   const branch = currentBranch(worktree);
@@ -100,16 +97,20 @@ export function pickBase(
     .all(agentId, branch) as Array<{ seq: number; git_commit: string; git_snapshot: string | null }>;
   const endpointsOf = (seq: number) =>
     db.prepare("SELECT method, path FROM change_endpoints WHERE change_seq = ?").all(seq) as unknown as ClaimedEndpoint[];
-  const nowTree = treeOf(worktree, snapshot(worktree));
+  // One git process for all of them, however many changes came before this one.
+  const now = snapshot(worktree);
+  const snapshots = earlier.flatMap((e) => e.git_snapshot ?? []);
+  const ids = objectIds(worktree, [...snapshots.map((s) => `${s}^{commit}`), ...[now, ...snapshots].map((s) => `${s}^{tree}`)]);
+  const nowTree = ids.get(`${now}^{tree}`);
   const siblings: ClaimedEndpoint[] = [];
   for (const prev of earlier) {
     if (prev.git_commit !== head && !isAncestor(worktree, prev.git_commit, head)) continue;
     // Snapshots are unreferenced commits; git may garbage-collect old ones.
-    const precise = prev.git_snapshot && exists(worktree, prev.git_snapshot) ? prev.git_snapshot : null;
+    const precise = prev.git_snapshot && ids.get(`${prev.git_snapshot}^{commit}`) ? prev.git_snapshot : null;
     const commit = precise ?? prev.git_commit;
     const theirs = endpointsOf(prev.seq);
     const overlaps = theirs.some((t) => endpoints.some((e) => e.method === t.method && e.path === t.path));
-    if (precise && nowTree && treeOf(worktree, precise) === nowTree && !overlaps) {
+    if (precise && nowTree && ids.get(`${precise}^{tree}`) === nowTree && !overlaps) {
       siblings.push(...theirs);
       continue;
     }
@@ -164,7 +165,7 @@ function key(r: { method: string; path: string }): string {
 function changedRoutes(worktree: string, base: string, file: string, untracked: boolean): RouteDef[] | null {
   const path = join(worktree, file);
   const nowText = existsSync(path) ? readFileSync(path, "utf8") : null;
-  const oldText = base === EMPTY_TREE ? null : tryGit(worktree, ["show", `${base}:${file}`]);
+  const oldText = base === EMPTY_TREE ? null : fileAt(worktree, base, file);
   if (!looksLikeServerCode(`${nowText ?? ""}\n${oldText ?? ""}`)) return null;
 
   const oldRoutes = oldText ? extractRoutes(oldText, file) : [];

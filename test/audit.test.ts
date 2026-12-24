@@ -119,7 +119,7 @@ describe("audit: changehop says when it did not check", () => {
     try {
       const get = (path: string, cookie = "") =>
         new Promise<{ body: string; cookie: string }>((resolve, reject) => {
-          const req = request({ host: "127.0.0.1", port: d.port, path: path.startsWith(d.base) ? path : d.base + path, headers: { host: `127.0.0.1:${d.port}`, cookie } }, (res) => {
+          const req = request({ agent: false, host: "127.0.0.1", port: d.port, path: path.startsWith(d.base) ? path : d.base + path, headers: { host: `127.0.0.1:${d.port}`, cookie } }, (res) => {
             let body = "";
             res.on("data", (c) => (body += c));
             res.on("end", () => resolve({ body, cookie: String(res.headers["set-cookie"] ?? "").split(";")[0]! }));

@@ -61,7 +61,7 @@ describe("several agents writing at once", () => {
     expect(n("SELECT count(*) AS n FROM memories WHERE text LIKE 'step %'")).toBe(24);
     sound(db);
     db.close();
-  }, 60_000);
+  });
 
   it("two processes that upgrade the same database at the same time both work", async () => {
     const path = join(tempDir(), "changehop.db");
@@ -69,7 +69,7 @@ describe("several agents writing at once", () => {
     const open = `import { openDatabase } from "${DIST}core/db.js"; const db = openDatabase(${JSON.stringify(path)}); console.log(JSON.stringify(db.prepare("PRAGMA user_version").get())); db.close();`;
     const all = await Promise.all([child(open), child(open), child(open)]);
     for (const r of all) expect(r).toEqual({ code: 0, out: `{"user_version":${SCHEMA_VERSION}}\n` });
-  }, 30_000);
+  });
 });
 
 describe("a crash", () => {
@@ -85,7 +85,7 @@ describe("a crash", () => {
     expect(db.prepare("SELECT count(*) AS n FROM changes c WHERE NOT EXISTS (SELECT 1 FROM change_endpoints e WHERE e.change_seq = c.seq)").get()).toEqual({ n: 0 });
     db.close();
     expect(await child(publishing(repo, "cursor", "1"))).toMatchObject({ code: 0 });
-  }, 60_000);
+  });
 
   it("while writing an agent's config leaves the old file or the new one, never half", async () => {
     const file = join(tempDir(), ".mcp.json");
@@ -94,7 +94,7 @@ describe("a crash", () => {
       await child(`import { writeText } from "${DIST}adapters/write.js"; for (let i = 0; ; i++) { writeText(${JSON.stringify(file)}, JSON.stringify({ v: "x".repeat(3_000_000) + i })); console.log("w" + i + "."); }`, `w${i}.`);
       expect(() => JSON.parse(readFileSync(file, "utf8"))).not.toThrow();
     }
-  }, 30_000);
+  });
 
   it("keeps a config file's permissions and leaves no temporary file", () => {
     const dir = tempDir();

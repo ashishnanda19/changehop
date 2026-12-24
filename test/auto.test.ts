@@ -11,7 +11,7 @@ import { removeCommand } from "../src/core/projectcmds.js";
 import { worktreesHome } from "../src/core/runs.js";
 import { formatPublished } from "../src/mcp/format.js";
 import { listUpdates } from "../src/core/updates.js";
-import { git, writeFile } from "./helpers.js";
+import { git, until, writeFile } from "./helpers.js";
 import { BIN, changehop, RENAME, setup } from "./run-helpers.js";
 
 let savedNotify: string | undefined;
@@ -180,11 +180,9 @@ describe("automatic mode", () => {
     const { repo, db, env } = await automatic();
     writeFile(join(repo, "backend/app.js"), readFileSync(join(repo, "backend/app.js"), "utf8").replace("name:", "fullName:"));
     publishChange({ db, agentId: "cursor", worktree: repo, root: repo, decide: (c) => decideAutomatically(db, c, { root: repo, worktree: repo, env: { ...process.env, ...env }, startAutoRun: (seq) => spawnAutoRun(repo, seq, { ...process.env, ...env }, { command: process.execPath, args: [BIN] }) }) }, RENAME);
-    let status = "";
-    for (let i = 0; i < 100 && status !== "done" && status !== "failed"; i++) {
-      await new Promise((r) => setTimeout(r, 200));
-      status = (db.prepare("SELECT status FROM agent_runs").get() as { status: string } | undefined)?.status ?? "";
-    }
+    const now = () => (db.prepare("SELECT status FROM agent_runs").get() as { status: string } | undefined)?.status ?? "";
+    await until(() => !["", "running"].includes(now()), "the run to end");
+    const status = now();
     expect(status, existsSync(join(repo, ".changehop", "auto-run.log")) ? readFileSync(join(repo, ".changehop", "auto-run.log"), "utf8") : "no log").toBe("done");
     expect(readFileSync(join(repo, ".changehop", "auto-run.log"), "utf8")).toContain("Starting Claude Code on c1");
   });
@@ -193,13 +191,10 @@ describe("automatic mode", () => {
     const { repo, db, env, publish } = await automatic();
     writeFile(join(repo, "backend/app.js"), readFileSync(join(repo, "backend/app.js"), "utf8").replace("name:", "fullName:"));
     publish(RENAME);
-    const going = changehop(repo, ["auto-run", "c1"], { ...env, FAKE_SLEEP: "30" });
-    let pid: number | null = null;
-    for (let i = 0; i < 100 && !pid; i++) {
-      await new Promise((r) => setTimeout(r, 100));
-      pid = (db.prepare("SELECT pid FROM agent_runs").get() as { pid: number | null } | undefined)?.pid ?? null;
-    }
-    expect(pid).not.toBeNull();
+    const going = changehop(repo, ["auto-run", "c1"], { ...env, FAKE_SLEEP: "150" });
+    const pidNow = () => (db.prepare("SELECT pid FROM agent_runs").get() as { pid: number | null } | undefined)?.pid ?? null;
+    await until(() => pidNow() !== null, "the agent to start");
+    const pid = pidNow();
     const stopped = await changehop(repo, ["stop"], { ...env, CHANGEHOP_AGENT: "cursor" });
     expect(stopped.out).toContain("Stopped automatic mode: the project is in manual mode now.");
     expect(stopped.out).toContain("Stopped r1 (changehop/claude-code-c1)");

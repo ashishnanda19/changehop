@@ -15,7 +15,7 @@ import { lastNotification, notifyWaiting, sendNotification } from "../src/core/n
 import { setCommand } from "../src/core/projectcmds.js";
 import { listUpdates } from "../src/core/updates.js";
 import { App, project, ready, type Made } from "./app-helpers.js";
-import { git, makeRepo, tempDir, writeFile } from "./helpers.js";
+import { git, makeRepo, tempDir, until, writeFile } from "./helpers.js";
 import { BIN } from "./run-helpers.js";
 
 const status = (m: Made, seq = 1) => loadChange(m.db, seq)!.status;
@@ -24,14 +24,6 @@ async function cli(m: Made, args: string[], extra: Record<string, unknown> = {})
   let out = "";
   const code = await main(args, { cwd: m.repo, env: m.env, interactive: true, color: false, out: (t) => (out += t), err: (t) => (out += t), ...extra });
   return { code, out };
-}
-
-async function until(ok: () => boolean, what: string) {
-  const end = Date.now() + 20_000;
-  while (!ok()) {
-    if (Date.now() > end) throw new Error(`Waited too long for ${what}`);
-    await new Promise((r) => setTimeout(r, 50));
-  }
 }
 
 describe("reading", () => {

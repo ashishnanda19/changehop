@@ -209,7 +209,7 @@ describe("the step 4 cases", () => {
     expect(text.match(/BREAKING/g)!.length).toBeGreaterThanOrEqual(6); // 3 items x (header + endpoint)
     // 40 changes become 5 short updates.
     expect(text.split("\n").length).toBeLessThan(60);
-  }, 90_000); // About 14 s alone; it shares the machine with the run tests in the full suite.
+  });
 });
 
 describe("merging", () => {

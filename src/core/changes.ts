@@ -6,7 +6,7 @@ import { checkGit, snapshot, type Warning } from "./diffcheck.js";
 import { laneWarnings, loadLanes } from "./lanes.js";
 import { sameShape } from "./shapes.js";
 import { BridgeError } from "./errors.js";
-import { currentBranch, currentCommit } from "./git.js";
+import { askingGitOnceSync, currentBranch, currentCommit } from "./git.js";
 import { findSecret, readEnvFiles, type TextField } from "./secrets.js";
 import { routeKey } from "./routes.js";
 import { takeSnapshot } from "./unpublished.js";
@@ -704,7 +704,7 @@ function checkLanes(ctx: PublishContext, branch: string, listed: string[], git: 
 }
 
 export function publishChange(ctx: PublishContext, raw: unknown): PublishResult {
-  const published = publishOnly(ctx, raw);
+  const published = askingGitOnceSync(() => publishOnly(ctx, raw));
   if (published.dropped || published.change.status !== "pending") return published;
   const against = [...new Set(contradictions(ctx.db, published.change).map((x) => x.what))];
   const result = against.length ? { ...published, contradicts: against } : published;

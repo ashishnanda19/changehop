@@ -8,7 +8,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { EMPTY_TREE, type GitCheck, type Warning } from "./diffcheck.js";
-import { tryGit } from "./git.js";
+import { fileAt } from "./git.js";
 import { CODE_FILE } from "./routes.js";
 
 interface Listed {
@@ -85,7 +85,7 @@ function check(worktree: string, git: GitCheck, listed: Listed): Warning[] {
     const path = join(worktree, file);
     return existsSync(path) ? readFileSync(path, "utf8") : null;
   };
-  const before = (file: string): string | null => (untracked.has(file) ? null : tryGit(worktree, ["show", `${base}:${file}`]));
+  const before = (file: string): string | null => (untracked.has(file) ? null : fileAt(worktree, base, file));
 
   const deps: Warning[] = [];
   const envs: Warning[] = [];

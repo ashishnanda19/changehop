@@ -10,6 +10,22 @@ afterEach(() => {
   while (made.length) rmSync(made.pop()!, { recursive: true, force: true });
 });
 
+/**
+ * Wait until something another process does has happened. The limit only
+ * catches a hang: how fast this computer is, is not what is tested.
+ *
+ * Tests that ask a local server give each request a connection of its own
+ * (`agent: false`): while a test publishes, nothing else runs in its process,
+ * and after 5 seconds the server has closed a shared one.
+ */
+export async function until(ok: () => boolean, what: string | (() => string)): Promise<void> {
+  const end = Date.now() + 120_000;
+  while (!ok()) {
+    if (Date.now() > end) throw new Error(`Waited too long for ${typeof what === "string" ? what : what()}`);
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
+
 /** A new empty temp folder, removed after the test. */
 export function tempDir(prefix = "changehop-test-"): string {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), prefix)));

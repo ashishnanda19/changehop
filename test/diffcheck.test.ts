@@ -1,11 +1,12 @@
 // publish_change compares what the agent claims with what git says changed.
-import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { execFileSync } from "node:child_process";
+import { chmodSync, readFileSync, writeFileSync } from "node:fs";
+import { delimiter, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { registerAgent } from "../src/core/agents.js";
 import { publishChange } from "../src/core/changes.js";
 import { openDatabase } from "../src/core/db.js";
-import { git, makeRepo, writeFile } from "./helpers.js";
+import { git, makeRepo, tempDir, writeFile } from "./helpers.js";
 
 const APP = `import express from "express";
 const app = express();
@@ -177,5 +178,54 @@ describe("checking a change against git", () => {
     again.edit("backend/app.js", "const { fullName: name, email } = req.body;", "const { fullName: name, mail: email } = req.body;");
     again.edit("backend/app.js", "res.json(orders);", "res.json([]);");
     expect(again.publish([{ method: "GET", path: "/api/orders" }], ["backend/app.js"], "cursor").warnings.map((w) => w.kind)).toEqual(["unpublished-route"]);
+  });
+});
+
+describe("a publish stays quick when many changes came before it (Phase 16)", () => {
+  /** Every git call `fn` makes, as its arguments. */
+  function gitCalls(fn: () => void): string[] {
+    const shim = tempDir("changehop-git-");
+    const log = join(shim, "calls");
+    const real = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+    writeFileSync(log, "");
+    writeFileSync(join(shim, "git"), `#!/bin/sh\necho "$*" >> "${log}"\nexec "${real}" "$@"\n`);
+    chmodSync(join(shim, "git"), 0o755);
+    const path = process.env.PATH;
+    process.env.PATH = `${shim}${delimiter}${path}`;
+    try {
+      fn();
+    } finally {
+      process.env.PATH = path;
+    }
+    return readFileSync(log, "utf8").split("\n").filter(Boolean);
+  }
+
+  it("asks git as often for the 15th change as for the 3rd, and never twice for the same thing", () => {
+    const { repo, db, edit } = setup();
+    edit("backend/app.js", "{ id, name }))", "{ id, name, email }))");
+    const publish = (i: number) =>
+      publishChange({ db, agentId: "claude-code", worktree: repo, root: repo }, { summary: `Change ${i}.`, reason: "r", endpoints: [{ method: "GET", path: `/api/x/${i}`, request_shape: "none", response_shape: "{ id: number }", breaking: false }], files: ["backend/app.js"] });
+    publish(1);
+    publish(2);
+    const third = gitCalls(() => publish(3));
+    for (let i = 4; i < 15; i++) publish(i);
+    const last = gitCalls(() => publish(15));
+    expect(last.length).toBe(third.length);
+    expect(last.filter((c, i) => last.indexOf(c) !== i)).toEqual([]);
+  });
+
+  it("still starts from the previous publish when git has thrown away older snapshots", () => {
+    const { repo, db, edit } = setup();
+    const publish = (path: string) =>
+      publishChange({ db, agentId: "claude-code", worktree: repo, root: repo }, { summary: "s", reason: "r", endpoints: [{ method: "GET", path, request_shape: "none", response_shape: "{ id: number }", breaking: false }], files: ["backend/app.js"] });
+    edit("backend/app.js", "{ id, name }))", "{ id, name, email }))");
+    publish("/api/users");
+    git(repo, "commit", "-aqm", "users");
+    git(repo, "gc", "-q", "--prune=now");
+    edit("backend/app.js", "res.json(orders)", "res.json({ orders })");
+    const { change } = publish("/api/health");
+    // The snapshot is gone, so the commit it was made on stands in: both routes show, the published one is not repeated.
+    expect(change.warnings.map((w) => w.message).join("\n")).toContain("GET /api/orders changed in backend/app.js");
+    expect(change.warnings.map((w) => w.message).join("\n")).not.toContain("GET /api/users changed");
   });
 });

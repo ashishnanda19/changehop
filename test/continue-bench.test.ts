@@ -92,7 +92,7 @@ describe("the benchmark, with a stand-in claude", () => {
     expect(calls.filter((c) => c.cwd.includes("-repo-")).map((c) => c.prompt)).toEqual(["continue", "You stopped halfway."]);
     const json = JSON.parse(readFileSync(join(dir, `${new Date().toISOString().slice(0, 10)}.json`), "utf8"));
     expect(json.map((x: { arm: string; explained: unknown }) => [x.arm, x.explained])).toEqual([["repo", 1], ["handoff", 0], ["changehop", 0]]);
-  }, 180_000);
+  });
 
   it("refuses a subscription login, like changehop run", () => {
     const dir = tempDir("changehop-bench-auth-");

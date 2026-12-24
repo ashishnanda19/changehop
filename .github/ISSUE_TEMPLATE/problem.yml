@@ -1,0 +1,44 @@
+name: Something does not work
+description: changehop does something wrong, or says something that is not true.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Everything here is public. Please leave out passwords, keys, `.env` values and private code.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we see it too?
+      description: The steps, or the commands you typed.
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: What does `changehop doctor` say?
+      description: It shows folder names. Take out what you do not want to share.
+      render: text
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: changehop, Node and the system.
+      placeholder: changehop 0.3.1, Node 22.16, macOS 26
+    validations:
+      required: true
+  - type: checkboxes
+    id: agents
+    attributes:
+      label: Which agents were you using?
+      options:
+        - label: Claude Code
+        - label: Antigravity
+        - label: Grok Build
+        - label: Codex
+        - label: Another one

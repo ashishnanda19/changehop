@@ -274,6 +274,11 @@ public enum Wire {
         public let response: Shape
         public let note: String?
         public let comparedWith: String?
+
+        /// What it is set against, in words.
+        public func standing(waits: Bool) -> String? {
+            comparedWith.map { "Compared with \($0)" } ?? (waits ? "New to the other agents" : nil)
+        }
     }
 
     public struct Change: Decodable, Identifiable, Sendable {

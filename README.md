@@ -87,6 +87,6 @@ Your own files and settings stay as they were.
 
 ## More
 
-[Quickstart](docs/QUICKSTART.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [What is stored, and where](docs/PRIVACY.md) · [Security](SECURITY.md) · [Full reference](docs/REFERENCE.md)
+[Quickstart](docs/QUICKSTART.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [What is stored, and where](docs/PRIVACY.md) · [Security](SECURITY.md) · [Full reference](docs/REFERENCE.md) · [Changes](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
 [MIT license](LICENSE)
