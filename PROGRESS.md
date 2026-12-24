@@ -346,7 +346,7 @@ You approved `c1`, and ran checklist 4 in Antigravity IDE 2.9.0 (its agent is `a
 - A new Claude Code session, asked only for a curl command that creates an order, used `price` and named `c2` and Antigravity: the hook had told it. Asked to check for updates, it found that the code already matched and acknowledged `c2`.
 - **Not shown:** a change that Claude Code still had to apply in code (Antigravity had done both sides), and anything in Grok Build (no subscription).
 
-**Found and fixed there, not in 0.2.1** (DECISIONS #140 to #142):
+**Found and fixed there, in 0.2.2** (DECISIONS #140 to #142):
 - Claude Code said `c1` was still waiting for approval, from an old note. Notes now come with what happened to the change since. Asked again in the same project, it no longer says so.
 - The check on `c2` blamed Antigravity for the route Claude Code had changed in `c1`.
 - An update that needs no edit was left open.
