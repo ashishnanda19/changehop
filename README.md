@@ -2,7 +2,7 @@
 
 # changehop
 
-**When one agent changes your code, the others know what breaks.** You approve what gets shared, and everything stays on your computer.
+**Stop your AI agents from breaking each other's code.** When one changes something, you see what breaks. Say yes, and the others know. Everything stays on your computer.
 
 You use Claude Code for the backend and another agent for the frontend. One changes an API, and the other does not know. Or an agent hits its limit halfway, and you explain everything again to the next one. changehop passes that on for you.
 
