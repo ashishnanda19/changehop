@@ -330,6 +330,10 @@ Antigravity is the third agent. Its adapter writes `.agents/mcp_config.json` and
 - Tested before publishing on macOS and on Linux with Node 22.13; installed again from npm on macOS, all agents' configs answered `pong`.
 - Do not request the package file before npm lists the version: npm's servers keep the "not found" for five minutes.
 
+**Published as 0.2.2** on 2026-12-24 at 08:45 UTC, and pushed to GitHub (your choice). It holds the fixes from the second half of the check below; the database and the agents' setup files are unchanged.
+- The file on npm is the one that was tested (shasum 0d166d2…, 195 files), packed from 15af53e.
+- Tested before publishing on macOS and on Linux with Node 22.13; installed again from npm on macOS, all agents' configs answered `pong`.
+
 ### Real-app check: Claude Code and Antigravity (2026-12-24)
 Run by Claude for you, with the real `claude` 2.1.350 on your sign-in, in a new demo project `~/changehop-check`. It used `claude -p` (no window), so the app's own questions (trust the folder, allow the server) were not seen. Checklist 1, steps 1 to 4:
 - **Ping:** `pong: changehop 0.2.0 is connected.`, `You are: claude-code (Claude Code)`.
