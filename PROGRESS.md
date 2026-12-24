@@ -1436,7 +1436,7 @@ First quit the app from its menu bar icon. This version upgrades the database of
 
 ## Phase 13e: packaging and the first run (2026-12-24)
 
-**Status: built and tested. Not released: that needs changehop 0.3.0 on npm and the disk image on GitHub, and each needs your yes. "Done when" is not met until someone has tried it on a Mac without Node, git and changehop.**
+**Status: built and tested. changehop 0.3.0 is on npm since 2026-12-24; the disk image is not on GitHub yet, which needs your yes. "Done when" is not met until someone has tried it on a Mac without Node, git and changehop.**
 
 Built:
 - **The first run.** The window shows five steps: Node, git, changehop, your first project, Touch ID. It ticks what is there and notices by itself when an installer is done.
@@ -1451,11 +1451,12 @@ Checked:
 - What npm really answers for a version that is not published, which the app then says.
 - macOS rejects the packaged app, as README says it will.
 - Pictures of the steps on pretended Macs: everything missing, everything too old, git missing, changehop missing, no project, Touch ID.
-- The first half of `scripts/clean-machine.sh` with 0.3.0: the install, and a ping through the config of each agent.
+- **0.3.0 from npm, after it was published:** the file has the checksum of the one checked before (`1702a964…`, 217 files). The whole-way test passes with it, downloaded from npm into an empty home folder.
+- The first half of `scripts/clean-machine.sh` with 0.3.0, also from npm: the install, and a ping through the config of each agent.
 
 Not checked:
 - **A Mac that really has no Node or git.** This one has both, and there is no virtual Mac here. The buttons **Download Node** and **Install git** were not pressed.
-- **Installing 0.3.0 from npm by the button,** because it is not published.
+- **Pressing the button Install changehop** with the published 0.3.0. The test calls what the button calls.
 - The other half of that script: the questions and `changehop uninstall`. changehop refuses both to an agent's shell, so this part is yours (step 5 below).
 - **Open Anyway** by hand, and the app on an Intel Mac or on macOS older than 27.
 
@@ -1465,7 +1466,7 @@ Quit the app from its menu bar icon first.
 
 1. `cd ~/Desktop/Bridge && npm run build && app/macos/build.sh package`
 2. `open app/macos/build/changehop-0.3.0.dmg` and look at it. The app in it should open, because this Mac made it: macOS blocks only what was downloaded.
-3. It ticks Node and git, and asks to install changehop. **Install changehop** now says that npm does not have 0.3.0. That is right until it is published.
+3. It ticks Node and git, and asks to install changehop. Press **Install changehop**. The third step gets its tick, and changehop opens.
 4. Quit it and eject the disk image.
 5. `npm pack && scripts/clean-machine.sh "$PWD/changehop-0.3.0.tgz" "$PWD/scripts/ping-configs.mjs" "$(mktemp -d)/w"`. It works in a temporary folder only. At the end, "left over" should list nothing of changehop.
 
