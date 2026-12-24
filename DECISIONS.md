@@ -723,3 +723,11 @@ Small technical decisions, made without asking, with the reason. Newest at the b
     - **Removing setup had no safe preview:** the dry run skipped text files but would have deleted JSON configs. Fixed in `src/adapters/remove.ts`, with a test.
     - **Automatic mode's checks and prompt capture's switch moved from the CLI into the core,** so the app and the command line cannot differ.
     - **Astryx, Hairline, Hallmark and Unslop** are for web pages (React, HTML and CSS). The app is SwiftUI with no third-party packages, so none of them is a dependency of it. Hallmark and Unslop can be used to criticise the screens in 13b to 13d.
+146. **Phase 13b, the app's first screens (2026-12-24).**
+    - **Shapes are compared in the core, not in Swift.** A second parser would sooner or later disagree with `changehop pending`.
+    - **"What could break" was silent about code that was already broken.** It compared the check before and after approval, so a line the saved backend had already broken was in both and dropped out. It is now listed when it is about the change's own endpoints. The dashboard had the same fault.
+    - **Moving parts run in Core Animation, not `TimelineView`.** The debug app and its core used 0.08 s of CPU in 25 s with Home open and lights moving, and the same when hidden: about 0.3%. What macOS itself spends on drawing the window is not in that number.
+    - **The process is read on a thread of its own.** Blocking reads in Swift's shared pool stopped other work, and `FileHandle` waits for a full buffer.
+    - **No Approve or Reject buttons yet,** and no greyed-out ones. The change shows the terminal command instead.
+    - **A debug build can take a key in memory,** so the screens can be checked without a fingerprint. The release build was searched for that code: it is not there.
+    - **The demo has its own keys and settings folders,** so trying the app changes no real project. The Secure Enclave key's handle is still shared, in `~/Library/Application Support/changehop/`: there is one key per Mac.

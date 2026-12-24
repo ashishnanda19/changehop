@@ -135,7 +135,14 @@ export function scanned(db: Db, root: string, worktree: string): { scan: Scanned
   }
 }
 
-/** For each pending change: frontend lines that approving it would break (new problems only). */
+/** One route, whatever its parameters are called. */
+const routeKey = (endpoint: string) => endpoint.replace(/:\w+|\{\w+\}/g, ":");
+
+/**
+ * For each pending change: frontend lines that do not fit it. Agents publish
+ * after they edit, so the code often breaks them already: those count too
+ * when they are about this change's own endpoints. Other old problems do not.
+ */
 export function breaksFor(db: Db, items: Declaration[], root: string, worktree: string): Map<number, Finding[]> {
   const out = new Map<number, Finding[]>();
   const pending = items.filter((d) => d.change.status === "pending" && d.change.endpoints.length);
@@ -156,7 +163,8 @@ export function breaksFor(db: Db, items: Declaration[], root: string, worktree: 
       request: e.requestShape,
       response: e.responseShape,
     }));
-    const after = checkContract({ ...scan, shapes: [...mine, ...approved] }).problems.filter((f) => !before.has(key(f)));
+    const own = new Set(c.endpoints.map((e) => routeKey(`${e.method} ${e.path}`)));
+    const after = checkContract({ ...scan, shapes: [...mine, ...approved] }).problems.filter((f) => !before.has(key(f)) || own.has(routeKey(f.endpoint)));
     if (after.length) out.set(c.seq, after);
   }
   return out;

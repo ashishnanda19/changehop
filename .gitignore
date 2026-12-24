@@ -6,3 +6,5 @@ dist/
 prompt.md
 .changehop/
 changehop-*.tgz
+app/macos/.build/
+app/macos/build/

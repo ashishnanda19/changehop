@@ -33,12 +33,14 @@ import { codeTree, commandLabel, coverageOf, detectCommands, latestRunOn, listCo
 import { hashOf, reviewHash } from "../core/review.js";
 import { listRuns, loadRun, type RunRecord } from "../core/runs.js";
 import { isSecretFile, readEnvValues, redactSecrets } from "../core/secrets.js";
-import { agentStatus, runProblem } from "../core/status.js";
+import { fieldRows } from "../core/shapes.js";
+import { agentStatus, runProblem, runsWithProblems } from "../core/status.js";
 import { timeline } from "../core/timeline.js";
 import { findUnpublishedAll } from "../core/unpublished.js";
 import { notPickedUp } from "../core/updates.js";
 import { sizeText } from "../core/words.js";
 import { captureEnabled, checkoutChanges, workView } from "../core/work.js";
+import { netLine } from "../cli/format.js";
 import * as model from "../dashboard/model.js";
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -101,8 +103,14 @@ function card(d: model.Declaration, names: model.Names) {
   };
 }
 
-function endpointRow(e: Endpoint) {
-  return { method: e.method, path: e.path, request: e.requestShape, response: e.responseShape, breaking: e.breaking };
+function endpointRow(e: Endpoint, base: Pick<Endpoint, "requestShape" | "responseShape"> | null) {
+  return {
+    method: e.method,
+    path: e.path,
+    breaking: e.breaking,
+    request: { text: e.requestShape, fields: fieldRows(base?.requestShape ?? null, e.requestShape) },
+    response: { text: e.responseShape, fields: fieldRows(base?.responseShape ?? null, e.responseShape) },
+  };
 }
 
 function runRow(run: RunRecord, names: model.Names) {
@@ -126,10 +134,13 @@ function commandRow(r: CommandResult) {
 
 /** Counts only: safe before a person has unlocked the app. */
 export function counts(db: Db) {
+  const runs = listRuns(db, 1000);
   return {
     mode: getMode(db),
     waiting: listPending(db).length,
-    running: listRuns(db, 100).filter((r) => r.status === "running").length,
+    running: runs.filter((r) => r.status === "running").length,
+    /** Runs that failed, or did not finish, and nobody has dealt with. */
+    failed: runsWithProblems(runs).length,
   };
 }
 
@@ -179,8 +190,8 @@ function change(s: Scope, p: Params) {
     commit: c.gitCommit,
     uncommitted: c.gitDirty,
     endpoints: d.net
-      ? d.net.map((e) => ({ ...endpointRow(e), before: e.base ? { change: e.base.id, request: e.base.requestShape, response: e.base.responseShape } : null, isNew: e.base === null }))
-      : c.endpoints.map((e) => ({ ...endpointRow(e), before: null, isNew: null })),
+      ? d.net.map((e) => ({ ...endpointRow(e, e.base), note: netLine(e, true), comparedWith: e.base?.id ?? null }))
+      : c.endpoints.map((e) => ({ ...endpointRow(e, null), note: null, comparedWith: null })),
     items: c.items.map((i) => ({ text: itemLine(i), breaking: i.breaking })),
     decisions: c.decisions,
     files: d.files,
@@ -192,7 +203,7 @@ function change(s: Scope, p: Params) {
     /** Lines of code that approving it would break; null when changehop could not check, with the reason. */
     breaks: pending && checked.error === null ? breaks.map((f) => ({ file: f.file, line: f.line, message: f.message, endpoint: f.endpoint })) : null,
     breaksNote: pending ? (checked.error !== null ? checked.error : c.endpoints.length ? null : "It changes no API route, so there are no calls to compare.") : null,
-    gitNotes: d.warnings.map((w) => ({ change: w.changeId, text: w.message })),
+    gitNotes: d.warnings.map((w) => ({ change: w.changeId, kind: w.kind, text: w.message })),
     tests: run ? { ok: run.ok, at: run.finishedAt, commands: run.results.map(commandRow) } : null,
     testsNote: run ? null : listCommands(db).length ? "Your commands have not run on exactly the code this was published from." : "No test command is set, so nothing was run.",
     unreadFolders: coverage?.uncoveredFolders ?? [],

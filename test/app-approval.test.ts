@@ -48,7 +48,7 @@ describe("an agent with a shell, using the app's interface", () => {
     expect(err).toBe("");
     const answers = new Map(out.trim().split("\n").map((l) => JSON.parse(l)).map((a) => [a.id, a]));
     expect(out).not.toMatch(HIDDEN);
-    expect(answers.get("summary")).toEqual({ id: "summary", ok: true, result: { mode: "manual", waiting: 1, running: 0, locked: true } });
+    expect(answers.get("summary")).toEqual({ id: "summary", ok: true, result: { mode: "manual", waiting: 1, running: 0, failed: 0, locked: true } });
     for (const [name, read] of Object.entries(READS)) expect([name, answers.get(name)?.ok]).toEqual([name, read.locked]);
     for (const name of ["brief", "request.add", "decision.add", "memory.keep", "capture", "notifications", "begin unlock", "begin approve", "begin mode.automatic", "begin project.remove"]) expect([name, answers.get(name)?.ok]).toEqual([name, false]);
     expect(status(m)).toBe("pending");

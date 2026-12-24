@@ -1635,3 +1635,29 @@ As designed, with these additions:
 - The core checks every second whether something changed. With five projects open that took about 0.1 s of processor time in 30 s.
 
 **Not covered by the tests:** a real Secure Enclave signature. The spike showed that Node accepts one; the tests use a P-256 key made in Node. The Mac password in place of a fingerprint, an Intel Mac and macOS 14 have not been tried.
+
+### 13b as designed (2026-12-24)
+
+**What it is.** A Swift package in `app/macos/`: `ChangehopKit` (finding Node and changehop, the JSON lines, the Secure Enclave key, the app's state) and the SwiftUI app on top of it. No third-party packages. `app/macos/build.sh` makes `changehop.app`, signed for this computer only.
+
+**What it shows.** The menu bar icon and popover, the main window with Home and Change (Waiting and History), and the locked screen with pairing and unlocking. Only screens that exist are in the sidebar; there are no buttons that do nothing yet. Reading waiting changes needs the signed unlock from 13a, so pairing is part of this step although approving is not. In place of Approve and Reject, a change shows the terminal command for them.
+
+- **Finding the core.** The app looks for Node 22.13 or later and for changehop in the usual places, and says which one is missing. A build made in this repository uses this repository's copy. Downloading them is 13e.
+- **The number** in the menu bar counts the waiting changes of every project. Home and the sidebar count the open project, as `changehop pending` does there.
+- **The map** keeps each agent in a fixed place, so nothing jumps when another agent publishes: the first on the left, the others on the right. Light travels only where something is on its way: from the publisher to you while its change waits, and from you to an agent that has not applied an approved change or is working in a run. Otherwise the map is still.
+- **Motion runs in Core Animation,** not in `TimelineView` as section 6b says. macOS then moves the layers without waking the app, which is how it stays under 1% CPU.
+- **Field by field.** The core compares the shapes, not the app: each endpoint of `change` also carries `note` (the sentence `changehop pending` prints) and `request` and `response` rows, each `same`, `added`, `removed` or `changed`; null when a shape cannot be read, and then the app shows the text.
+- **Before it signs,** the app reads the challenge and refuses one for another action or project.
+- **For development only,** a debug build can use a key kept in memory, so screens can be tested without a fingerprint. Release builds do not contain that code.
+
+### 13b as built (2026-12-24)
+
+As designed, with these details:
+
+- **`counts` also has `failed`,** the runs with problems, which are visible while locked like the other counts.
+- **Added fields stand in their place** in the new shape, and removed ones in their old place, so a renamed field lines up with its old name.
+- **"What could break" also lists code that is broken already,** when the backend was saved before the change was published and the line uses one of the change's endpoints. Before, the dashboard and the app would have said that nothing breaks. One function in the core serves both.
+- **"Unfinished and blocked"** shows what the core's status says about each agent. A request is listed as unfinished only when a newer session has ended without reporting it, as in `changehop status`.
+- **Approved changes are called "Cleared",** the word the core gives and the dashboard uses.
+- **`app/macos/demo.sh`** tries the app on a made-up project with its own keys and settings.
+

@@ -50,6 +50,26 @@ describe("reading", () => {
     }
   });
 
+  it("compares fields with the last approved version, and says nothing where there is none", async () => {
+    const m = project();
+    const users = (response_shape: string) => ({ endpoints: [{ method: "GET", path: "/api/users/:id", request_shape: "none", response_shape, breaking: true }] });
+    m.publish(users("{ id: number; name: string; age: number }"));
+    approveChange(m.db, 1);
+    m.publish(users("{ id: number; age?: number; fullName: string }"));
+    m.publish({ endpoints: [{ method: "GET", path: "/api/raw", request_shape: "none", response_shape: "User[]", breaking: false }] });
+    const app = await ready(m);
+    const [e] = (await app.call("change", m.repo, { id: "c2" })).endpoints;
+    expect(e).toMatchObject({ comparedWith: "c1", note: expect.stringContaining("removes name; adds fullName; changes the type of age"), request: { fields: [] } });
+    expect(e.response.fields).toEqual([
+      { name: "id", type: "number", state: "same", was: null },
+      { name: "name", type: "string", state: "removed", was: null },
+      { name: "age", type: "number (optional)", state: "changed", was: "number" },
+      { name: "fullName", type: "string", state: "added", was: null },
+    ]);
+    const [raw] = (await app.call("change", m.repo, { id: "c3" })).endpoints;
+    expect(raw).toMatchObject({ comparedWith: null, response: { text: "User[]", fields: null } });
+  });
+
   it("Show code leaves out secrets and secret files", async () => {
     const m = project();
     const token = `ghp_${"a1B2".repeat(9)}`;

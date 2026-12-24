@@ -113,6 +113,38 @@ export function diffShapes(before: string, after: string): ShapeDiff | null {
   return diff;
 }
 
+export interface FieldRow {
+  name: string;
+  type: string;
+  state: "same" | "added" | "removed" | "changed";
+  /** The type before, when it changed. */
+  was: string | null;
+}
+
+/** A shape as rows to show: in the new shape's order, with what was removed in its old place. `before` null: nothing to compare with. Null when a shape cannot be read. */
+export function fieldRows(before: string | null, after: string): FieldRow[] | null {
+  const now = parseFields(after);
+  if (!now) return null;
+  const type = (f: Field) => `${f.type}${f.optional ? " (optional)" : ""}`;
+  if (before === null) return [...now].map(([name, f]) => ({ name, type: type(f), state: "same", was: null }));
+  const old = parseFields(before);
+  const diff = diffShapes(before, after);
+  if (!old || !diff) return null;
+  const changed = new Set(diff.changed.map(([name]) => name));
+  const row = (name: string, f: Field): FieldRow => {
+    const was = old.get(name);
+    return { name, type: type(f), state: !was ? "added" : changed.has(name) ? "changed" : "same", was: was && changed.has(name) ? type(was) : null };
+  };
+  // New fields where the new shape has them, so a renamed one stands next to its old name.
+  const left = [...now];
+  const rows: FieldRow[] = [];
+  for (const [name, f] of old) {
+    if (!now.has(name)) rows.push({ name, type: type(f), state: "removed", was: null });
+    else while (left.length && !rows.some((r) => r.name === name)) rows.push(row(...left.shift()!));
+  }
+  return [...rows, ...left.map(([name, f]) => row(name, f))];
+}
+
 export function isEmptyDiff(d: ShapeDiff): boolean {
   return d.added.length === 0 && d.removed.length === 0 && d.changed.length === 0;
 }

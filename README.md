@@ -854,9 +854,20 @@ changehop never stores secrets on purpose: published changes are checked for key
 
 ### The Mac app (being built)
 
-A menu bar app for macOS is being built. It is not available yet, but the part of changehop it will use is here: `changehop app serve`, which the app starts itself. It opens no network port.
+A menu bar app for macOS is being built. There is no download yet, and it is not in the npm package. You can build it from this repository with Xcode, on macOS 14 or later (checked only with Xcode 27 on macOS 27 and Apple silicon):
 
-**How it approves.** The app makes a key in your Mac's Secure Enclave. The key cannot be copied, and each use needs your fingerprint or your Mac password. You pair the app with a project once; changehop keeps only the public key, in the project's database and in `~/.config/changehop/app-key.json`. To approve, reject, hand off, turn on automatic mode, correct or delete memory, or remove a project, changehop sends the app a one-time challenge about exactly that action, and does nothing without the right signature. If the change is different from what you looked at, it refuses.
+```sh
+npm install && npm run build
+app/macos/build.sh        # makes app/macos/build/changehop.app, for this Mac only
+app/macos/demo.sh         # opens it on a made-up project in ~/changehop-mac-demo
+app/macos/demo.sh pending # any changehop command, in that project
+```
+
+It shows what waits, what each agent is doing, and each change field by field, with what could break. It does not approve or reject yet: it shows the terminal command for that. It uses the copy of changehop it was built from, and that copy upgrades the database of each project it opens, so changehop 0.2.3 from npm can no longer open that project.
+
+The app talks to changehop through `changehop app serve`, which it starts itself. It opens no network port.
+
+**How approving will work.** The app makes a key in your Mac's Secure Enclave. The key cannot be copied, and each use needs your fingerprint or your Mac password. You pair the app with a project once; changehop keeps only the public key, in the project's database and in `~/.config/changehop/app-key.json`. To approve, reject, hand off, turn on automatic mode, correct or delete memory, or remove a project, changehop sends the app a one-time challenge about exactly that action, and does nothing without the right signature. If the change is different from what you looked at, it refuses.
 
 **What is shown.** Until you unlock the app, it gets only counts, such as how many changes wait. That also holds for any other program that starts `changehop app serve`. Stop and switching to manual never need a signature.
 

@@ -441,6 +441,18 @@ describe("changehop dashboard: the contract check", () => {
     publish(listUsers("{ id: number; name: string; avatarUrl: string }[]"));
     expect(text((await b.get("/waiting")).body)).not.toContain("Breaks in the frontend");
   });
+
+  it("lists them too when the backend code already has the change, which is how agents publish", async () => {
+    const { repo, browser, publish } = await setup();
+    writeFile(join(repo, "backend/app.js"), 'import express from "express";\nconst app = express();\napp.get("/api/users", (req, res) => res.json([{ id: 1, fullName: "A" }]));\napp.get("/api/orders", (req, res) => res.json([{ id: 1 }]));\n');
+    writeFile(join(repo, "frontend/app.js"), 'const users = await (await fetch("/api/users")).json();\nfor (const u of users) li.textContent = u.name;\nconst orders = await (await fetch("/api/orders")).json();\nfor (const o of orders) li.textContent = o.total;\n');
+    const b = await browser();
+    publish(listUsers("{ id: number; fullName: string }[]", true));
+    const page = text((await b.get("/waiting")).body);
+    expect(page).toContain('Breaks in the frontend as it is now: frontend/app.js line 2 uses "name" from GET /api/users.');
+    // Broken as well, but not by this change.
+    expect(page).not.toContain("frontend/app.js line 4");
+  });
 });
 
 describe("changehop dashboard: the command", () => {

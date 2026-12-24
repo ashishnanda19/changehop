@@ -1309,3 +1309,34 @@ Found and fixed on the way:
 Tests: 45 new ones in `test/app-approval.test.ts` and `test/app.test.ts`. They cover the spec's check for 13a: an agent shell cannot read waiting contents or approve, a changed change is refused, and the passphrase is enforced.
 
 Not checked: the real app with this interface (it does not exist yet), the Mac password instead of a fingerprint, an Intel Mac, macOS 14.
+
+## Phase 13b: the Mac app's first screens (2026-12-24)
+
+**Status: done, waiting for your check.** It shows changes; it does not approve or reject yet (13c).
+
+**Done when:** the numbers match `changehop pending`.
+
+Built:
+- `app/macos/`: a Swift package with no third-party code. Menu bar icon with the number waiting, its popover, and a window with Home, Changes (Waiting and History) and one change in full: before and after field by field, what could break, who gets it, what was checked, and the code.
+- Locked until you prove you are there: first pairing with Touch ID or the Mac password, then once per launch. While locked it shows counts only.
+- `build.sh`, `test.sh`, and `demo.sh` (a made-up project with its own keys and settings).
+- In the core: field-by-field comparison, `failed` in the counts, and a fix: "What could break" now also lists code that is broken already by the saved backend. The dashboard had that fault too.
+
+Checked:
+- 719 tests and the type check pass. 15 app tests pass against the real core; one compares the app's numbers with `changehop pending`.
+- Pictures of a debug build with a test key: Home, a change, its code, History, the popover, the locked screens, an empty project, light and dark (not every screen in both), and the smallest window.
+- CPU when idle: about 0.3% for the app and its core together, window open or hidden.
+- The release build starts locked, shows 2 waiting in the demo, as the CLI does, and does not contain the test key. The npm package has no app files.
+
+Not checked:
+- Touch ID and the Mac password in the app itself: that needs you.
+- Clicking through the buttons, and opening the popover from the menu bar. The popover was only seen in a test window.
+- Reduce Motion, VoiceOver, an Intel Mac, macOS older than 27, and a project with more than three agents.
+
+### How to try 13b
+1. `cd ~/Desktop/Bridge && npm run build && app/macos/build.sh && app/macos/demo.sh`
+2. The menu bar and Home say 2. Click **Turn on Touch ID here** and use your fingerprint.
+3. In a terminal: `~/Desktop/Bridge/app/macos/demo.sh pending`. It lists c3 (breaking) and c4, as the app does.
+4. Open c3: `name` becomes `fullName`, and two lines in `frontend/app.js` could break.
+5. In the terminal: `~/Desktop/Bridge/app/macos/demo.sh reject c4 "not now"`. The app goes to 1 by itself.
+6. Quit from the menu bar icon. When done, delete `~/changehop-mac-demo`.
