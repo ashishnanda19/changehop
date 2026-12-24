@@ -59,7 +59,7 @@ struct SectionLabel: View {
 }
 
 struct SoftButton: ButtonStyle {
-    enum Kind { case plain, main }
+    enum Kind { case plain, main, danger }
     var kind = Kind.plain
     var height: CGFloat = 34
 
@@ -79,11 +79,13 @@ struct SoftButton: ButtonStyle {
             configuration.label
                 .font(.system(size: height < 32 ? 12 : height > 40 ? 14 : 13, weight: .semibold))
                 .lineLimit(1)
-                .foregroundStyle(kind == .main ? .white : palette.ink)
+                .fixedSize()
+                .foregroundStyle(kind == .main ? .white : kind == .danger ? palette.red : palette.ink)
                 .padding(.horizontal, height * 0.42)
                 .frame(minWidth: height, minHeight: height)
                 .background(kind == .main ? palette.brand : palette.cardOver, in: shape)
-                .overlay(shape.strokeBorder(kind == .main ? .white.opacity(0.18) : palette.line))
+                .background(kind == .danger ? palette.redTint : .clear, in: shape)
+                .overlay(shape.strokeBorder(kind == .main ? .white.opacity(0.18) : kind == .danger ? palette.redLine : palette.line))
                 .brightness(over && enabled ? (kind == .main ? 0.05 : -0.02) : 0)
                 .opacity(enabled ? 1 : 0.45)
                 .scaleEffect(configuration.isPressed && !still ? 0.96 : 1)
@@ -127,7 +129,10 @@ struct TroubleNote: View {
         HStack(alignment: .top, spacing: 11) {
             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(palette.amber).padding(.top, 1).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
-                Text(said: trouble.problem).fontWeight(.semibold)
+                // A long refusal lists its reasons on lines of their own: only the first line is the headline.
+                let lines = trouble.problem.split(separator: "\n", maxSplits: 1)
+                Text(said: String(lines.first ?? "")).fontWeight(.semibold)
+                if lines.count > 1 { Text(said: String(lines[1])) }
                 Text(said: trouble.next).foregroundStyle(palette.ink2)
             }
             .textSelection(.enabled)
@@ -145,6 +150,9 @@ struct TroubleNote: View {
 }
 
 func things(_ n: Int, _ one: String, _ many: String) -> String { n == 1 ? "1 \(one)" : "\(n) \(many)" }
+
+/// Starts with a capital, except changehop's own name.
+func sentence(_ text: String) -> String { text.hasPrefix("changehop") ? text : text.prefix(1).uppercased() + text.dropFirst() }
 
 extension Text {
     /// The core marks commands with backticks: show those as code instead.

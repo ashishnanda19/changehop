@@ -81,7 +81,127 @@ public enum Wire {
         public let id: String
         public let change: String
         public let agent: Agent
+        public let mode: Mode
         public let status: String
+        /// What went wrong, or nil. Also nil while it runs.
+        public let problem: String?
+        public let branch: String
+        public let startedAt: String
+        public let finishedAt: String?
+        public var isRunning: Bool { status == "running" }
+    }
+
+    struct Runs: Decodable, Sendable { let runs: [Run] }
+
+    /// One run in full.
+    public struct Report: Decodable, Identifiable, Sendable {
+        public struct Check: Decodable, Hashable, Sendable {
+            public let label: String
+            public let command: String
+            public let ok: Bool
+        }
+        public let id: String
+        public let change: String
+        public let agent: Agent
+        /// automatic: changehop started it, and Stop ends it. manual: the person did, in a terminal.
+        public let mode: Mode
+        public let status: String
+        public let problem: String?
+        public let branch: String
+        public let startedAt: String
+        public let finishedAt: String?
+        public let cleaned: Bool
+        /// What the agent said it did.
+        public let says: String?
+        public let costUsd: Double?
+        public let commitNote: String?
+        /// nil when git cannot show them; `filesNote` says why.
+        public let files: [String]?
+        public let filesNote: String?
+        public let checks: [Check]?
+        public let checksNote: String
+        /// nil when git cannot tell.
+        public let merged: Bool?
+        public let mergedNote: String?
+        public var isRunning: Bool { status == "running" }
+    }
+
+    public struct Command: Decodable, Hashable, Sendable {
+        public let label: String
+        public let command: String
+    }
+
+    public struct ModeView: Decodable, Sendable {
+        public struct Decision: Decodable, Hashable, Sendable {
+            public let at: String
+            public let action: String
+            public let change: String?
+            public let run: String?
+            /// nil while changehop is locked.
+            public let reason: String?
+            public let canUndo: Bool
+        }
+        public let mode: Mode
+        /// What still waits for the person in automatic mode. Each follows "it".
+        public let rules: [String]
+        public let limits: [String]
+        public let decisions: [Decision]
+        public let commands: [Command]
+        public let passphrase: Bool
+    }
+
+    /// What turning automatic mode on would do.
+    public struct ModePlan: Decodable, Sendable {
+        public struct Agent: Decodable, Hashable, Identifiable, Sendable {
+            public let id: String
+            public let name: String
+            public let canStart: Bool
+            /// What a run costs and whose terms allow it.
+            public let note: String?
+            public let why: String?
+        }
+        public let agents: [Agent]
+        public let tests: [Command]
+        public let limits: [String]
+        public let seen: String
+    }
+
+    public struct Brief: Decodable, Sendable {
+        public let to: Agent
+        public let from: Agent?
+        public let task: String?
+        public let text: String
+        public let size: String
+        /// Waiting changes it names: the other agent would learn of them.
+        public let reveals: [Change.Reference]
+        public let seen: String
+    }
+
+    struct Stopped: Decodable, Sendable {
+        struct Run: Decodable, Sendable { let id: String }
+        let wasAutomatic: Bool
+        let runs: [Run]
+    }
+
+    /// What a signed action did. Which fields are there depends on the action.
+    struct Done: Decodable, Sendable {
+        struct Sent: Decodable, Sendable {
+            let id: String
+            let name: String
+            let how: String
+        }
+        struct NotSent: Decodable, Sendable {
+            let name: String
+            let why: String
+        }
+        let text: String?
+        let say: String?
+        let how: String?
+        let sent: [Sent]?
+        let notSent: [NotSent]?
+        let refused: [String]?
+        let backTo: Agent?
+        let to: Agent?
     }
 
     public struct Event: Decodable, Hashable, Sendable {
@@ -160,6 +280,7 @@ public enum Wire {
         public struct Contradiction: Decodable, Hashable, Sendable {
             public let id: String
             public let from: Agent
+            public let status: String
             public let what: String
             public let plain: String
         }
@@ -197,6 +318,8 @@ public enum Wire {
         }
 
         public let id: String
+        /// The hash of what is shown: a decision is about exactly this.
+        public let seen: String
         public let from: Agent
         public let summary: String
         public let breaking: Bool
@@ -225,6 +348,7 @@ public enum Wire {
         public let unreadFolders: [String]
         public let rejectReason: String?
         public let approvalProblem: String?
+        public let canUndo: Bool
         public var waits: Bool { status == "pending" }
     }
 
@@ -248,8 +372,22 @@ public enum Wire {
 
     /// The part of a challenge the app checks before it signs.
     struct ChallengeText: Decodable {
+        struct Params: Decodable {
+            let id: String?
+            let to: Receivers?
+        }
+        /// One agent, or a list of them.
+        enum Receivers: Decodable, Equatable {
+            case one(String), many(Set<String>)
+            init(from decoder: any Decoder) throws {
+                let value = try decoder.singleValueContainer()
+                if let one = try? value.decode(String.self) { self = .one(one) } else { self = .many(try value.decode(Set<String>.self)) }
+            }
+        }
         let action: String
         let project: String?
+        let params: Params
+        let seen: String?
     }
 
     public struct Unlocked: Decodable, Sendable {}
@@ -267,9 +405,18 @@ public struct Trouble: Error, Decodable, Equatable, Sendable {
 }
 
 public enum Moment {
+    static func date(_ iso: String) -> Date? { try? Date(iso, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)) }
+
+    /// "4 min 12 s"; until now when it has not ended.
+    public static func length(from start: String, to end: String?, now: Date = .now) -> String {
+        guard let a = date(start), let b = end.map(date) ?? now else { return "Unknown" }
+        let s = max(0, Int(b.timeIntervalSince(a)))
+        return s < 60 ? "\(s) s" : s < 3600 ? "\(s / 60) min \(s % 60) s" : "\(s / 3600) h \(s % 3600 / 60) min"
+    }
+
     /// "6 min ago", or "" when the time cannot be read.
     public static func ago(_ iso: String, now: Date = .now) -> String {
-        guard let date = try? Date(iso, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)) else { return "" }
+        guard let date = date(iso) else { return "" }
         let s = max(0, now.timeIntervalSince(date))
         switch s {
         case ..<60: return "just now"

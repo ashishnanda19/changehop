@@ -43,11 +43,13 @@ struct Popover: View {
                 if let mode = store.summary?.mode { ModePill(mode: mode) }
             }
             middle
+            if let said = store.said { Text(said: said).font(.system(size: 12)).foregroundStyle(palette.ink2).fixedSize(horizontal: false, vertical: true) }
             if store.projects.count > 1 {
                 Menu("\(store.projects.count) projects") { ProjectChoices(store: store) }.fixedSize()
             }
             HStack(spacing: 8) {
-                Button { NSApp.terminate(nil) } label: { Text("Quit").frame(maxWidth: .infinity) }.buttonStyle(SoftButton())
+                Button("Quit") { NSApp.terminate(nil) }.buttonStyle(SoftButton())
+                StopButton(store: store, wide: true)
                 Button { open() } label: { Text("Open changehop").frame(maxWidth: .infinity) }.buttonStyle(SoftButton(kind: .main))
             }
         }

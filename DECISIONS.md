@@ -731,3 +731,11 @@ Small technical decisions, made without asking, with the reason. Newest at the b
     - **No Approve or Reject buttons yet,** and no greyed-out ones. The change shows the terminal command instead.
     - **A debug build can take a key in memory,** so the screens can be checked without a fingerprint. The release build was searched for that code: it is not there.
     - **The demo has its own keys and settings folders,** so trying the app changes no real project. The Secure Enclave key's handle is still shared, in `~/Library/Application Support/changehop/`: there is one key per Mac.
+147. **Phase 13c, approving in the app (2026-12-24).**
+    - **The app asks the core twice.** Once for the sentence on the sheet, and again when the person confirms, so reading slowly does not use up the two minutes. If the sentence is different the second time, nothing is signed.
+    - **The app takes PATH from the login shell, and nothing else.** Without it, changehop said that `claude` was not installed when the app was opened from Finder. Taking the whole environment would have put API keys into the app.
+    - **"Stop all" covers every project,** because the menu bar icon does. It stays limited to automatic runs, like `changehop stop`.
+    - **The belt on Mode is a labelled example.** A list of real changes moving by would look like a live log, and it is not one.
+    - **The limit rule was reworded** to "there were 6 automatic runs in the past hour": the app and `changehop mode` both print it after "a change waits for you if" or "when".
+    - **Debug builds have a folder of their own.** A test build must not replace the app that is open.
+    - **The tests approve with a key in memory** and hand the change to an agent through the real MCP server. They start a stand-in for `claude`, never the real one, because that costs money.

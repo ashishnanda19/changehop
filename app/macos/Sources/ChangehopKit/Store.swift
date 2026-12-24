@@ -11,7 +11,7 @@ public final class Store {
         case ready
     }
 
-    public enum Page: Hashable { case home, changes }
+    public enum Page: Hashable, CaseIterable { case home, changes, handoff, mode }
     public enum List: Hashable { case waiting, history }
 
     public private(set) var phase = Phase.starting
@@ -21,18 +21,37 @@ public final class Store {
     public private(set) var changes: Wire.Changes?
     public private(set) var change: Wire.Change?
     public private(set) var code: Wire.Code?
+    public private(set) var mode: Wire.ModeView?
+    public private(set) var runs: [Wire.Run] = []
+    public private(set) var report: Wire.Report?
+    public private(set) var brief: Wire.Brief?
+    /// The sheet on screen: what the person is about to confirm.
+    public internal(set) var ask: Ask?
+    /// What a confirmed action did, until the person goes on.
+    public internal(set) var outcome: Outcome?
+    /// One short sentence about something that needed no proof.
+    public var said: String?
+    /// The agents the person ticked for the change on screen; nil means the core's own choice.
+    public private(set) var receivers: Set<String>?
+    /// The changes the person chose the one on screen over.
+    public private(set) var over: Set<String> = []
+    public var handoff = Handoff()
+    /// For the agent whose change is on screen, if it is rejected.
+    public var rejectNote = ""
     /// What went wrong last, until it works or the person closes it.
     public var trouble: Trouble?
-    public private(set) var isProving = false
+    public internal(set) var isProving = false
+    public internal(set) var isAsking = false
+    public internal(set) var isStopping = false
 
     public private(set) var projectPath: String?
     public var page = Page.home
     public var list = List.waiting
     public private(set) var changeId: String?
 
-    private var core: (any Core)?
+    var core: (any Core)?
     private let start: @MainActor () async throws -> any Core
-    private let signer: any Signer
+    let signer: any Signer
     private let defaults: UserDefaults
     private var refreshing = false
     private var refreshAgain = false
@@ -47,6 +66,8 @@ public final class Store {
     public var waitingEverywhere: Int { projects.reduce(0) { $0 + ($1.waiting ?? 0) } }
     public var failedEverywhere: Int { projects.reduce(0) { $0 + ($1.failed ?? 0) } }
     public var isAutomatic: Bool { projects.contains { $0.mode == .automatic } }
+    /// Whether Stop has something to end, in any project.
+    public var canStop: Bool { isAutomatic || projects.contains { ($0.running ?? 0) > 0 } }
     public var isLocked: Bool { summary?.locked ?? true }
     public var needsPairing: Bool { project?.pairing != .here }
 
@@ -87,6 +108,16 @@ public final class Store {
         change = nil
         code = nil
         changeId = nil
+        mode = nil
+        runs = []
+        report = nil
+        brief = nil
+        ask = nil
+        outcome = nil
+        receivers = nil
+        over = []
+        rejectNote = ""
+        handoff = Handoff()
     }
 
     public func close() {
@@ -130,15 +161,24 @@ public final class Store {
         let path = project.path
         let summary: Wire.Summary = try await core.call("summary", project: path)
         let changes: Wire.Changes? = summary.locked ? nil : try await core.call("changes", project: path)
+        let runs: Wire.Runs = try await core.call("runs", project: path)
+        let mode: Wire.ModeView? = page == .mode ? try await core.call("mode", project: path) : mode
         // The person may have chosen another project meanwhile.
         guard path == projectPath else { return }
         self.summary = summary
         self.changes = changes
+        self.runs = runs.runs
+        self.mode = mode
         if summary.locked {
             change = nil
             code = nil
-        } else if page == .changes {
-            try await loadChange()
+            report = nil
+            brief = nil
+            ask = nil
+        } else {
+            if page == .changes { try await loadChange() }
+            if page == .handoff { try await loadBrief() }
+            if let report { try await loadReport(report.id) }
         }
     }
 
@@ -151,10 +191,36 @@ public final class Store {
         }
         let loaded: Wire.Change = try await core.call("change", project: path, ["id": id])
         guard path == projectPath, id == changeId else { return }
+        if let shown = change, shown.id == id, shown.seen != loaded.seen {
+            receivers = nil
+            over = []
+            code = nil
+            if shown.waits, loaded.waits { trouble = Trouble(problem: "\(id) changed while you were looking at it.", next: "You see the new version now. Read it before you decide.") }
+        }
         change = loaded
     }
 
-    private func note(_ error: any Error) {
+    private func loadReport(_ id: String) async throws {
+        guard let core, let path = projectPath else { return }
+        let loaded: Wire.Report = try await core.call("run", project: path, ["id": id])
+        if path == projectPath { report = loaded }
+    }
+
+    /// The brief for the choices on screen, exactly as it would be saved.
+    private func loadBrief() async throws {
+        let choice = handoff
+        guard let core, let path = projectPath, let to = choice.to else {
+            brief = nil
+            return
+        }
+        var params: [String: any Sendable] = ["to": to]
+        if let from = choice.from { params["from"] = from }
+        if !choice.task.isEmpty { params["task"] = choice.task }
+        let loaded: Wire.Brief = try await core.call("brief", project: path, params)
+        if path == projectPath, choice == handoff { brief = loaded }
+    }
+
+    func note(_ error: any Error) {
         if error is Cancelled || error is CancellationError { return }
         if case .stopped = phase { return }
         trouble = error as? Trouble ?? Trouble(problem: error.localizedDescription, next: "Try again.")
@@ -173,9 +239,59 @@ public final class Store {
 
     public func show(_ page: Page) async {
         self.page = page
-        guard page == .changes, !isLocked else { return }
-        // Come back to what waits, not to something long decided.
-        if change == nil || change?.waits != true { await show(list: .waiting) }
+        outcome = nil
+        report = nil
+        switch page {
+        case .home: break
+        case .changes:
+            // Come back to what waits, not to something long decided.
+            if !isLocked, change == nil || change?.waits != true { await show(list: .waiting) }
+        case .handoff:
+            if handoff.to == nil { handoff.to = agentsToHandTo.first?.id }
+            await refresh()
+        case .mode:
+            await refresh()
+        }
+    }
+
+    public var agentsToHandTo: [Wire.Agent] {
+        let all = project?.agents ?? []
+        return all.count > 1 ? all : []
+    }
+
+    /// After the person changed a choice on Handoff.
+    public func readBrief() async {
+        guard !isLocked else { return }
+        do {
+            try await loadBrief()
+        } catch {
+            brief = nil
+            note(error)
+        }
+    }
+
+    public func show(run id: String?) async {
+        guard let id else {
+            report = nil
+            return
+        }
+        do {
+            try await loadReport(id)
+        } catch {
+            note(error)
+        }
+    }
+
+    /// Tick or untick an agent for the change on screen.
+    public func toggle(receiver id: String) {
+        guard let change, change.waits else { return }
+        var now = receivers ?? Set(change.targets.filter(\.sent).map(\.id))
+        if now.remove(id) == nil { now.insert(id) }
+        receivers = now
+    }
+
+    public func toggle(over id: String) {
+        if over.remove(id) == nil { over.insert(id) }
     }
 
     public func show(list: List) async {
@@ -185,9 +301,14 @@ public final class Store {
 
     public func show(change id: String?) async {
         page = .changes
+        outcome = nil
+        report = nil
         if id != changeId {
             change = nil
             code = nil
+            receivers = nil
+            over = []
+            rejectNote = ""
         }
         changeId = id
         if let id, let card = changes?.history.first(where: { $0.id == id }) { list = card.status == "pending" ? .waiting : .history }
@@ -196,6 +317,17 @@ public final class Store {
         } catch {
             note(error)
         }
+    }
+
+    /// The change on screen is decided: come back to the next one that waits.
+    func decided() {
+        change = nil
+        changeId = nil
+        code = nil
+        receivers = nil
+        over = []
+        rejectNote = ""
+        list = .waiting
     }
 
     public func step(_ by: Int) async {
@@ -219,38 +351,5 @@ public final class Store {
         } catch {
             note(error)
         }
-    }
-
-    // MARK: Proving that a person is there
-
-    /// Pair the app with this project if it is not yet, else unlock. One signature either way.
-    public func unlock(passphrase: String? = nil) async {
-        guard !isProving, let project else { return }
-        isProving = true
-        defer { isProving = false }
-        trouble = nil
-        do {
-            if needsPairing {
-                try await prove("pair", project: project.path, ["publicKey": signer.publicKey()], reason: "approve changes in \(project.name) from now on, when you confirm each one", passphrase: passphrase)
-            } else {
-                try await prove("unlock", project: nil, [:], reason: "show the changes that wait for you", passphrase: nil)
-            }
-            try await load()
-        } catch {
-            note(error)
-        }
-    }
-
-    private func prove(_ action: String, project: String?, _ params: [String: any Sendable], reason: String, passphrase: String?) async throws {
-        guard let core else { return }
-        let c: Wire.Challenge = try await core.call("begin", project: project, ["action": action, "params": params])
-        // Sign only what was asked for.
-        let text = try? JSONDecoder().decode(Wire.ChallengeText.self, from: Data(c.challenge.utf8))
-        guard let text, text.action == action, text.project == project else {
-            throw Trouble(problem: "changehop asked the app to confirm something else than you chose, so the app did not sign it.", next: "Close the app and look at changehop doctor in a terminal.")
-        }
-        var answer: [String: any Sendable] = ["nonce": c.nonce, "signature": try await signer.sign(c.challenge, reason: reason)]
-        if let passphrase, !passphrase.isEmpty { answer["passphrase"] = passphrase }
-        let _: Wire.Unlocked = try await core.call("confirm", answer)
     }
 }

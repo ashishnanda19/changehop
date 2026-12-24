@@ -3,67 +3,90 @@ import Foundation
 import Testing
 @testable import ChangehopKit
 
+/// A Mac of its own: projects, keys and settings in a temporary folder.
+@MainActor final class Desk {
+    nonisolated let root: URL
+    let defaults: UserDefaults
+    nonisolated let environment: [String: String]
+    nonisolated static let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appending(path: "../../../..").standardizedFileURL
+    nonisolated static let program = repository.appending(path: "bin/changehop.js")
+    nonisolated static let node = try! Locator(development: program.path).find().node
+
+    init() throws {
+        root = URL(fileURLWithPath: String(cString: realpath(FileManager.default.temporaryDirectory.path, nil))).appending(path: "changehop-app-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defaults = UserDefaults(suiteName: root.lastPathComponent)!
+        environment = [
+            "PATH": "\(Self.node.deletingLastPathComponent().path):/usr/bin:/bin", "HOME": root.path, "CHANGEHOP_NOTIFY_COMMAND": "true",
+            "CHANGEHOP_KEYS_DIR": root.appending(path: "keys").path, "CHANGEHOP_STATE_DIR": root.appending(path: "state").path,
+        ]
+    }
+
+    deinit {
+        UserDefaults.standard.removePersistentDomain(forName: root.lastPathComponent)
+        try? FileManager.default.removeItem(at: root)
+    }
+
+    @discardableResult
+    nonisolated func run(_ arguments: [String], in folder: String? = nil, agentShell: Bool = false) throws -> (status: Int32, text: String) {
+        let p = Process(), out = Pipe()
+        p.executableURL = Self.node
+        p.arguments = ["--no-warnings"] + arguments
+        p.environment = environment.merging(agentShell ? ["CLAUDECODE": "1"] : [:]) { $1 }
+        p.currentDirectoryURL = URL(fileURLWithPath: folder ?? root.path)
+        p.standardInput = FileHandle.nullDevice
+        p.standardOutput = out
+        p.standardError = out
+        try p.run()
+        let data = try out.fileHandleForReading.readToEnd() ?? Data()
+        p.waitUntilExit()
+        return (p.terminationStatus, String(decoding: data, as: UTF8.self))
+    }
+
+    func project(_ name: String, _ kind: String = "full") throws -> String {
+        let path = root.appending(path: name).path
+        let r = try run([Self.repository.appending(path: "app/macos/Tests/seed.mjs").path, path, kind])
+        try #require(r.status == 0, "\(r.text)")
+        return path
+    }
+
+    func cli(_ arguments: [String], in folder: String, agentShell: Bool = false) throws -> (status: Int32, text: String) {
+        try run([Self.program.path] + arguments, in: folder, agentShell: agentShell)
+    }
+
+    func store(signer: any Signer = MemorySigner(), agentShell: Bool = false, path: String? = nil) -> Store {
+        let environment = environment.merging(agentShell ? ["CLAUDECODE": "1"] : [:]) { $1 }.merging(path.map { ["PATH": "\($0):\(environment["PATH"]!)"] } ?? [:]) { $1 }
+        return Store(signer: signer, defaults: defaults) { try CoreProcess(CorePlace(node: Self.node, program: Self.program), environment: environment) }
+    }
+
+    /// Run JavaScript in a project's database, as another program would. `changes`, `auto`, `approval` and `updates` are the core's modules.
+    @discardableResult
+    func script(_ code: String, in project: String) throws -> String {
+        let dist = Self.repository.appending(path: "dist/core").absoluteString
+        let file = root.appending(path: "script-\(UUID().uuidString).mjs")
+        try """
+        import { openDatabase } from "\(dist)/db.js";
+        const [changes, auto, approval, updates] = await Promise.all(["changes", "auto", "approval", "updates"].map((f) => import("\(dist)/" + f + ".js")));
+        const root = process.argv[2];
+        const db = openDatabase(root + "/.changehop/changehop.db");
+        \(code)
+        db.close();
+        """.write(to: file, atomically: true, encoding: .utf8)
+        let r = try run([file.path, project])
+        try #require(r.status == 0, "\(r.text)")
+        return r.text
+    }
+
+    /// Call one of changehop's MCP tools as an agent does: through the real server.
+    func agent(_ id: String, _ tool: String, _ arguments: String = "{}", in project: String) throws -> String {
+        try run([Self.repository.appending(path: "app/macos/Tests/agent.mjs").path, id, tool, arguments], in: project).text
+    }
+}
+
 /// Against the real `changehop app serve`. Needs `npm run build` in the repository.
 /// The signing key is one in memory; the Secure Enclave needs a person.
 @MainActor
 @Suite struct StoreTests {
-    /// A Mac of its own: projects, keys and settings in a temporary folder.
-    @MainActor final class Desk {
-        nonisolated let root: URL
-        let defaults: UserDefaults
-        nonisolated let environment: [String: String]
-        nonisolated static let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appending(path: "../../../..").standardizedFileURL
-        nonisolated static let program = repository.appending(path: "bin/changehop.js")
-        nonisolated static let node = try! Locator(development: program.path).find().node
-
-        init() throws {
-            root = URL(fileURLWithPath: String(cString: realpath(FileManager.default.temporaryDirectory.path, nil))).appending(path: "changehop-app-\(UUID().uuidString)")
-            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-            defaults = UserDefaults(suiteName: root.lastPathComponent)!
-            environment = [
-                "PATH": "\(Self.node.deletingLastPathComponent().path):/usr/bin:/bin", "HOME": root.path, "CHANGEHOP_NOTIFY_COMMAND": "true",
-                "CHANGEHOP_KEYS_DIR": root.appending(path: "keys").path, "CHANGEHOP_STATE_DIR": root.appending(path: "state").path,
-            ]
-        }
-
-        deinit {
-            UserDefaults.standard.removePersistentDomain(forName: root.lastPathComponent)
-            try? FileManager.default.removeItem(at: root)
-        }
-
-        @discardableResult
-        nonisolated func run(_ arguments: [String], in folder: String? = nil, agentShell: Bool = false) throws -> (status: Int32, text: String) {
-            let p = Process(), out = Pipe()
-            p.executableURL = Self.node
-            p.arguments = ["--no-warnings"] + arguments
-            p.environment = environment.merging(agentShell ? ["CLAUDECODE": "1"] : [:]) { $1 }
-            p.currentDirectoryURL = URL(fileURLWithPath: folder ?? root.path)
-            p.standardInput = FileHandle.nullDevice
-            p.standardOutput = out
-            p.standardError = out
-            try p.run()
-            let data = try out.fileHandleForReading.readToEnd() ?? Data()
-            p.waitUntilExit()
-            return (p.terminationStatus, String(decoding: data, as: UTF8.self))
-        }
-
-        func project(_ name: String, _ kind: String = "full") throws -> String {
-            let path = root.appending(path: name).path
-            let r = try run([Self.repository.appending(path: "app/macos/Tests/seed.mjs").path, path, kind])
-            try #require(r.status == 0, "\(r.text)")
-            return path
-        }
-
-        func cli(_ arguments: [String], in folder: String, agentShell: Bool = false) throws -> (status: Int32, text: String) {
-            try run([Self.program.path] + arguments, in: folder, agentShell: agentShell)
-        }
-
-        func store(signer: any Signer = MemorySigner(), agentShell: Bool = false) -> Store {
-            let environment = environment.merging(agentShell ? ["CLAUDECODE": "1"] : [:]) { $1 }
-            return Store(signer: signer, defaults: defaults) { try CoreProcess(CorePlace(node: Self.node, program: Self.program), environment: environment) }
-        }
-    }
-
     func eventually(_ what: Comment, _ ok: () -> Bool) async throws {
         for _ in 0..<200 where !ok() { try await Task.sleep(for: .milliseconds(50)) }
         #expect(ok(), what)
@@ -146,25 +169,11 @@ import Testing
         let store = desk.store()
         await store.open()
         await store.unlock()
-        try desk.run([Self.approve, shop, "3"])
+        try desk.script("changes.approveChange(db, 3);", in: shop)
         try await eventually("the approval shows by itself") { store.summary?.waiting == 1 }
         #expect(store.waitingEverywhere == 1)
         store.close()
     }
-
-    /// What `changehop approve` does after its questions.
-    static let approve: String = {
-        let file = FileManager.default.temporaryDirectory.appending(path: "changehop-app-approve.mjs")
-        let dist = Desk.repository.appending(path: "dist/core").absoluteString
-        try! """
-        import { openDatabase } from "\(dist)/db.js";
-        import { approveChange } from "\(dist)/changes.js";
-        const db = openDatabase(process.argv[2] + "/.changehop/changehop.db");
-        approveChange(db, Number(process.argv[3]));
-        db.close();
-        """.write(to: file, atomically: true, encoding: .utf8)
-        return file.path
-    }()
 
     @Test func anAgentsShellIsRefusedAndTheAppSaysSo() async throws {
         let desk = try Desk()
@@ -218,7 +227,8 @@ import Testing
                 case "hello": return Data(#"{"core":"1","program":"p","node":"n","unlocked":false,"paired":null}"#.utf8)
                 case "projects": return Data(#"{"projects":[{"path":"/p","name":"p","found":true,"problem":null,"mode":"manual","waiting":1,"running":0,"failed":0,"branch":"main","agents":[],"pairing":"here","passphrase":false}]}"#.utf8)
                 case "summary": return Data(#"{"mode":"manual","waiting":1,"running":0,"failed":0,"locked":true}"#.utf8)
-                case "begin": return Data(#"{"nonce":"n","challenge":"{\"action\":\"approve\",\"project\":\"/p\"}","say":"Unlock","passphrase":false}"#.utf8)
+                case "runs": return Data(#"{"runs":[]}"#.utf8)
+                case "begin": return Data(#"{"nonce":"n","challenge":"{\"action\":\"approve\",\"project\":\"/p\",\"params\":{}}","say":"Unlock","passphrase":false}"#.utf8)
                 default:
                     confirmed = true
                     return Data("{}".utf8)

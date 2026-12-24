@@ -79,12 +79,13 @@ struct HomeView: View {
         let color: Tag.Kind
         let text: String
         let more: String?
+        var run: String?
     }
 
     /// What needs a look besides the waiting changes, in the core's words.
     private var other: [Loose] {
         // Waiting changes are on the left; the rest of the kinds come with their agent below.
-        let needs = (store.summary?.needs ?? []).filter { ["run", "approval", "hook", "unpublished"].contains($0.kind) }.map { Loose(color: ["run", "approval", "hook"].contains($0.kind) ? .red : .amber, text: $0.text, more: $0.more) }
+        let needs = (store.summary?.needs ?? []).filter { ["run", "approval", "hook", "unpublished"].contains($0.kind) }.map { Loose(color: ["run", "approval", "hook"].contains($0.kind) ? .red : .amber, text: $0.text, more: $0.more, run: $0.kind == "run" ? $0.ids.first { $0.hasPrefix("r") } : nil) }
         let unfinished = (store.summary?.agents ?? []).flatMap { a in a.unfinished.map { Loose(color: .gray, text: "\(a.name): \($0)", more: nil) } }
         let shown = Set((store.summary?.changes ?? []).map(\.id))
         let blocked = (store.summary?.agents ?? []).flatMap { a in
@@ -111,6 +112,7 @@ struct HomeView: View {
                         }
                         .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
+                        if let run = item.run { Button("Open") { Task { await store.show(run: run) } }.buttonStyle(SoftButton(height: 26)).accessibilityLabel("Open run \(run)") }
                     }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 12)

@@ -1661,3 +1661,30 @@ As designed, with these details:
 - **Approved changes are called "Cleared",** the word the core gives and the dashboard uses.
 - **`app/macos/demo.sh`** tries the app on a made-up project with its own keys and settings.
 
+
+### 13c as designed (2026-12-24)
+
+**What it adds.** Approve, Reject with a note, choosing who gets a change, choosing a side when changes contradict, Undo, the Mode screen, Stop, the run report and Handoff. The sidebar gets Handoff and Mode. The keys keep their final numbers: ⌘1 Home, ⌘2 Changes, ⌘3 Handoff, ⌘6 Mode; ⌘4 and ⌘5 come with 13d. ⌘↩ approves, ⌘⌫ rejects, ⌘. stops everything.
+
+- **One way for every signed action.** The app asks the core to prepare it (`begin`), shows the core's own sentence on a sheet, and asks for the passphrase there if one is set. Only when the person presses Confirm does it ask the core again, so the two-minute limit starts then. If the sentence is different by then, the sheet shows the new one and nothing is signed. macOS then asks for the fingerprint or the password.
+- **Before it signs,** the app also compares the challenge's change id, the hash of what was on screen and the agent of a brief with what it asked for, besides the action and the project.
+- **A change that changes on screen.** If a waiting change is replaced by a different version while the person looks at it, the app says so. The hash of what was on screen when they pressed Approve is the one that is sent, so the core refuses an old one.
+- **The hop** plays after the core has confirmed, and only then. It shows the agents the core named, in the core's words, and never says that an agent has received something: the change is on its way until the agent picks it up. Every button works while it plays.
+- **Failure or cancel** leaves the change waiting. A cancelled fingerprint keeps the sheet open; a problem is shown on the sheet.
+- **Stop all** stops every project, not only the one on screen, because the menu bar icon speaks for all of them. It works while locked, needs no proof, and says what it stopped. If a project could not be reached, it says which one.
+- **Manual** is one click. **Automatic** first shows what the core's plan says: which agents it can start, what each costs, the test commands, the rules and the limits. When the core says no, the reason is shown and there is nothing to confirm.
+- **The moving belt on Mode is an example** and is labelled as one. It is not a list of real changes. It stands still with Reduce Motion or when the window is hidden.
+- **Undo** is offered only where the core says it is possible: `mode` marks each automatic approval with `canUndo`.
+- **Handoff** shows the brief exactly as it will be saved, and names the waiting changes it reveals. The brief is read again when the choices change, and sent only if it is the one on screen. In a project with one agent it says why there is nothing to hand off.
+- **Run report** opens from an agent on the map, from "Unfinished and blocked" and from Mode. It says that nothing was merged only when the core says so.
+- **Debug builds** go to `app/macos/build/debug/`, so a test build never replaces the app the person uses.
+
+### 13c as built (2026-12-24)
+
+As designed, with these details:
+
+- **The app asks the login shell for its PATH once at start,** with a limit of five seconds, and takes nothing else from it. An app opened from Finder gets a short PATH, and would say that agents and test commands are missing. An API key in the shell's settings is not read, so automatic mode that needs one is turned on in a terminal.
+- **After an approval the app says how each agent gets the change,** in the core's words, not "It is on its way": an agent that changehop cannot start gets it only the next time the person uses it.
+- **A brief no longer warns about the receiving agent's own waiting changes.** That agent wrote them.
+- **"Stop all" ends automatic runs only,** as `changehop stop` does. A run started in a terminal is stopped there, and its report says so.
+- **The Undo button** follows `canUndo`, which the `mode` answer now has for each decision.

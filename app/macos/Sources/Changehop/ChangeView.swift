@@ -102,7 +102,7 @@ struct ChangeView: View {
             HStack(alignment: .top, spacing: 28) {
                 VStack(alignment: .leading, spacing: 18) {
                     head
-                    if let problem = change.approvalProblem { TroubleNote(trouble: Trouble(problem: problem, next: "If you did not approve it, something wrote to changehop's database directly.")) }
+                    if let problem = change.approvalProblem { TroubleNote(trouble: Trouble(problem: problem, next: "If you did not approve it, something wrote to changehop's database directly. If you want it, read it and approve it now.")) }
                     ForEach(Array(change.contradictions.enumerated()), id: \.offset) { _, c in contradiction(c) }
                     ForEach(Array(change.endpoints.enumerated()), id: \.offset) { i, e in EndpointCard(endpoint: e).rises(i + 1) }
                     if !change.items.isEmpty { bullets("Beyond the API", change.items.map { ($0.text, $0.breaking) }) }
@@ -122,19 +122,24 @@ struct ChangeView: View {
             .padding(EdgeInsets(top: 0, leading: 28, bottom: 28, trailing: 28))
         }
         // What scrolls down to the bar fades out, instead of showing at its corners.
-        .mask { VStack(spacing: 0) { Rectangle(); LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: change.waits ? 24 : 0) } }
-        .safeAreaInset(edge: .bottom, spacing: 0) { if change.waits { DecideBar(store: store, change: change) } }
+        .mask { VStack(spacing: 0) { Rectangle(); LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: decides ? 24 : 0) } }
+        .safeAreaInset(edge: .bottom, spacing: 0) { if decides { DecideBar(store: store, change: change) } }
     }
+
+    /// Also one that is marked approved without the person's passphrase.
+    private var decides: Bool { change.waits || change.approvalProblem != nil }
 
     private var head: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
+                if change.canUndo { Tag("Approved automatically", .amber) }
                 Tag(change.breaking ? "Breaking" : change.waits ? "Not breaking" : change.statusText, change.breaking ? .red : change.waits ? .blue : .gray)
                 Text("\(change.id) · from \(change.from.name) · \(Moment.ago(change.createdAt))").foregroundStyle(palette.ink2)
             }
             Text(change.summary).font(.system(size: 29, weight: .bold)).tracking(-0.5).fixedSize(horizontal: false, vertical: true)
             if let reason = change.reason { Text("\(Text("Why:").foregroundStyle(palette.ink).bold()) \(reason)").font(.system(size: 15)).foregroundStyle(palette.ink2).fixedSize(horizontal: false, vertical: true) }
             if !change.waits { Text("\(change.statusText)\(change.rejectReason.map { ". Your note: \($0)" } ?? "")").foregroundStyle(palette.ink2) }
+            if change.canUndo { Button("Undo this approval") { Task { await store.askUndo(change.id) } }.buttonStyle(SoftButton(kind: .danger)).disabled(store.isAsking) }
         }
         .textSelection(.enabled)
     }
@@ -143,7 +148,12 @@ struct ChangeView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack { Tag("Contradicts \(c.id)", .amber); Text("from \(c.from.name), about \(c.what)").foregroundStyle(palette.ink2) }
             Text(c.plain).fixedSize(horizontal: false, vertical: true)
-            Button("Open \(c.id)") { Task { await store.show(change: c.id) } }.buttonStyle(SoftButton(height: 28))
+            HStack(spacing: 14) {
+                Button("Open \(c.id)") { Task { await store.show(change: c.id) } }.buttonStyle(SoftButton(height: 28))
+                if change.waits {
+                    Toggle("Choose \(change.id) over \(c.id)\(c.status == "pending" ? ", and refuse \(c.id)" : "")", isOn: Binding { store.over.contains(c.id) } set: { _ in store.toggle(over: c.id) }).toggleStyle(.checkbox)
+                }
+            }
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -212,22 +222,39 @@ struct ChangeView: View {
     private var goesTo: some View {
         VStack(alignment: .leading, spacing: 11) {
             SectionLabel(change.waits ? "Goes to, once approved" : "Went to")
-            let sent = change.targets.filter(\.sent)
-            if sent.isEmpty || (!change.waits && change.status != "approved") { Text("No agent.").foregroundStyle(palette.ink2) } else {
-                ForEach(sent, id: \.id) { t in
-                    HStack(spacing: 11) {
-                        AgentMark(id: t.id, name: t.name, size: 34)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(t.name).fontWeight(.semibold)
-                            if !change.waits { Text(change.applied.contains { $0.id == t.id } ? "Applied it" : "Has not applied it yet").font(.system(size: 12)).foregroundStyle(palette.ink2) }
+            if change.waits {
+                ForEach(change.targets, id: \.id) { t in
+                    let on = store.receivers?.contains(t.id) ?? t.sent
+                    Toggle(isOn: Binding { on } set: { _ in store.toggle(receiver: t.id) }) {
+                        HStack(spacing: 10) {
+                            AgentMark(id: t.id, name: t.name, size: 30).opacity(on ? 1 : 0.45)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(t.name).fontWeight(.semibold)
+                                if !t.sent { Text(t.why).font(.system(size: 12)).foregroundStyle(palette.ink2).fixedSize(horizontal: false, vertical: true) }
+                            }
                         }
                     }
-                    .help(t.how ?? "")
-                    .accessibilityElement(children: .combine)
+                    .toggleStyle(.checkbox)
+                    .help(t.how ?? t.why)
                 }
-            }
-            ForEach(change.targets.filter { !$0.sent }, id: \.id) { t in
-                Text("Not \(t.name): \(t.why).").font(.system(size: 12)).foregroundStyle(palette.ink2).fixedSize(horizontal: false, vertical: true)
+                if change.targets.isEmpty { Text("No other agent is set up here.").foregroundStyle(palette.ink2) }
+            } else if change.status != "approved" {
+                Text("No agent.").foregroundStyle(palette.ink2)
+            } else {
+                ForEach(change.targets, id: \.id) { t in
+                    HStack(spacing: 11) {
+                        AgentMark(id: t.id, name: t.name, size: 34).opacity(t.sent ? 1 : 0.45)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(t.name).fontWeight(.semibold)
+                            Text(!t.sent ? "Not sent: \(t.why)" : change.applied.contains { $0.id == t.id } ? "Applied it" : "Has not applied it yet").font(.system(size: 12)).foregroundStyle(palette.ink2).fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 0)
+                        if !t.sent { Button("Send") { Task { await store.askSend(to: t) } }.buttonStyle(SoftButton(height: 26)).accessibilityLabel("Send \(change.id) to \(t.name)") }
+                    }
+                    .help(t.how ?? "")
+                    .accessibilityElement(children: .contain)
+                }
+                if change.targets.isEmpty { Text("No agent.").foregroundStyle(palette.ink2) }
             }
         }
         .padding(16)
@@ -427,41 +454,35 @@ struct DiffCard: View {
     }
 }
 
-/// Approving comes with the next step (13c). Until then the app says how, instead of showing buttons that do nothing.
 struct DecideBar: View {
     @Environment(\.palette) private var palette
-    @State private var copied = false
-    let store: Store
+    @Bindable var store: Store
     let change: Wire.Change
 
-    private var command: String {
-        let program = store.hello?.program ?? ""
-        let run = program.isEmpty || program.contains("/node_modules/changehop/") ? "changehop" : "node \(quoted(program))"
-        return "cd \(quoted(store.projectPath ?? ".")) && \(run) approve \(change.id)"
-    }
-
-    private func quoted(_ path: String) -> String { "'\(path.replacing("'", with: "'\\''"))'" }
-
     var body: some View {
-        HStack(spacing: 14) {
-            Image(systemName: "eye").foregroundStyle(palette.ink3).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 1) {
-                Text("This version of the app only shows changes").fontWeight(.semibold)
-                Text("To decide, use changehop approve \(change.id) or changehop reject \(change.id) in a terminal.").foregroundStyle(palette.ink2).lineLimit(2)
+        HStack(spacing: 10) {
+            if change.waits {
+                TextField("Note for \(change.from.name), if you reject", text: $store.rejectNote)
+                    .textFieldStyle(.plain)
+                    .padding(.horizontal, 14)
+                    .frame(height: 40)
+                    .background(palette.field, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(palette.line))
+                    .accessibilityLabel("Note for \(change.from.name), if you reject")
+                Button("Reject") { Task { await store.askReject(note: store.rejectNote) } }.buttonStyle(SoftButton(kind: .danger, height: 40)).help("Reject (\u{2318}\u{232B})")
+            } else {
+                Text("Approve it as it is now?").fontWeight(.semibold).padding(.leading, 8)
+                Spacer(minLength: 0)
             }
-            Spacer(minLength: 0)
-            Button(copied ? "Copied" : "Copy approve command") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(command, forType: .string)
-                copied = true
-            }
-            .buttonStyle(SoftButton())
+            Button { Task { await store.askApprove() } } label: { Label(sends ? "Approve and send" : "Approve", systemImage: "touchid") }.buttonStyle(SoftButton(kind: .main, height: 40)).help("Approve (\u{2318}\u{21A9})")
         }
-        .padding(.horizontal, 18)
-        .frame(minHeight: 62)
+        .disabled(store.isAsking || store.ask != nil)
+        .padding(11)
         .background(palette.solid, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(palette.line))
         .shadow(color: palette.shadow, radius: 18, y: 10)
         .padding(EdgeInsets(top: 0, leading: 28, bottom: 18, trailing: 28))
     }
+
+    private var sends: Bool { store.receivers.map { !$0.isEmpty } ?? change.targets.contains(where: \.sent) }
 }

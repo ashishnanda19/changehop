@@ -161,6 +161,15 @@ function summary(s: Scope) {
   };
 }
 
+function canUndo(db: Db, seq: number): boolean {
+  try {
+    return Boolean(undoable(db, seq));
+  } catch {
+    // Not an automatic approval, or undone already.
+    return false;
+  }
+}
+
 function change(s: Scope, p: Params) {
   const { db, root } = s;
   const seq = changeId(p);
@@ -175,12 +184,6 @@ function change(s: Scope, p: Params) {
   const tree = c.gitSnapshot ? tryGit(root, ["rev-parse", "--verify", "--quiet", `${c.gitSnapshot}^{tree}`]) : null;
   const run = latestRunOn(db, tree?.trim() || null);
   const coverage = coverageOf(db, d.files);
-  let canUndo = false;
-  try {
-    canUndo = Boolean(undoable(db, seq));
-  } catch {
-    // Not an automatic approval, or undone already.
-  }
   return {
     ...card(d, names),
     /** Sent back with a decision: it is about exactly this. */
@@ -209,7 +212,7 @@ function change(s: Scope, p: Params) {
     unreadFolders: coverage?.uncoveredFolders ?? [],
     rejectReason: c.rejectReason,
     approvalProblem: untrusted ? `It is marked approved, but ${untrusted.reason}, so no agent gets it.` : null,
-    canUndo,
+    canUndo: canUndo(db, seq),
   };
 }
 
@@ -300,7 +303,7 @@ function modeView(s: Scope) {
     mode: getMode(db),
     rules: RULES.map((r) => r.text),
     limits: AUTO_LIMITS,
-    decisions: autoDecisions(db, 50).map((d) => ({ at: d.at, action: d.action, change: d.changeSeq === null ? null : `c${d.changeSeq}`, run: d.runSeq === null ? null : `r${d.runSeq}`, reason: s.unlocked ? d.reason : null })),
+    decisions: autoDecisions(db, 50).map((d) => ({ at: d.at, action: d.action, change: d.changeSeq === null ? null : `c${d.changeSeq}`, run: d.runSeq === null ? null : `r${d.runSeq}`, reason: s.unlocked ? d.reason : null, canUndo: d.action === "approved" && d.changeSeq !== null && canUndo(db, d.changeSeq) })),
     commands: listCommands(db).map((c) => ({ label: commandLabel(c), kind: c.kind, folder: c.folder, command: c.command })),
     passphrase: approvalKey(db) !== null,
   };
@@ -375,7 +378,7 @@ export function brief(s: Scope, p: Params) {
   const from = optionalText(p, "from") ?? undefined;
   const task = optionalText(p, "task") ?? undefined;
   const body = handoffBrief({ db: s.db, root: s.root, worktree: s.root, to, from, task });
-  const reveals = listPending(s.db).filter((c) => body.includes(`${c.id} ${c.summary.slice(0, 40)}`));
+  const reveals = listPending(s.db).filter((c) => c.fromAgent !== to && body.includes(`${c.id} ${c.summary.slice(0, 40)}`));
   return {
     to: agentRow(names, to),
     from: from ? agentRow(names, from) : null,

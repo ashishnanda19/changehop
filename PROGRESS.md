@@ -1340,3 +1340,53 @@ Not checked:
 4. Open c3: `name` becomes `fullName`, and two lines in `frontend/app.js` could break.
 5. In the terminal: `~/Desktop/Bridge/app/macos/demo.sh reject c4 "not now"`. The app goes to 1 by itself.
 6. Quit from the menu bar icon. When done, delete `~/changehop-mac-demo`.
+
+## Phase 13c: approve, reject, mode, stop, undo and handoff in the app (2026-12-24)
+
+**Status: built, waiting for your check.** Its check needs you: a real change, approved in the app with your fingerprint and received by a second agent.
+
+Built:
+- Approve and Reject with a note, who gets the change, and which side to keep when two changes contradict. A sheet shows changehop's own sentence, then macOS asks for the fingerprint or password.
+- After the core has confirmed: the hop, with how each agent gets the change.
+- Mode: manual or automatic, the rules, what changehop did by itself with Undo, and the runs with their reports.
+- Stop all, for every project, also while locked. Handoff, with the brief exactly as it is sent.
+- The app finds agents and test commands through the PATH of your terminal.
+
+Found and fixed on the way:
+- Opened from Finder, the app would have said that `claude` is not installed.
+- A brief warned an agent about its own waiting change.
+- The rule about automatic runs did not read as a sentence, in the app or in `changehop mode`.
+
+Checked:
+- 720 tests and the type check pass.
+- 31 app tests pass against the real core, with a test key instead of a fingerprint. Among them: a change approved in the app is received by a second agent through the real MCP server; only ticked agents get it; a rejected one goes back with the note; a change that is different by then is refused; a cancelled fingerprint sends nothing; Stop works while locked, in two projects; automatic mode with a stand-in for `claude`.
+- Pictures of the new screens in a debug build, light or dark, and Mode, Handoff and an approval at the smallest window size.
+- The release program has no test key in it. The npm package has no app files.
+- CPU of the app and its core: 0.09 s (Mode) and 0.12 s (Home) in 25 s, about 0.5% at most. The window was on another desktop then, so this is not proof for a window in view.
+
+Not checked:
+- Touch ID and the Mac password in the app, and real agents: that needs you.
+- Clicking the buttons and using the keys. The tests call what the buttons call.
+- A picture of the sheet that turns on automatic mode: changehop can start none of the agents on this Mac. The refusal was seen, and turning it on is tested without a picture.
+- Reduce Motion, VoiceOver, an Intel Mac, and macOS older than 27.
+
+### How to try 13c
+
+First quit the app from its menu bar icon (two copies may be open), then build:
+
+1. `cd ~/Desktop/Bridge && npm run build && app/macos/build.sh`
+
+With the made-up project:
+
+2. `~/Desktop/Bridge/app/macos/demo.sh`, then **Turn on Touch ID here** (or **Unlock with Touch ID**).
+3. Open c3, press **Approve and send**, then **Confirm**, and use your fingerprint. It says "c3 is approved" and how each agent gets it.
+4. `~/Desktop/Bridge/app/macos/demo.sh log` shows c3 as approved.
+5. Quit the app.
+
+With real agents, in `~/changehop-check`:
+
+6. `open ~/Desktop/Bridge/app/macos/build/changehop.app`. Choose **changehop-check** at the top left, then **Turn on Touch ID here**.
+7. In Claude Code, in that folder: "In the backend only, add an itemCount number to what GET /api/orders/:id returns, and publish the change with changehop."
+8. The app shows one more change. Open it, untick Grok Build, approve it and use your fingerprint.
+9. In Antigravity, with that folder open, start a new conversation: "Apply the latest changehop update to the frontend." It should name the change and use `itemCount`.
+10. In the terminal: `cd ~/changehop-check && node ~/Desktop/Bridge/bin/changehop.js log`. The change is approved, and applied by Antigravity.

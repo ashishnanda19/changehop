@@ -16,7 +16,11 @@ struct MainWindow: View {
                 if let trouble = store.trouble { TroubleNote(trouble: trouble) { store.trouble = nil }.padding(EdgeInsets(top: 0, leading: 28, bottom: 14, trailing: 28)) }
                 content.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+            .overlay(alignment: .bottom) { if let said = store.said { Said(text: said) { store.said = nil }.padding(.bottom, 26).transition(.move(edge: .bottom).combined(with: .opacity)) } }
+            .animation(still ? nil : .spring(duration: 0.35, bounce: 0.15), value: store.said)
         }
+        .sheet(isPresented: Binding { store.ask != nil } set: { if !$0 { store.cancelAsk() } }) { AskSheet(store: store).themed().interactiveDismissDisabled(store.isProving) }
+        .sheet(isPresented: Binding { store.report != nil && store.ask == nil } set: { if !$0, store.ask == nil { Task { await store.show(run: nil) } } }) { ReportSheet(store: store).themed() }
         .background(Glass())
         .ignoresSafeArea()
         .frame(minWidth: 1000, minHeight: 640)
@@ -46,10 +50,14 @@ struct MainWindow: View {
                 TroubleNote(trouble: trouble).frame(maxWidth: 520).padding(28)
             } else if store.summary == nil {
                 ProgressView().controlSize(.small).accessibilityLabel("Reading the project")
+            } else if let outcome = store.outcome {
+                OutcomeView(store: store, outcome: outcome)
             } else {
                 switch store.page {
                 case .home: HomeView(store: store)
                 case .changes: ChangesView(store: store)
+                case .handoff: HandoffScreen(store: store)
+                case .mode: ModeScreen(store: store)
                 }
             }
         }
@@ -57,9 +65,12 @@ struct MainWindow: View {
 
     private var top: some View {
         HStack(spacing: 10) {
-            Text(store.page == .home ? "Home" : "Changes").font(.system(size: 16, weight: .semibold)).accessibilityAddTraits(.isHeader)
+            Text(store.page.name).font(.system(size: 16, weight: .semibold)).accessibilityAddTraits(.isHeader)
             Spacer()
-            if let mode = store.summary?.mode { ModePill(mode: mode) }
+            if store.canStop { StopButton(store: store, height: 28) }
+            if let mode = store.summary?.mode {
+                Button { Task { await store.show(.mode) } } label: { ModePill(mode: mode) }.buttonStyle(.plain)
+            }
             Button { dark.toggle() } label: { Image(systemName: "circle.lefthalf.filled") }
                 .buttonStyle(SoftButton(height: 28))
                 .help(dark ? "Switch to light" : "Switch to dark")
@@ -77,6 +88,8 @@ struct MainWindow: View {
             VStack(spacing: 2) {
                 item(.home, "Home", "house", 0)
                 item(.changes, "Changes", "arrow.left.arrow.right", store.summary?.waiting ?? 0)
+                item(.handoff, "Handoff", "arrow.right.square", 0)
+                item(.mode, "Mode", "slider.horizontal.3", 0)
             }
             Spacer()
         }
@@ -135,6 +148,58 @@ struct MainWindow: View {
         .animation(still ? nil : .spring(duration: 0.4, bounce: 0.25), value: store.page)
         .accessibilityLabel(count > 0 ? "\(name), \(count) waiting" : name)
         .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+extension Store.Page {
+    var name: String {
+        switch self {
+        case .home: "Home"
+        case .changes: "Changes"
+        case .handoff: "Handoff"
+        case .mode: "Mode"
+        }
+    }
+}
+
+/// What just happened, when it needed no sheet. Goes away by itself.
+struct Said: View {
+    @Environment(\.palette) private var palette
+    let text: String
+    let close: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "checkmark.circle.fill").foregroundStyle(palette.green).accessibilityHidden(true)
+            Text(said: text).fontWeight(.medium).fixedSize(horizontal: false, vertical: true)
+            Button(action: close) { Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).frame(width: 22, height: 22).contentShape(.rect) }.buttonStyle(.plain).foregroundStyle(palette.ink2).accessibilityLabel("Close this message")
+        }
+        .padding(EdgeInsets(top: 11, leading: 16, bottom: 11, trailing: 10))
+        .frame(maxWidth: 560)
+        .fixedSize(horizontal: true, vertical: false)
+        .background(palette.solid, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(palette.line))
+        .shadow(color: palette.shadow, radius: 18, y: 10)
+        .task(id: text) {
+            AccessibilityNotification.Announcement(text).post()
+            try? await Task.sleep(for: .seconds(8))
+            if !Task.isCancelled { close() }
+        }
+    }
+}
+
+/// Always works: locked or not, in every project.
+struct StopButton: View {
+    let store: Store
+    var height: CGFloat = 34
+    var wide = false
+
+    var body: some View {
+        Button { Task { await store.stopAll() } } label: { Label("Stop all", systemImage: "stop.fill").frame(maxWidth: wide ? .infinity : nil) }
+            .buttonStyle(SoftButton(kind: store.canStop ? .danger : .plain, height: height))
+            .disabled(store.isStopping || store.phase != .ready)
+            .help("Stop every run changehop started and go back to manual, in every project")
+            .accessibilityLabel("Stop all runs and go back to manual, in every project")
     }
 }
 

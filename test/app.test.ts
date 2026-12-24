@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { MAX_LINE } from "../src/app/serve.js";
 import { main } from "../src/cli/main.js";
 import { setPassphrase, untrustedApprovals } from "../src/core/approval.js";
-import { getMode, setMode } from "../src/core/auto.js";
+import { getMode, logDecision, setMode } from "../src/core/auto.js";
 import { approveChange, loadChange } from "../src/core/changes.js";
 import { getContext } from "../src/core/context.js";
 import { addDecision, listDecisions } from "../src/core/decisions.js";
@@ -158,6 +158,10 @@ describe("deciding", () => {
     const b = await app.call("brief", m.repo, { to: "cursor", from: "claude-code" });
     if (b.text.includes("Zebra")) expect(b.reveals).toMatchObject([{ id: "c1" }]);
     else expect(b.reveals).toEqual([]);
+    // Its own waiting change is no news to the agent that published it.
+    const own = await app.call("brief", m.repo, { to: "claude-code" });
+    expect(own.text).toContain("Zebra");
+    expect(own.reveals).toEqual([]);
   });
 });
 
@@ -259,6 +263,27 @@ describe("the mode", () => {
     expect(await app.call("stop", m.repo)).toMatchObject({ mode: "manual" });
     writeFileSync(go, "");
     expect(await running).toMatchObject({ exitCode: 1, text: "Your commands failed.", run: { ok: false } });
+  });
+});
+
+describe("undo", () => {
+  it("is offered for automatic approvals that can still be undone, and for nothing else", async () => {
+    const m = project();
+    m.publish();
+    const app = await ready(m);
+    const { seen } = await app.call("change", m.repo, { id: "c1" });
+    await app.act("approve", m.repo, { id: "c1", seen });
+    expect((await app.call("mode", m.repo)).decisions).toEqual([]);
+    // As changehop marks what it approved by itself.
+    m.db.prepare("UPDATE changes SET auto_approved = 1 WHERE seq = 1").run();
+    logDecision(m.db, { action: "approved", changeSeq: 1, reason: "Nothing in it is risky." });
+    logDecision(m.db, { action: "ran", changeSeq: 1, reason: "Started an agent." });
+    const said = async () => (await app.call("mode", m.repo)).decisions.map((d: { action: string; canUndo: boolean }) => [d.action, d.canUndo]);
+    expect(await said()).toEqual([["ran", false], ["approved", true]]);
+    const now = await app.call("change", m.repo, { id: "c1" });
+    expect(now.canUndo).toBe(true);
+    expect(await app.act("undo", m.repo, { id: "c1", seen: now.seen })).toMatchObject({ id: "c1", text: expect.stringContaining("Undid c1") });
+    expect(await said()).toEqual([["undone", false], ["ran", false], ["approved", false]]);
   });
 });
 

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds build/changehop.app, signed for this computer only. It uses this
+# Builds build/changehop.app (build/debug/changehop.app for a debug build), signed for this computer only. It uses this
 # repository's changehop, so run `npm run build` in the repository first.
 # Usage: ./build.sh [debug]
 set -e
@@ -10,6 +10,7 @@ repo=$(cd ../.. && pwd)
 env -u SDKROOT xcrun --sdk macosx swift build -c "$config" --product Changehop
 bin=$(env -u SDKROOT xcrun --sdk macosx swift build -c "$config" --show-bin-path)
 app=build/changehop.app
+[ "$config" = release ] || app=build/$config/changehop.app
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin/Changehop" "$app/Contents/MacOS/changehop"

@@ -75,6 +75,8 @@ struct LiveMap: View {
     private func status(_ id: String) -> Wire.AgentStatus? { store.summary?.agents?.first { $0.agentId == id } }
     private func isRunning(_ id: String) -> Bool { store.summary?.runs?.contains { $0.agent.id == id && $0.status == "running" } ?? false }
 
+    private func lastRun(_ id: String) -> String? { store.isLocked ? nil : store.runs.first { $0.agent.id == id }?.id }
+
     /// The first on the left, the others on the right; from four on, half and half.
     private func spots(in size: CGSize, gate: CGPoint) -> [Spot] {
         let all = Array(agents.prefix(Self.shown))
@@ -140,9 +142,13 @@ struct LiveMap: View {
                 mark.overlay(alignment: .leading) { label.frame(width: Self.beside, alignment: .leading).offset(x: s.size + 13) }
             }
         }
+        .onTapGesture { if let run = lastRun(s.id) { Task { await store.show(run: run) } } }
+        .help(lastRun(s.id).map { "Open its last run, \($0)" } ?? "")
         .position(s.center)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(s.agent.name). \(status(s.id)?.now ?? "")")
+        .accessibilityAddTraits(lastRun(s.id) == nil ? [] : .isButton)
+        .accessibilityAction { if let run = lastRun(s.id) { Task { await store.show(run: run) } } }
     }
 
     /// The waiting changes, on their way to you.

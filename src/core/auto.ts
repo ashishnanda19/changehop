@@ -104,7 +104,7 @@ export const RULES: ReadonlyArray<{ id: RuleId; text: string }> = [
   { id: "dependencies", text: "it changes dependencies: a dependency item, or a manifest or lockfile (package.json, requirements.txt, go.mod, Cargo.toml...)" },
   { id: "unverified", text: "it cannot be verified: a warning from changehop's check against git, code changehop cannot read that no command covers, no test command, no git commit, or no receiving agent changehop can start" },
   { id: "from-a-run", text: "it was published from a run changehop started, so agents cannot keep waking each other" },
-  { id: "limit", text: `${AUTO_RUNS_PER_HOUR} automatic runs in the past hour` },
+  { id: "limit", text: `there were ${AUTO_RUNS_PER_HOUR} automatic runs in the past hour` },
   { id: "passphrase", text: "an approval passphrase is set, so only you can approve" },
 ];
 
