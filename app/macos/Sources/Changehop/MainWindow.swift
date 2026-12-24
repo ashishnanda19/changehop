@@ -33,6 +33,8 @@ struct MainWindow: View {
         switch store.phase {
         case .starting:
             ProgressView("Starting changehop").controlSize(.small)
+        case .missing:
+            FirstRunScreen(store: store)
         case .stopped(let trouble):
             VStack(spacing: 16) {
                 LogoMark(color: palette.arc).frame(width: 110, height: 110)
@@ -45,13 +47,8 @@ struct MainWindow: View {
                 ProjectsScreen(store: store)
             } else if store.page == .settings {
                 SettingsScreen(store: store)
-            } else if store.project == nil {
-                VStack(spacing: 12) {
-                    LogoMark(color: palette.arc).frame(width: 110, height: 110)
-                    Text("Add your first project").font(.system(size: 28, weight: .bold)).tracking(-0.8)
-                    Text("Choose its folder and the agents you use there. changehop shows every file it will add or edit before it writes one.").foregroundStyle(palette.ink2).multilineTextAlignment(.center).frame(width: 400)
-                    Button("Choose a folder") { Task { await addProject(to: store) } }.buttonStyle(SoftButton(kind: .main, height: 40)).keyboardShortcut(.defaultAction).padding(.top, 4)
-                }
+            } else if store.project == nil || (store.isFirstRun && store.page == .home) {
+                FirstRunScreen(store: store)
             } else if let trouble = store.project?.problem {
                 VStack(spacing: 16) {
                     TroubleNote(trouble: trouble).frame(maxWidth: 520)
@@ -115,6 +112,8 @@ struct MainWindow: View {
                 item(.settings, "Settings", "gearshape", 0)
             }
         }
+        // Until changehop runs, there is only one page.
+        .disabled(store.phase != .ready)
         // The window's own buttons sit above.
         .padding(EdgeInsets(top: 50, leading: 10, bottom: 14, trailing: 10))
         .frame(width: 212)

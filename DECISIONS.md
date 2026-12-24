@@ -748,3 +748,11 @@ Small technical decisions, made without asking, with the reason. Newest at the b
     - **macOS is asked about notifications after the first pairing,** when the person knows what the app is for. Until it allows them, and whenever it does not take one, changehop shows them as before.
     - **Setup asks `changehop doctor` only when the person looks.** It starts the agents' programs, so it does not run on every change.
     - **A reload that is asked for while another runs is waited for.** Before, the caller could go on with old data.
+149. **Phase 13e, packaging and the first run (2026-12-24).**
+    - **The app and the npm package have one version,** taken from `package.json` when the app is built. The app installs exactly that one, so what was tested together is used together.
+    - **A disk image, not a zip:** dragging the app to Applications also stops macOS from running it from a random read-only place, which would break "Open at login".
+    - **npm downloads into a folder beside the old copy.** The copy has to start and say its version before it takes the old one's place.
+    - **No install scripts.** None of changehop's dependencies needs one, and this keeps a bad package from running code while it is installed. It would still run when changehop starts.
+    - **Looking again every four seconds,** and only while the window is visible and something is missing. Apple's and Node's installers do not tell other apps when they are done.
+    - **The app never starts `/usr/bin/git` before it knows that Apple's tools are there,** because that opens their installer.
+    - **0.3.0, not 0.2.4:** a new command (`changehop app`) and a database that older versions cannot open.

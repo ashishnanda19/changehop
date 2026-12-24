@@ -73,13 +73,13 @@ final class Delegate: NSObject, NSApplicationDelegate {
         // Looking at the screens without a fingerprint: this code is not in release builds.
         if environment["CHANGEHOP_APP_TEST_KEY"] == "1" { signer = MemorySigner() }
         #endif
-        store = Store(signer: signer, notices: notifier) {
-            let locator = Locator(development: Bundle.main.object(forInfoDictionaryKey: "ChangehopDevelopmentCore") as? String)
-            // Asking each Node for its version, and the shell for its PATH, takes a moment: not on the main thread.
-            async let shell = Task.detached { ShellPath.ask() }.value
-            let place = try await Task.detached { try locator.find() }.value
-            return try CoreProcess(place, environment: ShellPath.environment(environment, with: await shell, node: place.node))
-        }
+        let info = { Bundle.main.object(forInfoDictionaryKey: $0) as? String }
+        let mac = ThisMac(development: info("ChangehopDevelopmentCore"), wanted: info("CFBundleShortVersionString"), environment: environment)
+        var machine: any Machine = mac
+        #if DEBUG
+        if let missing = environment["CHANGEHOP_APP_TEST_MISSING"] { machine = LesserMac(mac, without: missing) }
+        #endif
+        store = Store(signer: signer, notices: notifier, machine: machine) { try mac.start() }
         super.init()
         notifier.open = { [store] place in Task { await store.open(place) } }
     }
@@ -115,6 +115,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
             case "add": await store.show(.projects); await store.startAdding(store.projects.first?.path ?? "/")
             case "addnew": await store.startAdding(ProcessInfo.processInfo.environment["CHANGEHOP_APP_TEST_FOLDER"] ?? "/")
             case "added": await store.startAdding(ProcessInfo.processInfo.environment["CHANGEHOP_APP_TEST_FOLDER"] ?? "/"); await store.add()
+            case "touch": await store.startAdding(ProcessInfo.processInfo.environment["CHANGEHOP_APP_TEST_FOLDER"] ?? "/"); await store.add(); store.adding = nil
             case "remove": if let path = store.projectPath { await store.startRemoving(path) }
             case "passphrase": await store.show(.settings); await store.askPassphrase()
             default: break
@@ -143,3 +144,35 @@ final class Delegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
     func applicationWillTerminate(_ notification: Notification) { store.close() }
 }
+
+#if DEBUG
+/// To look at the first steps on a Mac that has everything: `node,git,changehop`, or `node:20.1.0` for an old one.
+@MainActor private final class LesserMac: Machine {
+    private let mac: ThisMac
+    private var parts: [String: Found.Part] = [:]
+
+    init(_ mac: ThisMac, without missing: String) {
+        self.mac = mac
+        for part in missing.split(separator: ",") {
+            let p = part.split(separator: ":").map(String.init)
+            parts[p[0]] = p.count > 1 ? .old(p[1]) : .missing
+        }
+    }
+
+    func look(fresh: Bool) async -> Found {
+        var found = await mac.look(fresh: fresh)
+        if let p = parts["node"] { found.node = p }
+        if let p = parts["git"] { found.git = p }
+        if let p = parts["changehop"] { found.changehop = p }
+        if !parts.isEmpty { found.place = nil }
+        return found
+    }
+
+    func choose(node: String) async throws { try await mac.choose(node: node) }
+    func startGitInstaller() throws { parts["git"] = nil }
+    func installCore() async throws {
+        try await Task.sleep(for: .seconds(4))
+        throw Trouble(problem: "npm does not have changehop 0.3.0.", next: "It may not be published yet. Try again later. Nothing was changed.")
+    }
+}
+#endif

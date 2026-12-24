@@ -1712,3 +1712,28 @@ As designed, with these details:
 - **⌘F searches Memory** in the whole app. ⌘[ and ⌘] also go through requests and memory.
 - **The app signs only what the person chose, word for word:** for each action it compares every parameter it knows with the challenge (the text of a correction, the command, what is deleted), not only the change and the receiver.
 - **Test commands are set in Setup, not removed there.** `changehop commands remove` in a terminal removes one.
+
+### 13e as designed (2026-12-24)
+
+**What it adds.** The app on a Mac that has nothing yet: it finds or helps to install Node, git and changehop, and leads to the first project and Touch ID. A disk image to give to others, and the README for it.
+
+- **Before it starts changehop, the app looks at the Mac:** Node 22.13 or later, a git that works, and a changehop that has the app interface (0.3.0 or later). If one is missing, the window shows five steps: Node, git, changehop, your first project, Touch ID. Each says what was found and has one button. The app looks again every few seconds while the window shows the steps, and when the person comes back to it, so nobody presses "Try again" after an installer.
+- **Node:** the button opens Node's own download page. A Node in an unusual place can be chosen; the app asks it for its version before it uses it. The PATH of the terminal is searched too.
+- **git:** `/usr/bin/git` exists on every Mac and only opens Apple's installer when the tools are missing. So the app first asks `xcode-select -p`, which opens nothing. The button starts Apple's installer (`xcode-select --install`). changehop itself is not started before git works, so that it cannot open that installer unasked.
+- **changehop:** an npm install that is already there is used if it is new enough. Otherwise the button installs a copy for the app only, from npm, into `~/Library/Application Support/changehop/core`. The app says what it downloads and from where before the person presses it. It installs the version the app was built for, without install scripts and without npm's audit call. The download goes to a folder beside it, is started once to see that it is that version, and only then takes the place of the old one. A failed download changes nothing.
+- **An older changehop of the person's own** is named with its version. They can update it in their terminal, or let the app keep its own copy; the app then says that Setup has to be fixed in each project, because the agents still start the old one.
+- **The first project and Touch ID** are the last two steps of the same window. After Touch ID the app shows Home.
+- **Packaging.** `app/macos/build.sh package` makes `build/changehop-<version>.dmg` with the app for Apple silicon and Intel and a link to Applications. The app has the version of the npm package it was built with, and nothing from this computer in it. It is signed for no one ("ad hoc"), so macOS blocks it the first time; README shows Apple's steps. A paid Apple account would remove that, and is not bought.
+- **Version 0.3.0** is the first with the app interface. Publishing it to npm and putting the disk image on GitHub each need the person's yes. Until then the packaged app cannot install changehop by itself, and says that npm does not have that version yet.
+- **Clean-Mac test.** This computer has Node, git and Xcode, and no virtual Mac. What can be checked here: the steps against pretended Macs, a real install with npm into an empty home folder, and the whole way from there (add a project, pair, a change over the real MCP server started from the project's own config, approve, hand off). The done-when itself needs a Mac without these tools, and is the person's check.
+
+### 13e as built (2026-12-24)
+
+As designed, with these details:
+
+- **The order is Node, git, changehop, project, Touch ID,** and only the first open step has its button. The steps stay until Touch ID is on in the first project, and never come back after that.
+- **The person's own npm install comes first** when it is new enough; the app's copy is used only without one. The app's copy must have at least the app's version, so a newer app asks to replace it.
+- **When the app installs its copy beside an older changehop,** it says that the agents still start the old one and what to do: Fix in Setup, a restart, and an update.
+- **git that waits for the Xcode licence** is told apart from git that is missing.
+- **`build.sh package` stops** if the app names a folder of this computer. It has no test code in it.
+- **The real install is a test of its own** (`CleanMacTests`). It downloads from npm, so it runs only when it is asked for.

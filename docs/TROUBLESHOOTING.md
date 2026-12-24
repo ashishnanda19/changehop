@@ -86,6 +86,14 @@ changehop keeps the Mac app's public key in two places, and they differ. This ha
 
 Run `changehop app unpair` in the project, in your own terminal, then pair the app again. Look at `changehop log` for approvals you do not remember.
 
+## macOS does not open the Mac app
+
+macOS blocks it the first time, because it does not come from a paid Apple developer account. Try to open it once, then press **Open Anyway** in System Settings > Privacy & Security. The button is there for about an hour. If macOS says that the app is damaged, delete it and download it again.
+
+## The Mac app does not find my Node
+
+Press **I have it already…** and choose the file named `node`. In a terminal, `which node` shows where it is. It must be 22.13 or later.
+
 ## Still stuck?
 
 [Open an issue](https://github.com/ashishnanda19/changehop/issues) with the output of `changehop doctor`. It contains folder names: take out anything private first. For an "Unexpected error", run the command again with `CHANGEHOP_DEBUG=1` in front, and add that output.

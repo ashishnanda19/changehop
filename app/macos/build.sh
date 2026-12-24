@@ -1,21 +1,46 @@
 #!/bin/sh
-# Builds build/changehop.app (build/debug/changehop.app for a debug build), signed for this computer only. It uses this
-# repository's changehop, so run `npm run build` in the repository first.
-# Usage: ./build.sh [debug]
+# Builds changehop.app, signed for no one ("ad hoc").
+# Usage: ./build.sh          build/changehop.app, for this computer: it uses this repository's changehop,
+#                            so run `npm run build` in the repository first
+#        ./build.sh debug    the same in build/debug/, as a debug build
+#        ./build.sh package  build/changehop-<version>.dmg, to give to others: Apple silicon and Intel,
+#                            and it finds or installs changehop by itself
 set -e
 cd "$(dirname "$0")"
-config=${1:-release}
+kind=${1:-release}
 repo=$(cd ../.. && pwd)
-[ -f "$repo/dist/app/serve.js" ] || { echo "Run npm run build in $repo first." >&2; exit 1; }
-env -u SDKROOT xcrun --sdk macosx swift build -c "$config" --product Changehop
-bin=$(env -u SDKROOT xcrun --sdk macosx swift build -c "$config" --show-bin-path)
-app=build/changehop.app
-[ "$config" = release ] || app=build/$config/changehop.app
+version=$(plutil -extract version raw -o - "$repo/package.json")
+case $kind in
+  release) config=release app=build/changehop.app arch= ;;
+  debug) config=debug app=build/debug/changehop.app arch= ;;
+  package) config=release app=build/package/changehop.app arch="--arch arm64 --arch x86_64" ;;
+  *) echo "Usage: ./build.sh [debug | package]" >&2; exit 1 ;;
+esac
+[ "$kind" = package ] || [ -f "$repo/dist/app/serve.js" ] || { echo "Run npm run build in $repo first." >&2; exit 1; }
+swift() { env -u SDKROOT xcrun --sdk macosx swift build -c "$config" $arch "$@"; }
+swift --product Changehop
+bin=$(swift --show-bin-path)
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin/Changehop" "$app/Contents/MacOS/changehop"
 cp Info.plist "$app/Contents/Info.plist"
 cp AppIcon.icns "$app/Contents/Resources/"
-plutil -insert ChangehopDevelopmentCore -string "$repo/bin/changehop.js" "$app/Contents/Info.plist"
+# The app and the npm package have one version: the app installs the changehop it was built with.
+plutil -replace CFBundleShortVersionString -string "$version" "$app/Contents/Info.plist"
+if [ "$kind" != package ]; then
+  plutil -insert ChangehopDevelopmentCore -string "$repo/bin/changehop.js" "$app/Contents/Info.plist"
+  codesign --force --sign - "$app"
+  echo "Built $PWD/$app"
+  exit
+fi
+# Names of folders on this computer do not belong in it.
+strip -S -x "$app/Contents/MacOS/changehop"
 codesign --force --sign - "$app"
-echo "Built $PWD/$app"
+codesign --verify --strict "$app"
+if grep -rqF "$HOME" "$app"; then echo "The app names a folder of this computer:" >&2; strings -a - "$app/Contents/MacOS/changehop" | grep -F "$HOME" | head -3 >&2; exit 1; fi
+dmg=build/changehop-$version.dmg
+ln -sfn /Applications build/package/Applications
+rm -f "$dmg"
+hdiutil create -quiet -volname "changehop $version" -srcfolder build/package -format UDZO "$dmg"
+echo "Built $PWD/$dmg ($(lipo -archs "$app/Contents/MacOS/changehop"))"
+shasum -a 256 "$dmg" | awk '{ print "sha256 " $1 }'

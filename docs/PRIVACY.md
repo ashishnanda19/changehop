@@ -22,7 +22,8 @@ changehop also uses git to remember what your files looked like when a session s
 ## What it stores outside your project
 
 - `~/.changehop/`: the list of projects you set up, so that `changehop uninstall` can clean them, and the working copies that `changehop run` makes.
-- `~/.config/changehop/`: only if you set an approval passphrase. It holds what is needed to check the passphrase, never the passphrase itself.
+- `~/.config/changehop/`: only if you set an approval passphrase or use the Mac app. It holds what is needed to check the passphrase, never the passphrase itself, and the public key of the app.
+- `~/Library/Application Support/changehop/`: only with the Mac app. The app's own copy of changehop, and a handle to its key. The key itself stays in your Mac's Secure Enclave.
 
 ## Secrets
 
@@ -36,6 +37,7 @@ changehop never reads, copies or stores an agent's login.
 
 - `changehop skills fetch`: downloads the skill sources you added, with git.
 - `changehop uninstall`: runs `npm uninstall`.
+- **The Mac app,** only when you press the button: **Install changehop** downloads changehop from npm, **Download Node** opens nodejs.org in your browser, and **Install git** opens Apple's own installer.
 
 **Your agents are different.** Claude Code, Grok Build and the others send what they read to their own companies. That includes the updates and briefs changehop gives them, just like any file they open. `changehop memory brief` and `changehop show c1` let you see that text yourself. `changehop run` and automatic mode start those same agents for you.
 

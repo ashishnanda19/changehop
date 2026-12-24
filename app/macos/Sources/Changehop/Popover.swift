@@ -10,7 +10,7 @@ struct MenuBarLabel: View {
     static func text(phase: Store.Phase, waiting: Int, failed: Int, automatic: Bool, projects: Int) -> String {
         switch phase {
         case .starting: ""
-        case .stopped: "?"
+        case .stopped, .missing: "?"
         case .ready where projects == 0: "?"
         case .ready: [waiting > 0 ? "\(waiting)" : "", failed > 0 ? "!" : "", automatic ? "Auto" : ""].filter { !$0.isEmpty }.joined(separator: " ")
         }
@@ -73,6 +73,8 @@ struct Popover: View {
         if case .stopped(let trouble) = store.phase {
             TroubleNote(trouble: trouble)
             Button("Try again") { Task { await store.open() } }.buttonStyle(SoftButton())
+        } else if case .missing = store.phase {
+            Text("changehop is not set up on this Mac yet. Open it to see what is missing.").foregroundStyle(palette.ink2).fixedSize(horizontal: false, vertical: true)
         } else if let trouble = store.project?.problem {
             TroubleNote(trouble: trouble)
         } else if store.phase == .ready, store.project == nil {

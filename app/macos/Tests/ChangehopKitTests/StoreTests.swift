@@ -10,7 +10,7 @@ import Testing
     nonisolated let environment: [String: String]
     nonisolated static let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appending(path: "../../../..").standardizedFileURL
     nonisolated static let program = repository.appending(path: "bin/changehop.js")
-    nonisolated static let node = try! Locator(development: program.path).find().node
+    nonisolated static let node = Locator(development: program.path).look().place!.node
 
     init() throws {
         root = URL(fileURLWithPath: String(cString: realpath(FileManager.default.temporaryDirectory.path, nil))).appending(path: "changehop-app-\(UUID().uuidString)")

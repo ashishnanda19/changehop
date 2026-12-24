@@ -28,7 +28,7 @@ npm install -g changehop
 
 That puts `changehop` on your PATH. Then run `changehop init` once in each repository you want it in (see [Use it in your own project](#use-it-in-your-own-project)), and restart your agents.
 
-> **From a clone instead:** run `npm ci && npm pack`, then install the packed file the same way: `npm install -g ./changehop-0.2.3.tgz`.
+> **From a clone instead:** run `npm ci && npm pack`, then install the packed file the same way: `npm install -g ./changehop-0.3.0.tgz`.
 
 **From a clone, for development:**
 
@@ -88,7 +88,7 @@ claude               # approve the "changehop" server when asked
 In the session, say: **call the changehop ping tool**. Expected reply:
 
 ```
-pong: changehop 0.2.3 is connected.
+pong: changehop 0.3.0 is connected.
 You are: claude-code (Claude Code)
 Repo root: /Users/you/changehop-demo
 ...
@@ -283,7 +283,7 @@ Reviewing changes (for you, not your agents):
 | `changehop notify [on\|off\|test]` | Desktop notifications when a change is waiting: whether they are on, the last result, or send a test. See [Notifications and delivery](#notifications-and-delivery) |
 | `changehop delivery [on\|off]`     | Whether approved updates are handed to each agent by its hooks when a session or task starts. Asks `[y/N]` to change it |
 | `changehop dashboard [--port N]`   | In your browser, on this computer only: what needs you, what each agent did, a searchable timeline, the same review, and your requirements. See [Dashboard](#dashboard) |
-| `changehop app [unpair]`           | Is the changehop Mac app paired, so that it can approve? `unpair` takes that back. See [The Mac app](#the-mac-app-being-built) |
+| `changehop app [unpair]`           | Is the changehop Mac app paired, so that it can approve? `unpair` takes that back. See [The Mac app](#the-mac-app) |
 
 Setup:
 
@@ -474,7 +474,7 @@ changehop reject c2              # keep the other one
 - Windows is not supported yet.
 - To use another program, set `CHANGEHOP_NOTIFY_COMMAND`. It is run with the title and the text as its two arguments.
 
-While [the Mac app](#the-mac-app-being-built) is open and macOS allows it, the app shows them instead, and a click opens the change.
+While [the Mac app](#the-mac-app) is open and macOS allows it, the app shows them instead, and a click opens the change.
 
 `changehop notify test` sends one now. `changehop notify off` turns them off. If the last one failed, `changehop pending` says so.
 
@@ -854,16 +854,20 @@ What it still does **not** protect against:
 
 changehop never stores secrets on purpose: published changes are checked for keys, tokens and `.env` values, and refused if any are found. The check is pattern-based, so it is a safety net and not a guarantee.
 
-### The Mac app (being built)
+### The Mac app
 
-A menu bar app for macOS is being built. There is no download yet, and it is not in the npm package. You can build it from this repository with Xcode, on macOS 14 or later (checked only with Xcode 27 on macOS 27 and Apple silicon):
+changehop in your menu bar, for macOS 14 or later. No terminal needed.
 
-```sh
-npm install && npm run build
-app/macos/build.sh        # makes app/macos/build/changehop.app, for this Mac only
-app/macos/demo.sh         # opens it on a made-up project in ~/changehop-mac-demo
-app/macos/demo.sh pending # any changehop command, in that project
-```
+> **Not released yet.** The app needs changehop 0.3.0, which is not on npm yet, and there is no download yet. Until then, [build it yourself](#build-the-mac-app).
+
+**Install it:**
+
+1. Download `changehop-<version>.dmg` from the [releases page](https://github.com/ashishnanda19/changehop/releases), open it, and drag changehop to Applications.
+2. Open changehop. **macOS says that it cannot check the app, and does not open it.** That is expected: Apple checks only apps from a paid developer account, and changehop has none. Close that message.
+3. Within an hour, open **System Settings > Privacy & Security**, scroll down to **Security**, press **Open Anyway**, and confirm with your password. You do this once for each version. [Apple's page about it](https://support.apple.com/en-us/102445) also says what the risk is: do it only for a file you got from the releases page above.
+4. The app shows five steps: Node, git, changehop, your first project, and Touch ID. It ticks what your Mac has already and helps with the rest. It downloads nothing before you press the button.
+
+Your agents must be installed and signed in already.
 
 It shows what waits, what each agent is doing, and each change field by field, with what could break. In it you can:
 
@@ -888,7 +892,9 @@ It shows what waits, what each agent is doing, and each change field by field, w
 
 The app takes the PATH of your terminal, so that it finds your agents, and nothing else from it. If automatic mode needs an API key from your terminal, turn it on there with `changehop mode automatic`.
 
-It uses the copy of changehop it was built from, and that copy upgrades the database of each project it opens, so changehop 0.2.3 from npm can no longer open that project.
+**Which changehop it uses.** Yours, if you installed 0.3.0 or later with npm. Otherwise it downloads its own copy into `~/Library/Application Support/changehop/core`, and your agents use that one too in the projects you add. changehop 0.3.0 upgrades the database of each project it opens, and an older changehop can no longer open that project. So if you have an older one, update it with `npm install -g changehop@latest`, press **Fix** in Setup for each project, and restart your agents.
+
+**Remove it.** In Projects, remove each project. Turn off **Open at login** in Settings and quit the app. Then delete changehop from Applications, and the folder `~/Library/Application Support/changehop`.
 
 The app talks to changehop through `changehop app serve`, which it starts itself. It opens no network port.
 
@@ -914,16 +920,32 @@ npm run typecheck # type-checks src and tests
 node scripts/measure-hooks.mjs   # after a build: how long each hook takes, with 6,000 files
 ```
 
-**The clean-machine check** packs changehop and installs it with one command, into an empty HOME and npm prefix. It sets up a repository, pings through the server entry in each agent's config, runs `changehop uninstall`, and lists anything left over:
+### Build the Mac app
+
+With Xcode (checked with Xcode 27 on macOS 27 and Apple silicon):
+
+```sh
+npm install && npm run build
+app/macos/build.sh        # app/macos/build/changehop.app, which uses this repository's changehop
+app/macos/demo.sh         # opens it on a made-up project in ~/changehop-mac-demo
+app/macos/demo.sh pending # any changehop command, in that project
+app/macos/test.sh         # the app's tests, against the real core
+app/macos/build.sh package # the disk image for others: Apple silicon and Intel
+npm pack && CHANGEHOP_TEST_PACKAGE="$PWD/changehop-0.3.0.tgz" app/macos/test.sh --filter CleanMacTests # from an empty home folder to a handoff
+```
+
+### The clean-machine check
+
+This script packs changehop and installs it with one command, into an empty HOME and npm prefix. It sets up a repository, pings through the server entry in each agent's config, runs `changehop uninstall`, and lists anything left over:
 
 ```sh
 npm pack
-scripts/clean-machine.sh "$PWD/changehop-0.2.3.tgz" "$PWD/scripts/ping-configs.mjs" "$(mktemp -d)/w"
+scripts/clean-machine.sh "$PWD/changehop-0.3.0.tgz" "$PWD/scripts/ping-configs.mjs" "$(mktemp -d)/w"
 # Linux, in Docker:
-docker run --rm -v "$PWD":/src:ro node:22 /src/scripts/clean-machine.sh /src/changehop-0.2.3.tgz /src/scripts/ping-configs.mjs /tmp/w
+docker run --rm -v "$PWD":/src:ro node:22 /src/scripts/clean-machine.sh /src/changehop-0.3.0.tgz /src/scripts/ping-configs.mjs /tmp/w
 ```
 
-Layout:
+### Layout
 
 - `src/core/`: database (schema in `db.ts`), location, agents, init. No MCP or CLI code here, and no agent names: a test checks that nothing outside `src/adapters/` names one.
 - `src/adapters/`: one file per agent (Claude Code, Grok Build, Antigravity, Codex). Each has its config files, its rule format, its next steps and any environment variables it sets. Adding an agent means adding one adapter file; see [ADAPTERS.md](ADAPTERS.md).

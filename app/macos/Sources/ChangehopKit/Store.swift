@@ -7,6 +7,8 @@ import Observation
 public final class Store {
     public enum Phase: Equatable {
         case starting
+        /// Node, git or changehop is not there yet.
+        case missing(Found)
         case stopped(Trouble)
         case ready
     }
@@ -68,6 +70,12 @@ public final class Store {
     public internal(set) var isProving = false
     public internal(set) var isAsking = false
     public internal(set) var isStopping = false
+    /// changehop is being downloaded.
+    public private(set) var isInstalling = false
+    /// Nothing was set up when the app opened: the steps stay on screen until Touch ID is on.
+    private var isNew = false
+    /// What the Mac had when the app looked last.
+    public private(set) var found: Found?
 
     public internal(set) var projectPath: String?
     public var page = Page.home
@@ -76,6 +84,8 @@ public final class Store {
 
     var core: (any Core)?
     let notices: (any Notices)?
+    private let machine: (any Machine)?
+    private var isLooking = false
     private let start: @MainActor () async throws -> any Core
     let signer: any Signer
     let defaults: UserDefaults
@@ -83,10 +93,11 @@ public final class Store {
     private var refreshAgain = false
     private var refreshed: [CheckedContinuation<Void, Never>] = []
 
-    public init(signer: any Signer, defaults: UserDefaults = .standard, notices: (any Notices)? = nil, start: @escaping @MainActor () async throws -> any Core) {
+    public init(signer: any Signer, defaults: UserDefaults = .standard, notices: (any Notices)? = nil, machine: (any Machine)? = nil, start: @escaping @MainActor () async throws -> any Core) {
         self.signer = signer
         self.defaults = defaults
         self.notices = notices
+        self.machine = machine
         self.start = start
     }
 
@@ -108,6 +119,15 @@ public final class Store {
         phase = .starting
         core?.stop()
         core = nil
+        if let machine {
+            let found = await machine.look(fresh: true)
+            self.found = found
+            guard found.isReady else {
+                isNew = true
+                phase = .missing(found)
+                return
+            }
+        }
         do {
             let core = try await start()
             core.onChanged = { [weak self] _ in Task { await self?.refresh() } }
@@ -123,6 +143,57 @@ public final class Store {
             core?.stop()
             core = nil
             lost(error as? Trouble ?? Trouble(problem: error.localizedDescription, next: "Press Try again."))
+        }
+    }
+
+    /// The first steps are on screen: something is missing, there is no project, or the first one waits for Touch ID.
+    public var isFirstRun: Bool {
+        switch phase {
+        case .missing: true
+        case .ready: projects.isEmpty || (isNew && project?.pairing != .here && project?.pairing != .mismatch && project?.problem == nil)
+        default: false
+        }
+    }
+
+    /// While something is missing: the person may have installed it meanwhile.
+    public func lookAgain() async {
+        guard case .missing = phase, let machine, !isLooking, !isInstalling else { return }
+        isLooking = true
+        let found = await machine.look(fresh: false)
+        self.found = found
+        isLooking = false
+        guard case .missing = phase, !isInstalling else { return }
+        if found.isReady { await open() } else if phase != .missing(found) { phase = .missing(found) }
+    }
+
+    public func choose(node path: String) async {
+        await getting { try await $0.choose(node: path) }
+    }
+
+    public func startGitInstaller() async {
+        await getting { try $0.startGitInstaller() }
+    }
+
+    public func installCore() async {
+        guard !isInstalling else { return }
+        isInstalling = true
+        await getting { try await $0.installCore() }
+        // The app opens each project with the new version, and an old one can no longer read it then.
+        if phase == .ready, let old = found?.replaces, !projects.isEmpty {
+            trouble = Trouble(problem: "Your agents still start your own changehop \(old), which is now too old for your projects.", next: "In each project, open Setup, press Fix, and restart your agents. In a terminal, update your own with `npm install -g changehop@latest`.")
+        }
+    }
+
+    private func getting(_ what: @MainActor (any Machine) async throws -> Void) async {
+        guard let machine else { return }
+        trouble = nil
+        do {
+            try await what(machine)
+            isInstalling = false
+            await lookAgain()
+        } catch {
+            isInstalling = false
+            note(error)
         }
     }
 
@@ -196,6 +267,7 @@ public final class Store {
         guard let core else { return }
         let all: Wire.Projects = try await core.call("projects")
         projects = all.projects
+        if projects.isEmpty { isNew = true }
         if project == nil {
             forget()
             let last = defaults.string(forKey: "project")

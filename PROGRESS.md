@@ -1433,3 +1433,49 @@ First quit the app from its menu bar icon. This version upgrades the database of
 7. A notification: `cd ~/Desktop/Bridge && CHANGEHOP_DEMO=~/changehop-mac-demo-2 app/macos/demo.sh notify test`. It should carry changehop's name and icon, and a click should open the app. The command says who showed it. If macOS did not allow the app, it goes out under Script Editor instead: tell me which.
 8. **Projects,** **Add project:** choose a git folder of your own. Read the files, then press **Cancel**; or **Add** if you want it there.
 9. Quit the app.
+
+## Phase 13e: packaging and the first run (2026-12-24)
+
+**Status: built and tested. Not released: that needs changehop 0.3.0 on npm and the disk image on GitHub, and each needs your yes. "Done when" is not met until someone has tried it on a Mac without Node, git and changehop.**
+
+Built:
+- **The first run.** The window shows five steps: Node, git, changehop, your first project, Touch ID. It ticks what is there and notices by itself when an installer is done.
+- **changehop without a terminal.** The app downloads its own copy from npm when you press the button, and uses it only after it has started once.
+- **A disk image** with `app/macos/build.sh package`, for Apple silicon and Intel, 2.9 MB.
+- **Version 0.3.0** in this repository, and README with how to install, open and remove the app.
+
+Checked:
+- 731 tests and the type check pass, and 61 app tests.
+- One of them goes the whole way: a real `npm install` of the packed 0.3.0 into an empty home folder with a space in its name, add a project, pair, a change published through the MCP server as the project's own config starts it, approve, received by a second agent, hand off, and every Claude Code hook in a shell. It uses a test key instead of a fingerprint, and this Mac's own Node and git.
+- The packaged app itself, with an empty home folder: it finds Node and git and asks to install changehop.
+- What npm really answers for a version that is not published, which the app then says.
+- macOS rejects the packaged app, as README says it will.
+- Pictures of the steps on pretended Macs: everything missing, everything too old, git missing, changehop missing, no project, Touch ID.
+- The first half of `scripts/clean-machine.sh` with 0.3.0: the install, and a ping through the config of each agent.
+
+Not checked:
+- **A Mac that really has no Node or git.** This one has both, and there is no virtual Mac here. The buttons **Download Node** and **Install git** were not pressed.
+- **Installing 0.3.0 from npm by the button,** because it is not published.
+- The other half of that script: the questions and `changehop uninstall`. changehop refuses both to an agent's shell, so this part is yours (step 5 below).
+- **Open Anyway** by hand, and the app on an Intel Mac or on macOS older than 27.
+
+### How to try 13e now
+
+Quit the app from its menu bar icon first.
+
+1. `cd ~/Desktop/Bridge && npm run build && app/macos/build.sh package`
+2. `open app/macos/build/changehop-0.3.0.dmg` and look at it. The app in it should open, because this Mac made it: macOS blocks only what was downloaded.
+3. It ticks Node and git, and asks to install changehop. **Install changehop** now says that npm does not have 0.3.0. That is right until it is published.
+4. Quit it and eject the disk image.
+5. `npm pack && scripts/clean-machine.sh "$PWD/changehop-0.3.0.tgz" "$PWD/scripts/ping-configs.mjs" "$(mktemp -d)/w"`. It works in a temporary folder only. At the end, "left over" should list nothing of changehop.
+
+### The clean-Mac check, after the release
+
+On a Mac without Node, git and changehop, with two agents installed and signed in, and a project folder that is a git repository. Do not open a terminal for changehop.
+
+1. Install the app as README says, with **Open Anyway**.
+2. Follow the five steps. Write down anything that was unclear or did not go on by itself.
+3. Turn changehop on in both agents, as the app tells you.
+4. Ask the first agent to change an API and publish it. Approve it in the app with your fingerprint.
+5. Ask the second agent to apply the latest changehop update.
+6. In **Handoff**, send the second agent a task, and check that it knows it.

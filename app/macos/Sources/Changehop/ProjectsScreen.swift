@@ -209,7 +209,7 @@ struct AddSheet: View {
         HStack {
             Button("See Setup") { store.adding = nil; Task { await store.show(.setup) } }.buttonStyle(SoftButton(height: 36))
             Spacer()
-            Button("Done") { store.adding = nil; Task { await store.show(.home) } }.buttonStyle(SoftButton(kind: .main, height: 36)).keyboardShortcut(.defaultAction)
+            Button(store.isFirstRun ? "Next" : "Done") { store.adding = nil; Task { await store.show(.home) } }.buttonStyle(SoftButton(kind: .main, height: 36)).keyboardShortcut(.defaultAction)
         }
     }
 }
