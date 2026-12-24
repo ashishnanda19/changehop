@@ -1017,3 +1017,154 @@ Where the build differs from the plan above:
 - **Doctor:** it finds what `changehop init` would write by running init's own steps with writes held in memory (`src/adapters/write.ts`, `dryRun`), then compares that with the disk. So it cannot drift from init.
 - **`hook_runs` (migration 19):** one row per agent, program, event, checkout and `ran_in`. A skipped run (`ran_in` = the program that ran it) never overwrites the agent's own row.
 - **Typed names:** `grok-build` and `grok` work wherever a person names an agent: `init --agents`, `run`, `handoff` (to and from), `request add` and `requests`.
+
+## PHASE 9: NEVER START FROM ZERO (detailed 2026-12-24, before building)
+
+**Done when:** you stop an agent halfway, open a different one, type only "continue", and it finishes correctly.
+
+Hook docs were checked on 2026-12-24 for every agent. What each agent can do decides how much changehop can save:
+
+| Agent | End of a turn | A turn cut short (error, usage limit) | A new session's brief |
+| --- | --- | --- | --- |
+| Claude Code | `Stop` (`session_id`, `last_assistant_message`) | `StopFailure` (`error`: `rate_limit`, `billing_error`, …) and `Interrupt` (you pressed Esc; Claude Code 2.1.335 or later), observation only | `SessionStart`, `additionalContext` |
+| Grok Build desktop | `stop` (`status`: completed, aborted, error) | the same hook, with `status` | `sessionStart`, `additional_context` |
+| Grok Build terminal | `Stop` | `StopFailure` (`error`) and `StopCancelled`, observation only | none at start: stdout is ignored; after its first tool call (`PostToolUse`) |
+| Antigravity | `Stop` (`terminationReason`, `error`) | the same hook (`ERROR`, `MAX_TOKEN_BUDGET_EXCEEDED`, `USER_CANCELED`) | `SessionStart`, `injectSteps` |
+| Codex (untested) | `Stop` (`last_assistant_message`) | **none**: a cut-off turn is not recorded | `SessionStart`, `additionalContext` (about 2,500 tokens) |
+
+### 1. Saved progress after every turn, from hooks and git
+
+- **Every turn is recorded.** Each agent's stop hook records a turn before it does anything else, even when it then stays quiet: the session, the time, and how the turn ended. Endings:
+  - finished;
+  - cut short (and why, e.g. `rate_limit`);
+  - cancelled.
+- **The new `checkpoint` hook event** (`changehop hook checkpoint`) only records and never answers. It is installed on Claude Code's `StopFailure` and `Interrupt`, and grok's `StopFailure` and `StopCancelled`. These run instead of `Stop` when a turn ends early, which is exactly the usage-limit case.
+- **A session's starting point** is recorded the first time its deliver hook runs: the commit and a git tree of the whole working tree. With no deliver hook, the session's first recorded turn is its starting point.
+- **What a session did** is computed from git, not stored: the files that differ between the session's start and its last turn, with lines added and removed, and the commits made since.
+- **The agent's last message** (Claude Code and Codex send it to the stop hook) is kept, cut to 600 characters, with secrets removed. Like the person's prompts, it is kept only while capture is on: text from a session is kept only when the person asked for it.
+- **No extra model call.** Everything above comes from hook input and git.
+- **Where a hook is missing, changehop says so:**
+  - in `changehop doctor`, per agent: no hook for cut-off turns (Codex), or the brief arriving after the first tool call (grok);
+  - in the brief's "Not known" line, for example "the goal: prompt capture is off".
+
+### 2. What is remembered
+
+- **The agent's own notes, through a new MCP tool, `save_progress`.** The fields are all optional, but at least one is needed:
+  - `goal`;
+  - `done[]`;
+  - `next[]`;
+  - `decisions[]` (decision, why, files);
+  - `failed[]` (what was tried, and why it failed);
+  - `questions[]`;
+  - `files[]`;
+  - `finished`.
+- **The guidance** tells agents to call it after each step that matters, after a decision, after giving up an approach, and before stopping.
+- **The stop hook asks for notes once per session,** and only when the session changed files and saved no notes.
+- **What a note may contain:** a note with something that looks like a secret or an `.env` value is refused, as decisions are.
+- **Each note becomes a memory:** `m1`, `m2`, … with its kind, text, reason and files. Each file is stored with its content hash at that moment.
+- **Kinds:**
+  - **goal:** what the work is for;
+  - **done:** a step finished;
+  - **next:** a step still to do;
+  - **decision:** a choice to keep, with its reason;
+  - **failed:** an approach that did not work, with why;
+  - **question:** something open.
+- **A new save replaces old next steps.** It closes that agent's open `next` and `question` items for the same goal. `finished: true` closes the goal too.
+- **The goal when no note gives one:** the last captured prompt of the session that is not a continuation ("continue", "go on", "keep going", "resume", "carry on", "proceed", "finish it"). A continuation never replaces the goal.
+- **Decisions already on record** (the person's own, and those of approved changes) are used as they are.
+
+### 3. Solo mode
+
+- **`changehop solo on|off|status`.** Turning it on is the person's approval for every agent's sessions and notes to reach the next session of any agent in this project, with nothing to approve each time. Without solo mode, an agent's brief holds only its own sessions and notes, plus the person's decisions and approved changes. Another agent's work still needs `changehop handoff`.
+- **Who may change it:**
+  - `solo on` is refused from an agent's shell, like `approve`, because it is an approval;
+  - `solo off` works from anywhere.
+- **`solo on` also turns prompt capture on,** and says so: without it, the next session does not know the goal.
+- **In solo mode the stop hook stops asking to publish API changes,** because no other agent is waiting.
+- **The approval rules stay everywhere else.** `publish_change` still waits for the person, and automatic mode is unchanged.
+
+### 4. A short brief at the start of each session
+
+- **When it is sent:** the deliver hook adds the brief once per session, when the session starts. For grok, the deliver hook runs after the session's first tool call instead.
+- **Its size:** at most 3,000 characters, which is under 1,000 tokens at the usual 3 to 4 characters a token. A test checks this on a large project.
+- **What it says, most important first:**
+  - the last session: which agent, how long ago, and how it ended;
+  - the goal;
+  - what is done (notes, then files changed and commits, from git);
+  - what is left (next steps, open requests, uncommitted files);
+  - the agent's last message;
+  - the decisions, failed approaches and open questions that apply;
+  - project rules that apply;
+  - memories that may be outdated;
+  - what changehop does not know;
+  - how to ask for more.
+- **More detail:**
+  - `get_context` with section `"memory"` gives the whole memory;
+  - `task: "..."` searches it;
+  - the existing full brief gains the same "where the work left off" part.
+- **When nothing is remembered,** no brief is sent.
+
+### 5. Only what matters to the task
+
+- **Which notes are picked:** decisions, failed approaches, questions and project rules are picked by the task: the goal when the person typed only "continue", or the task given to `get_context`.
+- **How they are found:**
+  - full-text search over the memories' text, reasons and files (SQLite FTS5, with word stems);
+  - plus memories naming a file that the session changed or that matches the task's words.
+- **Fallback:** if this SQLite has no FTS5, the search falls back to plain word matching and says so in doctor.
+- **Example:** work on payments brings payment decisions and files, not the whole project. A test has payments, users and orders memories and checks that only the payments ones appear.
+
+### 6. Outdated memories, and the person's control
+
+- **When a memory is outdated:** when a file it names has changed since the memory was saved (its content hash differs). The brief and the list show "may be outdated: backend/pay.js changed since".
+  - This applies to decisions, failed approaches and questions.
+  - Progress notes (goal, done, next) describe the work as it was, so they are never marked.
+- **The person's commands:**
+  - `changehop memory` lists them, newest first, with the outdated ones marked;
+  - `changehop memory search <words>`;
+  - `changehop memory show m3`;
+  - `changehop memory edit m3 "<text>" [--why "<why>"]`;
+  - `changehop memory keep m3` says it still holds: the hashes are refreshed and the mark cleared;
+  - `changehop memory delete m3`;
+  - `changehop memory brief [--agent <name>] [--task "<task>"]` prints exactly what the next session of that agent would get.
+- **Deleting a memory deletes it for good.** It asks first, unless given `--yes`.
+
+### 7. Start from what the project already has
+
+- **Instruction files:** each adapter lists the instruction files its agent reads:
+  - Claude Code: `CLAUDE.md` and `.claude/rules/*.md`;
+  - Grok Build desktop: `.cursor/rules/*.mdc` and `AGENTS.md`;
+  - grok: `.grok/rules/*.md`, `AGENTS.md` and `CLAUDE.md`;
+  - Antigravity: `.agents/rules/*.md` and `AGENTS.md`;
+  - Codex: `AGENTS.md`.
+- **What the brief takes from them,** leaving out changehop's own sections:
+  - the lines that match the task, as file and line, with the line cut to 160 characters (at most 4 lines);
+  - for instruction files the receiving agent does not load itself: their names and lengths, so it reads them.
+
+### 8. A repeatable benchmark
+
+- **What it is:** `eval/continue/` finishes the same half-done task three ways:
+  1. **repo only:** the code and git;
+  2. **handoff:** plus a handwritten `HANDOFF.md`;
+  3. **changehop:** plus changehop's memory, saved by replaying the first session's hook events and `save_progress` call through the real hooks and MCP server, with the session ending on a `rate_limit` cut-off.
+- **The task:** cancelling an order in the demo app. The backend is done; the frontend button is not. There is a decision to keep (a cancelled order keeps its total) and an approach that failed (deleting the order lost its history).
+- **How each arm runs:** in its own copy, with `claude -p "continue"`. Recorded per arm:
+  - time;
+  - tokens and cost, from `--output-format json`;
+  - correctness, from a hidden check script;
+  - re-explanations: when the check fails, the arm resumes the session once with a scripted explanation and checks again. The count is 0, 1, or "not finished".
+- **The results:** a table in `eval/continue/results/<date>.md`.
+- **Who pays:** it runs Claude Code with an API key only, like `changehop run`, so it costs money. It asks first and shows the number of runs.
+- **`--dry-run`** sets up the arms and prints the commands without running them.
+- **The harness tests** use a stand-in `claude`.
+
+### Phase 9 as built (2026-12-24)
+
+Where the build differs from the plan above:
+- **Section 1:** a turn that ends early but is reported as finished by a `checkpoint` hook is still recorded as cut short, since that hook only runs when a turn ended early.
+- **Section 1, secrets:** the git tree of the working tree leaves out `.env` files (not templates such as `.env.example`) and key files (`.envrc`, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `id_rsa` and the like). Adding a file to a tree copies its contents into `.git/objects`. So a change to such a file is not listed among a session's files.
+- **Section 3:** `changehop solo off` works from anywhere and does not ask. Turning capture off stays a separate step (`changehop capture off`).
+- **Section 6:** `changehop memory` and `memory search`, `show` and `brief` show only a count from an agent's shell, like `pending`.
+- **Section 8:** the harness and its check were tested with a stand-in `claude` that runs the changehop arm's real SessionStart hook. **The benchmark has not been run with the real Claude Code:** that costs money, so it is yours to run.
+- **Moved without changing behaviour:**
+  - the decision log, into `src/core/decisions.ts`;
+  - task word matching, into `src/core/words.ts`.

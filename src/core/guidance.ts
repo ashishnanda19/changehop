@@ -29,6 +29,10 @@ Several changes to the same endpoints arrive as one update, with an id like \`c1
 - If the reply lists routes that changed in git but are not in your change, publish those too.
 - A published change waits for the user's approval before other agents see it. Tell the user its id so they can review it with \`changehop pending\`.
 
+**As you work, save your progress:**
+- If a session starts with changehop's note on where the work left off, continue from it: do not ask the person to explain again.
+- Call \`save_progress\` after each step that matters, after a decision, after giving up an approach, and before you stop. Send short notes, only what changed: the goal (once), what is done, what is next, decisions and why, approaches that failed and why, and open questions. A session can be cut off at any time, so do not wait until the end.
+
 **When you finish a task:**
 - Call \`report_work\`. For each thing you did, give one plain-English sentence, the files you changed, and the request it serves: the id changehop gave you (like \`q3\`, also listed by \`get_updates\`), or \`null\` if nobody asked for it. Report everything you changed, including small extras: the person sees what you did next to what they asked.
 

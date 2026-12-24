@@ -39,7 +39,13 @@ export const claudeCode: AgentAdapter = {
           return kept.length ? [{ ...(group as object), hooks: kept }] : [];
         });
         const ours = { hooks: [{ type: "command", command: stopHookCommand(launch, "claude-code", worktree), timeout: STOP_HOOK_TIMEOUT }] };
-        return { ...config, hooks: { ...hooks, Stop: [...groups, ours] } };
+        // StopFailure runs instead of Stop when a turn ends on an API error
+        // (rate_limit, billing_error, ...): changehop only records it (Phase 9).
+        const cutoff = { hooks: [{ type: "command", command: hookCommand(launch, "checkpoint", "claude-code", worktree), timeout: CAPTURE_HOOK_TIMEOUT }] };
+        let next = setKey(hooks, "StopFailure", withGroup(listAt(hooks.StopFailure, '"hooks.StopFailure"', shown), "checkpoint", cutoff));
+        // Interrupt: the person stopped the turn (Esc, Ctrl+C); Stop does not run then.
+        next = setKey(next, "Interrupt", withGroup(listAt(next.Interrupt, '"hooks.Interrupt"', shown), "checkpoint", cutoff));
+        return { ...config, hooks: { ...next, Stop: [...groups, ours] } };
       }),
     ];
   },
@@ -108,10 +114,22 @@ export const claudeCode: AgentAdapter = {
     reply: (text, input) =>
       text ? JSON.stringify({ hookSpecificOutput: { hookEventName: input.hook_event_name === "SessionStart" ? "SessionStart" : "UserPromptSubmit", additionalContext: text } }) : "",
   },
+  // Stop input has session_id and last_assistant_message; StopFailure has
+  // error (rate_limit, authentication_failed, billing_error, server_error, ...)
+  // and its output is ignored. Source: https://code.claude.com/docs/en/hooks (checked 2026-12-24).
   stopHook: {
     skip: (input) => input.stop_hook_active === true,
     reply: (message) => JSON.stringify({ decision: "block", reason: message }),
+    turn: (input) =>
+      input.hook_event_name === "StopFailure"
+        ? { session: str(input.session_id), ended: "cut", why: str(input.error) ?? "an API error", lastMessage: null }
+        : input.hook_event_name === "Interrupt"
+          ? { session: str(input.session_id), ended: "cancelled" }
+          : { session: str(input.session_id), ended: "finished", lastMessage: str(input.last_assistant_message) },
+    cutoffs: "hook",
   },
+  // Loaded at launch: CLAUDE.md and .claude/rules/*.md (https://code.claude.com/docs/en/memory).
+  instructions: ["CLAUDE.md", ".claude/rules/*.md"],
   // Claude Code sets CLAUDE_PROJECT_DIR for the MCP servers it starts, and
   // CLAUDECODE=1 in the shells it runs commands in.
   // Source: https://code.claude.com/docs/en/mcp and /settings (checked 2026-12-22).

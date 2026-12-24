@@ -101,10 +101,22 @@ export const antigravity: AgentAdapter = {
     session: (input) => str(input.conversationId),
     reply: (text) => JSON.stringify(text ? { injectSteps: [{ systemMessage: { systemMessage: text } }] } : {}),
   },
+  // Stop input: conversationId, terminationReason (ERROR,
+  // MAX_TOKEN_BUDGET_EXCEEDED, USER_CANCELED, NO_TOOL_CALL, ...) and `error`.
+  // Source: https://antigravity.google/docs/hooks (checked 2026-12-24).
   stopHook: {
     skip: (input) => input.continuationActive === true || input.terminationReason === "USER_CANCELED" || input.terminationReason === "ERROR",
     reply: (message) => JSON.stringify({ decision: "continue", reason: message }),
+    turn: (input) => {
+      const session = str(input.conversationId);
+      const reason = str(input.terminationReason);
+      if (reason === "ERROR" || reason === "MAX_TOKEN_BUDGET_EXCEEDED") return { session, ended: "cut", why: str(input.error) ?? reason.toLowerCase() };
+      if (reason === "USER_CANCELED") return { session, ended: "cancelled" };
+      return { session, ended: "finished" };
+    },
+    cutoffs: "status",
   },
+  instructions: [".agents/rules/*.md", "AGENTS.md"],
   id: "antigravity",
   displayName: "Antigravity",
   order: 30,

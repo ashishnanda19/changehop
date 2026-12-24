@@ -4,6 +4,7 @@ import { copyFileSync, existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { BridgeError } from "./errors.js";
+import { isSecretFile } from "./secrets.js";
 
 /** Run git in `cwd` and return trimmed stdout. Throws the raw error on failure. */
 export function git(cwd: string, args: string[]): string {
@@ -52,6 +53,10 @@ export function currentCommit(worktree: string): string | null {
  * (ignored files left out). Written with a temporary copy of the index, so
  * the real index and the person's staging are never touched. Null when git
  * cannot do it.
+ *
+ * Adding a file copies its contents into .git/objects, so .env and key files
+ * that are not ignored are left out: a new one is not in the tree, and one
+ * the person tracks stays as it is in their index.
  */
 export function worktreeTree(worktree: string): string | null {
   const dir = mkdtempSync(join(tmpdir(), "changehop-index-"));
@@ -61,7 +66,9 @@ export function worktreeTree(worktree: string): string | null {
     const realPath = real ? (isAbsolute(real) ? real : join(worktree, real)) : null;
     if (realPath && existsSync(realPath)) copyFileSync(realPath, index);
     const env = { ...process.env, GIT_INDEX_FILE: index };
-    execFileSync("git", ["add", "-A", "--", "."], { cwd: worktree, env, stdio: ["ignore", "ignore", "pipe"] });
+    const candidates = execFileSync("git", ["ls-files", "-z", "--others", "--modified", "--exclude-standard"], { cwd: worktree, env, encoding: "utf8", maxBuffer: 256 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
+    const secret = [...new Set(candidates.split("\0").filter((f) => f && isSecretFile(f)))].map((f) => `:(exclude,literal)${f}`);
+    execFileSync("git", ["add", "-A", "--", ".", ...secret], { cwd: worktree, env, stdio: ["ignore", "ignore", "pipe"] });
     return execFileSync("git", ["write-tree"], { cwd: worktree, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
   } catch {
     return null;

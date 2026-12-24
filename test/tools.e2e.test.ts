@@ -126,7 +126,7 @@ describe("the four tools over stdio", () => {
     await client.connect(transport);
     clients.push(client);
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name)).toEqual(["ping", "publish_change", "get_updates", "get_context", "get_details", "ack_update", "report_work"]);
+    expect(tools.map((t) => t.name)).toEqual(["ping", "publish_change", "get_updates", "get_context", "get_details", "ack_update", "report_work", "save_progress"]);
     const report = tools.find((t) => t.name === "report_work")!;
     expect(JSON.stringify(report.inputSchema)).toContain('"required":["did","files","request"]');
     const publish = tools.find((t) => t.name === "publish_change")!;
@@ -234,4 +234,20 @@ describe("the four tools over stdio", () => {
     // 50 publishes over stdio take about 25 s on their own, before and after Phase 1;
     // with the whole suite running in parallel that can pass the 30 s default.
   }, 60_000);
+});
+
+describe("save_progress over stdio (Phase 9)", () => {
+  it("saves an agent's notes, which its get_context then starts from", async () => {
+    const repo = setup();
+    const claude = await agent("claude-code", repo);
+    const saved = await claude("save_progress", { goal: "Let people cancel an order", next: ["Add the Cancel button"], decisions: [{ decision: "A cancelled order keeps its total", why: "refunds are separate" }] });
+    expect(saved.isError).toBe(false);
+    expect(saved.text).toContain("Saved: 1 goal, 1 next, 1 decision (m1, m2, m3).");
+    const context = await claude("get_context");
+    expect(context.text).toContain("Goal (m1, noted by you): Let people cancel an order");
+    expect(context.text).toContain("A cancelled order keeps its total. Why: refunds are separate");
+    const bad = await claude("save_progress", { goal: "x", nonsense: true });
+    expect(bad.isError).toBe(true);
+    expect(bad.text).toContain("save_progress was not saved");
+  });
 });

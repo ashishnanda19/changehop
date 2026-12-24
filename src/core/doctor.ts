@@ -14,6 +14,7 @@ import { defaultLaunch, type LaunchCommand } from "./self.js";
 import { CHANGEHOP_VERSION, MIN_NODE } from "./version.js";
 import { ago } from "./words.js";
 import { captureEnabled } from "./work.js";
+import { memorySearchAvailable, soloEnabled } from "./memory.js";
 
 /**
  * `changehop doctor` (Phase 8): is changehop installed and set up correctly,
@@ -130,13 +131,15 @@ function hookLines(db: Db, adapter: AgentAdapter, surface: AgentSurface | null, 
   if (opts.capture && adapter.capture && formats.capture) events.push("prompt", "edit");
   const help = surface?.hookHelp ?? adapter.hookHelp ?? `start a session in ${adapter.displayName} in this folder and finish one task, then run \`changehop doctor\` again.`;
   const lines: DoctorLine[] = [];
-  for (const event of events) {
+  for (const event of [...events, ...(formats.stopHook?.cutoffs === "hook" ? ["checkpoint"] : [])]) {
     const rows = db
       .prepare("SELECT ran_in, last_at, last_outcome, last_note, runs FROM hook_runs WHERE agent_id = ? AND surface = ? AND event = ? AND worktree = ?")
       .all(adapter.id, surface?.id ?? "", event, worktree) as unknown as HookRow[];
     const own = rows.find((r) => r.ran_in === "");
     const name = `${event} hook`;
-    if (!own) lines.push({ mark: "unknown", text: `${name}: has not run yet`, fix: help });
+    // The checkpoint hook runs only when a turn is cut short, so never having run is normal.
+    if (!own && event === "checkpoint") lines.push({ mark: "info", text: `${name}: runs only when a turn is cut short (an error or a usage limit); not needed yet` });
+    else if (!own) lines.push({ mark: "unknown", text: `${name}: has not run yet`, fix: help });
     else if (own.last_outcome === "failed") lines.push({ mark: "problem", text: `${name}: its last run failed (${ago(own.last_at)}): ${own.last_note ?? "no reason recorded"}`, fix: `run \`changehop init\` to rewrite the hook; if it keeps failing, ${help}` });
     else lines.push({ mark: "ok", text: `${name}: last ran ${ago(own.last_at)} (${own.runs} time${own.runs === 1 ? "" : "s"})` });
     for (const other of rows.filter((r) => r.ran_in !== "")) {
@@ -145,6 +148,10 @@ function hookLines(db: Db, adapter: AgentAdapter, surface: AgentSurface | null, 
       lines.push({ mark: "info", text: `${name}: also run by ${host?.displayName ?? other.ran_in}, where it does nothing, as it should (last ${ago(other.last_at)})` });
     }
   }
+  // Memory (Phase 9): what this program cannot record or deliver.
+  if (formats.stopHook && !formats.stopHook.cutoffs) lines.push({ mark: "info", text: "memory: it has no hook for a turn cut short (an error or a usage limit), so the next session's brief cannot say a turn was cut off; it still has the last finished turn and git" });
+  if (opts.deliver && formats.deliver?.startsAt === "first-tool-call") lines.push({ mark: "info", text: "memory: a new session gets its brief after its first tool call, because this program cannot add text when a session starts" });
+  if (!opts.deliver && formats.deliver) lines.push({ mark: "info", text: "memory: delivery is off, so a new session gets no brief by itself; agents can still call get_context (`changehop delivery on` turns it back on)" });
   return lines;
 }
 
@@ -176,6 +183,12 @@ export function doctor(options: DoctorOptions): DoctorReport {
     install.push(isGitignored(root, dir) ? { mark: "ok", text: `.gitignore ignores ${dir}/` } : { mark: "problem", text: `.gitignore does not ignore ${dir}/, so git may pick up changehop's database`, fix: "run `changehop init`, which adds it." });
 
     const opts = { capture: captureEnabled(db), deliver: deliveryEnabled(db) };
+    install.push(
+      memorySearchAvailable(db)
+        ? { mark: "ok", text: "memory search: SQLite full-text search (FTS5)" }
+        : { mark: "info", text: "memory search: this SQLite has no full-text search (FTS5), so memory is matched by plain words" },
+    );
+    install.push({ mark: "info", text: soloEnabled(db) ? "solo mode: on (every agent's new session starts from every agent's notes)" : "solo mode: off (each agent's new session starts from its own notes; `changehop solo on` for one agent at a time)" });
     const agents = listAgents(db);
     for (const agent of agents) {
       const adapter = ADAPTERS.find((a) => a.id === agent.id);

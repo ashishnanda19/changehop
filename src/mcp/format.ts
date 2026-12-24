@@ -1,5 +1,6 @@
 // Plain text the agents read. Each update must make sense on its own: the
 // reader may be on another branch without the publisher's files.
+import type { ProgressResult } from "../core/memory.js";
 import { quoteRequest, type ReportResult, type Request } from "../core/work.js";
 import { AUTO_APPROVE, isBreaking, type Change, type PublishResult } from "../core/changes.js";
 import { itemLine } from "../core/itemtext.js";
@@ -276,5 +277,17 @@ export function formatReport(r: ReportResult): string {
     for (const n of r.notReported) lines.push(`Not reported: ${n.file} changed since your request ${n.request}, but no item mentions it.`);
     lines.push("If you changed these, call report_work again with an item for each (request: null if nobody asked for it). If you did not, tell the person.");
   }
+  return lines.join("\n");
+}
+
+/** What save_progress tells the agent. */
+export function formatProgress(result: ProgressResult): string {
+  const kinds = new Map<string, number>();
+  for (const m of result.saved) kinds.set(m.kind, (kinds.get(m.kind) ?? 0) + 1);
+  const what = [...kinds].map(([k, n]) => `${n} ${k}`).join(", ");
+  const lines = [`Saved: ${what || "nothing new"} (${result.saved.map((m) => m.id).join(", ") || "no new notes"}).`];
+  if (result.goal) lines.push(`Goal ${result.goal.id}${result.goal.closedAt ? " is finished" : ""}: ${result.goal.text}`);
+  if (result.closed) lines.push(`Closed ${result.closed} earlier note${result.closed === 1 ? "" : "s"} it replaces.`);
+  lines.push("The next session starts from these notes and from git. Save again when something changes.");
   return lines.join("\n");
 }

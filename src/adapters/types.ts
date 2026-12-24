@@ -1,4 +1,7 @@
+import type { TurnEnd } from "../core/memory.js";
 import type { LaunchCommand } from "../core/self.js";
+
+export type { TurnEnd };
 
 /**
  * An adapter connects one kind of agent (Claude Code, Grok Build, ...) to changehop.
@@ -24,6 +27,12 @@ export interface AgentAdapter {
   surfaces?: readonly AgentSurface[];
   /** What to try when a hook has never run, for `changehop doctor`. */
   hookHelp?: string;
+  /**
+   * The project instruction files this agent loads by itself, relative to the
+   * worktree; a folder of them as "dir/*.ext". changehop's own files and
+   * sections in them are left out where they are read.
+   */
+  instructions?: readonly string[];
   /** Where it comes in lists and examples: lower first. Without it, after those that have one. */
   order?: number;
   /** Nobody has tried it with the real agent yet. `changehop init` and the help say so. */
@@ -86,9 +95,11 @@ export interface AgentSurface {
   runsHooks(env: AgentEnv): boolean;
   stopHook?: StopHook;
   capture?: Pick<CaptureHooks, "prompt" | "promptReply" | "editPath" | "editReply">;
-  deliver?: Pick<DeliverHooks, "session" | "reply">;
+  deliver?: Pick<DeliverHooks, "session" | "reply" | "startsAt">;
   /** What to try when one of its hooks has never run, for `changehop doctor`. */
   hookHelp?: string;
+  /** The instruction files this program loads by itself (see AgentAdapter.instructions). */
+  instructions?: readonly string[];
 }
 
 /** What changehop gives a runner to build the command line. */
@@ -150,6 +161,8 @@ export interface DeliverHooks {
   session(input: Record<string, unknown>): string | null;
   /** What to print: `text` added to the agent's context, or the "nothing to add" answer when null. */
   reply(text: string | null, input: Record<string, unknown>): string;
+  /** When the first deliver hook of a session runs: at its start (the default), or only after its first tool call. */
+  startsAt?: "session" | "first-tool-call";
 }
 
 /**
@@ -174,6 +187,20 @@ export interface CaptureHooks {
 export interface StopHook {
   /** True when changehop must not ask now: the agent is already continuing because of a stop hook, or the run did not end normally. */
   skip(input: Record<string, unknown>): boolean;
+  /**
+   * How the turn ended, for memory: the session id, finished or cut short
+   * (and why), and the agent's last message if its hook sends it. Read for
+   * the stop hook and for the checkpoint hook (`changehop hook checkpoint`),
+   * which runs when a turn ends early. Without it, turns are recorded as
+   * finished, in one session.
+   */
+  turn?(input: Record<string, unknown>, env: AgentEnv): TurnEnd;
+  /**
+   * How changehop learns of a turn cut short (an error, a usage limit):
+   * "hook" when install adds a checkpoint hook for it, "status" when the stop
+   * hook's input says so. Left out when the agent has neither.
+   */
+  cutoffs?: "hook" | "status";
   /** What to print on stdout so the agent goes on with `message`. */
   reply(message: string): string;
 }

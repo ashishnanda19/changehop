@@ -15,3 +15,20 @@ export function ago(iso: string, now = Date.now()): string {
   const days = Math.round(hours / 24);
   return `${days} days ago`;
 }
+
+// Matching a task's words against file names, routes and text, loosely (stems, prefixes).
+export const STOP = new Set(["the", "and", "for", "with", "add", "each", "new", "make", "from", "into", "this", "that", "page", "button", "feature", "api", "app", "use", "show", "list", "get", "set", "can", "should", "when"]);
+
+export function stem(word: string): string {
+  return word.length > 4 ? word.replace(/(ies)$/, "y").replace(/(es|s)$/, "") : word;
+}
+
+export function taskWords(task: string | null | undefined): string[] {
+  if (!task) return [];
+  return [...new Set(task.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !STOP.has(w)).map(stem))];
+}
+
+export function matchesWords(text: string, words: string[]): boolean {
+  const parts = text.toLowerCase().split(/[^a-z0-9]+/).filter((p) => p.length >= 3).map(stem);
+  return words.some((w) => parts.some((p) => p === w || (w.length >= 4 && (p.startsWith(w) || w.startsWith(p)) && Math.min(p.length, w.length) >= 4)));
+}

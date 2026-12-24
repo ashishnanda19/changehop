@@ -31,11 +31,13 @@ Everything stays on your machine. There are no accounts, no telemetry and no net
   - Approve with `changehop approve <id>`, or reject with `changehop reject <id> "why"`.
   - Agents are told never to approve, and changehop refuses to approve or open the dashboard from an agent's shell. This is not a hard security boundary; the README's security note says why.
 - **Optional:** `changehop check` compares the frontend's API calls with the backend.
+- **If you work with one agent at a time:** run `changehop solo on`. When an agent stops halfway (usage limit, crash, closed), open the next one and type only `continue`. Note whether it carried on without you explaining. `changehop memory` shows what it was given.
 - **Note anything odd as it happens:**
   - an agent that didn't publish when it should have;
   - a note that was wrong or unclear;
   - an update the other agent ignored;
-  - an error message that didn't tell you what to do.
+  - an error message that didn't tell you what to do;
+  - a new session that still needed you to explain the task again.
 
 ## What to send back after a week
 

@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { basename, join, relative } from "node:path";
 
 /**
  * changehop never stores secrets. Published text is checked against known
@@ -80,6 +80,15 @@ function isSensitiveEnvValue(value: string): boolean {
 
 const ENV_FILE = /^\.env(\..+)?$/;
 const ENV_TEMPLATE = /\.(example|sample|template|dist)$/;
+
+/** Private keys, keystores and direnv files, by name. */
+const KEY_FILE = /^\.envrc$|\.(pem|key|p12|pfx|jks|keystore)$|^id_(rsa|dsa|ecdsa|ed25519)$/i;
+
+/** A file whose contents changehop must never copy anywhere: .env files (not their templates) and keys. */
+export function isSecretFile(path: string): boolean {
+  const name = basename(path);
+  return (ENV_FILE.test(name) && !ENV_TEMPLATE.test(name)) || KEY_FILE.test(name);
+}
 
 /** Read secret-looking values from .env files at the top of each folder given. */
 export function readEnvValues(dirs: string[]): string[] {

@@ -28,6 +28,12 @@ import { SCHEMA_FILE } from "./unlisted.js";
 import { findUnpublished } from "./unpublished.js";
 import { readerView } from "./updates.js";
 import { agentWork, openRequests } from "./work.js";
+import { matchesWords, taskWords } from "./words.js";
+import { listDecisions } from "./decisions.js";
+import { briefScope } from "./briefscope.js";
+import { memoryText, sessionBrief } from "./memory.js";
+
+export { addDecision, decisionInputSchema, listDecisions, type DecisionRecord } from "./decisions.js";
 
 export interface ContextScope {
   db: Db;
@@ -164,7 +170,7 @@ function isBridgeSetup(worktree: string, file: string): boolean {
     return added.length > 0 && added.every((l) => l === "" || l.startsWith("#") || l === ".changehop/" || l === ".changehop" || l === ".bridge/" || l === ".bridge");
   }
   const text = readText(join(worktree, file));
-  return /(?:CHANGEHOP|BRIDGE)_AGENT|\b(?:changehop|bridge)(\.js)?\\?"? (hook (stop|prompt|edit|deliver)|mcp)\b|"(?:changehop|bridge)" MCP server/.test(text);
+  return /(?:CHANGEHOP|BRIDGE)_AGENT|\b(?:changehop|bridge)(\.js)?\\?"? (hook (stop|prompt|edit|deliver|checkpoint)|mcp)\b|"(?:changehop|bridge)" MCP server/.test(text);
 }
 
 function readText(path: string): string {
@@ -173,71 +179,6 @@ function readText(path: string): string {
   } catch {
     return "";
   }
-}
-
-// ---------------------------------------------------------------------------
-// The decision log
-// ---------------------------------------------------------------------------
-
-export interface DecisionRecord {
-  /** "d3" for the person's decisions, the change id for a change's. */
-  id: string;
-  by: "person" | string;
-  decision: string;
-  why: string | null;
-  files: string[];
-  createdAt: string;
-}
-
-export const decisionInputSchema = z
-  .object({
-    decision: z.string().trim().min(1, "must not be empty").max(300, "must be at most 300 characters"),
-    why: z.string().trim().min(1, "must not be empty").max(500, "must be at most 500 characters").nullable().optional(),
-    files: z.array(z.string().trim().min(1).max(500)).max(20, "must list at most 20 files").optional(),
-  })
-  .strict();
-
-/** Record one of the person's decisions. Only the CLI calls this. */
-export function addDecision(db: Db, raw: { decision: string; why?: string | null; files?: string[] }, worktree?: string): DecisionRecord {
-  const input = decisionInputSchema.parse(raw);
-  const secret = findSecret(
-    [
-      { field: "the decision", value: input.decision },
-      ...(input.why ? [{ field: "the reason", value: input.why }] : []),
-    ],
-    worktree ? readEnvValues([worktree]) : [],
-  );
-  if (secret) {
-    throw new BridgeError(`The decision was not saved: ${secret.field} looks like it contains ${secret.kind}. changehop never stores secrets or .env values.`, "Say it without the value, then run it again.");
-  }
-  const result = db
-    .prepare("INSERT INTO decisions (change_seq, decision, why, files, created_at) VALUES (NULL, ?, ?, ?, ?)")
-    .run(input.decision, input.why ?? null, JSON.stringify(input.files ?? []), now());
-  return listDecisions(db).find((d) => d.id === `d${Number(result.lastInsertRowid)}`)!;
-}
-
-/**
- * The decision log, newest first: the person's decisions, and decisions
- * recorded with changes once those are approved (and the approval holds).
- */
-export function listDecisions(db: Db): DecisionRecord[] {
-  const rows = db
-    .prepare(
-      `SELECT d.seq, d.change_seq, d.decision, d.why, d.files, d.created_at, c.approved_at FROM decisions d
-       LEFT JOIN changes c ON c.seq = d.change_seq ORDER BY d.seq DESC`,
-    )
-    .all() as Array<{ seq: number; change_seq: number | null; decision: string; why: string | null; files: string; created_at: string; approved_at: string | null }>;
-  const trusted = trustFilter(db);
-  return rows
-    .filter((r) => r.change_seq === null || (r.approved_at !== null && trusted(r.change_seq)))
-    .map((r) => ({
-      id: r.change_seq === null ? `d${r.seq}` : formatId(r.change_seq),
-      by: r.change_seq === null ? "person" : formatId(r.change_seq),
-      decision: r.decision,
-      why: r.why,
-      files: JSON.parse(r.files) as string[],
-      createdAt: r.change_seq === null ? r.created_at : r.approved_at!,
-    }));
 }
 
 // ---------------------------------------------------------------------------
@@ -251,26 +192,6 @@ function approvedChanges(db: Db, limit: number): Change[] {
     .all(limit * 3) as unknown as ChangeRow[];
   const trusted = trustFilter(db);
   return hydrateMany(db, rows.filter((r) => trusted(r.seq))).slice(0, limit);
-}
-
-// ---------------------------------------------------------------------------
-// Task matching
-// ---------------------------------------------------------------------------
-
-const STOP = new Set(["the", "and", "for", "with", "add", "each", "new", "make", "from", "into", "this", "that", "page", "button", "feature", "api", "app", "use", "show", "list", "get", "set", "can", "should", "when"]);
-
-function stem(word: string): string {
-  return word.length > 4 ? word.replace(/(ies)$/, "y").replace(/(es|s)$/, "") : word;
-}
-
-function taskWords(task: string | null | undefined): string[] {
-  if (!task) return [];
-  return [...new Set(task.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !STOP.has(w)).map(stem))];
-}
-
-function matchesWords(text: string, words: string[]): boolean {
-  const parts = text.toLowerCase().split(/[^a-z0-9]+/).filter((p) => p.length >= 3).map(stem);
-  return words.some((w) => parts.some((p) => p === w || (w.length >= 4 && (p.startsWith(w) || w.startsWith(p)) && Math.min(p.length, w.length) >= 4)));
 }
 
 // ---------------------------------------------------------------------------
@@ -427,7 +348,7 @@ export function projectBrief(scope: ContextScope, map: ProjectMap = projectMap(s
   const example = map.routes.find((r) => r.method !== "GET") ?? map.routes[0];
   out.push(`- One endpoint: get_context with endpoint: "${example ? routeLabel(example) : "GET /api/example"}" (where it is, its shapes, who calls it).`);
   out.push(`- One file: get_context with file: "${files[0]?.file ?? "path/to/file"}" (its routes, calls, changes and decisions).`);
-  out.push('- A whole section: get_context with section: "api", "files", "decisions", "work" or "changes".');
+  out.push('- A whole section: get_context with section: "api", "files", "decisions", "work", "changes" or "memory".');
   return out.join("\n");
 }
 
@@ -435,12 +356,12 @@ export function projectBrief(scope: ContextScope, map: ProjectMap = projectMap(s
 // get_context
 // ---------------------------------------------------------------------------
 
-export const SECTIONS = ["api", "files", "decisions", "work", "changes"] as const;
+export const SECTIONS = ["api", "files", "decisions", "work", "changes", "memory"] as const;
 
 export const contextInputSchema = z
   .object({
     task: z.string().trim().max(500, "must be at most 500 characters").optional().describe("Optional. What you are about to do, in a sentence; the brief puts the matching routes and files first."),
-    section: z.string().trim().optional().describe('Optional. One section in full: "api", "files", "decisions", "work" or "changes".'),
+    section: z.string().trim().optional().describe('Optional. One section in full: "api", "files", "decisions", "work", "changes" or "memory" (what the agents noted: goals, steps, decisions, failed approaches, questions; with task, only what matches it).'),
     endpoint: z.string().trim().max(300).optional().describe('Optional. One endpoint, e.g. "POST /api/orders": where it is defined, its shapes, the version other agents last got, who calls it and the files it uses.'),
     file: z.string().trim().max(500).optional().describe('Optional. One file, e.g. "backend/store.js": its routes, the calls in it, and the published changes and decisions that name it.'),
   })
@@ -470,6 +391,8 @@ function sectionText(scope: ContextScope, map: ProjectMap, section: string): str
       const left = unfinished(scope, map).lines;
       return left.length ? ["Unfinished:", ...left.map((l) => `- ${l}`)].join("\n") : "Nothing unfinished: no open requests, updates or unpublished changes for you.";
     }
+    case "memory":
+      return memoryText(db, scope.agentId, scope.task);
     case "changes": {
       const list = approvedChanges(db, 30);
       if (!list.length) return "No approved changes yet.";
@@ -555,7 +478,9 @@ export function getContext(scope: ContextScope, raw: unknown): string {
   if (args.section !== undefined) return sectionText(withTask, map, args.section);
   if (args.endpoint !== undefined) return endpointText(withTask, map, args.endpoint);
   if (args.file !== undefined) return fileText(withTask, map, args.file);
-  return projectBrief(withTask, map);
+  // Where the work left off comes first (Phase 9), then the project.
+  const left = sessionBrief({ ...briefScope(scope.db, scope.root, scope.worktree, scope.agentId), task: withTask.task });
+  return left ? `${left}\n\n${projectBrief(withTask, map)}` : projectBrief(withTask, map);
 }
 
 // ---------------------------------------------------------------------------

@@ -64,6 +64,9 @@ changehop hook <event> --agent <id> --worktree <dir>
 | `deliver` | a session or task starts, or before the next model call | hands over approved updates, once per session |
 | `prompt` | the person sends a message (only after `changehop capture on`) | records the request and tells the agent its id |
 | `edit` | the agent edited files (only after `changehop capture on`) | records which files |
+| `checkpoint` | a turn ended early: an error, a usage limit, or cancelled (for agents with a hook for it, like Claude Code's `StopFailure`) | only records the turn, for the next session's brief; prints nothing |
+
+The `stop` hook records every turn too, before anything else.
 
 The agent's own JSON arrives on stdin. The adapter reads the fields it needs (a session id, the prompt, the edited paths) and decides what goes to stdout in the agent's format. On an error, the hook exits with code 1 and explains on stderr. Claude Code, Grok Build and Antigravity treat that as no answer and carry on. When you add an agent, check in its docs that exit code 1 does not block it. For Codex, its docs do not say.
 
@@ -104,8 +107,9 @@ Add one file to `src/adapters/` whose **default export** is an `AgentAdapter`. T
 | `order` | no | its place in lists (Claude Code 10, Grok Build 20, Antigravity 30, Codex 40) |
 | `untested` | no | `true` until someone has run it with the real agent; `changehop init` and the help say so |
 | `optIn` | no | `true` to leave it out of a plain `changehop init` until it is listed once in `--agents` |
-| `stopHook` | no | `skip(input)`: true when changehop must not ask now (the agent is already continuing because of a hook). `reply(message)`: what makes the agent go on with `message` |
-| `deliver` | no | `install` and `remove` for the deliver hooks; `session(input)`: the session id, so the same updates go out once per session; `reply(text, input)`: `text` in the agent's "add context" format, or its "nothing to add" answer when `text` is null |
+| `stopHook` | no | `skip(input)`: true when changehop must not ask now (the agent is already continuing because of a hook). `reply(message)`: what makes the agent go on with `message`. `turn(input, env)`: the session id, whether the turn finished, was cut short (and why) or was cancelled, and the agent's last message if the hook sends it. `cutoffs`: `"hook"` when `install` adds a `checkpoint` hook for turns cut short, `"status"` when the stop hook's input says so; left out when the agent has neither |
+| `deliver` | no | `install` and `remove` for the deliver hooks; `session(input)`: the session id, so the same updates go out once per session; `reply(text, input)`: `text` in the agent's "add context" format, or its "nothing to add" answer when `text` is null. `startsAt`: `"first-tool-call"` when its first deliver hook of a session runs only after a tool call (the brief arrives then) |
+| `instructions` | no | the project instruction files the agent loads by itself, e.g. `["CLAUDE.md", ".claude/rules/*.md"]`. The brief points other agents to them, and quotes their lines that match the task |
 | `capture` | no | `install` and `remove` for the prompt and edit hooks; `prompt(input)`, `promptReply(message)`, `editPath(input)` (one path, several, or null) and `editReply()` |
 | `projectDir(env)` | no | the project folder, if the agent names it in the environment of the MCP servers it starts |
 | `isAgentShell(env)` | no | true when `env` is a shell the agent runs commands in, so `changehop approve` can refuse it. Leave it out rather than guess |

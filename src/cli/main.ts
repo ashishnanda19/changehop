@@ -58,6 +58,14 @@ Review changes (you, not your agents):
   decision add "text" [--why "..."] [--files a,b]
                            Record a decision the agents should keep, with its reason
   decisions                The decision log: yours, and those in approved changes
+  memory [--all]           What the agents noted as they worked (goals, steps, decisions,
+                           failed approaches, questions), with outdated ones marked
+  memory search <words> | show <id> | edit <id> "text" [--why "..."] | keep <id> | delete <id>
+                           Search, correct, confirm or delete a note
+  memory brief [--agent A] [--task "..."]
+                           Exactly what an agent's next session here starts with
+  solo [on | off]          One agent at a time: every new session of any agent starts from
+                           where the last one left off, with nothing to approve (asks first)
   delivery [on | off]      Hand approved updates to each agent through its hooks when a
                            session or task starts (on by default)
   notify [on | off | test] A desktop notification when a change is waiting (on by default)
@@ -90,7 +98,7 @@ Set up:
   uninstall                Take changehop out of every folder it set up, ask about data,
                            then remove the package (npm uninstall -g changehop)
   mcp                      Run the MCP server over stdio (your agents start this, not you)
-  hook stop|prompt|edit|deliver --agent A [--surface P] --worktree DIR
+  hook stop|prompt|edit|deliver|checkpoint --agent A [--surface P] --worktree DIR
                            Run by an agent's hooks: asks it once to publish or report its
                            work, records your prompts and its edits (agents run this, not you)
   help                     Show this help
@@ -420,8 +428,8 @@ export async function main(argv: string[], partial: Io = defaultIo): Promise<num
       case "hook": {
         const { positionals, values } = parse(rest, { agent: { type: "string" }, surface: { type: "string" }, worktree: { type: "string" } });
         const event = positionals[0];
-        if (positionals.length !== 1 || (event !== "stop" && event !== "prompt" && event !== "edit" && event !== "deliver") || !values.agent || !values.worktree) {
-          throw new BridgeError("Usage: changehop hook stop|prompt|edit|deliver --agent <id> [--surface <program>] --worktree <dir>.", "Agents run this from the hooks changehop installs; run `changehop init` again to rewrite them.");
+        if (positionals.length !== 1 || (event !== "stop" && event !== "prompt" && event !== "edit" && event !== "deliver" && event !== "checkpoint") || !values.agent || !values.worktree) {
+          throw new BridgeError("Usage: changehop hook stop|prompt|edit|deliver|checkpoint --agent <id> [--surface <program>] --worktree <dir>.", "Agents run this from the hooks changehop installs; run `changehop init` again to rewrite them.");
         }
         const { runHook } = await import("./hook.js");
         io.out(await runHook({ event, agent: values.agent, surface: values.surface, worktree: values.worktree, input: await io.readInput(), env: io.env }));
@@ -456,6 +464,17 @@ export async function main(argv: string[], partial: Io = defaultIo): Promise<num
         const { positionals, values } = parse(rest, { why: { type: "string" }, files: { type: "string" } });
         const { decisionAdd } = await import("./context.js");
         decisionAdd(cmdIo, positionals, values);
+        return 0;
+      }
+      case "memory": {
+        const { positionals, values } = parse(rest, { why: { type: "string" }, all: { type: "boolean" }, yes: { type: "boolean" }, agent: { type: "string" }, task: { type: "string" } });
+        const { memory } = await import("./memory.js");
+        await memory(cmdIo, positionals, values);
+        return 0;
+      }
+      case "solo": {
+        const { solo } = await import("./memory.js");
+        await solo(cmdIo, rest);
         return 0;
       }
       case "decisions": {

@@ -6,8 +6,10 @@ import { resolveLocation } from "../core/location.js";
 import { stopHookMessage } from "../core/stophook.js";
 import { captureEnabled, recordEdit, recordRequest } from "../core/work.js";
 import { deliveryText } from "../core/delivery.js";
+import { recordTurn, type TurnEnd } from "../core/memory.js";
+import { briefScope } from "../core/briefscope.js";
 
-export type HookEventName = "stop" | "prompt" | "edit" | "deliver";
+export type HookEventName = "stop" | "prompt" | "edit" | "deliver" | "checkpoint";
 
 interface HookOptions {
   event: HookEventName;
@@ -89,18 +91,23 @@ async function answerHook(opts: HookOptions, adapter: AgentAdapter): Promise<str
   // The reply formats of the program that runs the hook.
   const formats = surface ?? adapter;
   const input = parseInput(opts.input);
-  if (opts.event === "stop") {
+  if (opts.event === "stop" || opts.event === "checkpoint") {
     const stopHook = formats.stopHook;
     if (!stopHook) throw new BridgeError(`${opts.agent} has no stop hook in changehop.`, "Remove the hook from that agent's config.");
+    // Every turn is recorded first, even one changehop then says nothing about (Phase 9).
+    const turn: TurnEnd = stopHook.turn?.(input, opts.env) ?? { session: null, ended: "finished" };
+    withDb(opts, (db, _root, worktree) => recordTurn(db, adapter.id, worktree, opts.event === "checkpoint" && turn.ended === "finished" ? { ...turn, ended: "cut" } : turn));
+    // A checkpoint only records: it runs when a turn ended early, and its output is ignored.
+    if (opts.event === "checkpoint") return "";
     if (stopHook.skip(input)) return "";
-    const message = withDb(opts, (db, root, worktree) => stopHookMessage(db, root, worktree, adapter.id));
+    const message = withDb(opts, (db, root, worktree) => stopHookMessage(db, root, worktree, adapter.id, turn.session));
     return message ? stopHook.reply(message) + "\n" : "";
   }
   if (opts.event === "deliver") {
     const deliver = formats.deliver;
     if (!deliver) throw new BridgeError(`${opts.agent} has no deliver hook in changehop.`, "Run `changehop delivery off` to remove it.");
     // Only the session id is read from the input: the prompt is never looked at or stored.
-    const text = withDb(opts, (db, _root, worktree) => deliveryText(db, adapter.id, worktree, deliver.session(input)));
+    const text = withDb(opts, (db, root, worktree) => deliveryText(db, adapter.id, worktree, deliver.session(input), briefScope(db, root, worktree, adapter.id)));
     const reply = deliver.reply(text, input);
     return reply ? reply + "\n" : "";
   }

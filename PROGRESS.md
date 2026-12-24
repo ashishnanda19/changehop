@@ -286,6 +286,92 @@ Antigravity is the third agent. Its adapter writes `.agents/mcp_config.json` and
 | 6 | Any language, agents that run by themselves, manual and automatic modes | Done |
 | 7 | Ready to ship: renamed changehop, one-command install and remove | **Done and published (0.1.0); waiting for your check of the real agents on a clean machine** |
 | 8 | Prove it in the real apps: Grok Build, `changehop doctor`, checklists, root-proof tests, Known limits | **Built; waiting for your checklist results (CHECKLISTS.md)** |
+| 9 | Never start from zero: turns saved by hooks, agents' notes, solo mode, a short brief, memory you control, the continue benchmark | **Built; waiting for your check in the real apps, and your benchmark run** |
+
+## Phase 9: Never start from zero (2026-12-24)
+
+**Done when:** you stop an agent halfway, open a different one, type only "continue", and it finishes correctly. **Not reached yet:** checked with stand-in hooks and a stand-in agent only. It needs your run in the real apps (below).
+
+**Built** (DECISIONS #135; SPEC "Phase 9" and "as built"):
+- **Saved after every turn, from hooks and git, with no model call:**
+  - every stop hook records the turn first;
+  - a new `checkpoint` hook records turns cut short or stopped:
+    - Claude Code: `StopFailure` (e.g. `rate_limit`) and `Interrupt`;
+    - grok: `StopFailure` and `StopCancelled`;
+  - Grok Build's desktop app and Antigravity report it in their stop hook's input;
+  - **a session stopped before any turn ended** (Esc, a crash) still counts: what it changed is measured against the code as it is now;
+  - **where a hook is missing,** `changehop doctor` and the brief say so.
+- **The agents' own notes,** with the new `save_progress` tool: goal, done, next, decisions and why, failed approaches, open questions.
+  - The rules ask for them as the agent goes.
+  - The stop hook asks once per session.
+  - Notes that look like secrets are refused.
+- **Solo mode** (`changehop solo on`) is your approval for every agent's notes to reach every agent's next session.
+  - It turns capture on.
+  - It stops the publish reminder.
+  - Publishing still needs your approval.
+- **A short brief** at the start of each session, at most 3,000 characters (under 1,000 tokens), through the deliver hooks. In the benchmark's replayed session it was 1,430 characters.
+- **Only what matters:** full-text search (SQLite FTS5) and file matching pick the decisions, failed approaches and questions for the task. When the task is "continue", that means the goal.
+- **Outdated notes are marked** when a file they name changes.
+- **Your commands:** `changehop memory` lists, searches, shows, edits, keeps and deletes notes. `changehop memory brief` shows exactly what a session would get.
+- **The project's own instructions:** the brief quotes the lines of `CLAUDE.md`, `AGENTS.md` and the agents' rule files that match the task. It points an agent to the instruction files it does not load itself.
+- **The benchmark:** `eval/continue/bench.mjs` finishes the same half-done task (cancelling an order in the demo) three ways: repo only, `HANDOFF.md`, and changehop. It records time, tokens, cost, correctness from a hidden check, and how often you had to explain again.
+
+**Fixed before the commit:** the snapshot taken at each request and turn copied an un-ignored `.env` into `.git/objects`. `.env` and key files are now left out (DECISIONS #135). Copies made earlier belong to no branch, and git deletes them by itself, normally after two weeks.
+
+**Tests:** 550 (53 files), all passing on 2026-12-24, and the type check passes. New:
+- `test/memory.test.ts` (25);
+- `test/continue-bench.test.ts` (4), with a stand-in `claude` that runs the changehop arm's real SessionStart hook;
+- `save_progress` over stdio in `test/tools.e2e.test.ts`.
+
+**Checked by hand:** the benchmark's `--dry-run`. Its changehop arm's brief was printed and read: the goal, two steps done, two left, both decisions with reasons, and the approach not to repeat.
+
+**Not checked:**
+- the real agents with these hooks:
+  - Claude Code's `StopFailure` and `Interrupt`;
+  - grok's `StopFailure` and `StopCancelled`;
+- the benchmark with the real Claude Code: it costs money, so it is yours to run;
+- a real usage-limit cut-off.
+
+### How to try Phase 9
+1. **Use this copy:**
+
+   ```sh
+   cd ~/Desktop/Bridge && npm run build && alias changehop="node ~/Desktop/Bridge/bin/changehop.js"
+   ```
+2. **Make a demo:**
+
+   ```sh
+   npm run demo -- ~/changehop-p9 && cd ~/changehop-p9 && changehop solo on
+   ```
+
+   Answer `y`.
+3. **Start in Claude Code:**
+   1. Run `claude` in `~/changehop-p9`.
+   2. Ask: `Let people cancel an order from the orders page. Shipped orders cannot be cancelled. Do the backend first, then the frontend.`
+   3. When it has changed `backend/` but not `frontend/`, press **Esc** to stop it, and quit.
+4. **Check what was saved:**
+
+   ```sh
+   changehop memory
+   changehop memory brief --agent grok-build
+   ```
+
+   **Expect:** the brief names Claude Code's session, the goal, the backend files it changed, and what is left. If Claude Code called `save_progress`, its notes are there too.
+5. **Continue in Grok Build** (the done-when):
+   1. Open `~/changehop-p9` in Grok Build and turn **changehop** on in **Customize**.
+   2. In a new chat, type only: `continue`.
+
+   **Expect:** it finishes the frontend Cancel button without asking what to do, and does not delete orders.
+6. **Check the result:** `node ~/Desktop/Bridge/eval/continue/check.mjs ~/changehop-p9`.
+   - The check was written for the benchmark's exact task.
+   - It may flag details your run did not ask for: the API comment, and hiding the button for cancelled orders.
+7. **Optional, and it costs money:** the benchmark, with `ANTHROPIC_API_KEY` set:
+
+   ```sh
+   cd ~/Desktop/Bridge && node eval/continue/bench.mjs --runs 3
+   ```
+
+   It shows the number of runs and the most it can cost, and asks first. The results go to `eval/continue/results/`.
 
 ## Phase 8: Prove it in the real apps (2026-12-24)
 

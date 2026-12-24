@@ -619,3 +619,36 @@ Small technical decisions, made without asking, with the reason. Newest at the b
       - **Hooks:** a hook's last run is recorded in `hook_runs` by the hook itself. An agent's hook help (`hookHelp`) says what to try when it has never run, for example trusting the folder in `grok`.
     - **Root-proof tests mock `node:fs`** instead of using `chmod`, which root ignores. Folders and links do not work instead (SPEC Phase 8 as built).
     - **The build empties `dist/` first.** A file left there from a renamed source is still loaded.
+135. **Phase 9: memory, solo mode and the continue benchmark.**
+    - **Facts and notes are kept apart.**
+      - Facts come from the hooks and git: each session's start, every turn, how it ended, and the files and commits since the start.
+      - Notes are the agent's own, saved with the new `save_progress` tool.
+      - Hooks cannot know why something was done, so the reasons, failed approaches and open questions must come from the agent. A session cut off before any note still leaves the facts.
+    - **A separate tool, not more fields on `report_work`.** `report_work` is what the person reads at the end of a task, tied to their requests. Progress notes are for the next session, written as the work goes, and many are never finished.
+    - **The turn is recorded before anything else in the stop hook,** even when the hook then says nothing, and in a new `checkpoint` event that only records.
+      - `checkpoint` is installed on Claude Code's `StopFailure` and `Interrupt`, and grok's `StopFailure` and `StopCancelled`. These run instead of `Stop` exactly when a usage limit or an error ends a turn.
+      - Its output is ignored, so it must not use the stop hook's "ask once" record: an ask nobody sees would never be asked again.
+    - **A session's starting tree is written when its deliver hook first runs.** The diff from there to the last turn shows what the session did, untracked files included, without storing any code. A session with no recorded start begins at the tree the last session ended on.
+    - **The agent's last message is kept only while prompt capture is on,** the same consent as the person's prompts: it is text from the session, not a fact from git.
+    - **Solo mode is the approval.** Without it, an agent's brief holds only its own sessions and notes, which is the rule for briefs since Phase 3.
+      - **What it does:**
+        - it turns capture on, because without it a cut-off session with no notes has no goal;
+        - it stops the publish reminder, because no other agent is waiting.
+      - **What it does not do:** `publish_change` still waits for approval, as the plan says ("elsewhere the approval rules stay").
+    - **The brief is at most 3,000 characters.** At 3 to 4 characters a token, that is under 1,000 tokens, with no tokenizer to depend on. Sections are cut in a fixed order (least important first): the goal and where the work stopped are always kept.
+    - **Text search is created in code, not in a migration,** and rebuilt from the table before each search.
+      - If a Node's SQLite lacked FTS5, a migration would leave the database unopenable, and triggers on a missing table would break every save. Neither can happen this way.
+      - Rebuilding costs milliseconds for the hundreds of notes a project has.
+      - Without FTS5, search falls back to the word matching briefs already use.
+    - **Only decisions, failed approaches and questions can be outdated.** They describe the code, so a change to a file they name may make them wrong. Goal, done and next describe the work as it was. Hashes are git blob hashes computed in Node, so no git process runs per file.
+    - **"continue" is not a goal.** A short list of continuation phrases never replaces the last real request.
+    - **The person's memory commands follow the `pending` rule.** From an agent's shell, `changehop memory` shows only a count, because solo-off notes of other agents must not leak through a shell command. Editing, keeping and deleting need a person.
+    - **The benchmark uses an API key only,** like `changehop run`. The person runs it, but it is changehop's script, and the terms bar third-party tools from using subscription logins. Two choices keep the arms comparable:
+      - `--setting-sources project,local` keeps the person's own settings and hooks out of every arm;
+      - the changehop arm's memory is made by replaying the first session through the real hooks and MCP server, not by writing to the database.
+    - **Snapshots never hold `.env` or key files** (`isSecretFile` in `src/core/secrets.ts`).
+      - **The bug:** `git add` into the temporary index copied an un-ignored `.env` into `.git/objects`, at every request since Phase 2 and at every turn since Phase 9. A failing test came first.
+      - **The rule:** these files are left out by name. A tracked one stays as it is in the person's index, so nothing new is written.
+      - **The cost:** a change to such a file is not listed among what a session or request changed. Listing it would need a stand-in blob, which is more than this is worth.
+      - **What is left:** the snapshot taken at publish is `git stash create`, which holds tracked files only. A `.env` the person committed to git is still in it.
+      - **Copies already made** are objects no branch points to. git deletes them by itself, normally after two weeks.

@@ -1,7 +1,7 @@
 import { ADAPTERS, adaptersFor, agentIdFor } from "../adapters/index.js";
 import type { FileChange } from "../adapters/types.js";
 import { listAgents } from "../core/agents.js";
-import { openDatabase } from "../core/db.js";
+import { openDatabase, type Db } from "../core/db.js";
 import { BridgeError } from "../core/errors.js";
 import { resolveLocation } from "../core/location.js";
 import { defaultLaunch } from "../core/self.js";
@@ -16,6 +16,16 @@ function shownFiles(changes: FileChange[], worktree: string): string {
   const touched = changes.filter((f) => f.action !== "unchanged").map((f) => f.path.replace(worktree + "/", ""));
   return touched.length ? touched.join(", ") : "nothing (already set)";
 }
+
+/** Turn capture on here: the setting, and the prompt and edit hooks of the agents set up in this worktree. */
+export function turnCaptureOn(db: Db, worktree: string): FileChange[] {
+  setCapture(db, true);
+  return captureAgents(db).flatMap((a) => a.capture!.install({ worktree, launch: defaultLaunch() }));
+}
+
+const captureAgents = (db: Db) => ADAPTERS.filter((a) => a.capture && listAgents(db).some((r) => r.id === a.id));
+
+export { shownFiles };
 
 /** `changehop capture [on|off]`: consent to capturing prompts through the agents' hooks. */
 export async function capture(io: CommandIo, args: string[]): Promise<void> {
@@ -36,7 +46,7 @@ export async function capture(io: CommandIo, args: string[]): Promise<void> {
       return;
     }
     requirePerson(io, `capture ${action}`, action === "on" ? "turn on capturing what you ask the agents" : "turn capturing off");
-    const agents = ADAPTERS.filter((a) => a.capture && listAgents(db).some((r) => r.id === a.id));
+    const agents = captureAgents(db);
     if (action === "on") {
       io.out(
         [
@@ -52,8 +62,7 @@ export async function capture(io: CommandIo, args: string[]): Promise<void> {
         io.out(`Nothing changed. Capture is ${on ? "on" : "off"}.\n`);
         return;
       }
-      setCapture(db, true);
-      const files = agents.flatMap((a) => a.capture!.install({ worktree: location.worktree, launch: defaultLaunch() }));
+      const files = turnCaptureOn(db, location.worktree);
       io.out(`Capture is on. Updated: ${shownFiles(files, location.worktree)}. Restart the agents if they do not pick the hooks up.\n`);
       return;
     }

@@ -13,9 +13,10 @@ import { resolveLocation, type Location } from "../core/location.js";
 import { projectDirHints } from "../adapters/index.js";
 import { CHANGEHOP_VERSION } from "../core/version.js";
 import { readerHasFiles } from "../core/diffcheck.js";
-import { formatAck, formatDetails, formatOpenRequests, formatPublished, formatReport, formatUpdates } from "./format.js";
+import { formatAck, formatDetails, formatOpenRequests, formatProgress, formatPublished, formatReport, formatUpdates } from "./format.js";
 import { openRequests, reportInputSchema, reportWork } from "../core/work.js";
 import { contextInputSchema, getContext, handoffWaiting } from "../core/context.js";
+import { progressInputSchema, saveProgress } from "../core/memory.js";
 
 /** Everything a tool needs: who is calling and where the shared data is. */
 export interface ToolContext {
@@ -191,6 +192,20 @@ export const TOOLS: ToolDef[] = [
     },
     run: (ctx, args) => formatReport(reportWork({ db: ctx.db, agentId: ctx.agent.id, worktree: ctx.location.worktree }, args)),
   },
+  {
+    tool: {
+      name: "save_progress",
+      title: "Save your progress",
+      description:
+        "Save short notes so the next session (yours or another agent's) does not start from zero, even if this one is cut off. " +
+        "Call it after each step that matters, after a decision, after giving up an approach, and before you stop. All fields are optional; send only what changed: " +
+        "goal (once per piece of work), done, next (replaces your last list), decisions with why, failed (what you tried and why it did not work), questions, files, finished. " +
+        "One sentence each. Never include secrets or .env values.",
+      inputSchema: jsonSchema(progressInputSchema),
+      annotations: { readOnlyHint: false, idempotentHint: false, destructiveHint: false, openWorldHint: false },
+    },
+    run: (ctx, args) => formatProgress(saveProgress({ db: ctx.db, agentId: ctx.agent.id, worktree: ctx.location.worktree }, args)),
+  },
 ];
 
 const INSTRUCTIONS =
@@ -199,6 +214,7 @@ const INSTRUCTIONS =
   "After changing any API route, request or response, call publish_change with the complete new shapes (if it undoes an earlier change of yours, list that id in reverts). " +
   "At the start of a fresh chat, call get_context for a short brief of the project (it points to files; open only those you need). " +
   "When you finish a task, call report_work: what you did, the files, and the request each change serves. " +
+  "As you work, call save_progress with short notes (goal, done, next, decisions and why, failed approaches, questions), so the next session can continue without the person explaining again. " +
   "Never run `changehop approve` or `changehop reject`; approval is the human's job.";
 
 function text(body: string, isError = false): CallToolResult {

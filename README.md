@@ -219,7 +219,8 @@ If your agents work in separate git worktrees, run `changehop init` once in each
 | `get_details`    | Shows one update in full, with the complete final shapes. Accepts `c3` or a merged id such as `c1+c3`           |
 | `ack_update`     | Marks an update as handled, so it leaves `get_updates`. Accepts `c3` or `c1+c3`                                  |
 | `report_work`    | Says what the agent did, the files, and which of your requests each change serves. See [What you asked](#what-you-asked-and-what-the-agent-did) |
-| `get_context`    | A short brief of the project for a fresh chat, or one endpoint, one file or one section in full. See [Handoff and project map](#handoff-and-project-map) |
+| `get_context`    | A short brief of the project for a fresh chat, or one endpoint, one file or one section in full (`"memory"`: what the agents noted). See [Handoff and project map](#handoff-and-project-map) |
+| `save_progress`  | The agent's short notes as it works: goal, steps done and left, decisions and why, approaches that failed, open questions. See [Never start from zero](#never-start-from-zero) |
 
 Incomplete input is refused with a message that names each missing field, for example `Missing field: endpoints[0].response_shape`. A change that contains a secret (an API key, a token, a password, or a value from your `.env`) is refused and nothing is stored.
 
@@ -263,6 +264,8 @@ Reviewing changes (for you, not your agents):
 | `changehop handoff <agent> [--from A] [--task "..."]` | Shows a short brief for the next agent and asks `[y/N]`; on yes the agent gets it from `get_context`. See [Handoff and project map](#handoff-and-project-map) |
 | `changehop decision add "text" [--why "..."] [--files a,b]` | Record a decision the agents should keep, with its reason |
 | `changehop decisions`              | The decision log: yours, and those in approved changes |
+| `changehop memory [--all]`         | What the agents noted as they worked, outdated ones marked. Also `memory search <words>`, `show`, `edit <id> "text" [--why]`, `keep <id>`, `delete <id>` and `memory brief [--agent A] [--task T]`. See [Never start from zero](#never-start-from-zero) |
+| `changehop solo [on\|off]`         | One agent at a time: each new session of any agent starts from where the last one left off, with nothing to approve. Asks `[y/N]` first |
 | `changehop lanes`                  | Which folders belong to which agent, and the uncommitted edits in each agent's folders. See [Lanes](#lanes) |
 | `changehop notify [on\|off\|test]` | Desktop notifications when a change is waiting: whether they are on, the last result, or send a test. See [Notifications and delivery](#notifications-and-delivery) |
 | `changehop delivery [on\|off]`     | Whether approved updates are handed to each agent by its hooks when a session or task starts. Asks `[y/N]` to change it |
@@ -305,6 +308,82 @@ changehop request add --agent cursor "Show the nickname on the profile"   # if n
   - When several agents work in the same checkout, a file counts as an agent's only if its edit hook saw the edit. Edits made through shell commands are not seen by those hooks, so such files are listed as "changehop cannot tell by whom".
   - In a checkout with one agent, a file you changed yourself also counts as the agent's.
   - An agent can still describe an extra change as part of your request. You see its sentence next to your request, and git's list of files next to both.
+
+## Never start from zero
+
+An agent can stop halfway: it hits its usage limit, it crashes, or you close it. The next session, of the same agent or another one, should continue from where it stopped. You should not have to explain the task again.
+
+**What changehop saves, after every turn:**
+- **From the hooks and git, with no extra model call:**
+  - each session's start and its last turn;
+  - whether that turn finished, was cancelled, or was cut short (and why, for example `rate_limit`);
+  - the files the session changed, with lines added and removed;
+  - the commits it made.
+  - Claude Code and `grok` have a hook for a turn cut short (`StopFailure`). For Grok Build's desktop app and Antigravity, the stop hook's input says so.
+- **From the agent's own notes,** with the `save_progress` tool:
+  - the goal;
+  - what is done, and what is next;
+  - decisions and why;
+  - approaches that failed and why;
+  - open questions.
+  - The rules ask agents to save as they go, not at the end, since a session can be cut off at any time. The stop hook asks once per session if files changed and no notes were saved.
+- **With prompt capture on:** your request (the goal, when no agent noted one) and the agent's last message. "continue", "go on" and the like never replace the goal.
+
+**What a new session gets:**
+- **When:** its deliver hook adds a short brief when the session starts. In `grok`, it arrives after the first tool call instead.
+- **Its size:** at most 3,000 characters (under 1,000 tokens).
+- **What it says:**
+  - the last session, and how it ended;
+  - the goal;
+  - what is done (notes, then git);
+  - what is left;
+  - the decisions, failed approaches and questions that matter to the task;
+  - the project's own instruction lines on it (from `CLAUDE.md`, `AGENTS.md` and the agents' rule files, leaving changehop's own sections out);
+  - anything that may be outdated;
+  - what changehop does not know.
+- **Only what matters to the task:** what goes in is picked by the task. When you type only "continue", the task is the goal. Notes are searched with SQLite full-text search; work on payments brings the payment decisions, not the whole project.
+- **More:** `get_context` with section `"memory"` gives all of it.
+
+**Solo mode:**
+- **Without it,** an agent's brief holds only its own sessions and notes, plus your decisions and approved changes. Another agent's work reaches it only through `changehop handoff`.
+- **`changehop solo on`** is for one person working with one agent at a time. It is your approval for every agent's sessions and notes to reach the next session of any agent here.
+- **What changes with it on:**
+  - prompt capture turns on (it says so first);
+  - the stop hooks stop asking to publish API changes, since no other agent is waiting.
+- **What stays the same:** published API changes still wait for your approval, and `solo on` is refused from an agent's shell.
+
+```sh
+changehop solo on
+# stop Claude Code halfway, open Grok Build in the same folder, and type only: continue
+```
+
+**What is remembered is yours to see and change:**
+
+```sh
+changehop memory                         # open notes, newest first; outdated ones marked
+changehop memory search "payments"       # full-text search
+changehop memory edit m3 "corrected text" --why "the reason"
+changehop memory keep m3                 # it still holds, though its file changed
+changehop memory delete m3               # for good (asks first)
+changehop memory brief --agent grok-build --task "refunds"   # exactly what that session would get
+```
+
+- **Outdated notes:** a decision, failed approach or question is marked "may be outdated" when a file it names has changed since it was saved.
+- **From an agent's shell:** `changehop memory` shows only how many notes there are.
+- **`.env` and key files:** changehop records the working tree with git at each turn, and leaves these files out, even when they are not in `.gitignore`. So a change to one is not listed among a session's files. Templates such as `.env.example` are included.
+
+**Measured, not assumed:** `eval/continue/bench.mjs` finishes the same half-done task three ways, with real Claude Code:
+- the repository only;
+- a handwritten `HANDOFF.md`;
+- changehop's memory.
+
+It records:
+- the time;
+- the tokens;
+- whether the result is correct;
+- how often the person had to explain again.
+
+It uses an API key only and costs money, so it asks first. `--dry-run` sets the arms up without running anything. It has not been run with the real Claude Code yet.
 
 ## Handoff and project map
 
@@ -646,6 +725,12 @@ Any other agent gets its updates at its next session or prompt, through its hook
   - response and request shapes;
   - field names in frontend calls.
 - **Every other language:** changehop finds changed files with git and relies on [your own commands](#any-language-your-own-commands) to check them. Where they do not cover a change, it says "could not verify" instead of "fine".
+
+**Memory:**
+- **Codex** has no hook for a turn cut short, so its next brief cannot say a turn was cut off. It still has the last finished turn and git.
+- **`grok`** gets its brief after its first tool call, not at session start.
+- **With delivery off** (`changehop delivery off`), no session gets a brief by itself. Agents can still call `get_context`.
+- **The benchmark** (`eval/continue/`) has only been run with a stand-in agent, not with the real Claude Code.
 
 **Windows:** not supported (see [Requirements](#requirements)).
 

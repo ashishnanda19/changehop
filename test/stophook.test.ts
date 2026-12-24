@@ -52,7 +52,14 @@ describe("changehop init installs a Stop hook for each agent", () => {
     const deliver = (agent: string) => `"${process.execPath}" "/opt/my tools/changehop/bin/changehop.js" hook deliver --agent ${agent} --worktree "${repo}"`;
     const claudeDeliver = [{ hooks: [{ type: "command", command: deliver("claude-code"), timeout: 10 }] }];
     expect(json(repo, ".claude/settings.local.json")).toEqual({
-      hooks: { Stop: [{ hooks: [{ type: "command", command: `${command} --agent claude-code --worktree "${repo}"`, timeout: 30 }] }], SessionStart: claudeDeliver, UserPromptSubmit: claudeDeliver },
+      hooks: {
+        Stop: [{ hooks: [{ type: "command", command: `${command} --agent claude-code --worktree "${repo}"`, timeout: 30 }] }],
+        // Phase 9: a turn cut short (StopFailure) is only recorded.
+        StopFailure: [{ hooks: [{ type: "command", command: `"${process.execPath}" "/opt/my tools/changehop/bin/changehop.js" hook checkpoint --agent claude-code --worktree "${repo}"`, timeout: 10 }] }],
+        Interrupt: [{ hooks: [{ type: "command", command: `"${process.execPath}" "/opt/my tools/changehop/bin/changehop.js" hook checkpoint --agent claude-code --worktree "${repo}"`, timeout: 10 }] }],
+        SessionStart: claudeDeliver,
+        UserPromptSubmit: claudeDeliver,
+      },
     });
     expect(json(repo, ".cursor/hooks.json")).toEqual({
       version: 1,

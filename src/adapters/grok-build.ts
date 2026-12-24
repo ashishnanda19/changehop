@@ -88,10 +88,22 @@ const terminal: AgentSurface = {
   // back as a user message. stopHookActive is true once a stop hook already
   // blocked this turn; a Stop with reason "shutdown" or "channel_closed" is
   // the session ending, not a turn.
+  // StopFailure (input `error`: rate_limit, ...) and StopCancelled run
+  // instead of Stop when a turn ends early; both are observation only, and
+  // GROK_HOOK_EVENT names the event (docs user-guide 10-hooks, checked 2026-12-24).
   stopHook: {
     skip: (input) => input.stopHookActive === true || (typeof input.reason === "string" && input.reason !== "end_turn"),
     reply: (message) => JSON.stringify({ decision: "block", reason: message }),
+    turn: (input, env) => {
+      const session = str(input.sessionId);
+      if (env.GROK_HOOK_EVENT === "StopFailure") return { session, ended: "cut", why: str(input.error) ?? "an API error" };
+      if (env.GROK_HOOK_EVENT === "StopCancelled") return { session, ended: "cancelled" };
+      return { session, ended: "finished" };
+    },
+    cutoffs: "hook",
   },
+  // Loaded by itself: .grok/rules/*.md, AGENTS.md and CLAUDE.md.
+  instructions: [".grok/rules/*.md", "AGENTS.md", "CLAUDE.md"],
   // Delivery: SessionStart's output is ignored and an allowing
   // UserPromptSubmit cannot add context, so the update arrives through
   // PostToolUse hookSpecificOutput.additionalContext, after the agent's first
@@ -99,6 +111,7 @@ const terminal: AgentSurface = {
   deliver: {
     session: (input) => str(input.sessionId),
     reply: (text) => (text ? JSON.stringify({ hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: text } }) : ""),
+    startsAt: "first-tool-call",
   },
   // Capture (after `changehop capture on`), UNTESTED: the prompt from
   // UserPromptSubmit, edited paths from PostToolUse on search_replace. The
@@ -151,6 +164,8 @@ export const grokBuild: AgentAdapter = {
       writeOwnedFile(join(worktree, ".grok", "rules", "changehop.md"), grokRule(), RULE_MARKER, worktree),
       // Terminal stop hook (timeout in seconds; grok's own default for Stop is 600).
       setTerminalGroups(worktree, ["Stop"], "stop", terminalGroup(ctx, "stop", STOP_HOOK_TIMEOUT)),
+      // Terminal: a turn cut short (StopFailure) or cancelled (StopCancelled) is only recorded (Phase 9).
+      setTerminalGroups(worktree, ["StopFailure", "StopCancelled"], "checkpoint", terminalGroup(ctx, "checkpoint", CAPTURE_HOOK_TIMEOUT)),
     ];
   },
   remove: (worktree) =>
@@ -216,7 +231,16 @@ export const grokBuild: AgentAdapter = {
   stopHook: {
     skip: (input) => (input.status !== undefined && input.status !== "completed" ? true : typeof input.loop_count === "number" && input.loop_count > 0),
     reply: (message) => JSON.stringify({ followup_message: message }),
+    turn: (input) => {
+      const session = str(input.conversation_id) ?? str(input.session_id);
+      if (input.status === "error") return { session, ended: "cut", why: "an error" };
+      if (input.status === "aborted") return { session, ended: "cancelled" };
+      return { session, ended: "finished" };
+    },
+    cutoffs: "status",
   },
+  // The desktop app loads .cursor/rules/*.mdc and AGENTS.md (docs.grok.com/build/agents-window/rules).
+  instructions: [".cursor/rules/*.mdc", "AGENTS.md"],
   // Project skills: .cursor/skills/ and .agents/skills/, and for compatibility
   // also .claude/skills/ (docs.grok.com/build/agents-window/skills, checked 2026-12-22).
   // The terminal reads .cursor/skills/ and .claude/skills/ for compatibility.

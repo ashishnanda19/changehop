@@ -368,6 +368,44 @@ export const MIGRATIONS: readonly string[] = [
      runs          INTEGER NOT NULL DEFAULT 1,
      PRIMARY KEY (agent_id, surface, event, worktree, ran_in)
    ) STRICT;`,
+  // 20: memory (Phase 9). Each agent session's start and last turn, from the
+  // hooks and git; and what the agents noted with save_progress. The text
+  // search over memories is created in memory.ts, outside the migrations, so
+  // a SQLite built without FTS5 still opens the database.
+  `CREATE TABLE sessions (
+     agent_id     TEXT NOT NULL,
+     session      TEXT NOT NULL,
+     worktree     TEXT NOT NULL,
+     started_at   TEXT NOT NULL,
+     start_head   TEXT,
+     start_tree   TEXT,
+     last_at      TEXT NOT NULL,
+     last_head    TEXT,
+     last_tree    TEXT,
+     turns        INTEGER NOT NULL DEFAULT 0,
+     ended        TEXT CHECK (ended IN ('finished', 'cut', 'cancelled')),
+     ended_why    TEXT,
+     last_message TEXT,
+     PRIMARY KEY (agent_id, session, worktree)
+   ) STRICT;
+   CREATE INDEX sessions_by_time ON sessions (worktree, last_at);
+   CREATE TABLE memories (
+     seq        INTEGER PRIMARY KEY,
+     kind       TEXT NOT NULL CHECK (kind IN ('goal', 'done', 'next', 'decision', 'failed', 'question')),
+     text       TEXT NOT NULL,
+     why        TEXT,
+     files      TEXT NOT NULL DEFAULT '[]',
+     agent_id   TEXT NOT NULL,
+     session    TEXT,
+     worktree   TEXT NOT NULL,
+     goal_seq   INTEGER REFERENCES memories (seq) ON DELETE SET NULL,
+     created_at TEXT NOT NULL,
+     updated_at TEXT NOT NULL,
+     closed_at  TEXT,
+     edited     INTEGER NOT NULL DEFAULT 0 CHECK (edited IN (0, 1)),
+     outdated   TEXT
+   ) STRICT;
+   CREATE INDEX memories_by_kind ON memories (worktree, kind, seq);`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

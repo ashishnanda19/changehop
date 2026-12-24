@@ -60,10 +60,14 @@ export const codex: AgentAdapter = {
   remove: (worktree) => removeFiles(worktree, { toml: [".codex/config.toml"], json: [".codex/hooks.json"], sections: ["AGENTS.md"] }),
   // Stop input has stop_hook_active; {"decision": "block", "reason"} makes
   // Codex continue with `reason` as the next prompt.
+  // Stop input has session_id and last_assistant_message. Codex has no
+  // hook for a turn cut short (developers.openai.com/codex/hooks, checked 2026-12-24).
   stopHook: {
     skip: (input) => input.stop_hook_active === true,
     reply: (message) => JSON.stringify({ decision: "block", reason: message }),
+    turn: (input) => ({ session: str(input.session_id), ended: "finished", lastMessage: str(input.last_assistant_message) }),
   },
+  instructions: ["AGENTS.md"],
   // Capture (only after `changehop capture on`): UserPromptSubmit has `prompt`
   // and `session_id` and adds context with hookSpecificOutput.additionalContext.
   // Edits: PostToolUse for apply_patch, whose patch is in tool_input.command;
