@@ -129,6 +129,7 @@ export const files = () => ({
   "brand/changehop-with-name-on-dark.svg": lockup(COLOURS.white),
   ...(existsSync(join(root, "site")) && {
     "site/src/icon.svg": tile(SMALL),
+    "site/public/hop.svg": svg("6 2 88 88", draw(FACE)),
     "site/src/logos/changehop.svg": tile(FACE),
     "site/src/logos/changehop-face.svg": svg("6 2 88 88", draw(FACE)),
   }),

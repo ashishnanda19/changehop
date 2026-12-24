@@ -37,11 +37,23 @@ describe("the website", () => {
     expect(vercel.installCommand).toContain("npm --prefix site ci");
   });
 
+  it("has a picture for shared links, of the size it says, and a page for wrong addresses", () => {
+    const html = readFileSync(join(site, "index.html"), "utf8");
+    const address = /rel="canonical" href="([^"]+)"/.exec(html)![1]!;
+    expect(html).toContain(`property="og:url" content="${address}"`);
+    expect(html).toContain(`property="og:image" content="${address}share.png"`);
+    const png = readFileSync(join(site, "public", "share.png"));
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1200, 630]);
+    expect(png.length).toBeLessThan(600_000);
+    expect(readFileSync(join(site, "public", "404.html"), "utf8")).toContain("Page not found");
+  });
+
   it("loads nothing from other servers", () => {
     const html = readFileSync(join(site, "index.html"), "utf8");
     expect(html).toContain("Content-Security-Policy");
     expect(html).toContain("default-src 'none'");
-    expect(html).not.toMatch(/<(script|link|img)[^>]+(src|href)="https?:/);
+    // The canonical address is only said, not loaded.
+    expect(html.replace(/<link rel="canonical"[^>]+>/, "")).not.toMatch(/<(script|link|img)[^>]+(src|href)="https?:/);
     const files = readdirSync(join(site, "src"), { recursive: true, encoding: "utf8" }).filter((f) => /\.(tsx?|css)$/.test(f) && !f.startsWith("theme"));
     for (const file of files) expect(readFileSync(join(site, "src", file), "utf8"), file).not.toMatch(/url\(["']?https?:|@import|fetch\(|localStorage|document\.cookie/);
   });
