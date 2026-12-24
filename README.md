@@ -6,7 +6,7 @@ It supports **Claude Code**, **Grok Build** (formerly Cursor; see [Grok Build](#
 
 > **New here?** Start with the **[Quickstart](docs/QUICKSTART.md)** (about five minutes). Something wrong? See [Troubleshooting](docs/TROUBLESHOOTING.md). Also: [what changehop stores](docs/PRIVACY.md) and [what it does not protect against](SECURITY.md). This page is the full reference.
 
-> **Status:** version 0.2.3, [on npm](https://www.npmjs.com/package/changehop). Agents publish API changes, and you review them with `changehop pending` or `changehop dashboard`. Only the ones you approve reach the other agents, merged so that only the final shape arrives. Optionally, changehop starts the other agent for you, or runs in [automatic mode](#manual-and-automatic-modes). See [PROGRESS.md](PROGRESS.md).
+> **Status:** version 0.3.0, [on npm](https://www.npmjs.com/package/changehop). Agents publish API changes, and you review them with `changehop pending` or `changehop dashboard`. Only the ones you approve reach the other agents, merged so that only the final shape arrives. Optionally, changehop starts the other agent for you, or runs in [automatic mode](#manual-and-automatic-modes). See [PROGRESS.md](PROGRESS.md).
 >
 > **changehop was called bridge.** A project set up by bridge keeps working as it is: see [Renamed from bridge](#renamed-from-bridge).
 >
@@ -858,7 +858,7 @@ changehop never stores secrets on purpose: published changes are checked for key
 
 changehop in your menu bar, for macOS 14 or later. No terminal needed.
 
-> **Not released yet.** The app needs changehop 0.3.0, which is not on npm yet, and there is no download yet. Until then, [build it yourself](#build-the-mac-app).
+> **New in 0.3.0.** If the releases page has no `changehop-<version>.dmg` yet, [build the app yourself](#build-the-mac-app). It is tested on macOS 27 with Apple silicon only.
 
 **Install it:**
 
