@@ -54,7 +54,7 @@ npm install -g changehop
 changehop init
 ```
 
-It asks which agents you use. Press Enter to take the suggested answers.
+It asks which agents you use, and whether they may share what they know with each other. Press Enter to take the answer in brackets.
 
 **2. Connect your agents.** Restart each agent in that folder and allow changehop when it asks. Then type: *call the changehop ping tool*. It should answer `pong`.
 
@@ -66,7 +66,7 @@ changehop approve c1     # send it to the other agents
 changehop reject c1      # do not send it
 ```
 
-**4. Switch agents whenever you want.** Turn this on once, and a new session of any agent continues where the last one stopped. Just type *continue*.
+**4. Switch agents whenever you want.** If you said yes to sharing, a new session of any agent continues where the last one stopped. Just type *continue*. You can also turn it on later:
 
 ```sh
 changehop solo on

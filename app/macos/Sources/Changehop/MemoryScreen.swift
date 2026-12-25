@@ -126,7 +126,6 @@ private struct MemoryDetail: View {
             VStack(alignment: .leading, spacing: 18) {
                 HStack(spacing: 10) {
                     Tag(item.kind, .blue)
-                    Text("From \(item.source)").font(.system(size: 12)).foregroundStyle(palette.ink2).lineLimit(1).layoutPriority(1)
                     Spacer(minLength: 0)
                     if editing {
                         Button("Cancel") { editing = false }.buttonStyle(SoftButton(height: 30)).keyboardShortcut(.cancelAction)
@@ -146,6 +145,8 @@ private struct MemoryDetail: View {
                     Text(said: item.text).font(.system(size: item.text.count > 140 ? 17 : 23, weight: .bold)).tracking(-0.3).lineSpacing(2).accessibilityAddTraits(.isHeader)
                     if let why = item.why { Text(said: why).font(.system(size: 14.5)).foregroundStyle(palette.ink2) }
                 }
+                // Its own line: beside the buttons a long source left them no room.
+                Text("From \(item.source)").font(.system(size: 12)).foregroundStyle(palette.ink2)
                 if !item.files.isEmpty {
                     VStack(alignment: .leading, spacing: 7) {
                         SectionLabel("Files it is about")
@@ -156,7 +157,7 @@ private struct MemoryDetail: View {
                 }
                 if let doubt = item.unsure.map({ "Unsure: \($0)" }) ?? item.mark, !editing {
                     HStack(spacing: 12) {
-                        Text("\(doubt.prefix(1).uppercased())\(doubt.dropFirst()). Agents are told so.").fixedSize(horizontal: false, vertical: true)
+                        Text("\(item.sentence(doubt)) Agents are told so.").fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
                         Button("Still right") { Task { await store.keep(item) } }.buttonStyle(SoftButton(height: 30))
                     }

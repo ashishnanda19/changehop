@@ -257,6 +257,12 @@ public struct MemoryItem: Identifiable, Sendable {
     /// An approved change stays as it was approved, and what changehop saw of a session has no words to correct.
     public var canCorrect: Bool { store != .change && store != .seen }
 
+    /// A doubt as a sentence. A file name at its start keeps its own letters.
+    public func sentence(_ doubt: String) -> String {
+        let isFile = files.contains { doubt.hasPrefix($0) }
+        return "\(isFile ? String(doubt) : doubt.prefix(1).uppercased() + doubt.dropFirst())."
+    }
+
     private static let kinds = ["goal": "Goal", "done": "Done", "next": "Next step", "decision": "Agent's decision", "failed": "Did not work", "question": "Question", "finished": "Finished"]
     private static let parts: [String: StoryPart] = ["done": .built, "decision": .decision, "failed": .failed]
 

@@ -2,7 +2,9 @@
 
 What changed for you in each version, newest first. Dates are in UTC.
 
-## Not released yet
+## 0.4.0 (2026-12-25)
+
+This version upgrades the data of each project it opens. Versions 0.3.1 and older cannot open that project afterwards, so update changehop everywhere you use it, and the Mac app too.
 
 - **`changehop learn`:** agents can know what was built and decided before you installed changehop. It reads the git history, the documents and, only if you say yes to that too, what you typed to Claude Code. You see every line first, with where it comes from.
 - **One story per project:** every new session of any agent starts with what the project is, the main decisions and why, and what is built, even when their words do not match the task. `changehop story` shows all of it with where each line comes from; you can search, correct, pin and add lines.

@@ -8,7 +8,7 @@ It supports **Claude Code**, **Grok Build** (formerly Cursor; see [Grok Build](#
 
 > **New here?** Start with the **[Quickstart](QUICKSTART.md)** (about five minutes). Something wrong? See [Troubleshooting](TROUBLESHOOTING.md). Also: [what changehop stores](PRIVACY.md) and [what it does not protect against](../SECURITY.md). This page is the full reference.
 
-> **Status:** version 0.3.1, [on npm](https://www.npmjs.com/package/changehop). Agents publish API changes, and you review them with `changehop pending` or `changehop dashboard`. Only the ones you approve reach the other agents, merged so that only the final shape arrives. Optionally, changehop starts the other agent for you, or runs in [automatic mode](#manual-and-automatic-modes). See [PROGRESS.md](../PROGRESS.md).
+> **Status:** version 0.4.0, [on npm](https://www.npmjs.com/package/changehop). Agents publish API changes, and you review them with `changehop pending` or `changehop dashboard`. Only the ones you approve reach the other agents, merged so that only the final shape arrives. Optionally, changehop starts the other agent for you, or runs in [automatic mode](#manual-and-automatic-modes). See [PROGRESS.md](../PROGRESS.md).
 >
 > **changehop was called bridge.** A project set up by bridge keeps working as it is: see [Renamed from bridge](#renamed-from-bridge).
 >
@@ -30,7 +30,7 @@ npm install -g changehop
 
 That puts `changehop` on your PATH. Then run `changehop init` once in each repository you want it in (see [Use it in your own project](#use-it-in-your-own-project)), and restart your agents.
 
-> **From a clone instead:** run `npm ci && npm pack`, then install the packed file the same way: `npm install -g ./changehop-0.3.1.tgz`.
+> **From a clone instead:** run `npm ci && npm pack`, then install the packed file the same way: `npm install -g ./changehop-0.4.0.tgz`.
 
 **From a clone, for development:**
 
@@ -90,7 +90,7 @@ claude               # approve the "changehop" server when asked
 In the session, say: **call the changehop ping tool**. Expected reply:
 
 ```
-pong: changehop 0.3.1 is connected.
+pong: changehop 0.4.0 is connected.
 You are: claude-code (Claude Code)
 Repo root: /Users/you/changehop-demo
 ...
@@ -987,7 +987,7 @@ app/macos/demo.sh         # opens it on a made-up project in ~/changehop-mac-dem
 app/macos/demo.sh pending # any changehop command, in that project
 app/macos/test.sh         # the app's tests, against the real core
 app/macos/build.sh package # the disk image for others: Apple silicon and Intel
-npm pack && CHANGEHOP_TEST_PACKAGE="$PWD/changehop-0.3.1.tgz" app/macos/test.sh --filter CleanMacTests # from an empty home folder to a handoff
+npm pack && CHANGEHOP_TEST_PACKAGE="$PWD/changehop-0.4.0.tgz" app/macos/test.sh --filter CleanMacTests # from an empty home folder to a handoff
 ```
 
 ### The clean-machine check
@@ -996,9 +996,9 @@ This script packs changehop and installs it with one command, into an empty HOME
 
 ```sh
 npm pack
-scripts/clean-machine.sh "$PWD/changehop-0.3.1.tgz" "$PWD/scripts/ping-configs.mjs" "$(mktemp -d)/w"
+scripts/clean-machine.sh "$PWD/changehop-0.4.0.tgz" "$PWD/scripts/ping-configs.mjs" "$(mktemp -d)/w"
 # Linux, in Docker:
-docker run --rm -v "$PWD":/src:ro node:22 /src/scripts/clean-machine.sh /src/changehop-0.3.1.tgz /src/scripts/ping-configs.mjs /tmp/w
+docker run --rm -v "$PWD":/src:ro node:22 /src/scripts/clean-machine.sh /src/changehop-0.4.0.tgz /src/scripts/ping-configs.mjs /tmp/w
 ```
 
 ### Layout

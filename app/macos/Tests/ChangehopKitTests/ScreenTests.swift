@@ -128,6 +128,7 @@ import Testing
         // Its code is different now, until the person says that it still holds.
         let decision = try #require(lines.first { $0.text == "Card data stays out" })
         #expect(decision.mark?.contains("backend/orders.js is different now") == true)
+        #expect(decision.sentence("backend/orders.js is different now") == "backend/orders.js is different now." && decision.sentence("may be outdated") == "May be outdated.")
         await store.keep(decision)
         #expect(store.memories.first { $0.id == decision.id }?.mark == nil, "\(String(describing: store.trouble))")
 
