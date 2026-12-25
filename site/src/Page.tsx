@@ -8,6 +8,9 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { Padlock } from "@lucasmarkes/hairline/react";
 import { Check, Copy, Download, Plus } from "lucide-react";
 import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
+import builtbyindies from "./badges/builtbyindies.svg";
+import macappDirectory from "./badges/macapp-directory.svg";
+import macbase from "./badges/macbase.svg";
 import { AGENTS, RELEASE, REPO } from "./facts";
 import { Flow } from "./Flow";
 import { HopBody } from "./Hop";
@@ -148,6 +151,13 @@ const LINKS = [
   { title: "Project", links: [["GitHub", REPO], ["npm", "https://www.npmjs.com/package/changehop"], ["Report a problem", `${REPO}/issues`], ["MIT license", `${REPO}/blob/main/LICENSE`]] },
 ] as const;
 
+/** Where changehop is listed. The pictures are the sites' own, kept here so that the page loads nothing from them. */
+const BADGES = [
+  { href: "https://macbase.app/apps/stop-your-ai-agents-from-breaking-each-o?ref=badge", src: macbase, alt: "changehop is featured on MacBase", width: 188, height: 60 },
+  { href: "https://macapp.directory/apps/changehop?ref=badge", src: macappDirectory, alt: "Listed on macapp.directory", width: 185, height: 48 },
+  { href: "https://builtbyindies.com/products/changehop?utm_source=badge&utm_medium=embed&utm_campaign=live", src: builtbyindies, alt: "Featured on BuiltByIndies", width: 161, height: 48 },
+] as const;
+
 export function Page() {
   return (
     <Theme theme={changehopTheme} mode="dark">
@@ -271,6 +281,15 @@ export function Page() {
             </nav>
           ))}
         </VStack>
+        <ul className="wide badges" aria-label="Where changehop is listed">
+          {BADGES.map(({ href, ...picture }) => (
+            <li key={href}>
+              <a href={href} target="_blank" rel="noopener">
+                <img {...picture} loading="lazy" />
+              </a>
+            </li>
+          ))}
+        </ul>
         <PauseButton />
       </footer>
     </Theme>

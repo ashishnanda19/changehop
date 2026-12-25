@@ -60,6 +60,15 @@ describe("the website", () => {
     for (const file of files) expect(readFileSync(join(site, "src", file), "utf8"), file).not.toMatch(/url\(["']?https?:|@import|fetch\(|localStorage|document\.cookie/);
   });
 
+  it("keeps the badges of the sites that list it in the page itself, as plain pictures", () => {
+    const page = readFileSync(join(site, "src", "Page.tsx"), "utf8");
+    expect(page).not.toMatch(/src[=:] ?"https?:/);
+    for (const name of ["macbase", "macapp-directory", "builtbyindies"]) {
+      expect(page).toContain(`./badges/${name}.svg`);
+      expect(readFileSync(join(site, "src", "badges", `${name}.svg`), "utf8")).not.toMatch(/<script|<foreignObject|\son\w+=|(href|src)="https?:|url\(["']?https?:/i);
+    }
+  });
+
   it("shows no photograph and no screen of the app: everything is drawn in the page", () => {
     expect(existsSync(join(site, "src", "pictures"))).toBe(false);
     expect(readdirSync(join(site, "src"), { recursive: true, encoding: "utf8" }).filter((f) => /\.(png|jpe?g|webp|avif|gif|mp4)$/.test(f))).toEqual([]);

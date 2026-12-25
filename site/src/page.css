@@ -2860,6 +2860,24 @@ html:not(.js) .top {
   color: var(--white);
 }
 
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-md) var(--space-lg);
+  margin-top: var(--space-xl);
+  padding-block: 0;
+  list-style: none;
+}
+
+.badges :is(a, img) {
+  display: block;
+}
+
+.badges a {
+  border-radius: var(--round-lg);
+}
+
 /* ---- Nothing moves when paused, or for somebody who asked for less ---- */
 .is-paused * {
   animation-play-state: paused !important;
