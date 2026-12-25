@@ -2863,19 +2863,23 @@ html:not(.js) .top {
 .badges {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-md) var(--space-lg);
-  margin-top: var(--space-xl);
-  padding-block: 0;
+  gap: var(--space-xs);
+  margin: var(--space-lg) 0 0;
+  padding: 0;
   list-style: none;
 }
 
-.badges :is(a, img) {
-  display: block;
+/* The white ground is for MacBase's badge, which has black words and no ground of its own. */
+.badges a {
+  display: flex;
+  align-items: center;
+  height: 2.5rem;
+  border-radius: var(--round);
+  background: var(--white);
 }
 
-.badges a {
-  border-radius: var(--round-lg);
+.badges li:first-child a {
+  padding-inline: var(--space-xs);
 }
 
 /* ---- Nothing moves when paused, or for somebody who asked for less ---- */

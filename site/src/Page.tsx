@@ -153,10 +153,22 @@ const LINKS = [
 
 /** Where changehop is listed. The pictures are the sites' own, kept here so that the page loads nothing from them. */
 const BADGES = [
-  { href: "https://macbase.app/apps/stop-your-ai-agents-from-breaking-each-o?ref=badge", src: macbase, alt: "changehop is featured on MacBase", width: 188, height: 60 },
-  { href: "https://macapp.directory/apps/changehop?ref=badge", src: macappDirectory, alt: "Listed on macapp.directory", width: 185, height: 48 },
-  { href: "https://builtbyindies.com/products/changehop?utm_source=badge&utm_medium=embed&utm_campaign=live", src: builtbyindies, alt: "Featured on BuiltByIndies", width: 161, height: 48 },
+  { href: "https://macbase.app/apps/stop-your-ai-agents-from-breaking-each-o?ref=badge", src: macbase, alt: "changehop is featured on MacBase", width: 113, height: 36 },
+  { href: "https://macapp.directory/apps/changehop?ref=badge", src: macappDirectory, alt: "Listed on macapp.directory", width: 154, height: 40 },
+  { href: "https://builtbyindies.com/products/changehop?utm_source=badge&utm_medium=embed&utm_campaign=live", src: builtbyindies, alt: "Featured on BuiltByIndies", width: 134, height: 40 },
 ] as const;
+
+const Badges = () => (
+  <ul className="badges" aria-label="Where changehop is listed">
+    {BADGES.map(({ href, ...picture }) => (
+      <li key={href}>
+        <a href={href} target="_blank" rel="noopener">
+          <img {...picture} loading="lazy" />
+        </a>
+      </li>
+    ))}
+  </ul>
+);
 
 export function Page() {
   return (
@@ -250,6 +262,7 @@ export function Page() {
               <DownloadButton />
               <GitHubButton />
             </VStack>
+            <Badges />
           </VStack>
         </section>
       </main>
@@ -281,15 +294,6 @@ export function Page() {
             </nav>
           ))}
         </VStack>
-        <ul className="wide badges" aria-label="Where changehop is listed">
-          {BADGES.map(({ href, ...picture }) => (
-            <li key={href}>
-              <a href={href} target="_blank" rel="noopener">
-                <img {...picture} loading="lazy" />
-              </a>
-            </li>
-          ))}
-        </ul>
         <PauseButton />
       </footer>
     </Theme>

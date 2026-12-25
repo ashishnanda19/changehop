@@ -21,8 +21,8 @@ The drawn files carry the logos that editors show for them:
 | file-ts | TypeScript | Simple Icons (CC0), `typescript`, in TypeScript's blue |
 | file-tsx | React | Simple Icons (CC0), `react`, in the blue of react.dev |
 
-## The badges in the footer
+## The badges
 
-The files in `src/badges/` are the dark badges of the sites that list changehop, unchanged, fetched 2026-12-25: `macbase` from macbase.app, `macapp-directory` from macapp.directory, `builtbyindies` from builtbyindies.com. They are served from the page itself, so a visit tells those sites nothing until somebody follows a link.
+The files in `src/badges/` are the light badges of the sites that list changehop, unchanged, fetched 2026-12-25: `macbase` from macbase.app, `macapp-directory` from macapp.directory, `builtbyindies` from builtbyindies.com. They are served from the page itself, so a visit tells those sites nothing until somebody follows a link.
 
 OpenAI's brand page (openai.com/brand, read 2026-12-24) asks for permission before somebody else uses its logos. Ask, or show the name alone, before this page is published.
