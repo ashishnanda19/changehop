@@ -12,17 +12,19 @@ import { ADAPTERS } from "../adapters/index.js";
 import type { AgentAdapter } from "../adapters/types.js";
 import { listAgents } from "./agents.js";
 import { approvalKey } from "./approval.js";
+import { startInBackground } from "./background.js";
 import { approveWithin, loadChange, wouldSupersede, type AutoOutcome, type Change } from "./changes.js";
 import { now, transaction, type Db } from "./db.js";
 import { BridgeError } from "./errors.js";
 import { affected, storedTargets, type Target } from "./affects.js";
 import { contradictions } from "./contradictions.js";
+import { stopJob, type Job } from "./jobs.js";
 import { contradictsText } from "./handover.js";
 import { notifyEnabled, notifyWaiting, sendNotification, type NoticeAbout } from "./notify.js";
 import { coverageOf, folderText, listCommands } from "./projectcmds.js";
 import { dataDirOf } from "./location.js";
 import { cleanRun, legacyWorktreesHome, listRuns, loadRun, planRun, runnerReady, startRun, termsAccepted, worktreesHome, type RunRecord } from "./runs.js";
-import { bridgeBinPath, type LaunchCommand } from "./self.js";
+import type { LaunchCommand } from "./self.js";
 
 export type Mode = "manual" | "automatic";
 
@@ -295,24 +297,7 @@ const pidKey = (seq: number) => `auto_run_pid_${seq}`;
 
 /** Start `changehop auto-run c<seq>` detached from the MCP server, with its output in auto-run.log in the data folder. */
 export function spawnAutoRun(root: string, seq: number, env: Env, launch?: LaunchCommand): void {
-  const childEnv: Record<string, string> = {};
-  for (const [k, v] of Object.entries(env)) if (v !== undefined && !k.startsWith("CHANGEHOP_") && !k.startsWith("BRIDGE_")) childEnv[k] = v;
-  childEnv.CHANGEHOP_ROOT = root;
-  if (env.CHANGEHOP_NOTIFY_COMMAND) childEnv.CHANGEHOP_NOTIFY_COMMAND = env.CHANGEHOP_NOTIFY_COMMAND;
-  const command = launch ?? { command: process.execPath, args: [bridgeBinPath()] };
-  let log: number | "ignore" = "ignore";
-  try {
-    log = openSync(join(dataDirOf(root).dir, "auto-run.log"), "a");
-  } catch {
-    // No log file: the result is still in the database.
-  }
-  try {
-    const child = spawn(command.command, [...command.args, "auto-run", `c${seq}`], { cwd: root, env: childEnv, detached: true, stdio: ["ignore", log, log] });
-    child.on("error", () => undefined);
-    child.unref();
-  } finally {
-    if (typeof log === "number") closeSync(log);
-  }
+  startInBackground({ args: ["auto-run", `c${seq}`], cwd: root, root, env, extra: { CHANGEHOP_ROOT: root }, log: "auto-run.log", launch });
 }
 
 // ---------------------------------------------------------------- running
@@ -450,9 +435,9 @@ function stopAutoRunners(db: Db, seq?: number): number {
   return stopped;
 }
 
-/** Stop automatic runs that are still running (all, or one change's), and record them as stopped. */
+/** Stop automatic runs that are still running (all of them and the next steps', or one change's), and record them as stopped. */
 function stopRuns(db: Db, reason: string, seq?: number): RunRecord[] {
-  const running = (db.prepare("SELECT seq, pid, agent_id FROM agent_runs WHERE status = 'running' AND mode = 'automatic'" + (seq === undefined ? "" : " AND change_seq = ?")).all(...(seq === undefined ? [] : [seq])) as Array<{ seq: number; pid: number | null; agent_id: string }>);
+  const running = (db.prepare("SELECT seq, pid, agent_id FROM agent_runs WHERE status = 'running' AND " + (seq === undefined ? "(mode = 'automatic' OR step_seq IS NOT NULL)" : "mode = 'automatic' AND change_seq = ?")).all(...(seq === undefined ? [] : [seq])) as Array<{ seq: number; pid: number | null; agent_id: string }>);
   for (const r of running) {
     const program = ADAPTERS.find((a) => a.id === r.agent_id)?.runner?.program;
     if (r.pid && program && processCommand(r.pid)?.includes(program)) kill(r.pid, true);
@@ -463,6 +448,7 @@ function stopRuns(db: Db, reason: string, seq?: number): RunRecord[] {
 
 export interface StopResult {
   wasAutomatic: boolean;
+  job: Job | null;
   runs: RunRecord[];
   runners: number;
 }
@@ -470,10 +456,12 @@ export interface StopResult {
 /** `changehop stop`: manual mode now, and every automatic run stopped. Safe from any shell. */
 export function stopAutomatic(db: Db): StopResult {
   const wasAutomatic = getMode(db) === "automatic";
+  // First, so that its process starts nothing more.
+  const job = stopJob(db, "Stopped by `changehop stop`.");
   const runners = stopAutoRunners(db);
   const runs = stopRuns(db, "Stopped by `changehop stop`.");
   stopMode(db, `Stopped by \`changehop stop\`${runs.length ? `; stopped ${runs.map((r) => r.id).join(", ")}` : ""}.`);
-  return { wasAutomatic, runs, runners };
+  return { wasAutomatic, job, runs, runners };
 }
 
 export interface UndoResult {

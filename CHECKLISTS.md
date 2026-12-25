@@ -15,7 +15,7 @@ You need:
    npm install -g changehop@latest
    ```
 
-   **Expect:** `changehop help | head -1` prints `changehop 0.4.0: ...`.
+   **Expect:** `changehop help | head -1` prints `changehop 0.5.0: ...`.
 2. **Make the demo project:**
 
    ```sh
@@ -40,7 +40,7 @@ You need:
    2. Approve the **changehop** server when it asks.
    3. Ask: `call the changehop ping tool`.
 
-   **Expect:** `pong: changehop 0.4.0 is connected.` and `You are: claude-code (Claude Code)`.
+   **Expect:** `pong: changehop 0.5.0 is connected.` and `You are: claude-code (Claude Code)`.
 3. **Hooks:**
    1. In the same session, ask: `What does backend/store.js do? Do not change anything.` Wait until it finishes.
    2. In another terminal, run `changehop doctor`.

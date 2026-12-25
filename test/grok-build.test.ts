@@ -153,7 +153,7 @@ describe("changehop run for Grok Build (untested with the real grok)", () => {
   const runner = adaptersFor(["grok-build"])[0]!.runner!;
 
   it("runs grok -p headless, with edits but no shell or web, in the worktree", () => {
-    const args = runner.args({ brief: "Apply c1.", worktree: "/w/t", timeoutSec: 600, budgetUsd: 2, outputFile: "/w/t/out.txt", scratchDir: "/tmp/s" });
+    const args = runner.args({ brief: "Apply c1.", worktree: "/w/t", timeoutSec: 600, budgetUsd: 2, outputFile: "/w/t/out.txt", scratchDir: "/tmp/s", env: {} });
     expect(runner.program).toBe("grok");
     expect(runner.untested).toBe(true);
     expect(args.slice(0, 2)).toEqual(["-p", "Apply c1."]);
@@ -165,7 +165,7 @@ describe("changehop run for Grok Build (untested with the real grok)", () => {
 
   it("uses only an API key: an empty GROK_HOME of its own, so grok has no login to fall back on", () => {
     const home = tempDir("changehop-grok-home-");
-    const env = runner.env!({ brief: "b", worktree: "/w/t", timeoutSec: 600, budgetUsd: 2, outputFile: "/w/t/out.txt", scratchDir: home });
+    const env = runner.env!({ brief: "b", worktree: "/w/t", timeoutSec: 600, budgetUsd: 2, outputFile: "/w/t/out.txt", scratchDir: home, env: {} });
     // The run's own empty folder: never ~/.grok, so grok has no stored login and uses XAI_API_KEY.
     expect(env.GROK_HOME).toBe(home);
     expect(env.GROK_DISABLE_AUTOUPDATER).toBe("1");
@@ -174,10 +174,10 @@ describe("changehop run for Grok Build (untested with the real grok)", () => {
   });
 
   it("reads grok's JSON result: text, stop reason and cost", () => {
-    const done = runner.parse({ stdout: JSON.stringify({ text: "Updated the frontend.", stopReason: "end_turn", total_cost_usd: 0.0127 }), exitCode: 0, outputFileText: null });
+    const done = runner.parse({ stdout: JSON.stringify({ text: "Updated the frontend.", stopReason: "end_turn", total_cost_usd: 0.0127 }), exitCode: 0, outputFileText: null, stderr: "" });
     expect(done).toEqual({ ok: true, summary: "Updated the frontend.", costUsd: 0.0127 });
-    const cut = runner.parse({ stdout: JSON.stringify({ text: "Ran out of turns.", stopReason: "max_turns" }), exitCode: 0, outputFileText: null });
+    const cut = runner.parse({ stdout: JSON.stringify({ text: "Ran out of turns.", stopReason: "max_turns" }), exitCode: 0, outputFileText: null, stderr: "" });
     expect(cut.ok).toBe(false);
-    expect(runner.parse({ stdout: "not json", exitCode: 1, outputFileText: null }).ok).toBe(false);
+    expect(runner.parse({ stdout: "not json", exitCode: 1, outputFileText: null, stderr: "" }).ok).toBe(false);
   });
 });

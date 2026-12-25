@@ -7,6 +7,7 @@ import { parseArgs } from "node:util";
 import { BridgeError, describeError } from "../core/errors.js";
 import { connectAgent, init, type ConnectResult, type InitResult } from "../core/init.js";
 import { tomlString } from "../adapters/toml-config.js";
+import { ALLOWABLE } from "../core/bounds.js";
 import { ADAPTERS, adaptersFor, agentList } from "../adapters/index.js";
 import { CHANGEHOP_VERSION } from "../core/version.js";
 import * as commands from "./commands.js";
@@ -29,6 +30,10 @@ Review changes (you, not your agents):
   check [--frontend DIR] [--backend DIR]
                            Do the frontend's API calls match the backend? Wrong paths,
                            methods and field names, with file and line
+  fit [branch|worktree ...] [--into <branch>]
+                           Do your branches fit together? What breaks when they are merged
+                           although git has no complaint, with file and line. Works in any git
+                           project, without init. Exit 1 (breaks), 2 (look at it) or 0
   commands [detect|set|remove]
                            Your own test, build and type-check commands: changehop suggests
                            them, runs only those you confirm. set <kind> "<command>"
@@ -39,13 +44,34 @@ Review changes (you, not your agents):
                            Start that agent's own CLI on an approved change, on its own
                            branch and worktree, then run your commands. Shows the plan
                            and its cost first, and asks. Never merges or pushes
+  next <agent> ["task"]    Who goes on in this folder when another agent says it is done.
+                           changehop tells you when it is; nothing starts by itself
+  next [--tries n] [--timeout s]
+                           See what is handed over, and start that agent with one yes, on
+                           its own branch. If your commands fail there, it gets the error and
+                           tries again, 4 tries at most. Then what it changed, what is proven
+                           and what is not. Exit 0, 1 (not done) or 2 (nothing changed or not covered)
+  next off                 No next step here
+  fix [on|off]             When an agent says it is done and your commands fail, send the
+                           failure back to its open session, 3 times at most (${ADAPTERS.filter((a) => a.wake).map((a) => a.displayName).join(", ")})
+  job "task" [--step ...]  A whole job: the steps, who does each, one yes. Then the agents go
+                           from step to step by themselves, on a branch of its own
+                           --step "<agent> [in <folder>] [after <step>]: <what>"; without it
+                           changehop asks. --minutes, --tries, --per-hour: limits.
+                           --allow: ${ALLOWABLE.join(", ")}
+  job [<n>]                How far it is, and at the end one page about everything
+  job continue             Go on with a paused job where it was, after a restart for example
+  job --on <computer> ...  The same on another computer of yours, reached with your own ssh:
+                           "task" sends the code there and starts it, fetch brings the
+                           branch of the job back
+  job stop                 End it now. job clean <n>: remove its folders
   runs                     Every run changehop started, and how it went
   run --clean <run>        Remove a run's worktree and branch (kept if merged)
   mode [manual|automatic]  Manual (the default): nothing is sent or run without you.
                            Automatic: changehop approves ordinary changes and starts the
                            agents that receive them, but asks you about risky ones
   auto                     The log of every automatic decision
-  stop                     Back to manual now, and stop every automatic run
+  stop                     Back to manual now, and stop every automatic run and next step
   undo <change>            Take back a change changehop approved automatically
   dashboard [--port N]     The same review in your browser, on this computer only,
                            with history, each agent's activity and your requirements
@@ -55,6 +81,10 @@ Review changes (you, not your agents):
                            stops warning about changes nobody published (asks to confirm)
   passphrase [set | off]   An optional approval passphrase: with it, a change counts as
                            approved only if approved with it, not by editing the database
+  receipt [<number> | list] When an agent says it is done: what you asked, what it says, which of
+                           your commands passed, files nothing you asked points to, and what
+                           is not proven. changehop makes it by itself
+  receipt on | off         Let your commands run after an agent says it is done (asks first)
   requests [--agent A]     What you asked each agent, what it says it did, what git confirms,
                            and work that matches no request
   request add --agent A "text"
@@ -126,7 +156,7 @@ Set up:
   uninstall                Take changehop out of every folder it set up, ask about data,
                            then remove the package (npm uninstall -g changehop)
   mcp                      Run the MCP server over stdio (your agents start this, not you)
-  hook stop|prompt|edit|deliver|checkpoint|guard --agent A [--surface P] --worktree DIR
+  hook stop|prompt|edit|deliver|checkpoint|guard|wait --agent A [--surface P] --worktree DIR
                            Run by an agent's hooks: asks it once to publish or report its
                            work, records your prompts and its edits, and stops an edit once when
                            another agent is on the same file (agents run this, not you)
@@ -291,7 +321,7 @@ function formatConnect(r: ConnectResult): string {
   return lines.join("\n") + "\n";
 }
 
-function parse<const T extends Record<string, { type: "string" } | { type: "boolean" }>>(args: string[], options: T = {} as T) {
+function parse<const T extends Record<string, { type: "string"; multiple?: boolean } | { type: "boolean" }>>(args: string[], options: T = {} as T) {
   try {
     return parseArgs({ args, options, allowPositionals: true, strict: true });
   } catch (err) {
@@ -372,9 +402,39 @@ export async function main(argv: string[], partial: Io = defaultIo): Promise<num
         const { verify } = await import("./verify.js");
         return verify(cmdIo, rest);
       }
+      case "receipt": {
+        const { receipt } = await import("./receipt.js");
+        await receipt(cmdIo, parse(rest).positionals);
+        return 0;
+      }
+      case "job": {
+        const { positionals, values } = parse(rest, { step: { type: "string", multiple: true }, minutes: { type: "string" }, tries: { type: "string" }, "per-hour": { type: "string" }, allow: { type: "string" }, on: { type: "string" } });
+        const { job } = await import("./job.js");
+        return await job(cmdIo, positionals, values);
+      }
+      case "job-run": {
+        const { jobRun } = await import("./job.js");
+        await jobRun(cmdIo, rest);
+        return 0;
+      }
+      case "receipt-run": {
+        const { receiptRun } = await import("./receipt.js");
+        receiptRun(cmdIo, rest);
+        return 0;
+      }
       case "run": {
         const { run } = await import("./run.js");
         return await run(cmdIo, rest);
+      }
+      case "next": {
+        const { positionals, values } = parse(rest, { timeout: { type: "string" }, tries: { type: "string" } });
+        const { next } = await import("./next.js");
+        return await next(cmdIo, positionals, values);
+      }
+      case "fix": {
+        const { fix } = await import("./fix.js");
+        await fix(cmdIo, parse(rest).positionals);
+        return 0;
       }
       case "mode": {
         const { mode } = await import("./auto.js");
@@ -476,6 +536,11 @@ export async function main(argv: string[], partial: Io = defaultIo): Promise<num
         noArgs("check", positionals);
         return commands.check(cmdIo, values);
       }
+      case "fit": {
+        const { positionals, values } = parse(rest, { into: { type: "string" } });
+        const { fit } = await import("./fit.js");
+        return fit(cmdIo, positionals, values.into);
+      }
       case "app": {
         const { app } = await import("./app.js");
         return await app(cmdIo, parse(rest).positionals);
@@ -487,11 +552,17 @@ export async function main(argv: string[], partial: Io = defaultIo): Promise<num
       case "hook": {
         const { positionals, values } = parse(rest, { agent: { type: "string" }, surface: { type: "string" }, worktree: { type: "string" } });
         const event = positionals[0];
-        if (positionals.length !== 1 || (event !== "stop" && event !== "prompt" && event !== "edit" && event !== "deliver" && event !== "checkpoint" && event !== "guard") || !values.agent || !values.worktree) {
+        if (positionals.length !== 1 || (event !== "stop" && event !== "prompt" && event !== "edit" && event !== "deliver" && event !== "checkpoint" && event !== "guard" && event !== "wait") || !values.agent || !values.worktree) {
           throw new BridgeError("Usage: changehop hook stop|prompt|edit|deliver|checkpoint|guard --agent <id> [--surface <program>] --worktree <dir>.", "Agents run this from the hooks changehop installs; run `changehop init` again to rewrite them.");
         }
         const { runHook } = await import("./hook.js");
-        io.out(await runHook({ event, agent: values.agent, surface: values.surface, worktree: values.worktree, input: await io.readInput(), env: io.env, elapsed: partial.elapsed }));
+        const reply = await runHook({ event, agent: values.agent, surface: values.surface, worktree: values.worktree, input: await io.readInput(), env: io.env, elapsed: event === "wait" ? undefined : partial.elapsed });
+        // The hook that waits speaks through stderr and its exit code.
+        if (event === "wait") {
+          if (reply) io.err(`${reply}\n`);
+          return reply ? (adaptersFor([values.agent])[0]!.wake?.exitCode ?? 0) : 0;
+        }
+        io.out(reply);
         return 0;
       }
       case "capture": {

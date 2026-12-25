@@ -11,7 +11,7 @@ import type { Db } from "./db.js";
 import { deliveryEnabled } from "./delivery.js";
 import { whyItWaits } from "./handover.js";
 import { listMemories } from "./memory.js";
-import { listRuns } from "./runs.js";
+import { listRuns, runAbout } from "./runs.js";
 import { runsWithProblems } from "./status.js";
 import { findUnpublishedAll, worktreesOf } from "./unpublished.js";
 import { notPickedUp } from "./updates.js";
@@ -69,7 +69,7 @@ export function needsYou(db: Db, root: string, now = Date.now()): Need[] {
     add("change", `${c.id} from ${name(c.fromAgent)}${isBreaking(c) ? " (breaking)" : ""} waits for your yes: ${sentence(c.summary)}`, `${why.charAt(0).toUpperCase()}${why.slice(1)}`, [c.id]);
   }
 
-  for (const { run, wrong } of runsWithProblems(listRuns(db, 1000))) add("run", `changehop ran ${name(run.agentId)} on c${run.changeSeq}, and ${wrong}.`, `Its work is on the branch ${run.branch}. Nothing was merged.`, [`c${run.changeSeq}`]);
+  for (const { run, wrong } of runsWithProblems(listRuns(db, 1000))) add("run", `changehop ran ${name(run.agentId)} on ${runAbout(run)}, and ${wrong}.`, `Its work is on the branch ${run.branch}. Nothing was merged.`, run.changeSeq === null ? [] : [`c${run.changeSeq}`]);
 
   const here = new Set(worktreesOf(root).map((w) => w.path));
   const latest = db.prepare("SELECT agent_id, worktree, max(last_at) AS last_at, ended, ended_why FROM sessions GROUP BY agent_id, worktree").all() as Array<{ agent_id: string; worktree: string; last_at: string; ended: string | null; ended_why: string | null }>;

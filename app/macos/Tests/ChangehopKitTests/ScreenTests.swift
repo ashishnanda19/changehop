@@ -44,6 +44,42 @@ import Testing
         store.close()
     }
 
+    @Test func theReceiptComesWithItsRequestAndANotificationOpensIt() async throws {
+        let desk = try Desk()
+        let shop = try desk.project("shop")
+        let notices = Shown()
+        let store = await ready(desk, notices: notices)
+        try await eventually("macOS may ask") { notices.asked == 1 }
+        try desk.script("""
+        const at = (f) => import("\(Desk.repository.appending(path: "dist/core").absoluteString)/" + f);
+        const [work, memory, commands, receipt] = await Promise.all(["work.js", "memory.js", "projectcmds.js", "receipt.js"].map(at));
+        const { writeFileSync } = await import("node:fs");
+        commands.setCommand(db, { kind: "test", folder: "", command: "echo 'not ok 1 - can be cancelled'; exit 1", timeoutSec: 60, afterAgent: true });
+        work.recordRequest(db, { agentId: "claude-code", worktree: root, text: "Let people cancel an order", source: "hook", conversation: "one" });
+        writeFileSync(root + "/backend/cancel.js", "cancel();\\n");
+        writeFileSync(root + "/backend/theme.js", "dark();\\n");
+        memory.recordTurn(db, "claude-code", root, { session: "one", ended: "finished", lastMessage: "All tests pass." });
+        receipt.openReceipt(db, { agentId: "claude-code", worktree: root, session: "one", background: false, env: {} });
+        receipt.runReceipts(db, root, process.env);
+        work.recordRequest(db, { agentId: "claude-code", worktree: root, text: "Something else", source: "hook", conversation: "one" });
+        """, in: shop)
+        try await eventually("the app is told") { !notices.all.isEmpty }
+        await store.show(.asked)
+        #expect(store.request?.text == "Something else" && store.receipt == nil)
+        await store.open(try #require(notices.all.first).place)
+        #expect(store.page == .asked && store.request?.text == "Let people cancel an order")
+        let receipt = try #require(store.receipt)
+        #expect(receipt.running == false && receipt.look.count == 2)
+        #expect(receipt.look.first?.lines == ["not ok 1 - can be cancelled"])
+        #expect(receipt.look.last?.text.contains("backend/theme.js") == true)
+        #expect(receipt.notProven.last?.contains("what you wanted") == true)
+        await store.show(.settings)
+        #expect(store.settings?.receipts == true && store.settings?.notifications.receipts == true)
+        await store.set(receipts: false)
+        #expect(store.settings?.receipts == false)
+        store.close()
+    }
+
     @Test func savingRequestsCanBeTurnedOnFromTheEmptyScreen() async throws {
         let desk = try Desk()
         _ = try desk.project("quiet", "empty")
@@ -371,7 +407,7 @@ import Testing
         _ = try desk.project("shop")
         let store = await ready(desk)
         await store.show(.settings)
-        #expect(store.settings?.notifications == .init(waiting: true, runs: true, late: false))
+        #expect(store.settings?.notifications == .init(waiting: true, runs: true, late: false, receipts: true))
         await store.set(notify: "late", on: true)
         #expect(store.settings?.notifications.late == true)
         store.close()

@@ -31,9 +31,10 @@ import { listPast, type PastLine } from "../core/past.js";
 import { projectStory, searchStory, type StoryLine } from "../core/projectstory.js";
 import { needsYou } from "../core/needs.js";
 import { lastNotification, notifyEnabled } from "../core/notify.js";
-import { codeTree, commandLabel, coverageOf, detectCommands, latestRunOn, listCommands, type CommandResult } from "../core/projectcmds.js";
+import { inShort, listReceipts, receiptNow, receiptsOn, type Receipt } from "../core/receipt.js";
+import { codeTree, commandLabel, coverageOf, detectCommands, latestRunOn, listCommands, resultText, type CommandResult } from "../core/projectcmds.js";
 import { hashOf, reviewHash } from "../core/review.js";
-import { listRuns, loadRun, type RunRecord } from "../core/runs.js";
+import { listRuns, loadRun, runAbout, type RunRecord } from "../core/runs.js";
 import { isSecretFile, readEnvValues, redactSecrets } from "../core/secrets.js";
 import { fieldRows } from "../core/shapes.js";
 import { agentStatus, runProblem, runsWithProblems } from "../core/status.js";
@@ -119,7 +120,7 @@ function endpointRow(e: Endpoint, base: Pick<Endpoint, "requestShape" | "respons
 function runRow(run: RunRecord, names: model.Names) {
   return {
     id: run.id,
-    change: `c${run.changeSeq}`,
+    change: runAbout(run),
     agent: agentRow(names, run.agentId),
     mode: run.mode,
     status: run.status,
@@ -133,6 +134,24 @@ function runRow(run: RunRecord, names: model.Names) {
 
 function commandRow(r: CommandResult) {
   return { label: commandLabel(r), command: r.command, ok: r.ok, exitCode: r.exitCode, timedOut: r.timedOut, error: r.error, ms: r.ms, tail: r.tail };
+}
+
+/** A receipt (core/receipt.ts) for the Asked screen; for one that is not done, what is known so far. */
+function receiptRow(db: Db, r: Receipt, names: ReturnType<typeof model.names>) {
+  const d = receiptNow(db, r);
+  const why = new Map(d.commands.filter((c) => !c.ok).map((c) => [resultText(c), c.why?.length ? c.why : c.tail.split("\n").filter((l) => l.trim()).slice(-6)]));
+  return {
+    seq: r.seq,
+    agent: agentRow(names, r.agentId),
+    createdAt: r.createdAt,
+    running: r.status === "waiting" || r.status === "running",
+    requests: d.asked.map((q) => q.id),
+    message: d.message,
+    short: inShort(d),
+    look: d.look.map((text) => ({ text, lines: why.get(text) ?? [] })),
+    proven: d.proven,
+    notProven: d.notProven,
+  };
 }
 
 /** Counts only: safe before a person has unlocked the app. */
@@ -388,12 +407,13 @@ export const READS: Readonly<Record<string, Read>> = {
     locked: false,
     run: (s) => ({
       capture: captureEnabled(s.db),
+      receipts: listReceipts(s.db, undefined, 50).map((r) => receiptRow(s.db, r, model.names(s.db))),
       ...askedView(s.db, s.worktrees.filter((w) => existsSync(w))),
     }),
   },
   memory: { locked: false, run: memory },
   doctor: { locked: true, run: (s) => doctor({ cwd: s.root, env: s.env }) },
-  commands: { locked: true, run: (s) => ({ commands: listCommands(s.db).map((c) => ({ label: commandLabel(c), kind: c.kind, folder: c.folder, command: c.command })), suggestions: detectCommands(s.root), lastRun: latestRunOn(s.db, codeTree(s.root)) }) },
+  commands: { locked: true, run: (s) => ({ commands: listCommands(s.db).map((c) => ({ label: commandLabel(c), kind: c.kind, folder: c.folder, command: c.command, afterAgent: c.afterAgent })), suggestions: detectCommands(s.root), lastRun: latestRunOn(s.db, codeTree(s.root)) }) },
   "project.removal": { locked: false, run: (s) => { const { view, seen } = removalPlan(s); return { ...view, seen }; } },
   settings: {
     locked: true,
@@ -401,7 +421,8 @@ export const READS: Readonly<Record<string, Read>> = {
       pairing: pairingOf(s.db, s.env),
       passphrase: approvalKey(s.db) !== null,
       capture: captureEnabled(s.db),
-      notifications: { waiting: notifyEnabled(s.db, "waiting"), runs: notifyEnabled(s.db, "runs"), late: notifyEnabled(s.db, "late") },
+      notifications: { waiting: notifyEnabled(s.db, "waiting"), runs: notifyEnabled(s.db, "runs"), late: notifyEnabled(s.db, "late"), receipts: notifyEnabled(s.db, "receipts") },
+      receipts: receiptsOn(s.db),
       lastNotification: lastNotification(s.db),
       solo: soloEnabled(s.db),
     }),

@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dryRun, writeText } from "../adapters/write.js";
 import { captureEnabled } from "./work.js";
 import { deliveryEnabled } from "./delivery.js";
+import { fixOn } from "./fix.js";
 import { basename, join } from "node:path";
 import { ADAPTERS, type AgentAdapter } from "../adapters/index.js";
 import { upsertSection } from "../adapters/text-files.js";
@@ -87,6 +88,7 @@ export function init(options: InitOptions): InitResult {
   const databaseCreated = !existsSync(dbPath);
   let capture = false;
   let deliver = true;
+  let fix = false;
   let sharingOff = false;
   const db = openDatabase(dbPath, { create: true });
   let adapters: readonly AgentAdapter[] = options.adapters ?? [];
@@ -102,12 +104,13 @@ export function init(options: InitOptions): InitResult {
     if (!hasFullSnapshot(db, worktree)) takeSnapshot(db, worktree, "init");
     capture = captureEnabled(db);
     deliver = deliveryEnabled(db);
+    fix = fixOn(db);
     sharingOff = listAgents(db).length > 1 && !soloEnabled(db);
   } finally {
     db.close();
   }
 
-  const files = adapters.flatMap((adapter) => agentSteps(adapter, { worktree, launch }, { capture, deliver }));
+  const files = adapters.flatMap((adapter) => agentSteps(adapter, { worktree, launch }, { capture, deliver, fix }));
   // So `changehop uninstall` can find every folder it set up.
   if (options.remember !== false) rememberProject({ ...process.env, ...(options.env as Record<string, string | undefined>) }, worktree, root);
   return { root, worktree, dbPath, databaseCreated, gitignore, files: oncePerFile(files).filter((f) => f.action !== "unchanged" || existsSync(f.path)), adapters, sharingOff };
@@ -119,9 +122,10 @@ export function init(options: InitOptions): InitResult {
  * on`); its delivery hooks unless the person turned delivery off.
  * `changehop doctor` runs the same steps as a dry run.
  */
-export function agentSteps(adapter: AgentAdapter, ctx: { worktree: string; launch: LaunchCommand }, opts: { capture: boolean; deliver: boolean }): FileChange[] {
+export function agentSteps(adapter: AgentAdapter, ctx: { worktree: string; launch: LaunchCommand }, opts: { capture: boolean; deliver: boolean; fix?: boolean }): FileChange[] {
   const files = adapter.install(ctx);
   if (opts.capture) files.push(...(adapter.capture?.install(ctx) ?? []));
+  if (opts.fix) files.push(...(adapter.wake?.install(ctx) ?? []));
   if (opts.deliver) files.push(...(adapter.deliver?.install(ctx) ?? []));
   return files;
 }

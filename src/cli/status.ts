@@ -1,4 +1,8 @@
 import { getMode } from "../core/auto.js";
+import { listAgents } from "../core/agents.js";
+import { resolveLocation } from "../core/location.js";
+import { unfinishedJob } from "../core/jobs.js";
+import { openStep } from "../core/steps.js";
 import { BridgeError } from "../core/errors.js";
 import { agentStatus, type AgentStatus } from "../core/status.js";
 import { personCanSee, withDb, type CommandIo } from "./commands.js";
@@ -33,6 +37,13 @@ export function status(io: CommandIo): void {
   withDb(io, (db) => {
     const s = makeStyle(io.color);
     io.out(formatStatus(agentStatus(db, io.env), s));
+    const going = unfinishedJob(db);
+    if (going) io.out(`\nJob ${going.seq} is ${going.status}: ${going.task.slice(0, 100)}. ${going.status === "paused" ? "Let it go on with \`changehop job continue\`" : "See it with \`changehop job\`"}.\n`);
+    const step = openStep(db, resolveLocation(io.cwd, io.env).worktree);
+    if (step) {
+      const name = listAgents(db).find((a) => a.id === step.to)?.displayName ?? step.to;
+      io.out(`\nNext in this folder: ${name}${step.status === "ready" ? ", ready to start: `changehop next`" : ", when another agent says it is done"}.\n`);
+    }
     io.out(s.dim(`\n${getMode(db) === "automatic" ? "Automatic" : "Manual"} mode. This comes from the agents' hooks, runs and notes: an agent that is thinking, or running a command, shows only what it last did.\n`));
   });
 }

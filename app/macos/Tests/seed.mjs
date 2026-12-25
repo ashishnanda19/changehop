@@ -23,7 +23,7 @@ const db = openDatabase(join(root, ".changehop", "changehop.db"));
 if (kind !== "empty") {
   const publish = (agentId, change) => publishChange({ db, agentId, worktree: root, root }, change);
   const users = (response_shape, breaking) => [{ method: "GET", path: "/api/users/:id", request_shape: "none", response_shape, breaking }];
-  setCommand(db, { kind: "test", folder: "", command: "node --check backend/users.js", timeoutSec: 60 });
+  setCommand(db, { kind: "test", folder: "", command: "node --check backend/users.js", timeoutSec: 60, afterAgent: true });
   publish("claude-code", { summary: "The users API returns a user's id, name and email.", reason: "The account page needs them.", files: ["backend/users.js"], endpoints: users("{ id: number; name: string; email: string }", false) });
   approveChange(db, 1);
   publish("claude-code", { summary: "Orders are listed newest first.", reason: "Easier to scan.", files: ["backend/orders.js"], endpoints: [{ method: "GET", path: "/api/orders", request_shape: "none", response_shape: "Array<{ id: number; total_cents: number }>", breaking: false }] });

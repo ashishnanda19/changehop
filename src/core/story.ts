@@ -11,7 +11,7 @@ import { formatId } from "./changes.js";
 import type { Db } from "./db.js";
 import { currentCommit, tryGit, worktreeTree } from "./git.js";
 import { filesSeenEdited, isContinuation, listMemories, sessionCommits, sessionFiles, storedFiles, type FileStat, type Memory, type SessionRow } from "./memory.js";
-import { listRuns, type RunRecord } from "./runs.js";
+import { listRuns, runAbout, type RunRecord } from "./runs.js";
 import { runProblem } from "./status.js";
 import { captureEnabled, formatRequestId, quoteRequest } from "./work.js";
 
@@ -285,10 +285,11 @@ function runFiles(root: string | undefined, r: RunRecord): FileStat[] | null {
 
 function tellRun(db: Db, r: RunRecord, name: string, nameOf: (id: string) => string, root: string | undefined, briefs: BriefSize[]): Story {
   const c = db.prepare("SELECT from_agent, summary, auto_approved FROM changes WHERE seq = ?").get(r.changeSeq) as { from_agent: string; summary: string; auto_approved: number } | undefined;
-  const id = formatId(r.changeSeq);
+  const id = runAbout(r);
+  const step = r.stepSeq === null ? undefined : (db.prepare("SELECT task FROM next_steps WHERE seq = ?").get(r.stepSeq) as { task: string | null } | undefined);
   const problem = runProblem(r);
   const files = runFiles(root, r);
-  const verb = r.status === "running" ? "Applying" : r.status === "done" ? "Applied" : "Tried to apply";
+  const verb = step ? (r.status === "done" ? "Did" : "On") : r.status === "running" ? "Applying" : r.status === "done" ? "Applied" : "Tried to apply";
   return {
     key: r.id,
     kind: "run",
@@ -298,11 +299,11 @@ function tellRun(db: Db, r: RunRecord, name: string, nameOf: (id: string) => str
     worktree: r.worktree,
     startedAt: r.startedAt,
     lastAt: r.finishedAt ?? r.startedAt,
-    title: cut(oneLine(`${verb} ${id}${c ? `: ${c.summary}` : ""}`), 140),
+    title: cut(oneLine(`${verb} ${id}${c ? `: ${c.summary}` : step?.task ? `: ${step.task}` : ""}`), 140),
     state: r.status === "running" ? "working now, started by changehop" : `${r.status === "done" ? "finished" : problem}, started by changehop`,
     stopped: r.status === "failed" || r.status === "timeout",
     asked: [],
-    askedNote: `changehop started it to apply ${id}${c ? ` from ${nameOf(c.from_agent)}, approved ${c.auto_approved ? "by automatic mode" : "by you"}` : ""}.`,
+    askedNote: step ? `You started it with \`changehop next\`, to go on from another agent's work${step.task ? `: "${cut(oneLine(step.task), 200)}"` : ""}.` : `changehop started it to apply ${id}${c ? ` from ${nameOf(c.from_agent)}, approved ${c.auto_approved ? "by automatic mode" : "by you"}` : ""}.`,
     says: r.summary ? [{ did: r.summary, files: [], request: null, from: "report" }] : [],
     lastMessage: null,
     saysNote: r.summary || r.status === "running" ? null : `${name} did not say what it did.`,

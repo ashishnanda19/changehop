@@ -86,8 +86,11 @@ export function codeApi(worktree: string): CodeApi {
   return { endpoints, files: Object.fromEntries(texts.map((t) => [t.file, hash(t.text)])), unread: api.unread, other: otherCodeHashes(worktree) };
 }
 
-/** Record the API as the code has it now. Returns true, or why the code could not be read. */
-export function takeSnapshot(db: Db, worktree: string, reason: SnapshotReason, changeSeq: number | null = null, api?: CodeApi): true | string {
+/**
+ * Record the API as the code has it now. Returns true, or why the code could not be read.
+ * `branchOnly`: it holds for this branch alone, also after the branch is merged.
+ */
+export function takeSnapshot(db: Db, worktree: string, reason: SnapshotReason, changeSeq: number | null = null, api?: CodeApi, branchOnly = false): true | string {
   let read: CodeApi;
   try {
     read = api ?? codeApi(worktree);
@@ -96,7 +99,7 @@ export function takeSnapshot(db: Db, worktree: string, reason: SnapshotReason, c
   }
   db.prepare("INSERT INTO api_snapshots (branch, git_commit, taken_at, reason, change_seq, api) VALUES (?, ?, ?, ?, ?, ?)").run(
     currentBranch(worktree),
-    currentCommit(worktree),
+    branchOnly ? null : currentCommit(worktree),
     now(),
     reason,
     changeSeq,

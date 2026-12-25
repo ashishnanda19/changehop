@@ -7,6 +7,9 @@ import { listProjects } from "../src/core/install.js";
 import { notifyWaiting, sendNotification } from "../src/core/notify.js";
 import { ackUpdate } from "../src/core/updates.js";
 import { recordRequest, reportWork, setCapture } from "../src/core/work.js";
+import { recordTurn } from "../src/core/memory.js";
+import { listCommands, setCommand } from "../src/core/projectcmds.js";
+import { openReceipt, runReceipts } from "../src/core/receipt.js";
 import { App, project, ready, type Made } from "./app-helpers.js";
 import { makeRepo, tempDir, writeFile } from "./helpers.js";
 
@@ -56,7 +59,7 @@ describe("asked and done", () => {
     const app = await ready(m);
     const { asked } = await app.call("requests", m.repo);
     expect(asked.map((a: { text: string; state: string; tag: string }) => [a.text, a.state, a.tag])).toEqual([
-      ["Second thing", "open", "No work yet"],
+      ["Second thing", "open", "Not reported yet"],
       ["First thing", "nothing", "No work"],
     ]);
     // A tree git no longer has: never "done", never "not done".
@@ -183,10 +186,10 @@ describe("notifications", () => {
     const m = project();
     const app = await showing(m);
     const kinds = async () => (await app.call("settings", m.repo)).notifications;
-    expect(await kinds()).toEqual({ waiting: true, runs: true, late: false });
+    expect(await kinds()).toEqual({ waiting: true, runs: true, late: false, receipts: true });
     await app.call("notifications", m.repo, { kind: "waiting", on: false });
     await app.call("notifications", m.repo, { kind: "late", on: true });
-    expect(await kinds()).toEqual({ waiting: false, runs: true, late: true });
+    expect(await kinds()).toEqual({ waiting: false, runs: true, late: true, receipts: true });
     await expect(app.call("notifications", m.repo, { kind: "everything", on: true })).rejects.toThrow("kind of notification");
     notifyWaiting(m.db, m.publish(), undefined, m.env);
     app.session.tick();
@@ -231,5 +234,59 @@ describe("notifications", () => {
     again.session.tick();
     expect(notices(again).filter((n) => n.title.includes("picked up"))).toEqual([]);
     again.session.close();
+  });
+});
+
+describe("the receipt", () => {
+  const FAILS = "echo 'not ok 1 - can be cancelled'; exit 1";
+  function finished(m: Made): number {
+    setCapture(m.db, true);
+    setCommand(m.db, { kind: "test", folder: "", command: FAILS, timeoutSec: 60, afterAgent: true });
+    ask(m, "Let people cancel an order");
+    writeFile(join(m.repo, "backend/cancel.js"), "cancel();\n");
+    writeFile(join(m.repo, "backend/theme.js"), "dark();\n");
+    recordTurn(m.db, "claude-code", m.repo, { session: "s-claude-code", ended: "finished", lastMessage: "All done, tests pass." });
+    return openReceipt(m.db, { agentId: "claude-code", worktree: m.repo, session: "s-claude-code", background: false, env: {} })!;
+  }
+
+  it("comes with the request it is about, also while the commands run", async () => {
+    const m = project();
+    const seq = finished(m);
+    const app = await ready(m);
+    let [r] = (await app.call("requests", m.repo)).receipts;
+    expect(r).toMatchObject({ seq, running: true, requests: ["q1"], agent: { name: "Claude Code" }, message: "All done, tests pass." });
+    runReceipts(m.db, m.repo, {});
+    [r] = (await app.call("requests", m.repo)).receipts;
+    expect(r).toMatchObject({ seq, running: false, short: "test failed, 1 file nothing you asked points to" });
+    expect(r.look[0]).toMatchObject({ text: expect.stringContaining("test: failed"), lines: ["not ok 1 - can be cancelled"] });
+    expect(r.look[1]).toMatchObject({ text: expect.stringContaining("backend/theme.js"), lines: [] });
+    expect(r.notProven.at(-1)).toContain("what you wanted");
+  });
+
+  it("tells the app where a notification leads, and nothing while it is locked", async () => {
+    const m = project();
+    const app = await ready(m);
+    await app.call("notifications.ready", null, { on: true });
+    app.session.tick();
+    const seq = finished(m);
+    runReceipts(m.db, m.repo, app.env);
+    app.session.tick();
+    const e = app.events.find((x) => x.event === "notice")!;
+    expect(e).toMatchObject({ receipt: seq, title: "changehop: Claude Code says it is done" });
+    expect(e.body).toContain("test failed");
+    expect(e.body).not.toContain("cancel an order");
+    app.session.close();
+  });
+
+  it("a command set in the app runs after an agent too, and receipts can be turned off", async () => {
+    const m = project();
+    setCommand(m.db, { kind: "test", folder: "", command: "npm test", timeoutSec: 60 });
+    const app = await ready(m);
+    expect((await app.call("commands", m.repo)).commands[0].afterAgent).toBe(false);
+    await app.act("command.set", m.repo, { kind: "test", command: "npm test" });
+    expect(listCommands(m.db)[0]!.afterAgent).toBe(true);
+    expect((await app.call("settings", m.repo))).toMatchObject({ receipts: true, notifications: { receipts: true } });
+    await app.call("receipts", m.repo, { on: false });
+    expect((await app.call("settings", m.repo)).receipts).toBe(false);
   });
 });

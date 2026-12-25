@@ -28,3 +28,5 @@ process.emitWarning = function (warning: string | Error, ...rest: unknown[]) {
 
 // Tests never show real desktop notifications: `true` succeeds and does nothing.
 process.env.CHANGEHOP_NOTIFY_COMMAND = "true";
+// A receipt's own process (Phase 20) would outlive the test that started it: those that want one say so.
+process.env.CHANGEHOP_NO_BACKGROUND = "1";

@@ -7,9 +7,10 @@ public struct Notice: Decodable, Sendable {
         public let project: String
         public let change: String?
         public let run: String?
+        public let receipt: Int?
 
-        public init(project: String, change: String?, run: String?) {
-            (self.project, self.change, self.run) = (project, change, run)
+        public init(project: String, change: String?, run: String?, receipt: Int? = nil) {
+            (self.project, self.change, self.run, self.receipt) = (project, change, run, receipt)
         }
     }
 
@@ -17,11 +18,12 @@ public struct Notice: Decodable, Sendable {
     public let id: Int
     public let title: String
     public let body: String
-    /// Both nil while changehop is locked.
+    /// All nil while changehop is locked.
     public let change: String?
     public let run: String?
+    public let receipt: Int?
 
-    public var place: Place { Place(project: project, change: change, run: run) }
+    public var place: Place { Place(project: project, change: change, run: run, receipt: receipt) }
 }
 
 /// macOS's notifications, or a stand-in for tests.
@@ -70,6 +72,9 @@ extension Store {
             if !isLocked { await show(run: run) }
         } else if let change = place.change {
             await show(change: change)
+        } else if let receipt = place.receipt {
+            await show(.asked)
+            show(receipt: receipt)
         } else {
             await show(.home)
         }

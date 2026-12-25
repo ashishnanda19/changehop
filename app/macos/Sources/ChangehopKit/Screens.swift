@@ -44,6 +44,18 @@ extension Store {
 
     public func show(request id: String) { requestId = id }
 
+    /// The newest receipt about the request on screen; without any request, the newest of all.
+    public var receipt: Wire.Receipt? {
+        guard let request else { return requests?.receipts?.first }
+        return requests?.receipts?.first { $0.requests.contains(request.id) }
+    }
+
+    /// Where a click on its notification leads: the last request it is about.
+    public func show(receipt seq: Int) {
+        guard let id = requests?.receipts?.first(where: { $0.seq == seq })?.requests.last else { return }
+        requestId = id
+    }
+
     func loadRequests() async throws {
         guard let core, let path = projectPath else { return }
         let loaded: Wire.Requests = try await core.call("requests", project: path)
@@ -291,6 +303,12 @@ extension Store {
     }
 
     // MARK: Settings
+
+    /// Off: changehop compares and runs nothing after an agent.
+    public func set(receipts on: Bool) async {
+        guard let _: Nothing = await ask("receipts", ["on": on]) else { return }
+        await refresh()
+    }
 
     public func set(notify kind: String, on: Bool) async {
         guard let _: Nothing = await ask("notifications", ["kind": kind, "on": on]) else { return }

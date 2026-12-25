@@ -9,7 +9,7 @@ import { formatId, isBreaking, listChanges, type Change } from "./changes.js";
 import type { Db } from "./db.js";
 import { listDecisions } from "./decisions.js";
 import { listMemories } from "./memory.js";
-import { listRuns } from "./runs.js";
+import { listRuns, runAbout } from "./runs.js";
 import { runProblem } from "./status.js";
 
 export type TimelineKind = "change" | "decision" | "handoff";
@@ -103,9 +103,9 @@ function events(db: Db): TimelineEvent[] {
   }
   for (const r of listRuns(db, 1000)) {
     if (!r.finishedAt) continue;
-    const c = byId.get(formatId(r.changeSeq));
+    const c = r.changeSeq === null ? undefined : byId.get(formatId(r.changeSeq));
     const problem = runProblem(r);
-    change(r.finishedAt, `changehop ran ${name(r.agentId)} on ${formatId(r.changeSeq)}: ${problem ?? (r.verifyExit === 0 ? "your commands passed" : "it finished")}.`, c ? [c] : [], [r.agentId], { why: r.summary });
+    change(r.finishedAt, `changehop ran ${name(r.agentId)} on ${runAbout(r)}: ${problem ?? (r.verifyExit === 0 ? "your commands passed" : "it finished")}.`, c ? [c] : [], [r.agentId], { why: r.summary });
   }
   for (const d of auto) {
     const c = d.changeSeq === null ? undefined : byId.get(formatId(d.changeSeq));

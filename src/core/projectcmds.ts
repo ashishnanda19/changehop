@@ -6,6 +6,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { clock } from "./awake.js";
 import { now, type Db } from "./db.js";
 import { EMPTY_TREE, snapshot } from "./diffcheck.js";
 import { BridgeError } from "./errors.js";
@@ -26,6 +27,8 @@ export interface ProjectCommand {
   command: string;
   timeoutSec: number;
   confirmedAt?: string;
+  /** The person let it run by itself after an agent says it is done (core/receipt.ts). Without it, only `changehop verify` runs it. */
+  afterAgent?: boolean;
 }
 
 export function isKind(value: string): value is CommandKind {
@@ -35,6 +38,18 @@ export function isKind(value: string): value is CommandKind {
 /** "test in backend/" or "test". */
 export function commandLabel(c: { kind: string; folder: string }): string {
   return c.folder ? `${c.kind} in ${c.folder}/` : c.kind;
+}
+
+export const seconds = (ms: number): string => (ms < 1000 ? `${ms} ms` : `${Math.round(ms / 100) / 10} s`);
+
+/** "test in backend/: failed (exit code 1) after 2.1 s". */
+export function resultText(r: CommandResult): string {
+  const label = commandLabel(r);
+  if (r.ok) return `${label}: passed in ${seconds(r.ms)}`;
+  if (r.timedOut) return `${label}: failed (stopped after ${Math.round(r.ms / 1000)} s)`;
+  if (r.error) return `${label}: could not run (${r.error})`;
+  if (r.couldNotRun) return `${label}: could not run (exit code ${r.exitCode}: ${r.exitCode === 127 ? "a program it needs was not found" : "the shell may not run it"})`;
+  return `${label}: failed (exit code ${r.exitCode}) after ${seconds(r.ms)}`;
 }
 
 /** A folder as the person typed it: relative, forward slashes, no trailing slash. */
@@ -48,10 +63,10 @@ export function normalizeFolder(folder: string | undefined): string {
 }
 
 export function listCommands(db: Db): ProjectCommand[] {
-  const rows = db.prepare("SELECT kind, folder, command, timeout_sec, confirmed_at FROM project_commands").all() as Array<{ kind: CommandKind; folder: string; command: string; timeout_sec: number; confirmed_at: string }>;
+  const rows = db.prepare("SELECT kind, folder, command, timeout_sec, confirmed_at, after_agent FROM project_commands").all() as Array<{ kind: CommandKind; folder: string; command: string; timeout_sec: number; confirmed_at: string; after_agent: number }>;
   const order = (k: string) => KINDS.indexOf(k as CommandKind);
   return rows
-    .map((r) => ({ kind: r.kind, folder: r.folder, command: r.command, timeoutSec: r.timeout_sec, confirmedAt: r.confirmed_at }))
+    .map((r) => ({ kind: r.kind, folder: r.folder, command: r.command, timeoutSec: r.timeout_sec, confirmedAt: r.confirmed_at, afterAgent: r.after_agent === 1 }))
     .sort((a, b) => a.folder.localeCompare(b.folder) || order(a.kind) - order(b.kind));
 }
 
@@ -66,9 +81,14 @@ export function setCommand(db: Db, c: ProjectCommand): void {
     );
   }
   db.prepare(
-    `INSERT INTO project_commands (kind, folder, command, timeout_sec, confirmed_at) VALUES (?, ?, ?, ?, ?)
-     ON CONFLICT (kind, folder) DO UPDATE SET command = excluded.command, timeout_sec = excluded.timeout_sec, confirmed_at = excluded.confirmed_at`,
-  ).run(c.kind, c.folder, c.command.trim(), c.timeoutSec, now());
+    `INSERT INTO project_commands (kind, folder, command, timeout_sec, confirmed_at, after_agent) VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT (kind, folder) DO UPDATE SET command = excluded.command, timeout_sec = excluded.timeout_sec, confirmed_at = excluded.confirmed_at, after_agent = excluded.after_agent`,
+  ).run(c.kind, c.folder, c.command.trim(), c.timeoutSec, now(), c.afterAgent ? 1 : 0);
+}
+
+/** The person lets the commands already set run after an agent, too. */
+export function allowAfterAgent(db: Db): void {
+  db.exec("UPDATE project_commands SET after_agent = 1");
 }
 
 export function removeCommand(db: Db, kind: CommandKind, folder: string): boolean {
@@ -182,8 +202,12 @@ export interface CommandResult {
   /** Why it could not start, if it could not. */
   error: string | null;
   ms: number;
+  /** The shell did not find it, or may not run it: that says nothing about the code. */
+  couldNotRun?: boolean;
   /** The last lines of its output, secrets removed. */
   tail: string;
+  /** When it failed: the first lines that seem to say why, secrets removed. Empty when none does. */
+  why?: string[];
 }
 
 export interface VerifyResult {
@@ -240,28 +264,70 @@ function tail(text: string, envValues: string[]): string {
   return redactSecrets(lines.slice(-TAIL_LINES).join("\n"), envValues).text;
 }
 
-function runOne(worktree: string, c: ProjectCommand, envValues: string[]): CommandResult {
+const ANSI = /\u001b\[[0-9;?]*[ -/]*[@-~]/g;
+const SAYS_WHY = /\b(error|errors|fail(ed|ure|s)?|not ok|expected|received|actual|assert\w*|exception|panic(ked)?|undefined|cannot|can't|unexpected)\b|[A-Z]\w*(Error|Exception)\b|[✗✘✕×❌]/i;
+/** Counts ("# fail 1", "0 errors"), stack lines, and what npm adds about itself. */
+const SAYS_NOTHING = /^(#|ℹ)?\s*(\d+\s+)?(tests?|test files|suites?|pass(ed)?|fail(ed|ures?)?|errors?|skipped|cancelled|todo|failing tests)\b[\s:]*[\d()|\s,.a-z]*$|^\s*at\s|^npm (err|error|warn)|^(code|failureType|type|location|duration_ms|stack|name):|^[\w ]{1,20}:\s*(\|-?)?$|^[-+] (expected|received|actual)$|^[-⎯=_ ]*(failed tests|failures|errors)[-⎯=_ \d]*$/i;
+const WHY_LINES = 6;
+
+/** The lines of a failed command's output that seem to say why. */
+function whyLines(output: string, envValues: string[]): string[] {
+  const out: string[] = [];
+  for (const raw of output.split("\n")) {
+    const l = raw.replace(ANSI, "").trim();
+    if (!l || l.length > 1000 || !SAYS_WHY.test(l) || SAYS_NOTHING.test(l) || out.includes(l)) continue;
+    out.push(l.length > 200 ? `${l.slice(0, 199)}…` : l);
+    if (out.length === WHY_LINES) break;
+  }
+  return out.length ? redactSecrets(out.join("\n"), envValues).text.split("\n") : [];
+}
+
+function runOne(worktree: string, c: ProjectCommand, envValues: string[], env: NodeJS.ProcessEnv = process.env): CommandResult {
   const started = Date.now();
   const cwd = join(worktree, c.folder);
   if (!existsSync(cwd)) {
-    return { kind: c.kind, folder: c.folder, command: c.command, ok: false, exitCode: null, timedOut: false, error: `the folder ${c.folder}/ does not exist in this worktree`, ms: 0, tail: "" };
+    return { kind: c.kind, folder: c.folder, command: c.command, ok: false, exitCode: null, timedOut: false, error: `the folder ${c.folder}/ does not exist in this worktree`, ms: 0, couldNotRun: true, tail: "" };
   }
-  const r = spawnSync("sh", ["-c", c.command], { cwd, encoding: "utf8", timeout: c.timeoutSec * 1000, killSignal: "SIGKILL", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
+  const r = spawnSync("sh", ["-c", c.command], { cwd, env, encoding: "utf8", timeout: c.timeoutSec * 1000, killSignal: "SIGKILL", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
   const ms = Date.now() - started;
   const output = `${r.stdout ?? ""}${r.stderr ? `${r.stdout ? "\n" : ""}${r.stderr}` : ""}`;
   const timedOut = (r.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT" || (r.signal !== null && ms >= c.timeoutSec * 1000);
   const error = r.error && !timedOut ? r.error.message : null;
-  return { kind: c.kind, folder: c.folder, command: c.command, ok: !timedOut && !error && r.status === 0, exitCode: timedOut ? null : r.status, timedOut, error, ms, tail: tail(output, envValues) };
+  const ok = !timedOut && !error && r.status === 0;
+  const couldNotRun = error !== null || r.status === 126 || r.status === 127;
+  return { kind: c.kind, folder: c.folder, command: c.command, ...(couldNotRun ? { couldNotRun } : {}), ok, exitCode: timedOut ? null : r.status, timedOut, error, ms, tail: tail(output, envValues), ...(ok ? {} : { why: whyLines(output, envValues) }) };
+}
+
+/** A command that failed while the computer slept in the middle says nothing: once more. */
+function runAwake(worktree: string, c: ProjectCommand, envValues: string[], env?: NodeJS.ProcessEnv): CommandResult {
+  const slept = clock().slept();
+  const r = runOne(worktree, c, envValues, env);
+  return r.ok || clock().slept() === slept ? r : runOne(worktree, c, envValues, env);
+}
+
+/** Run these in a folder without keeping a record: for code nobody has, such as the old tests on the new code. */
+export function runCommands(worktree: string, commands: ProjectCommand[], env?: NodeJS.ProcessEnv): CommandResult[] {
+  const values = readEnvValues([worktree]);
+  return commands.map((c) => runAwake(worktree, c, values, env));
+}
+
+export interface VerifyOptions {
+  only?: CommandKind | undefined;
+  /** Compare with this commit instead of where the branch began. */
+  start?: { commit: string; label: string } | undefined;
+  /** Only the commands the person let run after an agent. */
+  afterAgent?: boolean;
+  env?: NodeJS.ProcessEnv;
 }
 
 /** Run every confirmed command in this worktree, record the run, and say what the commands do not cover. */
-export function runVerify(db: Db, worktree: string, only?: CommandKind, start?: { commit: string; label: string }): VerifyResult {
-  const commands = listCommands(db).filter((c) => !only || c.kind === only);
+export function runVerify(db: Db, worktree: string, { only, start, afterAgent, env }: VerifyOptions = {}): VerifyResult {
+  const commands = listCommands(db).filter((c) => (!only || c.kind === only) && (!afterAgent || c.afterAgent));
   const { files, base } = branchChanges(worktree, start);
   const changed = files.filter((f) => languageOf(f) !== null);
   const startedAt = now();
   const envValues = readEnvValues([worktree]);
-  const results = commands.map((c) => runOne(worktree, c, envValues));
+  const results = commands.map((c) => runAwake(worktree, c, envValues, env));
   const uncovered = changed.filter((f) => !commands.some((c) => covers(c.folder, f)));
   const ok = results.every((r) => r.ok);
   const exitCode: 0 | 1 | 2 = !ok ? 1 : commands.length === 0 || uncovered.length ? 2 : 0;

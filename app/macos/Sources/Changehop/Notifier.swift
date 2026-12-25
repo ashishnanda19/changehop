@@ -28,7 +28,7 @@ final class Notifier: NSObject, Notices, UNUserNotificationCenterDelegate {
         let content = UNMutableNotificationContent()
         content.title = notice.title
         content.body = notice.body
-        content.userInfo = ["project": notice.project, "change": notice.change ?? "", "run": notice.run ?? ""]
+        content.userInfo = ["project": notice.project, "change": notice.change ?? "", "run": notice.run ?? "", "receipt": notice.receipt.map(String.init) ?? ""]
         do {
             try await center.add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
             return true
@@ -44,7 +44,7 @@ final class Notifier: NSObject, Notices, UNUserNotificationCenterDelegate {
         let info = response.notification.request.content.userInfo
         guard response.actionIdentifier == UNNotificationDefaultActionIdentifier, let project = info["project"] as? String else { return }
         func text(_ key: String) -> String? { (info[key] as? String).flatMap { $0.isEmpty ? nil : $0 } }
-        let place = Notice.Place(project: project, change: text("change"), run: text("run"))
+        let place = Notice.Place(project: project, change: text("change"), run: text("run"), receipt: text("receipt").flatMap(Int.init))
         await MainActor.run { open?(place) }
     }
 }

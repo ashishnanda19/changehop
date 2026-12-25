@@ -10,7 +10,7 @@ import type { Db } from "./db.js";
 import { routeTo, whyItWaits } from "./handover.js";
 import { getMode } from "./auto.js";
 import { listMemories } from "./memory.js";
-import { listRuns, type RunRecord } from "./runs.js";
+import { listRuns, runAbout, type RunRecord } from "./runs.js";
 import { notPickedUp } from "./updates.js";
 import { captureEnabled, openRequests, quoteRequest, type Request } from "./work.js";
 import { ago, andList } from "./words.js";
@@ -53,6 +53,7 @@ export function runProblem(r: RunRecord): string | null {
   if (r.status === "running") return null;
   if (r.status === "timeout") return "ran out of time";
   if (r.status === "failed") return "the run failed";
+  if (r.problem) return r.problem;
   return r.verifyExit === 1 ? "your commands failed" : r.verifyExit === 2 ? "your commands could not verify everything" : null;
 }
 
@@ -60,7 +61,7 @@ export function runProblem(r: RunRecord): string | null {
 export function runsWithProblems(runs: RunRecord[]): Array<{ run: RunRecord; wrong: string }> {
   const seen = new Set<string>();
   return runs.flatMap((run) => {
-    const key = `${run.agentId} ${run.changeSeq}`;
+    const key = `${run.agentId} ${runAbout(run)}`;
     if (seen.has(key)) return [];
     seen.add(key);
     const wrong = run.cleanedAt ? null : runProblem(run);
@@ -93,7 +94,7 @@ export function agentStatus(db: Db, env: Readonly<Record<string, string | undefi
     const on = current ? `on ${current.id} "${quoteRequest(current.text)}"` : "";
 
     let now: string;
-    if (running) now = `applying c${running.changeSeq} on its own branch ${running.branch} (${running.id}, started ${ago(running.startedAt)})`;
+    if (running) now = `${running.stepSeq === null ? "applying" : "on"} ${runAbout(running)} on its own branch ${running.branch} (${running.id}, started ${ago(running.startedAt)})`;
     else if (claims.length) now = `editing ${some([...new Set(claims.map((c) => c.path))])}${on ? `, ${on}` : ""}`;
     else if (on) now = `${on}, asked ${ago(current!.createdAt)}`;
     else if (last) now = `nothing changehop can see: ${turnText(last)}`;

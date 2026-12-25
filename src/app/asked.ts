@@ -78,7 +78,7 @@ function rows(work: AgentWork, changes: Change[]): Asked[] {
         ? unsaid.length ? ["unsaid", "Not all explained"] : ["reported", "Reported"]
         : unsaid.length
           ? ["unsaid", "Not explained"]
-          : nothing ? ["nothing", "No work"] : ["open", "No work yet"];
+          : nothing ? ["nothing", "No work"] : ["open", "Not reported yet"];
     return { id: q.id, agent: { id: work.agentId, name: work.name }, text: q.text, source: q.source, redacted: q.redacted, createdAt: q.createdAt, state, tag, results };
   });
 }

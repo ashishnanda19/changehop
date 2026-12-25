@@ -16,6 +16,8 @@ You use Claude Code for the backend and another agent for the frontend. One chan
 - **Remembers decisions** and the reasons for them, so you explain things once.
 - **Asks you when two agents contradict each other.**
 - **Compares what you asked for with what was done.**
+- **Checks whether your branches fit together** before you merge them.
+- **Works through a whole job.** Claude Code and Antigravity take turns, your tests check each step, and the agent repairs what fails. You say yes once, at the start.
 
 There is no account, no cloud and no tracking.
 
@@ -70,6 +72,23 @@ changehop reject c1      # do not send it
 
 ```sh
 changehop solo on
+```
+
+**5. Give a task and leave.** Say who does what. The first line is needed once: it asks which of your tests changehop may run.
+
+```sh
+changehop commands detect
+changehop job "Customers can see their orders" \
+  --step "claude-code: Build the orders API" \
+  --step "antigravity: Build the orders page"
+```
+
+You see the plan and its limits before you say yes. changehop starts Antigravity itself. For Claude Code it prints a line that you run in a second window and leave open. The result is on a branch of its own: nothing is merged or pushed. `changehop job` shows how far it is, and at the end what was checked and what was not.
+
+**6. Before you merge,** see whether your branches fit together. This works in any git project, also without step 1:
+
+```sh
+npx changehop fit
 ```
 
 You can also see and approve changes in the Mac app, or in your browser with `changehop dashboard`.

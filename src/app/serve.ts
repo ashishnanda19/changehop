@@ -36,6 +36,7 @@ import { bridgeBinPath, defaultLaunch, type LaunchCommand } from "../core/self.j
 import { CHANGEHOP_VERSION } from "../core/version.js";
 import { notPickedUp } from "../core/updates.js";
 import { andList, ago } from "../core/words.js";
+import { setReceipts } from "../core/receipt.js";
 import { captureEnabled, recordRequest } from "../core/work.js";
 import * as model from "../dashboard/model.js";
 import { ACTIONS, type BriefShown, type Prepared } from "./actions.js";
@@ -229,6 +230,11 @@ export class AppSession {
         const on = this.onOff(p);
         const files = at.worktrees.filter((w) => existsSync(w)).flatMap((w) => (on ? turnCaptureOn(db, w) : turnCaptureOff(db, w)));
         return { on, files: files.filter((f) => f.action !== "unchanged").map((f) => ({ path: f.path, action: f.action })) };
+      },
+      receipts: () => {
+        const on = this.onOff(p);
+        setReceipts(db, on);
+        return { on };
       },
       notifications: () => {
         const on = this.onOff(p);
@@ -526,7 +532,7 @@ export class AppSession {
 
   private noticeText(at: Open, n: Notice) {
     const open = this.scope(at).unlocked;
-    return { id: n.id, title: open ? n.title : `changehop: ${projectName(at.root)}`, body: open ? n.body : "Something happened that you should look at. Unlock changehop to see it.", change: open && n.changeSeq !== null ? `c${n.changeSeq}` : null, run: open && n.runSeq !== null ? `r${n.runSeq}` : null };
+    return { id: n.id, title: open ? n.title : `changehop: ${projectName(at.root)}`, body: open ? n.body : "Something happened that you should look at. Unlock changehop to see it.", change: open && n.changeSeq !== null ? `c${n.changeSeq}` : null, run: open && n.runSeq !== null ? `r${n.runSeq}` : null, receipt: open ? n.receiptSeq : null };
   }
 
   /** Approved changes an agent has not picked up after an hour, if the person wants to know: each one once, also after a restart. */

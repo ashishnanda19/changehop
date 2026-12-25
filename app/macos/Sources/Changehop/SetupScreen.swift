@@ -138,11 +138,16 @@ struct SetupScreen: View {
             SectionLabel("Your commands")
             VStack(alignment: .leading, spacing: 14) {
                 let set = store.commands?.commands ?? []
-                Text(set.isEmpty ? "Give changehop your test command, and it can check an agent’s work. Automatic mode needs one." : "changehop runs these to check an agent’s work.").foregroundStyle(palette.ink2)
+                Text(set.isEmpty ? "Give changehop your test command, and it checks an agent’s work when the agent says it is done. Automatic mode needs one." : "changehop runs these to check an agent’s work, when the agent says it is done and when you press Run now.").foregroundStyle(palette.ink2)
                 ForEach(set, id: \.self) { c in
                     HStack(spacing: 10) {
                         Tag(c.label, .gray)
                         Text(c.command).font(.system(size: 12.5, design: .monospaced)).lineLimit(2).textSelection(.enabled)
+                        if c.afterAgent == false {
+                            Spacer(minLength: 0)
+                            Text("Only when you press Run now").font(.system(size: 12)).foregroundStyle(palette.ink2)
+                            Button("Allow after an agent\u{2026}") { Task { await store.askUse(command: c.command, kind: c.kind, folder: c.folder) } }.buttonStyle(SoftButton(height: 28)).disabled(store.isAsking || store.isLocked)
+                        }
                     }
                 }
                 if !set.isEmpty {

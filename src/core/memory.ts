@@ -143,8 +143,14 @@ export interface TurnEnd {
   ended: "finished" | "cut" | "cancelled";
   /** Why a turn was cut short, as the agent names it (e.g. "rate_limit"). */
   why?: string | null;
+  /** The error as the person sees it. */
+  detail?: string | null;
+  /** A usage limit of the person's plan cut it. */
+  limit?: boolean;
   /** The agent's last message, if its hook sends it. */
   lastMessage?: string | null;
+  /** Its own tasks still ran in the background, if its hook says so. */
+  background?: boolean;
 }
 
 export interface SessionRow {
@@ -165,6 +171,9 @@ export interface SessionRow {
   files: string | null;
   /** When its last turn began; null for a session that was only opened, or from before changehop recorded it. */
   turn_began_at: string | null;
+  /** When it last finished a turn, and the code then (core/receipt.ts). */
+  done_at: string | null;
+  done_tree: string | null;
 }
 
 const sessionKey = (session: string | null) => session ?? "";

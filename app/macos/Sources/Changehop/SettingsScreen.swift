@@ -103,6 +103,9 @@ struct SettingsScreen: View {
             if let s = store.settings {
                 row("A change is waiting", first: first) { toggle("A change is waiting", s.notifications.waiting) { on in Task { await store.set(notify: "waiting", on: on) } } }
                 row("A run finished", "When one fails or needs you, changehop always tells you.") { toggle("A run finished", s.notifications.runs) { on in Task { await store.set(notify: "runs", on: on) } } }
+                if let on = s.notifications.receipts {
+                    row("An agent says it is done, and something is wrong", "A command of yours failed, or a file changed that nothing you asked points to.") { toggle("An agent says it is done, and something is wrong", on) { on in Task { await store.set(notify: "receipts", on: on) } } }
+                }
                 row("An update is not picked up", "After one hour, while this app is open.") { toggle("An update is not picked up", s.notifications.late) { on in Task { await store.set(notify: "late", on: on) } } }
             } else {
                 row("Add or open a project to choose", first: first) { EmptyView() }
@@ -117,6 +120,9 @@ struct SettingsScreen: View {
             group("Privacy\(hereTitle)") {
                 row("Save what I ask my agents", "Needed for Asked and done. It stays on this Mac, and secrets are taken out.", first: true) {
                     toggle("Save what I ask my agents", s.capture) { on in Task { await store.set(capture: on) } }
+                }
+                if let on = s.receipts {
+                    row("Check when an agent says it is done", "changehop compares the files and runs the commands you allowed in Setup.") { toggle("Check when an agent says it is done", on) { on in Task { await store.set(receipts: on) } } }
                 }
             }
             .disabled(store.isLocked)

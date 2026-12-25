@@ -5,6 +5,7 @@ import { openDatabase, type Db } from "../core/db.js";
 import { BridgeError } from "../core/errors.js";
 import { resolveLocation } from "../core/location.js";
 import { ago } from "../core/words.js";
+import { afterStop } from "./job.js";
 import { requirePerson, type CommandIo } from "./commands.js";
 
 const yes = (answer: string) => /^\s*y(es)?\s*$/i.test(answer);
@@ -125,8 +126,9 @@ export function stop(io: CommandIo): void {
   withDb(io, (db) => {
     const r = stopAutomatic(db);
     const lines = [r.wasAutomatic ? "Stopped automatic mode: the project is in manual mode now." : "The project was already in manual mode."];
+    if (r.job) lines.push(`Stopped job ${r.job.seq}. ${afterStop(db, r.job)}`);
     if (r.runs.length) lines.push(`Stopped ${r.runs.map((x) => `${x.id} (${x.branch})`).join(", ")}. Their worktrees are kept; \`changehop run --clean <run>\` removes one.`);
-    else lines.push("No automatic run was going.");
+    else if (!r.job) lines.push("No automatic run was going.");
     io.out(lines.join("\n") + "\n");
   });
 }

@@ -114,6 +114,8 @@ class Scanner {
   private calls: ApiCall[] = [];
   private problems: ScanProblem[] = [];
   private seen = new Set<string>();
+  /** The variables that hold a call's response, to know what `!res.ok` is about. */
+  private responses = new Map<ApiCall, Set<Node>>();
 
   constructor(
     private file: string,
@@ -456,9 +458,61 @@ class Scanner {
     if (!api.reads.some((r) => `${r.path.join(".")}@${r.line}` === key)) api.reads.push({ path, line });
   }
 
+  private holdsResponse(api: ApiCall, decl: Node): void {
+    this.responses.set(api, (this.responses.get(api) ?? new Set()).add(decl));
+  }
+
+  /** `res.ok` or `res.status` of this call's response. */
+  private ofResponse(n: Node, prop: string, api: ApiCall): boolean {
+    if (!isMember(n) || propName(n) !== prop || n.object.type !== "Identifier") return false;
+    const decl = this.resolve(n.object);
+    return decl !== null && (this.responses.get(api)?.has(decl) ?? false);
+  }
+
+  /** Does `test` say how the call went? true: holds only when it failed; false: holds always when it went well; null: neither. */
+  private saysFailed(test: Node, api: ApiCall): boolean | null {
+    if (test.type === "ParenthesizedExpression") return this.saysFailed(test.expression, api);
+    if (this.ofResponse(test, "ok", api)) return false;
+    if (test.type === "UnaryExpression" && test.operator === "!" && this.ofResponse(test.argument, "ok", api)) return true;
+    if (test.type === "LogicalExpression") {
+      const sides = [this.saysFailed(test.left, api), this.saysFailed(test.right, api)];
+      if (test.operator === "&&" && sides.includes(true)) return true;
+      if (test.operator === "||" && sides.includes(false)) return false;
+      return null;
+    }
+    if (test.type === "BinaryExpression" && test.right.type === "NumericLiteral" && this.ofResponse(test.left, "status", api)) {
+      const [op, code] = [test.operator as string, test.right.value as number];
+      const good = code >= 200 && code < 300;
+      if (op === "===" || op === "==") return good ? false : code >= 300 ? true : null;
+      if (op === "!==" || op === "!=") return good ? true : null;
+      if (op === ">=" || op === ">") return code >= 299 ? true : null;
+      if (op === "<" || op === "<=") return code >= 299 ? false : null;
+    }
+    return null;
+  }
+
+  /** Is `n` reached only when this call failed? Then what it reads is not the answer the backend's shape describes. */
+  private onFailure(n: Node, api: ApiCall): boolean {
+    if (!this.responses.has(api)) return false;
+    for (let cur = n, p = this.parent(n); p; cur = p, p = this.parent(p)) {
+      if (p.type === "IfStatement" || p.type === "ConditionalExpression") {
+        if (cur === p.consequent && this.saysFailed(p.test, api) === true) return true;
+        if (cur === p.alternate && this.saysFailed(p.test, api) === false) return true;
+      } else if (p.type === "LogicalExpression" && cur === p.right) {
+        if (this.saysFailed(p.left, api) === (p.operator === "&&") && p.operator !== "??") return true;
+      } else if (p.type === "BlockStatement" || p.type === "Program") {
+        // After `if (res.ok) return ...;`
+        const before = (p.body as Node[]).slice(0, Math.max(0, (p.body as Node[]).indexOf(cur)));
+        const leaves = (s: Node | undefined): boolean => s?.type === "ReturnStatement" || s?.type === "ThrowStatement" || (s?.type === "BlockStatement" && leaves((s.body as Node[]).at(-1)));
+        if (before.some((s) => s.type === "IfStatement" && this.saysFailed(s.test, api) === false && leaves(s.consequent))) return true;
+      }
+    }
+    return false;
+  }
+
   /** Follow the value of expression `n` (of kind `k`) to where it is used. */
   private track(n: Node, k: Kind, api: ApiCall, frames: Frame[], depth = 0): void {
-    if (depth > 40) return;
+    if (depth > 40 || this.onFailure(n, api)) return;
     const key = `${n.start}:${n.end}:${n.type}:${k.t}:${k.t === "body" ? k.path.join(".") : k.lib}:${frames.map((f) => f.callSite.start).join(",")}:${api.line}:${api.url}`;
     if (this.seen.has(key)) return;
     this.seen.add(key);
@@ -476,6 +530,7 @@ class Scanner {
     if (p.type === "VariableDeclarator" && p.init === cur) return this.bind(p.id, k, api, frames, depth);
     if (p.type === "AssignmentExpression" && p.right === cur && p.operator === "=" && p.left.type === "Identifier") {
       const decl = this.resolve(p.left);
+      if (decl && k.t === "response") this.holdsResponse(api, decl);
       if (decl) for (const ref of this.references(decl)) if (!(this.parent(ref)?.type === "AssignmentExpression" && this.parent(ref)!.left === ref)) next(ref, k);
       return;
     }
@@ -554,6 +609,7 @@ class Scanner {
   private bind(target: Node, k: Kind, api: ApiCall, frames: Frame[], depth: number): void {
     if (target.type === "AssignmentPattern") return this.bind(target.left, k, api, frames, depth);
     if (target.type === "Identifier") {
+      if (k.t === "response") this.holdsResponse(api, target);
       for (const ref of this.references(target)) this.track(ref, k, api, frames, depth + 1);
       return;
     }

@@ -8,7 +8,7 @@ It supports **Claude Code**, **Grok Build** (formerly Cursor; see [Grok Build](#
 
 > **New here?** Start with the **[Quickstart](QUICKSTART.md)** (about five minutes). Something wrong? See [Troubleshooting](TROUBLESHOOTING.md). Also: [what changehop stores](PRIVACY.md) and [what it does not protect against](../SECURITY.md). This page is the full reference.
 
-> **Status:** version 0.4.0, [on npm](https://www.npmjs.com/package/changehop). Agents publish API changes, and you review them with `changehop pending` or `changehop dashboard`. Only the ones you approve reach the other agents, merged so that only the final shape arrives. Optionally, changehop starts the other agent for you, or runs in [automatic mode](#manual-and-automatic-modes). See [PROGRESS.md](../PROGRESS.md).
+> **Status:** version 0.5.0, [on npm](https://www.npmjs.com/package/changehop). Agents publish API changes, and you review them with `changehop pending` or `changehop dashboard`. Only the ones you approve reach the other agents, merged so that only the final shape arrives. Optionally, changehop starts the other agent for you, or runs in [automatic mode](#manual-and-automatic-modes). See [PROGRESS.md](../PROGRESS.md).
 >
 > **changehop was called bridge.** A project set up by bridge keeps working as it is: see [Renamed from bridge](#renamed-from-bridge).
 >
@@ -30,7 +30,7 @@ npm install -g changehop
 
 That puts `changehop` on your PATH. Then run `changehop init` once in each repository you want it in (see [Use it in your own project](#use-it-in-your-own-project)), and restart your agents.
 
-> **From a clone instead:** run `npm ci && npm pack`, then install the packed file the same way: `npm install -g ./changehop-0.4.0.tgz`.
+> **From a clone instead:** run `npm ci && npm pack`, then install the packed file the same way: `npm install -g ./changehop-0.5.0.tgz`.
 
 **From a clone, for development:**
 
@@ -90,7 +90,7 @@ claude               # approve the "changehop" server when asked
 In the session, say: **call the changehop ping tool**. Expected reply:
 
 ```
-pong: changehop 0.4.0 is connected.
+pong: changehop 0.5.0 is connected.
 You are: claude-code (Claude Code)
 Repo root: /Users/you/changehop-demo
 ...
@@ -273,6 +273,8 @@ Reviewing changes (for you, not your agents):
 | `changehop skills install <name>`  | Copies one skill into the agents' skill folders after you answer yes. Nothing in it is run |
 | `changehop accept`                 | Says the backend code as it is now needs no publishing, so changehop stops listing those differences as unpublished. Asks `[y/N]` |
 | `changehop passphrase [set\|off]`  | An optional approval passphrase. With it, editing the database does not count as approval. See [Approval passphrase](#approval-passphrase-optional) |
+| `changehop fit [branch\|worktree ...] [--into <branch>]` | Do your branches fit together? What breaks when they are merged although git has no complaint, with file and line. Works in any git project, without `init`. See [Do the branches fit together](#do-the-branches-fit-together) |
+| `changehop receipt [<number> \| list \| on \| off]` | When an agent says it is done: what you asked, what it says, which of your commands passed, files nothing you asked points to, and what is not proven. changehop makes it by itself. See [The receipt](#the-receipt) |
 | `changehop requests [--agent A]`   | What you asked each agent, what it says it did, what git confirms, and work that matches no request. See [What you asked](#what-you-asked-and-what-the-agent-did) |
 | `changehop request add --agent A "text"` | Record something you asked an agent, when no hook captured it |
 | `changehop capture [on\|off]`      | Capture what you ask each agent through its hooks. Asks `[y/N]` first |
@@ -329,6 +331,65 @@ changehop request add --agent cursor "Show the nickname on the profile"   # if n
   - When several agents work in the same checkout, a file counts as an agent's only if its edit hook saw the edit. Edits made through shell commands are not seen by those hooks, so such files are listed as "changehop cannot tell by whom".
   - In a checkout with one agent, a file you changed yourself also counts as the agent's.
   - An agent can still describe an extra change as part of your request. You see its sentence next to your request, and git's list of files next to both.
+
+## The receipt
+
+When an agent says it is done, changehop makes a short receipt by itself, in the background. The agent does not wait for it. You get a notification when there is something to look at; `changehop receipt` shows the newest one, and the Mac app shows it in "Asked and done".
+
+```
+You asked
+  "Add an itemCount to every order" (q1)
+Claude Code says
+  "Done! Every order has an itemCount and all tests pass."
+Look at this
+  ! test: failed (exit code 1) after 152 ms
+      not ok 1 - order
+  ! backend/mail.js changed, and nothing you asked points to it. Did you want this?
+Proven
+  ✓ git shows 2 changed files: backend/mail.js and backend/orders.js.
+Not proven
+  - That this is what you wanted. Only you can say.
+```
+
+- **When:** a turn ended by itself and files changed since the agent last finished. Not when you stopped the agent, when it was cut off, or when it only answered a question.
+- **Your commands** run only if you let them: `changehop commands detect` and `commands set` ask for it, and so does the guided setup. Commands you confirmed in 0.4.0 or earlier run only with `changehop verify`, until you type `changehop receipt on`. They run the code as the agent left it, on your computer, without asking you again.
+- **Files outside your request:** needs capture (`changehop capture on`). A file belongs when a word of your request is in its path or its changed lines, or when it hangs together with such a file through what changed (an import, a shared name, its test, a lock file). changehop asks about the others. It does not take the agent's word for it.
+- **It is a rule of thumb.** Measured on changehop's own history: it asked about 11 of 100 files that did belong, and caught 55 of 100 that did not. No question does not mean that every file belongs.
+- **Not proven** names what the commands do not cover, tests that changed in the same turn, files that changed while the commands ran, and the rest that changehop cannot know. A command that could not start is there too, not under "failed".
+- `changehop receipt off` turns all of it off. The Mac app has the same switch in Settings.
+
+## Do the branches fit together
+
+git merges lines. When one branch renames a function and another branch newly calls it by its old name, in another file, git merges both without a complaint, and the code is broken.
+
+```
+npx changehop fit                    # every worktree and branch with unmerged work, uncommitted changes included
+npx changehop fit feature-a feature-b
+npx changehop fit feature-a --into develop
+```
+
+It works in any git project: no `init`, no account, no agent. It needs git 2.38 or later.
+
+```
+2 breaks that git does not see
+  web/cart.js:1  written in agy/cart
+      import { format } from "./money.js";
+      Imports "format" from web/money.js, which does not export it.
+      claude/prices took it out of web/money.js (it was at line 1), which now exports formatMoney.
+
+  web/cart.js:4  written in agy/cart
+      return format(items[0].price);
+      Reads "price" of each item from GET /api/items, but the backend code does not send it. It sends: id, amount (server.js line 3).
+      claude/prices changed that route.
+```
+
+- **How:** every two branches are merged in a temporary folder outside your project. changehop then reports what is wrong in the merged code and right in both branches. What was wrong before is not reported.
+- **Nothing changes:** no checkout, no file, no branch, no commit. None of your project's code runs. It does not fetch: remote branches are as you last fetched them.
+- **Breaks:** JavaScript and TypeScript: API paths, methods and fields; imports of files and names; names whose import or definition is gone; the same name declared twice; and in TypeScript, the number of arguments. Python: imports, and names whose import or definition is gone.
+- **Things to look at,** which are only probable: too few arguments in JavaScript, a package that was taken out of `package.json`, the same route added twice, two new migrations with the same number, and, in any language, a name that one branch removed everywhere and the other newly uses.
+- **Not checked** is always at the end: other languages, files with conflicts, computed imports, and how the code behaves. "Found nothing" does not mean that the branches fit. Run your tests on the merged code.
+- **Which branches:** at most 8 when you name none, newest first, and the main branch. Every two are compared. A break that needs three branches is not found.
+- **Exit code:** 1 for a break or a conflict, 2 for something to look at or changed code it could not read, 0 otherwise.
 
 ## Never start from zero
 
@@ -532,6 +593,8 @@ changehop reject c2              # keep the other one
 
 While [the Mac app](#the-mac-app) is open and macOS allows it, the app shows them instead, and a click opens the change.
 
+A second kind comes from [the receipt](#the-receipt): an agent says it is done, and a command of yours failed or a file changed that nothing you asked points to.
+
 `changehop notify test` sends one now. `changehop notify off` turns them off. If the last one failed, `changehop pending` says so.
 
 **Delivery at the next task.** Once you approve a change, each other agent gets it from its own hooks at its next session or task, without asking. `changehop init` installs these hooks:
@@ -659,6 +722,8 @@ changehop commands                             # list them
 changehop commands remove test --in backend
 ```
 
+They run when you type `changehop verify`, and by themselves after an agent says it is done (see [The receipt](#the-receipt)).
+
 A command runs in its folder (`--in`), or at the top of the repository by default, and covers the files under that folder. Only you can set, detect or remove commands, so an agent's shell is refused. Commands are kept in changehop's database, not in a file an agent could edit, and a command that contains a secret is refused.
 
 **`changehop verify`** runs your commands, one after another, each with its time limit (600 s by default). It shows what passed and what failed, with the last lines of output. Then it lists the files changed on this branch that no command covers: "frontend/app.dart: no command runs in frontend/, so changehop could not verify it." Exit codes:
@@ -700,8 +765,118 @@ changehop **never merges or pushes**: you review with `git diff` and merge yours
 | ----- | -------- | --- |
 | Claude Code | Yes, **only with an API key** | Anthropic's terms do not let third-party tools route work through Pro, Max or Ultra logins. With a subscription login, changehop refuses and says so. Set `ANTHROPIC_API_KEY` in the terminal you run changehop from. Runs are capped with `--max-budget-usd` (2.00 by default). |
 | Grok Build | Yes, **only with an xAI API key**, **untested** | `grok -p`, headless, as its docs describe for scripts and CI with `XAI_API_KEY`. Its Acceptable Use Policy forbids unauthorized automated access. A stored `grok` login would win over the key, so each run gets an empty settings folder of its own (`GROK_HOME`): grok cannot see your login, and changehop never touches `~/.grok`. It may edit files, with no shell and no web. There is no spending cap flag: a run is limited to 40 turns and the time limit. |
-| Antigravity | Yes, **untested** | Its terms allow headless use from another tool. It runs with `--dangerously-skip-permissions` (its only documented way to allow edits headless), and the plan says so. It counts against your Google plan's quota. |
+| Antigravity | Yes | Its terms allow headless use from another tool. It needs its command-line tool `agy`, signed in once (`agy login`). It may edit files in its own worktree and run commands only inside Antigravity's sandbox: no network, no writing outside that folder and temporary ones. `git push` is refused, and so is everything else that your own settings in Antigravity do not allow. Your ask and deny rules there hold too. These settings are for one run; changehop writes nothing to yours. It counts against your Google plan's quota. |
 | Codex | Yes, **untested** | `codex exec` with the `workspace-write` sandbox. It uses your ChatGPT plan's allowance, or API pricing with an API key. |
+
+### The next step: one agent goes on from another
+
+You build something with one agent, and another one should go on from there:
+
+```sh
+changehop next antigravity                            # before or after the first agent's work
+changehop next antigravity "Build the orders page"    # in your own words
+changehop next                                        # see what is handed over, and start it with one yes
+changehop next off
+```
+
+1. When another agent says it is done in this folder and files changed, changehop makes [the receipt](#the-receipt) and tells you that the next one can go on. Nothing starts.
+2. `changehop next` shows what you asked, what the first agent says, what is proven, what to look at, what the next one will do and whose quota it uses. `b` shows the whole brief.
+3. After your yes, the next agent works on a branch of its own (`changehop/antigravity-step1`). It starts from the code as it is in your folder, uncommitted work included. `.env` and key files never go along. It can use the packages installed in your folder.
+4. Then changehop runs your commands on the branch. If they fail, [the agent tries again](#check-and-fix). At the end you see what changed, and get a notification.
+
+**It counts as done only when** the agent's tool says it succeeded, git shows changed files, none of your commands failed, and the frontend and the backend on the branch do not contradict each other where they did not before. Otherwise changehop says what is missing, keeps the branch, and `changehop next` can start it again. Exit codes: **0** done, **1** not done, **2** nothing changed, or your commands do not cover everything.
+
+Only you can set or start a next step. There is one per folder. It needs receipts to be on. Ctrl-C and `changehop stop` end the agent. Nothing is merged or pushed.
+
+### Check and fix
+
+When your commands fail, the agent gets the real error and repairs its work. changehop decides from the commands whether it passed, never from what the agent says.
+
+**An agent that `changehop next` started** gets the failure in the same conversation:
+
+```sh
+changehop next --tries 2          # at most 2 tries instead of 4 (1 to 10)
+changehop next --timeout 600      # seconds for each try, 1200 without it
+```
+
+It ends when everything passes, after the last try, or when two tries in a row made no progress (nothing changed, or the same failures). Each try counts against that agent's quota. Calls of the frontend that do not fit the backend go back in the same way.
+
+**An agent in a session you opened yourself** can get its failures back, too. This is off until you turn it on:
+
+```sh
+changehop fix on                  # you only
+changehop fix                     # is it on?
+changehop fix off
+```
+
+When Claude Code says it is done and a command fails, changehop sends the failure to its open session and it goes on by itself, at most 3 times for each thing you ask. It uses your own plan, like a message you type. You are told at the end, when it passes or why it stopped, and only then can the next agent go on. If the session is closed or you went on typing, nothing is sent: you get the usual notification, and the next agent finds the failure in its brief. It needs [receipts](#the-receipt) to be on. Of the agents changehop knows, only Claude Code has a documented way to wake an open session.
+
+**Tests may not be weakened to pass.** changehop ends the work and tells you when a test that was there before was removed or skipped, or has fewer assertions. When existing tests, their settings or the scripts in `package.json` changed in another way, it also runs them as they were on the new code; if a command passes only with the changed ones, that is not done. Sometimes a test has to change: look at it and decide. New tests are always fine. changehop knows the usual names of test files and test functions; a check of your own that is neither is not protected.
+
+### A whole job after one yes
+
+You give the task, the steps and who does each, say yes once, and leave:
+
+```sh
+changehop job "Customers can see their orders" \
+  --step "claude-code: Build the orders API in server.js" \
+  --step "antigravity in web: Build the orders page"
+changehop job                     # how far it is; at the end one page about everything
+changehop job continue            # go on with a paused job, for example after a restart
+changehop job stop                # end it now (any shell; `changehop stop` does it, too)
+changehop job clean 1             # remove the folders of a job; its branch stays
+```
+
+Without `--step` changehop asks for each one. A step is `<agent> [in <folder>,...] [after <step>,...]: <what to do>`. It follows the step before it; `after 0` starts it at once, so steps can run at the same time, each in a folder of its own.
+
+**Before the yes** you see the steps, the limits, whose plan or quota is used and how often at most, and what is off. Your yes covers that what one agent did goes to the next without asking you again.
+
+**Claude Code** does its steps in a session you open yourself. changehop prints the line for it: `cd <the job's folder> && claude "Do your steps of the changehop job."` Leave that window open. changehop wakes it when it is its turn, or when a check of its work fails. It uses your own plan and needs no API key. If the window is closed when its turn comes, you get a notification and the other steps go on. changehop never starts it. **Antigravity** is started by changehop, as with `changehop next`. Agents that only an API key may start work as they do with `changehop run`.
+
+**How a step gets on the job's branch** (`changehop/job1`):
+1. The agent works on a branch of its own.
+2. changehop commits that, puts it together with what other steps did meanwhile, runs your commands, and checks the calls, the tests and the limits below.
+3. If something is wrong, the agent gets it back, as in [Check and fix](#check-and-fix).
+4. If all is right, the job's branch moves to exactly the code that was checked.
+
+What failed before the job, and calls that do not fit yet, only have to be right in the last step.
+
+| Limit | Usual | Change it |
+|---|---|---|
+| Time for the whole job | 120 minutes | `--minutes`, up to 360 |
+| Tries for each step, 20 minutes each | 4 | `--tries`, up to 10 |
+| Starts in an hour, all agents together | 12 | `--per-hour`, up to 60 |
+| Folders of a step | anywhere | `in <folder>` |
+
+**Off unless you allow it for this job** with `--allow`, separated by commas: `packages` (new packages), `database` (its structure), `deleting` (deleting data), `login`, `payments`, `secrets`. changehop tells the agent, and reads its changes afterwards: by file names, dependency lists and words in the code. Work that does it anyway does not get on the job's branch; you find it on the step's own branch, with a question. This can be wrong both ways: it may ask about something harmless, and it may miss something that is written in an unusual way. So look at the branch before you merge it. Files such as `.env` are never committed.
+
+**A step that is not done** stops only the steps that go on from it. An agent that needs an answer from you writes it down and does the rest; the questions are on the page at the end.
+
+Nothing is merged into your branches or pushed. There is one job at a time in a project.
+
+**Long jobs.** While a job runs, changehop keeps a Mac awake with macOS's own `caffeinate`; the screen may turn off. A closed lid still puts it to sleep, unless it has power and an external screen. So does choosing Sleep, and an empty battery. changehop does not work around that. What happens then:
+
+| | |
+|---|---|
+| The computer slept | The job goes on after waking. Sleep does not count as time of the job or of a try, and a try the sleep cut off does not count either. |
+| It was restarted, or changehop's process was closed | The job is paused. `changehop job continue` goes on where it was; so does opening Claude Code in the job's folder with the same line as before. Nothing starts by itself after a restart. |
+| Antigravity reached its usage limit | The step waits until the limit is over, and the other steps go on. changehop asks `agy -p /usage`, which uses no model, when that is. |
+| Claude Code reached its usage limit | Claude Code waits in its open window and goes on after the reset. Leave the window open. After a long sleep it may ask you to press Enter. |
+| A limit that lasts more than 24 hours | The job pauses once nothing else can be done, and you get a notification. Later: `changehop job continue`. |
+
+While a job only waits for a limit, the Mac stays awake only on mains power.
+
+Tried so far: a real sleep. A restart, a used-up limit and a second computer have been tried only with stand-ins.
+
+**On another computer of yours** that is always on, such as an old laptop, reached with your own `ssh`:
+
+```sh
+changehop job --on mini "Customers can see their orders" --step "..."   # mini: a name your ssh knows
+changehop job --on mini           # how far it is; stop, continue and clean <n> work, too
+changehop job --on mini fetch     # bring the job's branch here, as a branch
+```
+
+That computer needs Node 22.13 or newer, git, the same version of changehop, and the agents, signed in by you. changehop looks and says what is missing; it installs nothing there. After your yes it sends the code as it is in your folder now, with its git history, into a folder of its own (`changehop-jobs/<project>`, or `--on mini:<folder>`). Files that git ignores, such as `.env`, are not sent. Then the plan is shown there, in the same terminal, and you say yes to the job. Your own computer can be off after that. Agents with an open session need a terminal there that stays open, for example in `tmux`. Notifications appear on that computer, not on yours.
 
 ## Manual and automatic modes
 
@@ -712,7 +887,7 @@ changehop mode                   # which mode, the rules, the limits, the latest
 changehop mode automatic         # you only; shows everything below and asks you to type yes
 changehop mode manual            # back to manual (any shell may do this)
 changehop auto                   # every automatic decision, newest first
-changehop stop                   # manual now, and stop every automatic run (any shell)
+changehop stop                   # manual now, and stop every automatic run and next step (any shell)
 changehop undo c3                # take back a change changehop approved automatically
 ```
 
@@ -824,7 +999,7 @@ Every changehop error ends with **What to do next**. If an agent's MCP config is
 **Agents changehop can start by itself** (`changehop run`, and automatic mode):
 - **Claude Code:** yes, with an API key only.
 - **Grok Build:** yes, with an xAI API key only. **Untested** with the real `grok`.
-- **Antigravity:** yes. **Untested.**
+- **Antigravity:** yes, through `agy`. First tried for real on 2026-12-25 (`agy` 1.6.4, macOS).
 - **Codex:** yes. **Untested.**
 
 Any other agent gets its updates at its next session or prompt, through its hooks or `get_updates`.
@@ -835,7 +1010,6 @@ Any other agent gets its updates at its next session or prompt, through its hook
   - whether its desktop app names itself when it runs Claude Code's hooks (changehop then does nothing there);
   - its prompt and edit capture in `grok`;
   - its runner.
-- **Antigravity's** runner.
 - **Codex** as a whole (opt-in: `changehop init --agents codex`).
 - **WSL.**
 
@@ -987,7 +1161,7 @@ app/macos/demo.sh         # opens it on a made-up project in ~/changehop-mac-dem
 app/macos/demo.sh pending # any changehop command, in that project
 app/macos/test.sh         # the app's tests, against the real core
 app/macos/build.sh package # the disk image for others: Apple silicon and Intel
-npm pack && CHANGEHOP_TEST_PACKAGE="$PWD/changehop-0.4.0.tgz" app/macos/test.sh --filter CleanMacTests # from an empty home folder to a handoff
+npm pack && CHANGEHOP_TEST_PACKAGE="$PWD/changehop-0.5.0.tgz" app/macos/test.sh --filter CleanMacTests # from an empty home folder to a handoff
 ```
 
 ### The clean-machine check
@@ -996,9 +1170,9 @@ This script packs changehop and installs it with one command, into an empty HOME
 
 ```sh
 npm pack
-scripts/clean-machine.sh "$PWD/changehop-0.4.0.tgz" "$PWD/scripts/ping-configs.mjs" "$(mktemp -d)/w"
+scripts/clean-machine.sh "$PWD/changehop-0.5.0.tgz" "$PWD/scripts/ping-configs.mjs" "$(mktemp -d)/w"
 # Linux, in Docker:
-docker run --rm -v "$PWD":/src:ro node:22 /src/scripts/clean-machine.sh /src/changehop-0.4.0.tgz /src/scripts/ping-configs.mjs /tmp/w
+docker run --rm -v "$PWD":/src:ro node:22 /src/scripts/clean-machine.sh /src/changehop-0.5.0.tgz /src/scripts/ping-configs.mjs /tmp/w
 ```
 
 ### Layout

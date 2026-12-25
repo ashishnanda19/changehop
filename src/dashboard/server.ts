@@ -9,7 +9,7 @@
  * decide, the "I have read this change" box. So another website cannot post
  * to it, and an agent cannot drive it with plain HTTP without the key. Like
  * the CLI's checks, this keeps honest agents and other sites out; it is not
- * a boundary against a hostile program running as you (see README).
+ * a boundary against a hostile program running as you (see docs/REFERENCE.md).
  */
 import { getMode } from "../core/auto.js";
 import { checkoutChanges, recordRequest, workView } from "../core/work.js";

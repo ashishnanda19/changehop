@@ -8,6 +8,9 @@ import { upsertMcpServer } from "./json-config.js";
 import { upsertSection } from "./text-files.js";
 import type { AgentAdapter } from "./types.js";
 
+/** Seconds the background hook may wait: for the person's commands, or for its turn in a job, which may pause (core/jobs.ts). */
+const WAKE_HOOK_TIMEOUT = 48 * 3600;
+
 const EDIT_TOOLS = "Write|Edit|MultiEdit|NotebookEdit";
 
 /** Entries of a conversation that hold nothing the person typed (Claude Code 2.x). */
@@ -127,17 +130,43 @@ export const claudeCode: AgentAdapter = {
   },
   // Stop input has session_id and last_assistant_message; StopFailure has
   // error (rate_limit, authentication_failed, billing_error, server_error, ...)
-  // and its output is ignored. Source: https://code.claude.com/docs/en/hooks (checked 2026-12-24).
+  // and its output is ignored. background_tasks lists what still runs.
+  // Source: https://code.claude.com/docs/en/hooks (checked 2026-12-25).
   stopHook: {
     skip: (input) => input.stop_hook_active === true,
     reply: (message) => JSON.stringify({ decision: "block", reason: message }),
     turn: (input) =>
       input.hook_event_name === "StopFailure"
-        ? { session: str(input.session_id), ended: "cut", why: str(input.error) ?? "an API error", lastMessage: null }
+        ? { session: str(input.session_id), ended: "cut", why: str(input.error) ?? "an API error", lastMessage: null, detail: str(input.last_assistant_message), limit: input.error === "rate_limit" && !/not your usage limit/i.test(str(input.last_assistant_message) ?? "") }
         : input.hook_event_name === "Interrupt"
           ? { session: str(input.session_id), ended: "cancelled" }
-          : { session: str(input.session_id), ended: "finished", lastMessage: str(input.last_assistant_message) },
+          : { session: str(input.session_id), ended: "finished", lastMessage: str(input.last_assistant_message), background: Array.isArray(input.background_tasks) && input.background_tasks.length > 0 },
     cutoffs: "hook",
+  },
+  // A Stop hook with asyncRewake runs in the background, and wakes an idle
+  // session when it exits with 2: stderr is shown to Claude as a system
+  // reminder. Its timeout holds, unlike that of other background hooks.
+  // Source: https://code.claude.com/docs/en/hooks#run-hooks-in-the-background (checked 2026-12-25, Claude Code 2.1.358).
+  // "In a worktree, it uses the file at the main checkout's root", and it runs the hooks of both.
+  // Source: https://code.claude.com/docs/en/settings (checked 2026-12-25), and seen with Claude Code 2.1.358.
+  sharedHookFile: join(".claude", "settings.local.json"),
+  wake: {
+    program: "claude",
+    install: ({ worktree, launch }) => [
+      updateJsonFile(join(worktree, ".claude", "settings.local.json"), worktree, (config, shown) => {
+        const hooks = objectAt(config.hooks, '"hooks"', shown);
+        const group = { hooks: [{ type: "command", command: hookCommand(launch, "wait", "claude-code", worktree), asyncRewake: true, timeout: WAKE_HOOK_TIMEOUT }] };
+        return { ...config, hooks: setKey(hooks, "Stop", withGroup(listAt(hooks.Stop, '"hooks.Stop"', shown), "wait", group)) };
+      }),
+    ],
+    remove: (worktree) => [
+      updateJsonFile(join(worktree, ".claude", "settings.local.json"), worktree, (config, shown) => {
+        const hooks = objectAt(config.hooks, '"hooks"', shown);
+        return { ...config, hooks: setKey(hooks, "Stop", withGroup(listAt(hooks.Stop, '"hooks.Stop"', shown), "wait", null)) };
+      }),
+    ],
+    session: (input) => str(input.session_id),
+    exitCode: 2,
   },
   // PreToolUse: permissionDecision "deny" stops the call and shows Claude the
   // reason; exit 0 with no output goes on as usual. file_path is absolute.

@@ -363,10 +363,10 @@ const commandSet: Prepare = (s, p) => {
   return {
     params: { kind, folder, command, timeoutSec },
     seen: null,
-    say: `Let changehop run this on your computer${folder ? `, in ${folder}/` : ""}: ${command}`,
+    say: `Let changehop run this on your computer${folder ? `, in ${folder}/` : ""}, by itself after an agent says it is done, and when you ask: ${command}`,
     check: () => {},
     run: () => {
-      setCommand(s.db, { kind, folder, command, timeoutSec });
+      setCommand(s.db, { kind, folder, command, timeoutSec, afterAgent: true });
       return { kind, folder, command, text: `changehop runs this from now on: ${command}` };
     },
   };

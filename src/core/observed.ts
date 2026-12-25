@@ -69,9 +69,10 @@ interface ReportRow {
   files: string;
   at: string;
   conversation: string | null;
+  request_seq: number | null;
 }
 
-const REPORTS = `SELECT r.agent_id, r.worktree, i.did, i.files, r.created_at AS at, q.conversation FROM work_items i
+const REPORTS = `SELECT r.agent_id, r.worktree, i.did, i.files, i.request_seq, r.created_at AS at, q.conversation FROM work_items i
   JOIN work_reports r ON r.seq = i.report_seq LEFT JOIN requests q ON q.seq = i.request_seq`;
 
 /** A report belongs to the session its request was made in; without one, to the session that ran then. */
@@ -79,9 +80,9 @@ const inSession = (s: SessionRow, r: ReportRow) =>
   r.agent_id === s.agent_id && r.worktree === s.worktree && (r.conversation !== null ? r.conversation === s.session : r.at >= s.started_at && (r.at <= s.last_at || s.turns === 0 || (s.turn_began_at !== null && s.turn_began_at > s.last_at && r.at >= s.turn_began_at)));
 
 /** What the agent said it did in this session, with report_work. */
-export function reportedIn(db: Db, s: SessionRow, after = ""): Array<{ did: string; files: string[] }> {
+export function reportedIn(db: Db, s: SessionRow, after = ""): Array<{ did: string; files: string[]; request: string | null; at: string }> {
   const rows = db.prepare(`${REPORTS} WHERE r.agent_id = ? AND r.worktree = ? AND r.created_at > ? ORDER BY i.report_seq, i.position`).all(s.agent_id, s.worktree, after) as unknown as ReportRow[];
-  return rows.filter((r) => inSession(s, r)).map((r) => ({ did: r.did, files: JSON.parse(r.files) as string[] }));
+  return rows.filter((r) => inSession(s, r)).map((r) => ({ did: r.did, files: JSON.parse(r.files) as string[], request: r.request_seq === null ? null : formatRequestId(r.request_seq), at: r.at }));
 }
 
 export interface SeenScope {

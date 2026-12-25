@@ -46,6 +46,8 @@ export const NOTIFY_KINDS = {
   runs: { key: "notify_runs", on: true },
   /** An approved change nobody has picked up after an hour. Only the Mac app looks for these. */
   late: { key: "notify_late", on: false },
+  /** An agent says it is done, and its receipt has something to look at (core/receipt.ts). */
+  receipts: { key: "notify_receipts", on: true },
 } as const;
 export type NotifyKind = keyof typeof NOTIFY_KINDS;
 
@@ -62,6 +64,7 @@ export function setNotify(db: Db, on: boolean, kind: NotifyKind = "waiting"): vo
 export interface NoticeAbout {
   changeSeq?: number;
   runSeq?: number;
+  receiptSeq?: number;
   /** What to type to look at it. The Mac app leaves it out: there, a click opens it. */
   terminal?: string;
 }

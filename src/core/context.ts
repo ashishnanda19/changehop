@@ -44,6 +44,8 @@ export interface ContextScope {
   /** Who the brief is for. */
   agentId: string;
   task?: string | null | undefined;
+  /** It will work on this code in another worktree: what is unpublished here is not its to publish. */
+  elsewhere?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -145,6 +147,12 @@ export function projectMap(worktree: string): ProjectMap {
     }
   }
 
+  const { setup, uncommitted } = uncommittedFiles(worktree);
+  return { branch: currentBranch(worktree), commit: currentCommit(worktree), uncommitted, setupFiles: setup.length, routes, unread: api.unread, calls, backend: files.backend, frontend: files.frontend, other, packages, lines };
+}
+
+/** Uncommitted files, apart from those that only hold changehop's setup. */
+export function uncommittedFiles(worktree: string): { uncommitted: string[]; setup: string[] } {
   const status = tryGit(worktree, ["status", "--porcelain", "--untracked-files=all"]) ?? "";
   const changed = status
     .split("\n")
@@ -153,8 +161,7 @@ export function projectMap(worktree: string): ProjectMap {
     .map((l) => (l.match(/^[ MADRCUT?!]{1,2} (.+)$/)?.[1] ?? l).replace(/^.* -> /, "").replace(/^"|"$/g, ""))
     .filter((f) => !isDataPath(f));
   const setup = changed.filter((f) => isBridgeSetup(worktree, f));
-  const uncommitted = changed.filter((f) => !setup.includes(f));
-  return { branch: currentBranch(worktree), commit: currentCommit(worktree), uncommitted, setupFiles: setup.length, routes, unread: api.unread, calls, backend: files.backend, frontend: files.frontend, other, packages, lines };
+  return { setup, uncommitted: changed.filter((f) => !setup.includes(f)) };
 }
 
 /**
@@ -172,7 +179,7 @@ function isBridgeSetup(worktree: string, file: string): boolean {
     return added.length > 0 && added.every((l) => l === "" || l.startsWith("#") || l === ".changehop/" || l === ".changehop" || l === ".bridge/" || l === ".bridge");
   }
   const text = readText(join(worktree, file));
-  return /(?:CHANGEHOP|BRIDGE)_AGENT|\b(?:changehop|bridge)(\.js)?\\?"? (hook (stop|prompt|edit|deliver|checkpoint|guard)|mcp)\b|"(?:changehop|bridge)" MCP server/.test(text);
+  return /(?:CHANGEHOP|BRIDGE)_AGENT|\b(?:changehop|bridge)(\.js)?\\?"? (hook (stop|prompt|edit|deliver|checkpoint|guard|wait)|mcp)\b|"(?:changehop|bridge)" MCP server/.test(text);
 }
 
 function readText(path: string): string {
@@ -266,8 +273,8 @@ function unfinished(scope: ContextScope, map: ProjectMap): Unfinished {
   if (mine.length) lines.push(`Your changes waiting for the person's approval: ${mine.map((p) => `${formatId(p.seq)} ${cut(p.summary, 80)}`).join("; ")}`);
   if (others) lines.push(`Waiting for the person's approval: ${plural(others, "change")} (not shown until approved).`);
   try {
-    const unpublished = findUnpublished(db, root, worktree);
-    if (unpublished.items.length) lines.push(`Backend changes in this checkout not published yet: ${grouped(unpublished.items.map((i) => i.endpoint), 5)} (publish them with publish_change).`);
+    const unpublished = scope.elsewhere ? null : findUnpublished(db, root, worktree);
+    if (unpublished?.items.length) lines.push(`Backend changes in this checkout not published yet: ${grouped(unpublished.items.map((i) => i.endpoint), 5)} (publish them with publish_change).`);
   } catch {
     // Not knowing is not unfinished work; changehop pending reports it.
   }
@@ -353,8 +360,11 @@ export function projectBrief(scope: ContextScope, map: ProjectMap = projectMap(s
   }
 
   const left = unfinished(scope, map);
-  out.push("", "Unfinished");
-  out.push(...(left.lines.length ? left.lines.map((l) => `- ${l}`) : ["- Nothing: no open requests, updates or unpublished changes for you."]));
+  // For an agent that has just been given a task, "nothing" would be wrong.
+  if (left.lines.length || !scope.elsewhere) {
+    out.push("", "Unfinished");
+    out.push(...(left.lines.length ? left.lines.map((l) => `- ${l}`) : ["- Nothing: no open requests, updates or unpublished changes for you."]));
+  }
 
   out.push("", "Ask for more (get_context)");
   const example = map.routes.find((r) => r.method !== "GET") ?? map.routes[0];

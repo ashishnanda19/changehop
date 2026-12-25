@@ -11,13 +11,18 @@ import {
   listCommands,
   normalizeFolder,
   removeCommand,
+  resultText,
   runVerify,
   setCommand,
-  type CommandResult,
   type VerifyResult,
 } from "../core/projectcmds.js";
+import { receiptsOn } from "../core/receipt.js";
 import { inAgentShell } from "../adapters/index.js";
 import { requirePerson, type CommandIo } from "./commands.js";
+
+/** When the person's commands run, for every question about them. */
+export const WHEN = "after an agent says it is done, and when you type `changehop verify`";
+export const AFTER_AGENT_NOTE = "It then runs the code as the agent left it, on this computer, without asking you again. `changehop receipt off` stops that.";
 
 const yes = (answer: string) => /^\s*y(es)?\s*$/i.test(answer);
 
@@ -53,8 +58,9 @@ export async function commands(io: CommandIo, args: string[]): Promise<void> {
         io.out("No commands are set, so changehop cannot verify code it does not read. Run `changehop commands detect` to have changehop suggest some, or set one with `changehop commands set test \"npm test\"`.\n");
         return;
       }
-      io.out("Your commands (changehop runs only these, with `changehop verify`):\n");
-      for (const c of list) io.out(`  ${commandLabel(c)}: ${c.command} (stops after ${c.timeoutSec} s)\n`);
+      io.out("Your commands. changehop runs only these, with `changehop verify` and after an agent says it is done:\n");
+      for (const c of list) io.out(`  ${commandLabel(c)}: ${c.command} (stops after ${c.timeoutSec} s)${c.afterAgent ? "" : "  only with `changehop verify`; `changehop receipt on` allows both"}\n`);
+      if (!receiptsOn(db)) io.out("Receipts are off, so nothing runs after an agent. Turn them on with `changehop receipt on`.\n");
       return;
     }
     if (action === "detect") {
@@ -70,11 +76,11 @@ export async function commands(io: CommandIo, args: string[]): Promise<void> {
         io.out("Nothing was saved: only a person can choose which commands changehop runs.\n");
         return;
       }
-      io.out("changehop found these in the project's files. Nothing has run. Answer y for each one changehop may run with `changehop verify`:\n");
+      io.out(`changehop found these in the project's files. Nothing has run. Answer y for each one changehop may run ${WHEN}. ${AFTER_AGENT_NOTE}\n`);
       let saved = 0;
       for (const s of found) {
         if (yes(await io.ask(`  ${commandLabel(s)}: ${s.command}   (from ${s.from}) [y/N] `))) {
-          setCommand(db, { kind: s.kind, folder: s.folder, command: s.command, timeoutSec: DEFAULT_TIMEOUT_SEC });
+          setCommand(db, { kind: s.kind, folder: s.folder, command: s.command, timeoutSec: DEFAULT_TIMEOUT_SEC, afterAgent: true });
           saved++;
         }
       }
@@ -87,11 +93,11 @@ export async function commands(io: CommandIo, args: string[]): Promise<void> {
       if (!kind || !isKind(kind) || !command || extra.length) throw new BridgeError(`\`changehop commands set\` needs a kind (${KINDS.join(", ")}) and the command in quotes.`, USAGE);
       requirePerson(io, "commands set", "choose which commands changehop runs");
       const label = commandLabel({ kind, folder });
-      if (!yes(await io.ask(`changehop will run this with \`changehop verify\`${folder ? `, in ${folder}/` : ""}, stopping it after ${timeout} s:\n  ${label}: ${command}\nSave it? [y/N] `))) {
+      if (!yes(await io.ask(`changehop will run this ${WHEN}${folder ? `, in ${folder}/` : ""}, stopping it after ${timeout} s:\n  ${label}: ${command}\n${AFTER_AGENT_NOTE}\nSave it? [y/N] `))) {
         io.out("Nothing was saved.\n");
         return;
       }
-      setCommand(db, { kind, folder, command, timeoutSec: timeout });
+      setCommand(db, { kind, folder, command, timeoutSec: timeout, afterAgent: true });
       io.out(`Saved ${label}. Run \`changehop verify\` to run your commands.\n`);
       return;
     }
@@ -119,18 +125,6 @@ export async function commands(io: CommandIo, args: string[]): Promise<void> {
   }
 }
 
-function seconds(ms: number): string {
-  return ms < 1000 ? `${ms} ms` : `${Math.round(ms / 100) / 10} s`;
-}
-
-function resultLine(r: CommandResult): string {
-  const label = commandLabel(r);
-  if (r.ok) return `  ${label}: passed in ${seconds(r.ms)}`;
-  if (r.timedOut) return `  ${label}: failed (stopped after ${Math.round(r.ms / 1000)} s)`;
-  if (r.error) return `  ${label}: could not run (${r.error})`;
-  return `  ${label}: failed (exit code ${r.exitCode}) after ${seconds(r.ms)}`;
-}
-
 export function formatVerify(v: VerifyResult): string {
   const lines: string[] = [];
   if (!v.commands.length) {
@@ -138,7 +132,7 @@ export function formatVerify(v: VerifyResult): string {
   } else {
     lines.push(`Ran your ${v.commands.length === 1 ? "command" : `${v.commands.length} commands`}:`);
     for (const r of v.commands) {
-      lines.push(resultLine(r));
+      lines.push(`  ${resultText(r)}`);
       if (!r.ok && r.tail) lines.push(...r.tail.split("\n").map((l) => `      ${l}`));
     }
   }
@@ -168,7 +162,7 @@ export function verify(io: CommandIo, args: string[]): number {
   const location = resolveLocation(io.cwd, io.env);
   const db = openDatabase(location.dbPath);
   try {
-    const result = runVerify(db, location.worktree, only);
+    const result = runVerify(db, location.worktree, { only });
     io.out(formatVerify(result));
     return result.exitCode;
   } finally {

@@ -3,7 +3,7 @@ import { parseId } from "../core/changes.js";
 import { openDatabase } from "../core/db.js";
 import { BridgeError } from "../core/errors.js";
 import { resolveLocation } from "../core/location.js";
-import { acceptTerms, cleanRun, rememberProgram, listRuns, loadRun, planRun, startRun, type RunPlan, type RunRecord, type RunReport } from "../core/runs.js";
+import { acceptTerms, cleanRun, rememberProgram, listRuns, loadRun, planRun, runAbout, startRun, type RunPlan, type RunRecord, type RunReport } from "../core/runs.js";
 import { ago } from "../core/words.js";
 import { requirePerson, type CommandIo } from "./commands.js";
 import { formatVerify } from "./verify.js";
@@ -25,7 +25,7 @@ function shownArgs(plan: RunPlan): string {
 export function formatPlan(plan: RunPlan): string {
   const name = plan.adapter.displayName;
   const lines = [
-    `changehop will start ${name} on ${plan.change.id} (${plan.change.summary}):`,
+    `changehop will start ${name} on ${plan.about.id} (${plan.about.summary}):`,
     `  Branch: ${plan.branch}, starting at ${plan.startNote}`,
     `  Worktree: ${plan.worktree}`,
     ...(plan.login ? [`  Login: ${plan.login}`] : []),
@@ -51,6 +51,7 @@ export function formatReport(report: RunReport, plan: RunPlan): string {
   else if (report.agentOk) lines.push(`  ${name} finished: ${report.summary || "(it said nothing)"}`);
   else lines.push(`  ${name} failed${report.summary ? `: ${report.summary}` : "."}`, ...(report.stderrTail ? [indent(report.stderrTail, "      ")] : []));
   if (r.costUsd !== null) lines.push(`  Cost reported by ${name}: $${r.costUsd.toFixed(2)}`);
+  if (report.refused.length) lines.push("  It was not allowed to:", ...report.refused.map((l) => `    ${l}`));
   if (r.commitNote) lines.push(`  ${r.commitNote}`);
   if (report.files.length) lines.push(`  Changed on the branch: ${report.files.join(", ")}`);
   if (report.verify) lines.push("", indent(formatVerify(report.verify).trimEnd(), "  "));
@@ -158,7 +159,7 @@ export function runs(io: CommandIo): void {
     const names = (id: string) => (db.prepare("SELECT display_name FROM agents WHERE id = ?").get(id) as { display_name: string } | undefined)?.display_name ?? id;
     for (const r of list) {
       io.out(
-        `${r.id}  ${names(r.agentId)} on c${r.changeSeq}: ${r.status}; ${verifyWords(r)} (${r.mode}, branch ${r.branch}, ${ago(r.startedAt)}${r.costUsd !== null ? `, $${r.costUsd.toFixed(2)}` : ""}${r.cleanedAt ? ", cleaned" : ""})\n`,
+        `${r.id}  ${names(r.agentId)} on ${runAbout(r)}: ${r.status}; ${verifyWords(r)} (${r.mode}, branch ${r.branch}, ${ago(r.startedAt)}${r.costUsd !== null ? `, $${r.costUsd.toFixed(2)}` : ""}${r.cleanedAt ? ", cleaned" : ""})\n`,
       );
     }
   } finally {

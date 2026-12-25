@@ -1,10 +1,13 @@
+import { existsSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { removeFiles } from "./remove.js";
+import { BridgeError } from "../core/errors.js";
 import { GUIDANCE_BODY, GUIDANCE_DESCRIPTION, GUIDANCE_TITLE } from "../core/guidance.js";
 import { CAPTURE_HOOK_TIMEOUT, hookCommand, STOP_HOOK_TIMEOUT, stopHookCommand, str, updateJsonFile } from "./hooks.js";
 import { upsertMcpServer } from "./json-config.js";
 import { removeOwnedFile, writeOwnedFile } from "./text-files.js";
-import type { AgentAdapter } from "./types.js";
+import type { AgentAdapter, AgentEnv } from "./types.js";
 
 const RULE_MARKER = "<!-- managed by `changehop init`; edits are replaced -->";
 const LEGACY_RULE_MARKER = "<!-- managed by `bridge init`; edits are replaced -->";
@@ -43,6 +46,30 @@ function withoutLegacy(config: Record<string, unknown>, name: string): Record<st
   if (!(old in config) || !JSON.stringify(config[old]).includes("bridge.js")) return config;
   const { [old]: _gone, ...rest } = config;
   return rest;
+}
+
+/**
+ * What `agy` may do in one run. Deny goes before ask, ask before allow. The
+ * person's own ask and deny rules are repeated, in case these settings
+ * replace them; their allow rules are not.
+ */
+function oneRunSettings(env: AgentEnv): object {
+  const path = join(env.HOME || homedir(), ".gemini", "antigravity-cli", "settings.json");
+  let own: { ask?: unknown; deny?: unknown } = {};
+  if (existsSync(path)) {
+    try {
+      own = (JSON.parse(readFileSync(path, "utf8")) as { permissions?: typeof own }).permissions ?? {};
+    } catch {
+      throw new BridgeError(`changehop could not read your own rules for Antigravity in ${path}, so it does not know what you forbid there. Nothing was started.`, "Fix that file (it is not valid JSON), then try again.");
+    }
+  }
+  const rules = (v: unknown) => (Array.isArray(v) ? v.filter((r): r is string => typeof r === "string") : []);
+  return {
+    permissions: { allow: ["mcp(changehop/*)"], ask: rules(own.ask), deny: [...new Set(["command(git push)", ...rules(own.deny)])] },
+    toolPermission: "proceed-in-sandbox",
+    enableTerminalSandbox: true,
+    allowNonWorkspaceAccess: false,
+  };
 }
 
 export const antigravity: AgentAdapter = {
@@ -105,7 +132,8 @@ export const antigravity: AgentAdapter = {
   },
   // Stop input: conversationId, terminationReason (ERROR,
   // MAX_INVOCATIONS, MAX_FORCED_INVOCATIONS, MAX_TOKEN_BUDGET_EXCEEDED,
-  // USER_CANCELED, NO_TOOL_CALL, ...) and `error`. The page does not say what
+  // USER_CANCELED, NO_TOOL_CALL, ...), `error`, and fullyIdle (false while
+  // its background tasks still run). The page does not say what
   // a usage limit looks like, and no event has the agent's last message.
   // Source: https://antigravity.google/docs/hooks (checked 2026-12-25).
   stopHook: {
@@ -116,7 +144,7 @@ export const antigravity: AgentAdapter = {
       const reason = str(input.terminationReason);
       if (reason === "ERROR" || reason?.startsWith("MAX_")) return { session, ended: "cut", why: str(input.error) ?? reason.toLowerCase() };
       if (reason === "USER_CANCELED") return { session, ended: "cancelled" };
-      return { session, ended: "finished" };
+      return { session, ended: "finished", background: input.fullyIdle === false };
     },
     cutoffs: "status",
   },
@@ -169,28 +197,58 @@ export const antigravity: AgentAdapter = {
   // Workspace skills: .agents/skills/<name>/ (legacy .agent/skills still read).
   // Source: https://antigravity.google/docs/skills (checked 2026-12-22).
   skills: { install: ".agents/skills", reads: [".agents/skills", ".agent/skills"] },
-  // Running Antigravity by itself (`changehop run`). UNTESTED: agy is not
-  // installed where changehop was built. Headless mode: `agy -p` with
-  // --output-format json ({status, response, error, ...}) and --print-timeout.
-  // Edits need --dangerously-skip-permissions: otherwise approvals are
-  // "soft-denied" in headless runs. The Additional Terms allow "using the
-  // Antigravity CLI in headless mode" from another harness.
-  // Source: https://antigravity.google/docs/cli/headless and https://antigravity.google/terms/ (checked 2026-12-23).
+  // Running Antigravity by itself (`changehop run`, `changehop next`).
+  // Headless mode: `agy -p` with --output-format json ({status, response,
+  // error, ...}) and --print-timeout. An action that would need a yes is
+  // refused, the run goes on and exits 0, and stderr names the action. So
+  // `status` counts, and what git shows (core/next.ts). `--settings` holds for
+  // one run and is never saved: nothing of the person's is changed.
+  // The Additional Terms allow "using the Antigravity CLI in headless mode"
+  // and calling it from another harness.
+  // Source: https://antigravity.google/docs/cli/headless, /docs/permissions,
+  // /docs/sandbox, /docs/settings and https://antigravity.google/terms/ (checked 2026-12-25, agy 1.6.4).
   runner: {
     program: "agy",
-    untested: true,
-    args: (ctx) => ["-p", ctx.brief, "--output-format", "json", "--print-timeout", `${ctx.timeoutSec}s`, "--dangerously-skip-permissions"],
+    auth: (run) => {
+      // Exit code only: the output names the account.
+      if (run(["login", "--status"]).status === 0) return { ok: true, kind: "your Google sign-in" };
+      return { ok: false, kind: "no sign-in", why: "Antigravity's command-line tool `agy` is not signed in. Run `agy login` yourself once." };
+    },
+    // `--conversation <id>`: the next prompt in an earlier run's conversation (/docs/cli/headless).
+    resumes: true,
+    args: (ctx) => ["-p", ctx.brief, ...(ctx.resume ? ["--conversation", ctx.resume] : []), "--output-format", "json", "--print-timeout", `${ctx.timeoutSec}s`, "--mode", "accept-edits", "--settings", JSON.stringify(oneRunSettings(ctx.env))],
     parse: (out) => {
+      const refused = [...new Set(out.stderr.split("\n").map((l) => l.trim()).filter((l) => /\b(denied|not allowed|requires? (approval|permission)|auto-denied)\b/i.test(l)))].slice(0, 5);
       try {
-        const v = JSON.parse(out.stdout) as { status?: unknown; response?: unknown; error?: unknown };
-        return { ok: out.exitCode === 0 && !v.error, summary: typeof v.response === "string" ? v.response : typeof v.error === "string" ? v.error : "", costUsd: null };
+        const v = JSON.parse(out.stdout) as { status?: unknown; response?: unknown; error?: unknown; conversation_id?: unknown };
+        const ok = out.exitCode === 0 && v.status === "SUCCESS" && !v.error;
+        const said = [v.response, v.error].filter((x): x is string => typeof x === "string" && x.trim() !== "").join(" ")
+          // It links every file it names: the name is enough in a terminal.
+          .replace(/\[([^\]\n]+)\]\(file:[^)\s]*\)/g, "$1");
+        return { ok, summary: ok ? said : `it ended with the status ${typeof v.status === "string" ? v.status : "unknown"}${said ? `: ${said}` : ""}`, costUsd: null, refused, conversation: str(v.conversation_id) };
       } catch {
-        return { ok: false, summary: out.stdout.trim().slice(0, 500), costUsd: null };
+        return { ok: false, summary: out.stdout.trim().slice(0, 500), costUsd: null, refused };
       }
     },
-    costNote: () => "Antigravity runs on your own Google sign-in: it counts against your plan's quota (or AI credits, if you turned overages on). `agy usage` shows what is left.",
-    termsNote: "Antigravity's Additional Terms allow calling its CLI in headless mode from another tool (checked 2026-12-23).",
-    powersNote: "Antigravity runs with --dangerously-skip-permissions: it may edit files and run any command without asking, in the worktree and beyond it.",
+    // `agy -p /usage` answers without a model: groups of models, each with its
+    // limits, remaining_fraction and reset_time (seen with agy 1.6.4, 2026-12-25;
+    // https://antigravity.google/docs/plans). It does not say which group a run used.
+    limit: (run, said) => {
+      const r = run(["-p", "/usage", "--output-format", "json"]);
+      try {
+        const v = JSON.parse(r.stdout) as { command?: { data?: { groups?: Array<{ buckets?: Array<{ remaining_fraction?: unknown; reset_time?: unknown }> }> } } };
+        const groups = (v.command?.data?.groups ?? []).map((g) => (g.buckets ?? []).filter((b) => typeof b.remaining_fraction === "number" && b.remaining_fraction <= 0.001));
+        const used = groups.filter((g) => g.length);
+        if (!used.length || (used.length < groups.length && !/quota|limit|exhausted|429/i.test(said))) return null;
+        const resets = used.flat().map((b) => str(b.reset_time)).filter((t): t is string => t !== null && !Number.isNaN(Date.parse(t))).sort();
+        return { until: resets.at(-1) ?? null };
+      } catch {
+        return null;
+      }
+    },
+    costNote: () => "Antigravity runs on your own Google sign-in: it counts against your plan's quota (or AI credits, if you turned overages on). `agy -p /usage` shows what is left.",
+    termsNote: "Antigravity's Additional Terms allow calling its CLI in headless mode from another tool (checked 2026-12-25).",
+    powersNote: "It may edit files in its own worktree, and run commands only inside Antigravity's sandbox: no network, and no writing outside that folder and temporary ones. What you did not allow in Antigravity yourself is refused, and `git push` always.",
   },
   afterInstall: [
     "Open this folder in Antigravity and trust the workspace when it asks (a workspace's MCP config stays blocked until you do). The next step is the surest check; some versions also list \"changehop\" in the IDE (the \"...\" menu at the top of the agent panel > MCP Servers) or in the Antigravity CLI (`/mcp`).",

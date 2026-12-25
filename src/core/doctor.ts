@@ -7,6 +7,7 @@ import { listAgents } from "./agents.js";
 import { fingerprint, macKey, pairingOf } from "./appkey.js";
 import { openDatabase, SCHEMA_VERSION, type Db } from "./db.js";
 import { deliveryEnabled } from "./delivery.js";
+import { fixOn } from "./fix.js";
 import { BridgeError } from "./errors.js";
 import { agentSteps, isGitignored } from "./init.js";
 import { dataDirOf, findMainRoot, findWorktree, refuseTrackedData, type LocationEnv } from "./location.js";
@@ -115,7 +116,7 @@ function sameConfig(path: string, there: string, wanted: string): boolean {
 }
 
 /** Each config file one agent's setup writes, and whether it matches. */
-function configLines(adapter: AgentAdapter, worktree: string, launch: LaunchCommand, opts: { capture: boolean; deliver: boolean }): DoctorLine[] {
+function configLines(adapter: AgentAdapter, worktree: string, launch: LaunchCommand, opts: { capture: boolean; deliver: boolean; fix: boolean }): DoctorLine[] {
   let run: ReturnType<typeof dryRun<ReturnType<typeof agentSteps>>>;
   try {
     run = dryRun(() => agentSteps(adapter, { worktree, launch }, opts));
@@ -154,13 +155,14 @@ interface HookRow {
 export const HOOK_AIM_MS = 500;
 
 /** The hooks changehop installed for one program of an agent, and when each last ran. */
-function hookLines(db: Db, adapter: AgentAdapter, surface: AgentSurface | null, worktree: string, opts: { capture: boolean; deliver: boolean }): DoctorLine[] {
+function hookLines(db: Db, adapter: AgentAdapter, surface: AgentSurface | null, worktree: string, opts: { capture: boolean; deliver: boolean; fix: boolean }): DoctorLine[] {
   const formats = surface ?? adapter;
   const events: string[] = [];
   if (formats.stopHook) events.push("stop");
   if (formats.guard) events.push("guard");
   if (opts.deliver && adapter.deliver && formats.deliver) events.push("deliver");
   if (opts.capture && adapter.capture && formats.capture) events.push("prompt", "edit");
+  if (opts.fix && adapter.wake && !surface) events.push("wait");
   const help = surface?.hookHelp ?? adapter.hookHelp ?? `start a session in ${adapter.displayName} in this folder and finish one task, then run \`changehop doctor\` again.`;
   const lines: DoctorLine[] = [];
   for (const event of [...events, ...(formats.stopHook?.cutoffs === "hook" ? ["checkpoint"] : [])]) {
@@ -222,7 +224,7 @@ export function doctor(options: DoctorOptions): DoctorReport {
     const dir = basename(data.dir);
     install.push(isGitignored(root, dir) ? { mark: "ok", text: `.gitignore ignores ${dir}/` } : { mark: "problem", text: `.gitignore does not ignore ${dir}/, so git may pick up changehop's database`, fix: "run `changehop init`, which adds it.", repair: true });
 
-    const opts = { capture: captureEnabled(db), deliver: deliveryEnabled(db) };
+    const opts = { capture: captureEnabled(db), deliver: deliveryEnabled(db), fix: fixOn(db) };
     install.push(
       memorySearchAvailable(db)
         ? { mark: "ok", text: "memory search: SQLite full-text search (FTS5)" }

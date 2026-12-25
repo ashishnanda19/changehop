@@ -96,6 +96,25 @@ export interface AgentAdapter {
    * out when the agent's docs or terms do not allow it.
    */
   runner?: AgentRunner;
+  /**
+   * The hook file, when a session in a linked git worktree runs the one of
+   * the main checkout, too. The hooks of the main checkout then do nothing
+   * in a worktree that has its own: each event would count twice.
+   */
+  sharedHookFile?: string;
+  /** How a hook of this agent can wake an open, idle session. Leave it out when its docs have no such way. */
+  wake?: WakeHook;
+}
+
+/** A hook that starts when the agent stops, waits in the background, and can make the session go on (core/fix.ts). */
+export interface WakeHook {
+  /** The program a person opens a session with. It takes the first prompt as its argument. */
+  program: string;
+  install(ctx: InstallContext): FileChange[];
+  remove(worktree: string): FileChange[];
+  session(input: Record<string, unknown>): string | null;
+  /** The exit code that wakes the session with what was written to stderr. */
+  exitCode: number;
 }
 
 /**
@@ -143,6 +162,10 @@ export interface RunContext {
   outputFile: string;
   /** An empty folder made for this run, outside the worktree, removed afterwards. */
   scratchDir: string;
+  /** The conversation of an earlier try to go on in; only for a runner that `resumes`. */
+  resume?: string | undefined;
+  /** The person's environment, to find the CLI's own settings (never its login). */
+  env: AgentEnv;
 }
 
 /** What the agent's CLI printed, for `parse`. */
@@ -151,6 +174,7 @@ export interface RunOutput {
   exitCode: number | null;
   /** The contents of RunContext.outputFile, if the CLI wrote it. */
   outputFileText: string | null;
+  stderr: string;
 }
 
 export interface AgentRunner {
@@ -158,6 +182,13 @@ export interface AgentRunner {
   program: string;
   /** Nobody has run it with the real CLI yet. */
   untested?: true;
+  /** `args` can go on in an earlier conversation (RunContext.resume). Without it, a new try gets the whole brief again. */
+  resumes?: true;
+  /**
+   * After a run that failed: is a usage limit used up, and when does it reset
+   * (ISO, or null when the CLI does not say)? Must not use a model.
+   */
+  limit?(run: (args: string[]) => { status: number | null; stdout: string }, said: string): { until: string | null } | null;
   /**
    * Is the CLI signed in in a way changehop may use? Runs the CLI's own status
    * command through `run` and returns only the kind of login, never the account.
@@ -168,7 +199,7 @@ export interface AgentRunner {
   /** Extra environment for the CLI, on top of the person's own (without changehop's variables). */
   env?(ctx: RunContext): Record<string, string>;
   /** Did the run succeed, a short summary, and its cost if the CLI reports one. */
-  parse(out: RunOutput): { ok: boolean; summary: string; costUsd: number | null };
+  parse(out: RunOutput): { ok: boolean; summary: string; costUsd: number | null; /** What the CLI said it did not let the agent do. */ refused?: string[]; /** Its conversation, to go on in (see `resumes`). */ conversation?: string | null };
   /** Whose money or plan limits a run uses, shown before every run. */
   costNote(ctx: { budgetUsd: number }): string;
   /** The terms as checked, shown before the first run in a project. */

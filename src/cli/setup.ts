@@ -16,7 +16,9 @@ import { init } from "../core/init.js";
 import { laneFolder, LANES_FILE } from "../core/lanes.js";
 import { dataDirOf, findMainRoot, findWorktree, refuseTrackedData } from "../core/location.js";
 import { setSolo, SHARING } from "../core/memory.js";
+import { commandLabel, DEFAULT_TIMEOUT_SEC, detectCommands, listCommands, setCommand } from "../core/projectcmds.js";
 import { captureEnabled } from "../core/work.js";
+import { AFTER_AGENT_NOTE } from "./verify.js";
 import { personCanSee, type CommandIo } from "./commands.js";
 import { hasPast } from "../core/learn.js";
 import { learnNow } from "./learn.js";
@@ -48,6 +50,24 @@ function chosenAgents(answer: string): AgentAdapter[] | null {
 
 const names = (list: readonly AgentAdapter[]) => list.map((a) => a.displayName).join(", ");
 const yes = (answer: string) => /^\s*y(es)?\s*$/i.test(answer);
+
+/** Offer to run what the project's files suggest. Nothing when the person set commands before, or there is nothing to suggest. */
+async function offerCommands(io: CommandIo, dbPath: string, worktree: string): Promise<void> {
+  const db = openDatabase(dbPath);
+  try {
+    const found = listCommands(db).length ? [] : detectCommands(worktree);
+    if (!found.length) return;
+    io.out(
+      "When an agent says it is done, changehop can check it with this project's own commands, and tell you what failed.\n" +
+        `Found here, nothing has run yet:\n${found.map((c) => `  ${commandLabel(c)}: ${c.command}`).join("\n")}\n${AFTER_AGENT_NOTE}\n`,
+    );
+    const ok = yes(await io.ask(`Run ${found.length === 1 ? "it" : "them"} after an agent says it is done? [y/N] `));
+    if (ok) for (const c of found) setCommand(db, { kind: c.kind, folder: c.folder, command: c.command, timeoutSec: DEFAULT_TIMEOUT_SEC, afterAgent: true });
+    io.out(ok ? "Saved. `changehop receipt` shows the result.\n\n" : "Nothing will run. `changehop commands detect` asks again, for each one.\n\n");
+  } finally {
+    db.close();
+  }
+}
 
 export async function guidedInit(io: CommandIo): Promise<void> {
   const worktree = findWorktree(io.cwd);
@@ -154,6 +174,9 @@ export async function guidedInit(io: CommandIo): Promise<void> {
     }
     io.out("\n");
   }
+
+  // 6. The project's own checks, for the receipt after an agent says it is done
+  await offerCommands(io, result.dbPath, worktree);
 
   const shown = [...changed].map((p) => {
     const rel = relative(worktree, p);

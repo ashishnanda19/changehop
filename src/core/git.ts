@@ -129,14 +129,15 @@ export function worktreeTree(worktree: string): string | null {
   return once(`tree:${worktree}`, () => readTree(worktree));
 }
 
-function readTree(worktree: string): string | null {
+/** The same, not remembered, with extra settings for git: where to write objects, for one (fit/repo.ts). */
+export function readTree(worktree: string, more: NodeJS.ProcessEnv = {}): string | null {
   const dir = mkdtempSync(join(tmpdir(), "changehop-index-"));
   try {
     const index = join(dir, "index");
     const real = hasOwnGitFolder(worktree) ? ".git/index" : tryGit(worktree, ["rev-parse", "--git-path", "index"]);
     const realPath = real ? (isAbsolute(real) ? real : join(worktree, real)) : null;
     if (realPath && existsSync(realPath)) copyFileSync(realPath, index);
-    const env = { ...process.env, GIT_INDEX_FILE: index };
+    const env = { ...process.env, ...more, GIT_INDEX_FILE: index };
     const candidates = execFileSync("git", ["ls-files", "-z", "--others", "--modified", "--exclude-standard"], { cwd: worktree, env, encoding: "utf8", maxBuffer: 256 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
     const secret = [...new Set(candidates.split("\0").filter((f) => f && isSecretFile(f)))].map((f) => `:(exclude,literal)${f}`);
     execFileSync("git", ["add", "-A", "--", ".", ...secret], { cwd: worktree, env, stdio: ["ignore", "ignore", "pipe"] });

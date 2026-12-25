@@ -2,6 +2,30 @@
 
 What changed for you in each version, newest first. Dates are in UTC.
 
+## 0.5.0 (2026-12-25)
+
+This version upgrades the data of each project it opens. Version 0.4.0 and older cannot open that project afterwards.
+
+- **Do the branches fit together:** `npx changehop fit` merges your branches and worktrees outside your project, every two of them, and says what breaks although git has no complaint, with file and line. It works in any git project, without setup.
+- **The next step:** `changehop next antigravity` says who goes on when another agent is done. changehop tells you when it is; `changehop next` shows what is handed over, and one yes starts Antigravity on a branch of its own, with everything it needs to know. It counts as done only when files changed, your commands pass, and frontend and backend fit together.
+- **A whole job after one yes:** `changehop job "..."` takes a task, its steps and who does each. The agents then go from step to step by themselves, on a branch of its own, with limits on time, tries and starts. Claude Code takes part from a session you open once, with your own plan. At the end you get one page: what each agent did, what was checked, what could not be, and what waits for you.
+- New packages, the database's structure, deleting data, login, payments and secrets are off in a job unless you allow them.
+- **Long jobs:** the Mac stays awake while a job runs. After sleep, a restart or a usage limit a job goes on where it was, and no try is counted twice. `changehop job continue` goes on after a restart. So far only the sleep has been tried for real.
+- **A job on another computer of yours:** `changehop job --on <computer>` sends the code there with your own ssh, runs the job there, and `fetch` brings its branch back. Not yet tried with a real second computer.
+- The time limit of an agent that changehop starts no longer runs while the computer sleeps.
+- A Claude Code session in a git worktree that is set up itself no longer counts twice, there and in the main folder.
+- `.env` and key files that an agent makes are never committed on its branch.
+- **Check and fix:** when your commands fail after a step, the agent gets the real error and tries again, at most 4 times (`--tries`). It ends sooner when it makes no progress, and when a test that was there before was removed, skipped or weakened.
+- **`changehop fix on`:** when Claude Code says it is done and your commands fail, its open session gets the failure back, at most 3 times. Off until you turn it on.
+- Antigravity runs with narrow permissions now: files in its own folder, commands only in its sandbox. Before, it ran without any limits.
+- Agents that changehop starts can use the packages installed in your folder, so your commands can run on their branch.
+- Ctrl-C while an agent runs ends the agent, too.
+- **The receipt:** when an agent says it is done, changehop runs your commands by itself and says what failed, which changed files nothing you asked points to, and what is not proven. It notifies you only when there is something to look at. `changehop receipt`, and "Asked and done" in the Mac app.
+- Your commands run after an agent only with your yes. Those you set before keep running only with `changehop verify`, until `changehop receipt on`.
+- `changehop check` no longer reports fields that are read only from failed answers, such as `error` after `if (!res.ok)`.
+- `changehop verify` says "could not run" instead of "failed" when a program was not found.
+- `changehop learn` no longer leaves out a good line because the commit that replaced it has a name of ten digits.
+
 ## 0.4.0 (2026-12-25)
 
 This version upgrades the data of each project it opens. Versions 0.3.1 and older cannot open that project afterwards, so update changehop everywhere you use it, and the Mac app too.

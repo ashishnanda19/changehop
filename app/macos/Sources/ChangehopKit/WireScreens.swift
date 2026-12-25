@@ -35,12 +35,37 @@ extension Wire {
         public let results: [Result]
     }
 
+    /// What changehop found when an agent said it was done. Never "done" itself.
+    public struct Receipt: Decodable, Identifiable, Sendable {
+        public struct Look: Decodable, Hashable, Sendable {
+            public let text: String
+            /// For a failed command: the lines that say why.
+            public let lines: [String]
+        }
+        public var id: Int { seq }
+        public let seq: Int
+        public let agent: Agent
+        public let createdAt: String
+        /// The commands still run.
+        public let running: Bool
+        /// Ids of the requests it is about.
+        public let requests: [String]
+        /// The agent's last message, when it reported nothing.
+        public let message: String?
+        public let short: String
+        public let look: [Look]
+        public let proven: [String]
+        public let notProven: [String]
+    }
+
     public struct Requests: Decodable, Sendable {
         public struct Unattributed: Decodable, Hashable, Sendable {
             public let worktree: String
             public let files: [String]
         }
         public let capture: Bool
+        /// Newest first. nil from a changehop before 0.5.
+        public let receipts: [Receipt]?
         public let asked: [Asked]
         public let older: Int
         /// Changed in a folder two agents share, and changehop cannot tell by whom.
@@ -127,6 +152,8 @@ extension Wire {
             public let kind: String
             public let folder: String
             public let command: String
+            /// It runs by itself after an agent says it is done, not only when the person asks.
+            public let afterAgent: Bool?
         }
         public struct Suggestion: Decodable, Hashable, Sendable {
             public let kind: String
@@ -155,6 +182,7 @@ extension Wire {
             public let waiting: Bool
             public let runs: Bool
             public let late: Bool
+            public let receipts: Bool?
         }
         public struct Last: Decodable, Sendable {
             public let at: String
@@ -164,6 +192,8 @@ extension Wire {
         }
         public let passphrase: Bool
         public let capture: Bool
+        /// nil from a changehop before 0.5.
+        public let receipts: Bool?
         public let notifications: Kinds
         public let lastNotification: Last?
     }

@@ -16,7 +16,7 @@ import { formatId } from "../changes.js";
 import { overrules } from "../contradictions.js";
 import type { Db } from "../db.js";
 import { BridgeError } from "../errors.js";
-import { readBackend, type Unread } from "../backend.js";
+import { readBackend, type SourceFile, type Unread } from "../backend.js";
 import { CODE_FILE, looksLikeServerCode, normalizePath } from "../routes.js";
 import { shapeNode, type ShapeNode } from "../shapes.js";
 import { scanSource, type ApiCall, type FileScan, type Step } from "./frontend.js";
@@ -128,11 +128,33 @@ export interface SourceFiles {
   texts?: Map<string, string>;
 }
 
+/** Where files come from: a folder, or a commit nobody checked out (fit/repo.ts). */
+export interface FileSource {
+  list(): string[];
+  /** Bytes, or null when the file is not there. */
+  size(file: string): number | null;
+  read(file: string): string;
+}
+
+function onDisk(worktree: string): FileSource {
+  return {
+    list: () => listFiles(worktree),
+    size: (file) => {
+      try {
+        return statSync(join(worktree, file)).size;
+      } catch {
+        return null; // deleted but still in the index
+      }
+    },
+    read: (file) => readFileSync(join(worktree, file), "utf8"),
+  };
+}
+
 /** Code files git knows about (tracked or new, not ignored), split into frontend and backend. */
-export function sourceFiles(worktree: string, opts: CheckOptions = {}): SourceFiles {
+export function sourceFiles(worktree: string, opts: CheckOptions = {}, source: FileSource = onDisk(worktree)): SourceFiles {
   let listed: string[];
   try {
-    listed = listFiles(worktree);
+    listed = source.list();
   } catch (e) {
     throw new BridgeError(`changehop could not list the files in ${worktree} (${(e as Error).message.split("\n")[0]}).`, "Run `changehop check` inside the git repository.");
   }
@@ -142,19 +164,15 @@ export function sourceFiles(worktree: string, opts: CheckOptions = {}): SourceFi
   const candidates: string[] = [];
   const texts = new Map<string, string>();
   const readKept = (file: string) => {
-    const text = readFileSync(join(worktree, file), "utf8");
+    const text = source.read(file);
     texts.set(file, text);
     return text;
   };
   for (const file of [...listed].sort()) {
     if (!CODE_FILE.test(file) || TEST_FILE.test(file) || CONFIG_FILE.test(file) || isDataPath(file)) continue;
     if (!under(file, opts.frontend) && !under(file, opts.backend)) continue;
-    let size: number;
-    try {
-      size = statSync(join(worktree, file)).size;
-    } catch {
-      continue; // deleted but still in the index
-    }
+    const size = source.size(file);
+    if (size === null) continue;
     if (size > MAX_FILE_BYTES) {
       skipped.push({ file, reason: `${file} is larger than 512 KB (probably generated), so it was not read.` });
       continue;
@@ -250,7 +268,11 @@ export function unreadEffect(reason: string): BackendUnread["affects"] {
 
 /** The backend's routes, with the shapes read from its code, and what could not be read. */
 export function backendRoutes(worktree: string, files: string[]): { routes: Route[]; unread: BackendUnread[] } {
-  const api = readBackend(files.map((file) => ({ file, text: readFileSync(join(worktree, file), "utf8") })));
+  return routesOf(files.map((file) => ({ file, text: readFileSync(join(worktree, file), "utf8") })));
+}
+
+export function routesOf(files: SourceFile[]): { routes: Route[]; unread: BackendUnread[] } {
+  const api = readBackend(files);
   return {
     routes: api.endpoints.map((e) => ({ method: e.method, path: e.path, segments: segmentsOf(e.path), file: e.file, line: e.line, response: e.response, request: e.request, why: e.why })),
     unread: api.unread.map((u) => ({ ...u, affects: unreadEffect(u.reason) })),
@@ -522,6 +544,8 @@ export function checkContract(input: CheckInput): ContractReport {
           continue;
         }
         const field = read.path[either.at]!;
+        // Code asks for `error` to see whether the answer failed, and a failed answer has its own shape.
+        if (either.kind === "unknown-field" && either.at === 0 && /^errors?$/.test(field) && !removalHint(sameEndpoint, prefix, field)) continue;
         const sends = (w: Walk | null) => (w && !w.ok && w.kind === "unknown-field" ? w.fields : []);
         const message = wrongApproved
           ? `reads "${field}"${where2} from ${named}, but the backend does not send it${removalHint(sameEndpoint, prefix, field)}. It sends: ${quoteList(sends(wrongApproved))} (as of ${current!.id}).${alsoCode}`

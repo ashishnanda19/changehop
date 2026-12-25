@@ -84,7 +84,7 @@ function findChange(db: Db, seq: number): Change {
 /**
  * Only a person at a terminal may approve or reject. This stops an agent
  * that follows its rules from approving by accident; it is not a security
- * boundary against an agent that tries to get around it (see README).
+ * boundary against an agent that tries to get around it (see docs/REFERENCE.md).
  */
 export function requirePerson(io: CommandIo, command: string, what = `${command} changes`): void {
   const agentShell = inAgentShell(io.env) || Boolean(io.env.CHANGEHOP_AGENT);
@@ -106,7 +106,7 @@ export function requirePerson(io: CommandIo, command: string, what = `${command}
  * May this command show what pending changes say? Only to a person: a
  * shell that is not a coding agent's, with a terminal on its input. Pending
  * changes are for the person who approves them; agents get changes only
- * once approved (README: not a security boundary).
+ * once approved (docs/REFERENCE.md: not a security boundary).
  */
 export function personCanSee(io: CommandIo): boolean {
   return !inAgentShell(io.env) && !io.env.CHANGEHOP_AGENT && Boolean(io.terminalInput ?? io.interactive);

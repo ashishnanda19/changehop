@@ -54,6 +54,38 @@ await api("/api/orders", { method: "POST", body: JSON.stringify({ userId: 1, ite
     expect(calls[1]!.body).toEqual({ keys: ["userId", "items"], complete: true, line: 9 });
   });
 
+  it("does not take what is read from a failed answer for a part of the good one", () => {
+    // As the real Antigravity wrote it in the first hand-over (Phase 22).
+    const { calls } = one(`async function readError(res, fallback) {
+  try { return (await res.json())?.error || fallback; } catch { return fallback; }
+}
+async function load() {
+  const res = await fetch("/api/orders");
+  if (!res.ok) { show(await readError(res, "failed")); return; }
+  const orders = await res.json();
+  list(orders.total);
+}
+async function pay() {
+  const res = await fetch("/api/pay", { method: "POST" });
+  const body = await res.json();
+  if (res.status >= 400) show(body.reason);
+  else show(body.paid);
+}
+async function other() {
+  const res = await fetch("/api/other");
+  if (res.ok) return res.json();
+  const { reason } = await res.json();
+  throw new Error(reason);
+}
+async function last() {
+  const res = await fetch("/api/last");
+  const body = await res.json();
+  if (!res.ok || !body.items) show(body.count);
+  return res.ok ? body.id : body.reason;
+}`);
+    expect(calls.map(reads)).toEqual([["total@8"], ["paid@14"], [], ["items@25", "count@25", "id@26"]]);
+  });
+
   it("follows .then chains, array callbacks, destructuring, and values passed to functions in the same file", () => {
     const { call } = one(`let selected = null;
 function showOrders(user) { selected = user; title.textContent = user.fullName; }
@@ -240,6 +272,14 @@ fetch(\`/api/users/\${id}\`, opts);`,
     ]);
     expect(r.notChecked).toEqual([]);
     expect(r.callsWithShapes).toBe(2);
+  });
+
+  it("does not call `error` missing: it is read to see whether the answer failed. Unless an approved change removed it", () => {
+    const code = [route("GET", "/api/jobs/:id", 10, { response: "{ id: number }" })];
+    const page = 'const job = await (await fetch("/api/jobs/1")).json();\nif (job.error) show(job.error);\nshow(job.name);';
+    expect(checkContract(input(page, code, [])).problems.map((p) => p.field)).toEqual(["name"]);
+    const shapes = [shape(4, "GET", "/api/jobs/:id", "{ id: number }"), shape(1, "GET", "/api/jobs/:id", "{ id: number; error: string }")];
+    expect(checkContract(input(page, code, shapes)).problems.map((p) => p.field)).toEqual(["error", "name"]);
   });
 
   it("gives one problem when the code and the approved change both lack a field", () => {

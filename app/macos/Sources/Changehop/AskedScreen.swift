@@ -14,11 +14,12 @@ struct AskedScreen: View {
         } else if let r = store.requests {
             VStack(alignment: .leading, spacing: 14) {
                 if r.asked.isEmpty {
+                    if let receipt = store.receipt { ReceiptCard(receipt: receipt) }
                     empty(r)
                 } else {
                     HStack(alignment: .top, spacing: 26) {
                         list(r).frame(width: 236)
-                        if let q = store.request { AskedMap(store: store, asked: q).id("\(q.id) \(q.results.count)") }
+                        if let q = store.request { AskedMap(store: store, asked: q, receipt: store.receipt).id("\(q.id) \(q.results.count)") }
                     }
                     notes(r)
                 }
@@ -90,6 +91,55 @@ struct AskedScreen: View {
     }
 }
 
+/// What to look at first, then what is proven and what is not. The card says what was checked, never that the work is right.
+private struct ReceiptCard: View {
+    @Environment(\.palette) private var palette
+    let receipt: Wire.Receipt
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Text("When \(receipt.agent.name) said it was done").font(.system(size: 14, weight: .semibold))
+                Text(Moment.ago(receipt.createdAt)).font(.system(size: 12)).foregroundStyle(palette.ink2)
+                Spacer(minLength: 0)
+                if receipt.running {
+                    ProgressView().controlSize(.small)
+                    Text("Running your commands").font(.system(size: 12)).foregroundStyle(palette.ink2)
+                } else if receipt.look.isEmpty {
+                    Tag("Nothing stands out", .gray)
+                } else {
+                    Tag("\(things(receipt.look.count, "thing", "things")) to look at", .amber)
+                }
+            }
+            ForEach(receipt.look, id: \.self) { l in
+                line("exclamationmark", palette.amber, l.text, bold: true)
+                if !l.lines.isEmpty {
+                    Text(l.lines.joined(separator: "\n"))
+                        .font(.system(size: 12, design: .monospaced)).foregroundStyle(palette.ink2).lineLimit(8).textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(10)
+                        .background(palette.field, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .padding(.leading, 20)
+                }
+            }
+            ForEach(receipt.proven, id: \.self) { line("checkmark", palette.green, $0) }
+            Text("Not proven").font(.system(size: 12, weight: .semibold)).foregroundStyle(palette.ink2).padding(.top, 2)
+            ForEach(receipt.notProven, id: \.self) { line("minus", palette.ink3, $0) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .card()
+        .accessibilityElement(children: .contain)
+    }
+
+    private func line(_ symbol: String, _ color: Color, _ text: String, bold: Bool = false) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: symbol).font(.system(size: 10, weight: .bold)).foregroundStyle(color).frame(width: 12).accessibilityHidden(true)
+            Text(said: text).font(.system(size: 13, weight: bold ? .semibold : .regular)).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+        }
+    }
+}
+
 extension Wire.Asked.State {
     var color: Tag.Kind {
         switch self {
@@ -121,11 +171,13 @@ private struct AskedMap: View {
     @Environment(\.accessibilityReduceMotion) private var still
     let store: Store
     let asked: Wire.Asked
+    let receipt: Wire.Receipt?
     @State private var drawn = false
 
     var body: some View {
         GeometryReader { box in
             ScrollView {
+                if let receipt { ReceiptCard(receipt: receipt).id(receipt.seq).padding(.bottom, 22) }
                 HStack(alignment: .center, spacing: box.size.width < 560 ? 44 : 72) {
                     request.frame(width: min(230, box.size.width * 0.35)).anchorPreference(key: Spots.self, value: .bounds) { [-1: $0] }
                     VStack(spacing: 12) {
@@ -137,7 +189,7 @@ private struct AskedMap: View {
                     .frame(maxWidth: .infinity)
                 }
                 .backgroundPreferenceValue(Spots.self) { spots in GeometryReader { g in threads(spots, g) } }
-                .frame(maxWidth: .infinity, minHeight: box.size.height)
+                .frame(maxWidth: .infinity, minHeight: receipt == nil ? box.size.height : nil)
             }
             .scrollBounceBehavior(.basedOnSize)
         }

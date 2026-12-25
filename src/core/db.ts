@@ -545,6 +545,210 @@ export const MIGRATIONS: readonly string[] = [
   `ALTER TABLE sessions ADD COLUMN turn_began_at TEXT;
    UPDATE sessions SET turn_began_at = last_at WHERE turns = 0;
    ALTER TABLE story_marks ADD COLUMN kept INTEGER NOT NULL DEFAULT 0 CHECK (kept IN (0, 1));`,
+
+  // 29: the receipt (Phase 20, core/receipt.ts). after_agent: the person let
+  // the command run by itself after an agent says it is done; those from
+  // before were confirmed for `changehop verify` only. done_at and done_tree:
+  // when the session last finished a turn, and the code then; a turn that was
+  // stopped or cut off does not count.
+  `ALTER TABLE project_commands ADD COLUMN after_agent INTEGER NOT NULL DEFAULT 0 CHECK (after_agent IN (0, 1));
+   ALTER TABLE sessions ADD COLUMN done_at TEXT;
+   ALTER TABLE sessions ADD COLUMN done_tree TEXT;
+   UPDATE sessions SET done_at = last_at, done_tree = last_tree WHERE ended = 'finished';
+   ALTER TABLE app_notices ADD COLUMN receipt_seq INTEGER;
+   CREATE TABLE receipts (
+     seq         INTEGER PRIMARY KEY AUTOINCREMENT,
+     agent_id    TEXT NOT NULL,
+     session     TEXT NOT NULL,
+     worktree    TEXT NOT NULL,
+     since       TEXT NOT NULL,
+     created_at  TEXT NOT NULL,
+     from_tree   TEXT NOT NULL,
+     to_tree     TEXT NOT NULL,
+     background  INTEGER NOT NULL DEFAULT 0 CHECK (background IN (0, 1)),
+     status      TEXT NOT NULL CHECK (status IN ('waiting', 'running', 'done')),
+     pid         INTEGER,
+     started_at  TEXT,
+     finished_at TEXT,
+     data        TEXT
+   ) STRICT;
+   CREATE INDEX receipts_by_worktree ON receipts (worktree, seq);`,
+  // 30: the next step (Phase 22), and runs that belong to one instead of a
+  // change. SQLite cannot drop NOT NULL, so agent_runs is made again; the
+  // table that points to it is put aside meanwhile.
+  `CREATE TABLE next_steps (
+     seq         INTEGER PRIMARY KEY,
+     worktree    TEXT NOT NULL,
+     to_agent    TEXT NOT NULL,
+     task        TEXT,
+     created_at  TEXT NOT NULL,
+     status      TEXT NOT NULL CHECK (status IN ('waiting', 'ready', 'done', 'off')),
+     -- The receipt of the work it goes on from. Old receipts are deleted.
+     receipt_seq INTEGER,
+     ready_at    TEXT
+   ) STRICT;
+   CREATE UNIQUE INDEX next_steps_open ON next_steps (worktree) WHERE status IN ('waiting', 'ready');
+
+   CREATE TABLE auto_decisions_kept AS SELECT * FROM auto_decisions;
+   DROP TABLE auto_decisions;
+   CREATE TABLE agent_runs_new (
+     seq           INTEGER PRIMARY KEY,
+     change_seq    INTEGER REFERENCES changes (seq),
+     step_seq      INTEGER REFERENCES next_steps (seq),
+     agent_id      TEXT NOT NULL,
+     mode          TEXT NOT NULL DEFAULT 'manual' CHECK (mode IN ('manual', 'automatic')),
+     branch        TEXT NOT NULL,
+     worktree      TEXT NOT NULL,
+     base_commit   TEXT NOT NULL,
+     started_at    TEXT NOT NULL,
+     finished_at   TEXT,
+     status        TEXT NOT NULL CHECK (status IN ('running', 'done', 'failed', 'timeout')),
+     exit_code     INTEGER,
+     cost_usd      REAL,
+     summary       TEXT,
+     verify_run_id INTEGER REFERENCES verify_runs (id),
+     verify_exit   INTEGER,
+     commit_hash   TEXT,
+     commit_note   TEXT,
+     cleaned_at    TEXT,
+     pid           INTEGER,
+     owner_pid     INTEGER,
+     CHECK ((change_seq IS NULL) != (step_seq IS NULL))
+   ) STRICT;
+   INSERT INTO agent_runs_new (seq, change_seq, agent_id, mode, branch, worktree, base_commit, started_at, finished_at, status, exit_code, cost_usd, summary, verify_run_id, verify_exit, commit_hash, commit_note, cleaned_at, pid, owner_pid)
+     SELECT seq, change_seq, agent_id, mode, branch, worktree, base_commit, started_at, finished_at, status, exit_code, cost_usd, summary, verify_run_id, verify_exit, commit_hash, commit_note, cleaned_at, pid, owner_pid FROM agent_runs;
+   DROP TABLE agent_runs;
+   ALTER TABLE agent_runs_new RENAME TO agent_runs;
+   CREATE INDEX agent_runs_by_change ON agent_runs (change_seq, agent_id);
+   CREATE TABLE auto_decisions (
+     id          INTEGER PRIMARY KEY,
+     at          TEXT NOT NULL,
+     change_seq  INTEGER REFERENCES changes (seq),
+     run_seq     INTEGER REFERENCES agent_runs (seq),
+     agent_id    TEXT,
+     action      TEXT NOT NULL CHECK (action IN ('approved', 'asked', 'ran', 'could-not-run', 'stopped', 'undone', 'mode')),
+     reason      TEXT NOT NULL,
+     detail      TEXT
+   ) STRICT;
+   INSERT INTO auto_decisions (id, at, change_seq, run_seq, agent_id, action, reason, detail) SELECT id, at, change_seq, run_seq, agent_id, action, reason, detail FROM auto_decisions_kept;
+   DROP TABLE auto_decisions_kept;
+   CREATE INDEX auto_decisions_by_change ON auto_decisions (change_seq, id);`,
+  // 31: trying again (Phase 23). run_tries: each try of a run. problem: why a
+  // step is not done, though its agent ended well. fixes: failures sent back
+  // to an agent's open session; fix_waits: the hooks that wait for one.
+  `ALTER TABLE agent_runs ADD COLUMN problem TEXT;
+   ALTER TABLE receipts ADD COLUMN waited_at TEXT;
+   CREATE TABLE run_tries (
+     run_seq       INTEGER NOT NULL REFERENCES agent_runs (seq) ON DELETE CASCADE,
+     n             INTEGER NOT NULL,
+     finished_at   TEXT NOT NULL,
+     commit_hash   TEXT,
+     verify_run_id INTEGER,
+     -- What failed after it, in a few words; null when nothing did.
+     failed        TEXT,
+     PRIMARY KEY (run_seq, n)
+   ) STRICT;
+   CREATE TABLE fixes (
+     receipt_seq INTEGER PRIMARY KEY,
+     agent_id    TEXT NOT NULL,
+     worktree    TEXT NOT NULL,
+     session     TEXT NOT NULL,
+     at          TEXT NOT NULL,
+     base_tree   TEXT NOT NULL,
+     failure     TEXT NOT NULL,
+     same        INTEGER NOT NULL,
+     message     TEXT NOT NULL,
+     sent_at     TEXT
+   ) STRICT;
+   CREATE INDEX fixes_by_session ON fixes (agent_id, worktree, session, at);
+   CREATE TABLE fix_waits (
+     agent_id TEXT NOT NULL,
+     worktree TEXT NOT NULL,
+     session  TEXT NOT NULL,
+     pid      INTEGER NOT NULL,
+     at       TEXT NOT NULL
+   ) STRICT;`,
+  // 32: whole jobs (Phase 24). job_turns: each time an agent is given
+  // something to do for a step; for an open session its hooks take it and
+  // say when the turn ended.
+  `ALTER TABLE agent_runs ADD COLUMN about TEXT;
+   CREATE TABLE jobs (
+     seq         INTEGER PRIMARY KEY,
+     worktree    TEXT NOT NULL,
+     task        TEXT NOT NULL,
+     branch      TEXT NOT NULL,
+     base_commit TEXT NOT NULL,
+     created_at  TEXT NOT NULL,
+     finished_at TEXT,
+     status      TEXT NOT NULL CHECK (status IN ('running', 'done', 'incomplete', 'stopped')),
+     why         TEXT,
+     minutes     INTEGER NOT NULL,
+     tries       INTEGER NOT NULL,
+     per_hour    INTEGER NOT NULL,
+     allow       TEXT NOT NULL,
+     owner_pid   INTEGER,
+     -- What failed before it began, and what holds for the finished branch; JSON.
+     before      TEXT,
+     final       TEXT
+   ) STRICT;
+   CREATE UNIQUE INDEX jobs_running ON jobs (status) WHERE status = 'running';
+   CREATE TABLE job_steps (
+     job_seq     INTEGER NOT NULL REFERENCES jobs (seq) ON DELETE CASCADE,
+     n           INTEGER NOT NULL,
+     agent_id    TEXT NOT NULL,
+     task        TEXT NOT NULL,
+     folders     TEXT NOT NULL,
+     after       TEXT NOT NULL,
+     status      TEXT NOT NULL CHECK (status IN ('waiting', 'running', 'done', 'question', 'failed', 'skipped', 'stopped')),
+     branch      TEXT,
+     worktree    TEXT,
+     run_seq     INTEGER,
+     started_at  TEXT,
+     finished_at TEXT,
+     tries       INTEGER NOT NULL DEFAULT 0,
+     commit_hash TEXT,
+     says        TEXT,
+     questions   TEXT NOT NULL DEFAULT '[]',
+     files       TEXT NOT NULL DEFAULT '[]',
+     look        TEXT NOT NULL DEFAULT '[]',
+     why         TEXT,
+     PRIMARY KEY (job_seq, n)
+   ) STRICT;
+   CREATE TABLE job_folders (
+     job_seq   INTEGER NOT NULL REFERENCES jobs (seq) ON DELETE CASCADE,
+     agent_id  TEXT NOT NULL,
+     worktree  TEXT NOT NULL,
+     setup     TEXT NOT NULL,
+     session   TEXT,
+     joined_at TEXT,
+     PRIMARY KEY (job_seq, agent_id)
+   ) STRICT;
+   CREATE TABLE job_turns (
+     seq      INTEGER PRIMARY KEY,
+     job_seq  INTEGER NOT NULL REFERENCES jobs (seq) ON DELETE CASCADE,
+     n        INTEGER NOT NULL,
+     agent_id TEXT NOT NULL,
+     at       TEXT NOT NULL,
+     message  TEXT,
+     taken_at TEXT,
+     ended_at TEXT,
+     said     TEXT,
+     cut      TEXT
+   ) STRICT;`,
+
+  // 33: jobs that outlive sleep, a restart and a usage limit (Phase 25). A
+  // job with paused_at is still "running" for the index above, so there is
+  // one unfinished job at most. beat_at: when its process last wrote.
+  `ALTER TABLE jobs ADD COLUMN paused_at TEXT;
+   ALTER TABLE jobs ADD COLUMN paused_ms INTEGER NOT NULL DEFAULT 0;
+   ALTER TABLE jobs ADD COLUMN beat_at TEXT;
+   ALTER TABLE job_steps ADD COLUMN start_commit TEXT;
+   ALTER TABLE job_steps ADD COLUMN waits_why TEXT;
+   ALTER TABLE job_steps ADD COLUMN waits_until TEXT;
+   ALTER TABLE job_turns ADD COLUMN try INTEGER;
+   ALTER TABLE job_turns ADD COLUMN cut_limit INTEGER NOT NULL DEFAULT 0;
+   ALTER TABLE agent_runs ADD COLUMN setup TEXT;
+   ALTER TABLE agent_runs ADD COLUMN conversation TEXT;`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
