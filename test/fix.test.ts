@@ -139,7 +139,9 @@ describe("tries", () => {
     const stop = `const { DatabaseSync } = require("node:sqlite"); new DatabaseSync(process.argv[2]).exec("UPDATE agent_runs SET status = 'failed', finished_at = '2026-01-01', summary = 'Stopped.' WHERE status = 'running'");`;
     const file = join(tempDir(), "stop.cjs");
     writeFileSync(file, stop);
-    setCommand(s.db, { kind: "build", folder: "", command: `node --no-warnings ${file} ${s.db.location()}`, timeoutSec: 60, afterAgent: false });
+    // Not db.location(): Node 22.13 does not have it.
+    const { file: dbFile } = s.db.prepare("PRAGMA database_list").get() as { file: string };
+    setCommand(s.db, { kind: "build", folder: "", command: `node --no-warnings ${file} ${dbFile}`, timeoutSec: 60, afterAgent: false });
     await changehop(s, ["next", "antigravity"]);
     await claude(s, { "server.js": "export const port = 3000;\n" });
     await receiptRun(s);
