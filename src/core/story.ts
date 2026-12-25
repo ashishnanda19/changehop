@@ -188,8 +188,10 @@ function changedIn(db: Db, all: Sorted, r: Row, trees: Map<string, { tree: strin
 
 function stateOf(r: Row, asked: RequestRow[]): string {
   const waiting = asked.at(-1);
+  if (r.turns === 0 && !r.turn_began_at) return "it was opened, and nothing was asked in it";
   if (r.turns === 0) return "no turn has ended yet: it is working, or it was stopped";
   if (waiting && waiting.created_at > r.last_at) return "it is working on your last request, or it was stopped";
+  if (r.turn_began_at && r.turn_began_at > r.last_at) return "its last turn has no recorded end: it is working, or it was stopped";
   if (r.ended === "cut") return `cut off before it finished${r.ended_why ? ` (${r.ended_why.replaceAll("_", " ")})` : ""}`;
   if (r.ended === "cancelled") return "you stopped it before it finished";
   return "finished";

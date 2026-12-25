@@ -10,12 +10,16 @@ All of it is in `.changehop/changehop.db`. git ignores the folder, and only your
 | --- | --- |
 | API and code changes the agents publish: a summary, the reason, the shapes, the file names | Always |
 | Notes the agents save as they work: goal, steps, decisions, failed attempts, questions | Always |
-| Each session: when it started and ended, and the names of the files that changed | Always |
+| Each session: when it and its turns started and ended, and the names of the files that changed | Always |
 | Your decisions, requirements, approvals, settings, and requests you record yourself | When you make them |
+| What `changehop learn` found about the project's past: lines from git, documents and instruction files | When you run it |
+| Sentences you typed to Claude Code earlier, found by `changehop learn` | Only if you said yes to that question |
 | When each hook ran, and how long it took | Always |
 | **What you type to the agents, and the last message of each turn** | **Only if you said yes** (`changehop capture on`, or solo mode) |
 
-Stop keeping what you type with `changehop capture off`. Delete one note with `changehop memory delete m3`.
+With solo mode on, every agent in the project can get the notes, the file names and what you typed to the others. The setup asks you first, and Enter means no.
+
+Stop keeping what you type with `changehop capture off`. Delete one note with `changehop memory delete m3`, any line of the project's story with `changehop story delete p3`. A change (`c`) and what changehop saw of a session (`s`, `q`) are only left out of the story; the record stays until you delete the project's data.
 
 changehop also uses git to remember what your files looked like when a session started. Those snapshots go into your own `.git` folder, are never on a branch, and are never pushed. git deletes them after a while. Files such as `.env` and keys that git does not already track are left out.
 
@@ -30,6 +34,8 @@ changehop also uses git to remember what your files looked like when a session s
 Before anything is stored, changehop looks for keys, tokens, passwords and the values in your `.env` files. Text from agents that contains one is refused. In what you type, it is taken out. This works by patterns, so it can miss one: do not rely on it.
 
 changehop never reads, copies or stores an agent's login.
+
+`changehop learn` leaves out a whole line when it looks like a secret, an email address or a long number. If it cannot read one of your `.env` files, it does not read your conversations at all.
 
 ## What leaves your computer
 

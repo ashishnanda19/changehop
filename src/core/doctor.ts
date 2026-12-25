@@ -228,7 +228,7 @@ export function doctor(options: DoctorOptions): DoctorReport {
         ? { mark: "ok", text: "memory search: SQLite full-text search (FTS5)" }
         : { mark: "info", text: "memory search: this SQLite has no full-text search (FTS5), so memory is matched by plain words" },
     );
-    install.push({ mark: "info", text: soloEnabled(db) ? "solo mode: on (every agent's new session starts from every agent's notes)" : "solo mode: off (each agent's new session starts from its own notes; `changehop solo on` for one agent at a time)" });
+    install.push({ mark: "info", text: soloEnabled(db) ? "solo mode: on (every agent's new session starts from every agent's notes)" : "solo mode: off (your agents do not share what they know: each new session starts from that agent's own notes; `changehop solo on` if you use one at a time)" });
     const pairing = pairingOf(db, env);
     if (pairing === "here") {
       const key = macKey(env)!;

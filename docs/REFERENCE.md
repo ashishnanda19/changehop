@@ -166,9 +166,9 @@ changehop init
 The first time, it asks a few short questions:
 - which agents you use (it suggests the ones it finds on your computer);
 - whether you use one at a time or several at once;
-- then either whether a new session may pick up where the last one stopped ([solo mode](#never-start-from-zero)), or which folder each agent works in ([lanes](#lanes), written to `changehop.config.json` for you).
+- then either whether your agents may share what they know ([solo mode](#never-start-from-zero)), or which folder each agent works in ([lanes](#lanes), written to `changehop.config.json` for you).
 
-Enter takes the suggested answer. `changehop init --yes` asks nothing and sets up the three agents below. `--agents` sets up the ones you list, and `--guided` asks again later. Without a terminal it never asks. Once you have chosen your agents, a plain `changehop init` refreshes only those.
+Enter takes the answer in brackets, which is no for sharing: that needs your own yes. `changehop init --yes` asks nothing and sets up the three agents below. `--agents` sets up the ones you list, and `--guided` asks again later. Without a terminal it never asks. Once you have chosen your agents, a plain `changehop init` refreshes only those.
 
 `changehop init` is safe to run again. It:
 
@@ -231,8 +231,9 @@ If your agents work in separate git worktrees, run `changehop init` once in each
 | `get_details`    | Shows one update in full, with the complete final shapes. Accepts `c3` or a merged id such as `c1+c3`           |
 | `ack_update`     | Marks an update as handled, so it leaves `get_updates`. Accepts `c3` or `c1+c3`                                  |
 | `report_work`    | Says what the agent did, the files, and which of your requests each change serves. See [What you asked](#what-you-asked-and-what-the-agent-did) |
-| `get_context`    | A short brief of the project for a fresh chat, or one endpoint, one file or one section in full (`"memory"`: what the agents noted). See [Handoff and project map](#handoff-and-project-map) |
+| `get_context`    | A short brief of the project for a fresh chat, or one endpoint, one file or one section in full (`"memory"`: what the agents noted; `"story"`: what the project is, what is built, decisions and why, what failed, what is left). See [Handoff and project map](#handoff-and-project-map) |
 | `save_progress`  | The agent's short notes as it works: goal, steps done and left, decisions and why, approaches that failed, open questions. See [Never start from zero](#never-start-from-zero) |
+| `suggest_past`   | Only after you ran `changehop learn ask`: lines about the project's past, each with its source. They wait for you. See [What came before](#what-came-before) |
 
 Incomplete input is refused with a message that names each missing field, for example `Missing field: endpoints[0].response_shape`. A change that contains a secret (an API key, a token, a password, or a value from your `.env`) is refused and nothing is stored.
 
@@ -279,7 +280,9 @@ Reviewing changes (for you, not your agents):
 | `changehop decision add "text" [--why "..."] [--files a,b]` | Record a decision the agents should keep, with its reason |
 | `changehop decisions`              | The decision log: yours, and those in approved changes |
 | `changehop decision edit <id> "text" [--why "..."]`, `changehop decision delete <id>` | Correct a decision or take it out. One that came with a change is replaced or hidden in the log and in briefs; the change itself keeps what you approved |
+| `changehop story`                  | The project in one place, each line with where it comes from. Also `story search <words>`, `edit <id> "text" [--why]`, `keep <id>`, `delete <id>`, `pin <id>`, `unpin <id>` and `add <about\|built\|decision> "text"`. See [One story per project](#one-story-per-project) |
 | `changehop memory [--all]`         | What the agents noted as they worked, outdated ones marked. Also `memory search <words>`, `show`, `edit <id> "text" [--why]`, `keep <id>`, `delete <id>` and `memory brief [--agent A] [--task T]`. See [Never start from zero](#never-start-from-zero). `memory export [file]` and `memory import <file>` move notes and decisions to another computer |
+| `changehop learn`                  | What was built and decided before changehop came: reads git, the documents and, asked separately, what you typed to Claude Code. Also `learn show`, `edit <id> "text" [--why]`, `keep <id>...`, `delete <id>...`, `approve` and `ask`. See [What came before](#what-came-before) |
 | `changehop solo [on\|off]`         | One agent at a time: each new session of any agent starts from where the last one left off, with nothing to approve. Asks `[y/N]` first |
 | `changehop lanes`                  | Which folders belong to which agent, and the uncommitted edits in each agent's folders. See [Lanes](#lanes) |
 | `changehop notify [on\|off\|test]` | Desktop notifications when a change is waiting: whether they are on, the last result, or send a test. See [Notifications and delivery](#notifications-and-delivery) |
@@ -335,6 +338,7 @@ An agent can stop halfway: it hits its usage limit, it crashes, or you close it.
 - **From the hooks and git, with no extra model call:**
   - each session's start and its last turn;
   - whether that turn finished, was cancelled, or was cut short (and why, for example `rate_limit`);
+  - when a turn began, so that one that never ended is seen: a closed window or a crash runs no hook;
   - the files the session changed, with lines added and removed;
   - the commits it made.
   - Claude Code and `grok` have a hook for a turn cut short (`StopFailure`). For Grok Build's desktop app and Antigravity, the stop hook's input says so.
@@ -347,24 +351,28 @@ An agent can stop halfway: it hits its usage limit, it crashes, or you close it.
   - The rules ask agents to save as they go, not at the end, since a session can be cut off at any time. The stop hook asks once per session if files changed and no notes were saved.
 - **With prompt capture on:** your request (the goal, when no agent noted one) and the agent's last message. "continue", "go on" and the like never replace the goal.
 
+**When an agent saved no notes,** the next session gets what changehop has instead: what you asked in that session (with prompt capture on), what the agent reported, and which files changed. The brief says that these are not the agent's own words, and marks them unsure.
+
 **What a new session gets:**
 - **When:** its deliver hook adds a short brief when the session starts. In `grok`, it arrives after the first tool call instead.
 - **Its size:** at most 3,000 characters (under 1,000 tokens).
 - **What it says:**
-  - the last session, and how it ended;
+  - the last session that did some work, and how it ended. Files of an unfinished turn are named, so that the next agent checks them;
   - the goal;
   - what is done (notes, then git);
   - what is left;
-  - the decisions, failed approaches and questions that matter to the task;
+  - what the project is, the main decisions and what is built (from [the project's story](#one-story-per-project));
+  - failed approaches and questions;
   - the project's own instruction lines on it (from `CLAUDE.md`, `AGENTS.md` and the agents' rule files, leaving changehop's own sections out);
   - anything that may be outdated;
   - what changehop does not know.
-- **Only what matters to the task:** what goes in is picked by the task. When you type only "continue", the task is the goal. Notes are searched with SQLite full-text search; work on payments brings the payment decisions, not the whole project.
-- **More:** `get_context` with section `"memory"` gives all of it.
+- **What matters to the task comes first:** when you type only "continue", the task is the goal. Notes are searched with SQLite full-text search, so work on payments starts with the payment decisions. A few other main decisions follow, because their words may not match.
+- **An old conversation you come back to** gets a shorter one (at most 2,000 characters), once, when another session worked in the folder since. Only in solo mode.
+- **More:** `get_context` with section `"story"` gives the whole story, and `"memory"` all the notes.
 
 **Solo mode:**
 - **Without it,** an agent's brief holds only its own sessions and notes, plus your decisions and approved changes. Another agent's work reaches it only through `changehop handoff`.
-- **`changehop solo on`** is for one person working with one agent at a time. It is your approval for every agent's sessions and notes to reach the next session of any agent here.
+- **`changehop solo on`** is for one person working with one agent at a time. It is your approval for every agent's sessions and notes, and what you typed in those sessions, to reach the next session of any agent here.
 - **What changes with it on:**
   - prompt capture turns on (it says so first);
   - the stop hooks stop asking to publish API changes, since no other agent is waiting.
@@ -392,6 +400,52 @@ changehop memory import notes.json       # on another computer: shows what it wo
 - **Export and import:** the file holds notes and decisions only. It has no prompts, sessions, changes or approvals. Importing twice adds nothing twice. A file with something that looks like a secret is refused, and your agents read what you import, so import only files you trust.
 - **From an agent's shell:** `changehop memory` shows only how many notes there are, and export and import are refused.
 - **`.env` and key files:** changehop records the working tree with git at each turn, and leaves these files out, even when they are not in `.gitignore`. So a change to one is not listed among a session's files. Templates such as `.env.example` are included.
+
+### One story per project
+
+Your decisions, approved changes, the agents' notes and what `changehop learn` found are read as one story: what the project is, what is built, decisions and why, what did not work, what is left. Every new session of any agent starts with its short form.
+
+```sh
+changehop story                          # all of it, each line with its number and where it comes from
+changehop story search "refunds"
+changehop story edit d3 "corrected text" --why "the reason"
+changehop story keep d3                  # still right, though its code changed
+changehop story delete m7                # asks first
+changehop story pin d3                   # in every session's start, at most 8 lines
+changehop story add about "A shop for bakers"     # also: built, decision
+```
+
+- **The numbers** say where a line is kept: `d` a decision, `c` an approved change, `m` an agent's note, `p` what `learn` found or you added, `s` what changehop saw of a session without notes, `q` something you settled in a request that no agent noted.
+- **Who gets what does not change:** your decisions, approved changes and approved lines about the past reach every agent. An agent's notes, and what changehop saw of its sessions, reach only that agent, unless [solo mode](#never-start-from-zero) is on.
+- **The short form** has the lines you pinned, then those about the task, then others: yours first, in turns with those from changes, notes, the past and sessions without notes. It stays within the 3,000 characters of the opening brief.
+- **Marks:** a line is marked when its code is different now, or gone. changehop compares the files a decision, change or note names. For decisions and changes from version 0.3.1 and older it cannot tell, and says nothing.
+- **An approved change stays as you approved it.** `story delete c5` only takes it out of the story, and `story keep c5` puts it back. The same goes for `s` and `q` lines: they are left out, not erased, and cannot be edited.
+- **"Finished"** is the agent's word. The line says so.
+- **What it cannot do:** see that two decisions contradict each other. Delete the old one.
+- **From an agent's shell:** `changehop story` shows only how many lines there are.
+
+### What came before
+
+An agent that is new in your project knows nothing of what happened before you installed changehop. `changehop learn` tells it, after you have looked:
+
+```sh
+changehop learn                          # asks what it may read, shows what it found, asks before any agent gets it
+changehop learn show                     # look again
+changehop learn edit p3 "corrected text"
+changehop learn keep p4                  # it is right, so it is no longer marked unsure
+changehop learn delete p5 p6             # does not come back when you run `learn` again
+changehop learn approve                  # let the waiting lines through
+changehop learn ask                      # a message for your own agent, so that it writes such lines
+```
+
+- **What it reads, after your yes:** the git history (the newest 3,000 commits), the Markdown files that git tracks, and your agents' instruction files.
+- **Asked separately:** what you typed to Claude Code about this project. Only your own sentences are used, not Claude's answers, the output of tools or what you pasted. Claude Code deletes conversations after 30 days unless you changed that, and the form it stores them in may change; changehop says so when it cannot read them.
+- **No AI model and no network.** Fixed rules pick the lines, so they miss things, and they read English only. With `changehop learn ask` your own agent does it, in a session you opened, on its own plan.
+- **Every line says where it comes from:** a commit, a file and line, or the day you said it.
+- **"unsure"** marks what changehop cannot stand behind, with the reason: everything you said in a conversation, everything an agent wrote, a feature whose files are gone, something a later commit may have changed. Agents see the mark too.
+- **Left out:** lines that look like a secret, a value from an `.env` file, an email address or a long number. You are told how many.
+- **No agent gets a line, or hears that lines wait, before your yes.** Solo mode and automatic mode do not change that.
+- **Then** they are part of [the project's story](#one-story-per-project): the main ones in each agent's opening brief, all of them in `get_context` with section `"story"`. A line whose file no longer says it is marked "its source has changed".
 
 **Measured, not assumed:** `eval/continue/bench.mjs` finishes the same half-done task three ways, with real Claude Code:
 - the repository only;
@@ -886,9 +940,9 @@ It shows what waits, what each agent is doing, and each change field by field, w
 
 | Keys | What they do |
 | ---- | ------------ |
-| ⌘1 to ⌘6 | Home, Changes, Handoff, Asked and done, Memory, Mode |
+| ⌘1 to ⌘6 | Home, Changes, Handoff, Asked and done, Story, Mode |
 | ⌘[, ⌘] | Previous and next change, request or note |
-| ⌘F, ⌘O, ⌘, | Search memory, add a project, Settings |
+| ⌘F, ⌘O, ⌘, | Search the story, add a project, Settings |
 | ⌘↩, ⌘⌫ | Approve or reject the change on screen (you still confirm) |
 | ⌘. | Stop all |
 

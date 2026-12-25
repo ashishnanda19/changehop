@@ -64,7 +64,7 @@ describe("guided init", () => {
     const db = dbOf(repo);
     expect([soloEnabled(db), captureEnabled(db)]).toEqual([true, true]);
     db.close();
-    expect(r.out).toMatch(/keeps what you type to the agents[\s\S]*on this computer/);
+    expect(r.out).toMatch(/Shared: what you type to the agents[\s\S]*on this computer/);
     expect(readFileSync(join(repo, ".claude/settings.local.json"), "utf8")).toContain("hook prompt");
   });
 

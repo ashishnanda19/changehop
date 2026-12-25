@@ -28,6 +28,7 @@ import { agentSteps, ensureGitignored, init } from "../core/init.js";
 import { forgetProject, listProjects, rememberProject } from "../core/install.js";
 import { dataDirOf, findMainRoot, findWorktree, resolveLocation } from "../core/location.js";
 import { keepMemory, parseMemoryId } from "../core/memory.js";
+import { keepInStory } from "../core/projectstory.js";
 import { NOTIFY_KINDS, notifyEnabled, recordNotification, sendNotification, setNotify, showNotification, type NotifyKind } from "../core/notify.js";
 import { cleanDeep } from "../core/plaintext.js";
 import { codeTree, detectCommands, latestRunOn } from "../core/projectcmds.js";
@@ -222,6 +223,7 @@ export class AppSession {
         const d = addDecision(db, { decision: text(p, "text", "what you decided"), why: optionalText(p, "why"), files }, root);
         return { ref: `d${d.seq}` };
       },
+      "story.keep": () => ({ id: keepInStory(db, text(p, "id", "which line"), root).id }),
       "memory.keep": () => ({ id: keepMemory(db, parseMemoryId(text(p, "id", "which note"))).id }),
       capture: () => {
         const on = this.onOff(p);

@@ -15,9 +15,11 @@ import { openDatabase } from "../core/db.js";
 import { init } from "../core/init.js";
 import { laneFolder, LANES_FILE } from "../core/lanes.js";
 import { dataDirOf, findMainRoot, findWorktree, refuseTrackedData } from "../core/location.js";
-import { setSolo } from "../core/memory.js";
+import { setSolo, SHARING } from "../core/memory.js";
 import { captureEnabled } from "../core/work.js";
 import { personCanSee, type CommandIo } from "./commands.js";
+import { hasPast } from "../core/learn.js";
+import { learnNow } from "./learn.js";
 import { turnCaptureOn } from "../core/capture.js";
 
 export function wantsGuide(io: CommandIo, values: { yes?: boolean | undefined; guided?: boolean | undefined }): boolean {
@@ -51,7 +53,7 @@ export async function guidedInit(io: CommandIo): Promise<void> {
   const worktree = findWorktree(io.cwd);
   const root = io.env.CHANGEHOP_ROOT ?? findMainRoot(worktree);
   refuseTrackedData(root);
-  io.out(`Setting up changehop in ${worktree}\n\nA few short questions. Enter takes the answer in [brackets]. Nothing is written until the last one.\n\n`);
+  io.out(`Setting up changehop in ${worktree}\n\nA few short questions. Enter takes the answer in [brackets]. Nothing is written until these are answered.\n\n`);
 
   // 1. Which agents
   const found = ADAPTERS.filter((a) => looksInstalled(a, io.env));
@@ -76,15 +78,27 @@ export async function guidedInit(io: CommandIo): Promise<void> {
   let solo = false;
   if (!together) {
     io.out(
-      [
-        `Should a new session pick up where the last one stopped${agents.length > 1 ? ", whichever agent it was" : ""}?`,
-        "  For that, changehop keeps what you type to the agents and the notes they save, in this project's",
-        "  .changehop folder on this computer. Secrets are taken out first, and nothing is sent anywhere.",
-        "  You can turn it off at any time (`changehop solo off`, `changehop capture off`).",
-        "",
-      ].join("\n"),
+      (agents.length > 1
+        ? [
+            "Should your agents share what they know? Suggested when you switch between them: the next one then",
+            "carries on without you explaining the project again.",
+            `  Shared: ${SHARING.what}.`,
+            `  With: ${SHARING.who}.`,
+            "  Kept in this project's .changehop folder on this computer, with secrets taken out first. changehop itself",
+            "  sends nothing anywhere. A change that an agent publishes still waits for your yes.",
+            "  You can turn it off at any time (`changehop solo off`, `changehop capture off`).",
+            "",
+          ]
+        : [
+            "Should a new session pick up where the last one stopped?",
+            "  For that, changehop keeps what you type to the agent, the files each session changed, and the notes it saves,",
+            "  in this project's .changehop folder on this computer. Secrets are taken out first, and changehop sends nothing anywhere.",
+            "  You can turn it off at any time (`changehop solo off`, `changehop capture off`).",
+            "",
+          ]
+      ).join("\n"),
     );
-    solo = yes(await io.ask("Turn this on? [y/N] "));
+    solo = yes(await io.ask(agents.length > 1 ? "Let them share? [y/N] " : "Turn this on? [y/N] "));
     io.out("\n");
   }
 
@@ -117,6 +131,7 @@ export async function guidedInit(io: CommandIo): Promise<void> {
       setSolo(db, solo);
       if (solo) for (const f of turnCaptureOn(db, worktree)) if (f.action !== "unchanged") changed.add(f.path);
       if (!solo && captureEnabled(db)) notes.push("changehop still keeps what you type to the agents, as you allowed before. `changehop capture off` stops that.");
+      if (!solo && !together && agents.length > 1) notes.push(SHARING.off);
       const before = listAgents(db).filter((r) => !agents.some((a) => a.id === r.id));
       if (before.length) notes.push(`Still set up from before: ${before.map((r) => r.displayName).join(", ")}.`);
     } finally {
@@ -126,6 +141,18 @@ export async function guidedInit(io: CommandIo): Promise<void> {
   if (Object.keys(lanes).length) {
     writeText(lanesFile, JSON.stringify({ lanes }, null, 2) + "\n");
     changed.add(lanesFile);
+  }
+
+  // 5. What was there before. Last, because the setup itself is done by now.
+  if (hasPast(worktree)) {
+    io.out("This project has a past. changehop can tell your agents what was built and decided before today.\n");
+    const db = openDatabase(result.dbPath);
+    try {
+      await learnNow(io, db, root, worktree);
+    } finally {
+      db.close();
+    }
+    io.out("\n");
   }
 
   const shown = [...changed].map((p) => {

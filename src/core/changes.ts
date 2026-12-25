@@ -6,6 +6,7 @@ import { checkGit, snapshot, type Warning } from "./diffcheck.js";
 import { laneWarnings, loadLanes } from "./lanes.js";
 import { sameShape } from "./shapes.js";
 import { BridgeError } from "./errors.js";
+import { fileHash, hashesOf } from "./filehash.js";
 import { askingGitOnceSync, currentBranch, currentCommit } from "./git.js";
 import { findSecret, readEnvFiles, type TextField } from "./secrets.js";
 import { routeKey } from "./routes.js";
@@ -755,8 +756,8 @@ function publishOnly(ctx: PublishContext, raw: unknown): PublishResult {
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     );
     input.endpoints.forEach((e, i) => addEndpoint.run(seq, i, e.method, e.path, e.request_shape, e.response_shape, e.breaking ? 1 : 0, routeKey(e.method, e.path)));
-    const addFile = ctx.db.prepare("INSERT INTO change_files (change_seq, path) VALUES (?, ?)");
-    for (const file of input.files) addFile.run(seq, file);
+    const addFile = ctx.db.prepare("INSERT INTO change_files (change_seq, path, hash) VALUES (?, ?, ?)");
+    for (const file of input.files) addFile.run(seq, file, fileHash(ctx.worktree, file));
     const addRevert = ctx.db.prepare("INSERT INTO change_reverts (change_seq, reverts_seq) VALUES (?, ?)");
     for (const old of reverts) addRevert.run(seq, old);
     const addWarning = ctx.db.prepare("INSERT INTO change_warnings (change_seq, position, kind, message) VALUES (?, ?, ?, ?)");
@@ -768,8 +769,8 @@ function publishOnly(ctx: PublishContext, raw: unknown): PublishResult {
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
     inputItems(input).forEach((x, i) => addItem.run(seq, i, x.kind, x.name, x.action, x.detail, x.file, x.version, x.renamedFrom, x.why, x.breaking ? 1 : 0));
-    const addDecision = ctx.db.prepare("INSERT INTO decisions (change_seq, decision, why, files, created_at) VALUES (?, ?, ?, ?, ?)");
-    for (const d of input.decisions ?? []) addDecision.run(seq, d.decision, d.why, JSON.stringify(input.files), now());
+    const addDecision = ctx.db.prepare("INSERT INTO decisions (change_seq, decision, why, files, created_at, hashes) VALUES (?, ?, ?, ?, ?, ?)");
+    for (const d of input.decisions ?? []) addDecision.run(seq, d.decision, d.why, JSON.stringify(input.files), now(), hashesOf(ctx.worktree, input.files));
 
     const drafts = absorbDrafts(ctx.db, seq);
     const dropped = dropIfNoNetChange(ctx.db, seq);

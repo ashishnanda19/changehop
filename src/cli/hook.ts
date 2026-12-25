@@ -145,7 +145,7 @@ async function answerHook(opts: HookOptions, adapter: AgentAdapter): Promise<str
     const deliver = formats.deliver;
     if (!deliver) throw new BridgeError(`${opts.agent} has no deliver hook in changehop.`, "Run `changehop delivery off` to remove it.");
     // Only the session id is read from the input: the prompt is never looked at or stored.
-    const text = withDb(opts, (db, root, worktree) => deliveryText(db, adapter.id, worktree, deliver.session(input), briefScope(db, root, worktree, adapter.id)));
+    const text = withDb(opts, (db, root, worktree) => deliveryText(db, adapter.id, worktree, deliver.session(input), briefScope(db, root, worktree, adapter.id), deliver.opens?.(input) ?? false));
     const reply = deliver.reply(text, input);
     return reply ? reply + "\n" : "";
   }

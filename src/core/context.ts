@@ -29,10 +29,11 @@ import { findUnpublished } from "./unpublished.js";
 import { readerView } from "./updates.js";
 import { agentWork, openRequests } from "./work.js";
 import { matchesWords, taskWords } from "./words.js";
+import { mainLines, projectStory, storyText } from "./projectstory.js";
 import { listDecisions } from "./decisions.js";
 import { briefScope } from "./briefscope.js";
 import { recordBrief } from "./briefs.js";
-import { memoryText, sessionBrief } from "./memory.js";
+import { memoryText, sessionBrief, visibleAgents } from "./memory.js";
 
 export { addDecision, decisionInputSchema, listDecisions, type DecisionRecord } from "./decisions.js";
 
@@ -274,8 +275,8 @@ function unfinished(scope: ContextScope, map: ProjectMap): Unfinished {
   return { lines };
 }
 
-/** The brief: about 100 lines at most, pointing to files and lines. */
-export function projectBrief(scope: ContextScope, map: ProjectMap = projectMap(scope.worktree)): string {
+/** The brief: about 100 lines at most, pointing to files and lines. `story`: false when a session's brief, which has it, stands above. */
+export function projectBrief(scope: ContextScope, map: ProjectMap = projectMap(scope.worktree), story = true): string {
   const { db, agentId } = scope;
   const out: string[] = [];
   out.push(`Project brief for ${name(db, agentId)}, from changehop. It points to files and lines instead of pasting code: open only what you need, and call get_context for more (see the end).`);
@@ -329,10 +330,20 @@ export function projectBrief(scope: ContextScope, map: ProjectMap = projectMap(s
     if (files.length > 12) out.push(`- … and ${files.length - 12} more: get_context section "files".`);
   }
 
-  const decisions = listDecisions(db).slice(0, 10);
-  if (decisions.length) {
-    out.push("", "Decisions to keep, newest first");
-    for (const d of decisions) out.push(`- ${d.decision.replace(/\.$/, "")}.${d.why ? ` Why: ${d.why}` : ""}${d.by === "person" ? "" : ` (${d.by})`}`);
+  if (story) {
+    // Without the agents' notes: a handoff is about the project, and says apart what it passes on from an agent.
+    const lines = projectStory({ db, worktree: scope.worktree, agents: [] });
+    const hit = (l: { text: string; why: string | null }) => matchesWords(`${l.text} ${l.why ?? ""}`, words);
+    const flags = (l: (typeof lines)[number]) => (l.unsure ? " (unsure)" : l.mark ? ` (${l.part === "decision" ? "may be outdated" : l.mark})` : "");
+    const about = lines.find((l) => l.part === "about");
+    if (about) out.push("", `What it is: ${about.text}${flags(about)}`);
+    const decisions = mainLines(lines.filter((l) => l.part === "decision"), hit, { hits: 8, others: 8 });
+    if (decisions.length) {
+      out.push("", "Decisions to keep");
+      for (const d of decisions) out.push(`- ${d.text.replace(/\.$/, "")}.${d.why ? ` Why: ${d.why}` : ""}${d.from === "change" ? ` (${d.source.split(" ")[1]})` : ""}${flags(d)}`);
+    }
+    const past = mainLines(lines.filter((l) => l.part === "built" && l.from !== "change"), hit, { hits: 3, others: 5 });
+    if (past.length) out.push("", "Built earlier, from the project's own history", ...past.map((l) => `- ${l.text.replace(/\.$/, "")}.${flags(l)}`));
   }
 
   const items = approved.flatMap((c) => c.items.map((i) => ({ ...i, id: c.id }))).slice(0, 10);
@@ -349,7 +360,7 @@ export function projectBrief(scope: ContextScope, map: ProjectMap = projectMap(s
   const example = map.routes.find((r) => r.method !== "GET") ?? map.routes[0];
   out.push(`- One endpoint: get_context with endpoint: "${example ? routeLabel(example) : "GET /api/example"}" (where it is, its shapes, who calls it).`);
   out.push(`- One file: get_context with file: "${files[0]?.file ?? "path/to/file"}" (its routes, calls, changes and decisions).`);
-  out.push('- A whole section: get_context with section: "api", "files", "decisions", "work", "changes" or "memory".');
+  out.push('- A whole section: get_context with section: "api", "files", "decisions", "work", "changes", "memory" or "story".');
   return out.join("\n");
 }
 
@@ -357,12 +368,12 @@ export function projectBrief(scope: ContextScope, map: ProjectMap = projectMap(s
 // get_context
 // ---------------------------------------------------------------------------
 
-export const SECTIONS = ["api", "files", "decisions", "work", "changes", "memory"] as const;
+export const SECTIONS = ["api", "files", "decisions", "work", "changes", "memory", "story"] as const;
 
 export const contextInputSchema = z
   .object({
     task: z.string().trim().max(500, "must be at most 500 characters").optional().describe("Optional. What you are about to do, in a sentence; the brief puts the matching routes and files first."),
-    section: z.string().trim().optional().describe('Optional. One section in full: "api", "files", "decisions", "work", "changes" or "memory" (what the agents noted: goals, steps, decisions, failed approaches, questions; with task, only what matches it).'),
+    section: z.string().trim().optional().describe('Optional. One section in full: "api", "files", "decisions", "work", "changes", "story" (what the project is, what is built, decisions and why, what failed, what is left; with task, only what matches it) or "memory" (what the agents noted: goals, steps, decisions, failed approaches, questions; with task, only what matches it).'),
     endpoint: z.string().trim().max(300).optional().describe('Optional. One endpoint, e.g. "POST /api/orders": where it is defined, its shapes, the version other agents last got, who calls it and the files it uses.'),
     file: z.string().trim().max(500).optional().describe('Optional. One file, e.g. "backend/store.js": its routes, the calls in it, and the published changes and decisions that name it.'),
   })
@@ -394,6 +405,8 @@ function sectionText(scope: ContextScope, map: ProjectMap, section: string): str
     }
     case "memory":
       return memoryText(db, scope.agentId, scope.task);
+    case "story":
+      return storyText({ db, worktree: scope.worktree, agents: visibleAgents(db, scope.agentId) }, scope.task);
     case "changes": {
       const list = approvedChanges(db, 30);
       if (!list.length) return "No approved changes yet.";
@@ -484,7 +497,7 @@ export function getContext(scope: ContextScope, raw: unknown): string {
   if (args.file !== undefined) return fileText(withTask, map, args.file);
   // Where the work left off comes first (Phase 9), then the project.
   const left = sessionBrief({ ...briefScope(scope.db, scope.root, scope.worktree, scope.agentId), task: withTask.task });
-  const text = left ? `${left}\n\n${projectBrief(withTask, map)}` : projectBrief(withTask, map);
+  const text = left ? `${left}\n\n${projectBrief(withTask, map, false)}` : projectBrief(withTask, map);
   recordBrief(scope.db, { agentId: scope.agentId, worktree: scope.worktree, session: null, kind: "project", chars: text.length });
   return text;
 }

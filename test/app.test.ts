@@ -9,6 +9,7 @@ import { setPassphrase, untrustedApprovals } from "../src/core/approval.js";
 import { getMode, logDecision, setMode } from "../src/core/auto.js";
 import { approveChange, loadChange } from "../src/core/changes.js";
 import { getContext } from "../src/core/context.js";
+import { addToStory } from "../src/core/projectstory.js";
 import { addDecision, listDecisions } from "../src/core/decisions.js";
 import { listProjects } from "../src/core/install.js";
 import { lastNotification, notifyWaiting, sendNotification } from "../src/core/notify.js";
@@ -206,6 +207,36 @@ describe("memory and decisions", () => {
     const [d] = (await app.call("memory", m.repo)).decisions;
     await expect(app.act("decision.edit", m.repo, { ref: d.ref, seen: d.seen, text: "Use password=hunter2hunter2" })).rejects.toThrow("looks like it contains");
     expect(listDecisions(m.db)[0]!.decision).toBe("Dates are ISO strings");
+  });
+
+  it("shows the whole story, and corrects and deletes a line about the past", async () => {
+    const { m, app } = await withDecision();
+    const p = addToStory(m.db, "built", "A price list", undefined, m.repo);
+    const read = async (query = "") => (await app.call("memory", m.repo, { query })).story as Array<{ id: string; part: string; text: string; source: string; change: string | null; seen: string | null }>;
+    const lines = await read();
+    expect(lines.map((l) => l.part)).toEqual(["built", "built", "decision"]);
+    expect(lines.find((l) => l.id === "c1")).toMatchObject({ change: "c1", seen: null });
+    expect(lines.find((l) => l.text === "Dates are ISO strings")).toMatchObject({ change: "c1", source: expect.stringMatching(/^change c1 by /) });
+    const [found] = await read("price");
+    expect(found).toMatchObject({ id: p.id, byYou: true });
+    await app.act("past.edit", m.repo, { id: p.id, seen: found!.seen, text: "A price list as PDF", why: null });
+    const [now] = await read("price");
+    expect(now!.text).toBe("A price list as PDF");
+    await expect(app.act("past.delete", m.repo, { id: p.id, seen: found!.seen })).rejects.toThrow("changed after you looked at it");
+    await app.act("past.delete", m.repo, { id: p.id, seen: now!.seen });
+    expect(await read("price")).toEqual([]);
+    expect((await app.call("story.keep", m.repo, { id: "c1" })).id).toBe("c1");
+  });
+
+  it("does not touch a line about the past that still waits", async () => {
+    const { m, app } = await withDecision();
+    const { id } = addToStory(m.db, "built", "A price list", undefined, m.repo);
+    m.db.exec("UPDATE past_lines SET state = 'waiting'");
+    const r = await app.call("memory", m.repo);
+    expect(r.waiting).toBe(1);
+    expect(JSON.stringify(r)).not.toContain("price list");
+    for (const act of ["past.edit", "past.delete"]) await expect(app.act(act, m.repo, { id, seen: "x", text: "y" })).rejects.toThrow("still waits for you");
+    await expect(app.call("story.keep", m.repo, { id })).rejects.toThrow("There is no line");
   });
 
   it("the command line can do the same, for a person only", async () => {

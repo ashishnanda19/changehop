@@ -21,6 +21,7 @@ import {
   setSolo,
   soloEnabled,
   type Memory,
+  SHARING,
 } from "../core/memory.js";
 import { exportMemory, importMemory, planImport, readExport, writeExport } from "../core/portable.js";
 import { sizeText } from "../core/words.js";
@@ -65,7 +66,9 @@ export async function solo(io: CommandIo, args: string[]): Promise<void> {
       [
         "Solo mode is for one person working with one agent at a time. With it on:",
         "  - each new session of any agent here starts with a short brief of where the work left off: the goal,",
-        "    what is done and left, decisions, approaches that failed and open questions, from every agent's notes;",
+        "    what is done and left, decisions, approaches that failed and open questions;",
+        `  - shared: ${SHARING.what};`,
+        `  - with: ${SHARING.who};`,
         "  - turning it on is your approval for that: nothing waits for you to approve each time;",
         "  - the stop hooks stop asking agents to publish API changes, since no other agent is waiting.",
         "Published API changes still wait for your approval, and automatic mode is unchanged.",

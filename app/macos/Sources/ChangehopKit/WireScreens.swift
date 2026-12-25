@@ -71,6 +71,28 @@ extension Wire {
             let outdated: [String]?
             let seen: String
         }
+        /// A line of the project's story, whatever it is kept as.
+        struct Line: Decodable, Sendable {
+            let id: String
+            let part: StoryPart
+            let kind: String
+            let text: String
+            let why: String?
+            let source: String
+            let unsure: String?
+            let mark: String?
+            let files: [String]
+            let pinned: Bool
+            let byYou: Bool
+            let agent: Agent?
+            let change: String?
+            /// nil for an approved change: it stays as it was approved.
+            let seen: String?
+        }
+        /// nil from a changehop that has no story yet (0.3.1 and older).
+        let story: [Line]?
+        /// Lines about the past that wait for the person, in the terminal.
+        let waiting: Int?
         let decisions: [Decision]
         let notes: [Note]
         public let more: Int
@@ -188,32 +210,76 @@ extension Wire {
     struct Id: Decodable, Sendable { let id: String }
 }
 
-/// A decision or an agent's note, in one list.
+/// The parts of a project's story, in their order.
+public enum StoryPart: String, Decodable, CaseIterable, Sendable {
+    case about, built, decision, failed, left, rule
+
+    public var title: String {
+        switch self {
+        case .about: "What it is"
+        case .built: "What is built"
+        case .decision: "Decisions"
+        case .failed: "What did not work"
+        case .left: "What is left"
+        case .rule: "Rules"
+        }
+    }
+}
+
+/// One line of the story: a decision, an agent's note, an approved change or something from before changehop came.
 public struct MemoryItem: Identifiable, Sendable {
+    /// Where it is kept, which says how it is corrected.
+    enum Store: String, Sendable { case decision, memory, past, change, seen }
+
     public let id: String
-    public let isDecision: Bool
+    let store: Store
+    public let part: StoryPart
     /// "Decision", "Goal", "Next step" and so on.
     public let kind: String
     public let text: String
     public let why: String?
+    /// Where it comes from, in words.
+    public let source: String
+    /// Why changehop cannot stand behind it.
+    public let unsure: String?
+    /// What is different in the code since it was written down.
+    public let mark: String?
     public let files: [String]
-    public let createdAt: String
+    public let isPinned: Bool
     public let byYou: Bool
-    /// Who wrote it: nil for the person and for a change's decision.
+    /// The agent it is from: nil for the person, a change and the past.
     public let agent: Wire.Agent?
-    /// The change a decision came with.
+    /// The change it came with, or is.
     public let change: String?
     public let isClosed: Bool
-    /// Files that changed since the note was saved.
-    public let outdated: [String]
     let seen: String
 
+    /// An approved change stays as it was approved, and what changehop saw of a session has no words to correct.
+    public var canCorrect: Bool { store != .change && store != .seen }
+
+    private static let kinds = ["goal": "Goal", "done": "Done", "next": "Next step", "decision": "Agent's decision", "failed": "Did not work", "question": "Question", "finished": "Finished"]
+    private static let parts: [String: StoryPart] = ["done": .built, "decision": .decision, "failed": .failed]
+
+    init(_ l: Wire.Memory.Line) {
+        store = switch l.id.first { case "d": .decision; case "m": .memory; case "c": .change; case "s", "q": .seen; default: .past }
+        kind = switch store {
+        case .memory: Self.kinds[l.kind] ?? l.kind
+        case .decision: "Decision"
+        case .change: "Change"
+        case .seen: l.part == .decision ? "You asked" : "Seen, not noted"
+        case .past: [.about: "About", .built: "Built", .decision: "Decision", .rule: "Rule"][l.part] ?? l.part.title
+        }
+        (id, part, text, why, source, unsure, mark, files, isPinned, byYou, agent, change, isClosed, seen) = (l.id, l.part, l.text, l.why, l.source, l.unsure, l.mark, l.files, l.pinned, l.byYou, l.agent, l.change, false, l.seen ?? "")
+    }
+
     init(_ d: Wire.Memory.Decision) {
-        (id, isDecision, kind, text, why, files, createdAt, byYou, agent, change, isClosed, outdated, seen) = (d.ref, true, "Decision", d.text, d.why, d.files, d.createdAt, d.byYou, nil, d.change, false, [], d.seen)
+        (id, store, part, kind, text, why, unsure, mark, files, isPinned, byYou, agent, change, isClosed, seen) = (d.ref, .decision, .decision, "Decision", d.text, d.why, nil, nil, d.files, false, d.byYou, nil, d.change, false, d.seen)
+        source = d.byYou ? "you" : d.change.map { "change \($0)" } ?? "a change"
     }
 
     init(_ n: Wire.Memory.Note) {
-        let names = ["goal": "Goal", "done": "Done", "next": "Next step", "decision": "Agent's decision", "failed": "Did not work", "question": "Question"]
-        (id, isDecision, kind, text, why, files, createdAt, byYou, agent, change, isClosed, outdated, seen) = (n.id, false, names[n.kind] ?? n.kind, n.text, n.why, n.files, n.createdAt, false, n.agent, nil, n.closed, n.outdated ?? [], n.seen)
+        (id, store, part, kind, text, why, unsure, files, isPinned, byYou, agent, change, isClosed, seen) = (n.id, .memory, Self.parts[n.kind] ?? .left, Self.kinds[n.kind] ?? n.kind, n.text, n.why, nil, n.files, false, false, n.agent, nil, n.closed, n.seen)
+        source = "\(n.agent.name)'s note"
+        mark = (n.outdated ?? []).isEmpty ? nil : "may be outdated: \((n.outdated ?? []).joined(separator: ", ")) changed since"
     }
 }

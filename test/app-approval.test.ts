@@ -40,7 +40,7 @@ describe("an agent with a shell, using the app's interface", () => {
     const say = (call: string, params = {}, id: number | string = call) => child.stdin.write(JSON.stringify({ id, call, project: m.repo, params }) + "\n");
     say("hello", { protocol: PROTOCOL });
     say("projects");
-    for (const call of [...Object.keys(READS), "brief", "request.add", "decision.add", "memory.keep", "capture", "notifications"]) say(call, { id: "c1", to: "cursor", from: "claude-code", on: true, agent: "cursor", text: "x" });
+    for (const call of [...Object.keys(READS), "brief", "request.add", "decision.add", "memory.keep", "story.keep", "capture", "notifications"]) say(call, { id: "c1", to: "cursor", from: "claude-code", on: true, agent: "cursor", text: "x" });
     for (const action of Object.keys(ACTIONS).filter((a) => a !== "pair")) say("begin", { action, params: { id: "c1", ref: "d1", seen: "x", to: "all" } }, `begin ${action}`);
     say("begin", { action: "unlock" }, "begin unlock");
     child.stdin.end();
@@ -50,7 +50,7 @@ describe("an agent with a shell, using the app's interface", () => {
     expect(out).not.toMatch(HIDDEN);
     expect(answers.get("summary")).toEqual({ id: "summary", ok: true, result: { mode: "manual", waiting: 1, running: 0, failed: 0, locked: true } });
     for (const [name, read] of Object.entries(READS)) expect([name, answers.get(name)?.ok]).toEqual([name, read.locked]);
-    for (const name of ["brief", "request.add", "decision.add", "memory.keep", "capture", "notifications", "begin unlock", "begin approve", "begin mode.automatic", "begin project.remove"]) expect([name, answers.get(name)?.ok]).toEqual([name, false]);
+    for (const name of ["brief", "request.add", "decision.add", "memory.keep", "story.keep", "capture", "notifications", "begin unlock", "begin approve", "begin mode.automatic", "begin project.remove"]) expect([name, answers.get(name)?.ok]).toEqual([name, false]);
     expect(status(m)).toBe("pending");
   });
 

@@ -65,9 +65,18 @@ extension Store {
         said = on ? "changehop saves what you ask from now on. Restart your agents so they start doing it." : "changehop no longer saves what you ask. What it saved stays."
     }
 
-    // MARK: Memory
+    // MARK: Story
 
-    public var memories: [MemoryItem] { (memory?.decisions.map(MemoryItem.init) ?? []) + (memory?.notes.map(MemoryItem.init) ?? []) }
+    /// Part by part. Notes that are done or answered come last: they are not in the story.
+    public var memories: [MemoryItem] {
+        guard let memory else { return [] }
+        let notes = memory.notes.map { MemoryItem($0) }
+        let story = memory.story?.map { MemoryItem($0) } ?? memory.decisions.map { MemoryItem($0) } + notes.filter { !$0.isClosed }
+        let there = Set(story.map(\.id))
+        return StoryPart.allCases.flatMap { part in story.filter { $0.part == part } } + notes.filter { $0.isClosed && !there.contains($0.id) }
+    }
+    /// Lines about the past that no agent gets before the person says so in the terminal.
+    public var waitingLines: Int { memory?.waiting ?? 0 }
     public var memoryItem: MemoryItem? { memories.first { $0.id == memoryId } ?? memories.first }
 
     public func show(memory id: String) { memoryId = id }
@@ -112,20 +121,30 @@ extension Store {
         return true
     }
 
-    /// The note still holds although its files changed.
+    /// The line still holds although its code changed.
     public func keep(_ item: MemoryItem) async {
-        guard let _: Wire.Id = await ask("memory.keep", ["id": item.id]) else { return }
+        guard let _: Wire.Id = await ask(item.store == .memory ? "memory.keep" : "story.keep", ["id": item.id]) else { return }
         await refresh()
     }
 
+    private func name(_ item: MemoryItem) -> String {
+        switch item.store {
+        case .decision: "decision"
+        case .memory: "note"
+        case .past, .change, .seen: "line"
+        }
+    }
+
     public func askCorrect(_ item: MemoryItem, text: String, why: String) async {
-        let text = clean(text), why = clean(why), key = item.isDecision ? "ref" : "id"
-        await prepare(.correct, "Save your correction?", item.isDecision ? "decision.edit" : "memory.edit", [key: item.id, "seen": item.seen, "text": text, "why": why], [key: .text(item.id), "text": .text(text), "why": .init(optional: why)], reason: "correct \(item.isDecision ? "a decision" : "a note") your agents are given")
+        guard item.canCorrect else { return }
+        let text = clean(text), why = clean(why), key = item.store == .decision ? "ref" : "id"
+        await prepare(.correct, "Save your correction?", "\(item.store.rawValue).edit", [key: item.id, "seen": item.seen, "text": text, "why": why], [key: .text(item.id), "text": .text(text), "why": .init(optional: why)], reason: "correct a \(name(item)) your agents are given")
     }
 
     public func askDelete(_ item: MemoryItem) async {
-        let key = item.isDecision ? "ref" : "id"
-        await prepare(.delete, item.isDecision ? "Delete this decision?" : "Delete this note?", item.isDecision ? "decision.delete" : "memory.delete", [key: item.id, "seen": item.seen], [key: .text(item.id)], reason: "delete \(item.isDecision ? "a decision" : "a note") your agents are given")
+        guard item.canCorrect else { return }
+        let key = item.store == .decision ? "ref" : "id"
+        await prepare(.delete, "Delete this \(name(item))?", "\(item.store.rawValue).delete", [key: item.id, "seen": item.seen], [key: .text(item.id)], reason: "delete a \(name(item)) your agents are given")
     }
 
     // MARK: Projects

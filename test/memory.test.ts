@@ -147,10 +147,11 @@ describe("every turn is recorded by the hooks", () => {
   it("still briefs on a session stopped mid-turn, when no stop hook ran", async () => {
     const repo = demo();
     await hook(repo, "deliver", "claude-code", { session_id: "s1", hook_event_name: "SessionStart" });
+    await hook(repo, "deliver", "claude-code", { session_id: "s1", hook_event_name: "UserPromptSubmit" });
     edit(repo, "frontend/app.js", "async function showOrders", "// half-written cancel button\nasync function showOrders");
     // The person pressed Esc: no Stop, no StopFailure.
     const text = brief(repo, "claude-code")!;
-    expect(text).toContain("stopped before any of its turns ended");
+    expect(text).toContain("none of its turns has a recorded end");
     expect(text).toMatch(/Files changed in that session \(git\): frontend\/app\.js \(\+1 −0\)/);
   });
 
@@ -181,7 +182,7 @@ describe("the agents' own notes", () => {
     expect(text).toContain("- Added POST /api/orders/:id/cancel in the backend");
     expect(text).toContain("- Add a Cancel button to each order in frontend/app.js");
     expect(text).toContain("A cancelled order keeps its total. Why: refunds are handled separately");
-    expect(text).toContain("DELETE /api/orders/:id: it lost the order history");
+    expect(text).toContain("DELETE /api/orders/:id. Why: it lost the order history");
     expect(text).toContain("Can a shipped order be cancelled?");
   });
 
@@ -338,7 +339,7 @@ describe("the short brief at the start of a session", () => {
 });
 
 describe("only what matters to the task", () => {
-  it("brings payment decisions for payment work, not the whole project", () => {
+  it("brings payment decisions first for payment work", () => {
     const repo = demo();
     withDb(repo, (db) => {
       const ctx = { db, agentId: "claude-code", worktree: repo };
@@ -350,8 +351,8 @@ describe("only what matters to the task", () => {
     const text = brief(repo, "claude-code", "Add partial refunds to payments")!;
     expect(text).toContain("Payments are stored in cents");
     expect(text).toContain("Paying through a redirect page");
-    expect(text).not.toContain("User emails are unique");
-    expect(text).not.toContain("Orders keep their total");
+    // Since Phase 18 other decisions come too, after these.
+    for (const other of ["User emails are unique", "Orders keep their total"]) expect(text.indexOf(other)).toBeGreaterThan(text.indexOf("Payments are stored in cents"));
   });
 
   it("answers get_context section memory, and a task search", () => {

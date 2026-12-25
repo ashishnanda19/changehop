@@ -93,7 +93,10 @@ describe("delivering approved updates", () => {
     const waiting = notPickedUp(db).find((p) => p.agentId === "cursor")!;
     expect(waiting.deliveredAt).toMatch(/^\d{4}-/);
     ackUpdate(db, "cursor", c.id);
-    expect((await hook(repo, "cursor", { session_id: "s3", hook_event_name: "sessionStart" })).out).toBe("{}");
+    // Applied: from now on it is a part of what is built (Phase 18), not an update.
+    const after = JSON.parse((await hook(repo, "cursor", { session_id: "s3", hook_event_name: "sessionStart" })).out).additional_context as string;
+    expect(after).toContain(`Built:\n- Users now have fullName instead of name. (${c.id})`);
+    expect(after).not.toContain("Approved updates");
   });
 
   it("Claude Code gets it as additionalContext for the event that ran, and the prompt is never stored", async () => {
@@ -125,7 +128,7 @@ describe("delivering approved updates", () => {
     publishChange({ db, agentId: "claude-code", worktree: repo, root: repo }, rename);
     expect((await hook(repo, "cursor", { session_id: "s1" })).out).toBe("{}");
     approveChange(db, 1);
-    expect((await hook(repo, "claude-code", { session_id: "s1", hook_event_name: "UserPromptSubmit" })).out).toBe("");
+    expect((await hook(repo, "claude-code", { session_id: "s1", hook_event_name: "UserPromptSubmit" })).out).not.toContain("Approved updates");
   });
 
   it("says when a handoff is waiting", async () => {

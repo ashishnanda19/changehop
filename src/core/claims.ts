@@ -9,7 +9,7 @@ import { existsSync } from "node:fs";
 import { now, type Db } from "./db.js";
 import { currentBranch, currentCommit, tryGit } from "./git.js";
 import { isDataPath } from "./location.js";
-import { fileHash } from "./memory.js";
+import { fileHash } from "./filehash.js";
 import { notifyEnabled, sendNotification } from "./notify.js";
 import { firstTime } from "./stophook.js";
 import { ago, andList } from "./words.js";

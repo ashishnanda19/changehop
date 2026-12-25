@@ -4,6 +4,15 @@ What changed for you in each version, newest first. Dates are in UTC.
 
 ## Not released yet
 
+- **`changehop learn`:** agents can know what was built and decided before you installed changehop. It reads the git history, the documents and, only if you say yes to that too, what you typed to Claude Code. You see every line first, with where it comes from.
+- **One story per project:** every new session of any agent starts with what the project is, the main decisions and why, and what is built, even when their words do not match the task. `changehop story` shows all of it with where each line comes from; you can search, correct, pin and add lines.
+- **Switching agents without explaining:** when an agent saved no notes, the next one gets what you asked, what was reported and which files changed, marked as not that agent's own words.
+- A turn that ended without a word (a closed window, a crash) is no longer called finished. The next agent is told which files to check.
+- Going back to an old conversation tells it what another agent did in the meantime (solo mode).
+- A session that only answered a question no longer hides the one before it that did the work.
+- The setup asks plainly whether your agents may share what they know, and with whom. Enter means no.
+- Decisions, changes and steps are marked when the code they name is different now.
+- Mac app: Memory is now Story, with every part in one list.
 - Publishing a change takes the same short time however many came before it. The 50th used to take four times as long as the first.
 - Mac app: a change that was already sent is no longer called "New to the other agents".
 - The tests run on GitHub for every change to the code.

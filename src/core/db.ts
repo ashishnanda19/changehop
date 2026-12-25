@@ -489,6 +489,62 @@ export const MIGRATIONS: readonly string[] = [
    ALTER TABLE decisions ADD COLUMN hidden_at TEXT;`,
   // 25: the run a notice is about, so that a click on it opens the run.
   `ALTER TABLE app_notices ADD COLUMN run_seq INTEGER;`,
+  // 26: what the project says about its own past (Phase 17, core/past.ts).
+  // key: a fingerprint of the line as it was found, so that reading again
+  // neither repeats a line nor brings back a deleted one (whose text is
+  // erased). confirmed: the person corrected it or said it is right.
+  `CREATE TABLE past_lines (
+     seq        INTEGER PRIMARY KEY AUTOINCREMENT,
+     key        TEXT NOT NULL UNIQUE,
+     kind       TEXT NOT NULL CHECK (kind IN ('about', 'feature', 'decision', 'rule')),
+     text       TEXT NOT NULL,
+     why        TEXT,
+     origin     TEXT NOT NULL CHECK (origin IN ('git', 'document', 'instructions', 'conversation', 'agent')),
+     source     TEXT NOT NULL,
+     unsure     TEXT,
+     state      TEXT NOT NULL CHECK (state IN ('waiting', 'approved', 'deleted')),
+     confirmed  INTEGER NOT NULL DEFAULT 0 CHECK (confirmed IN (0, 1)),
+     found_at   TEXT NOT NULL,
+     decided_at TEXT
+   ) STRICT;`,
+  // 27: one project story (Phase 18, core/projectstory.ts). hashes and hash:
+  // the files' fingerprints when a decision or change was written down; null
+  // from before, so not known. finished: the agent said that the goal is done.
+  // story_marks: lines ("d3", "c5") the person pinned, or took out (changes
+  // only). past_lines is made again because its origin may now be the person.
+  `ALTER TABLE decisions ADD COLUMN hashes TEXT;
+   ALTER TABLE change_files ADD COLUMN hash TEXT;
+   ALTER TABLE memories ADD COLUMN finished INTEGER NOT NULL DEFAULT 0 CHECK (finished IN (0, 1));
+   CREATE TABLE story_marks (
+     line   TEXT PRIMARY KEY,
+     pinned INTEGER NOT NULL DEFAULT 0 CHECK (pinned IN (0, 1)),
+     hidden INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1))
+   ) STRICT;
+   CREATE TABLE past_lines_new (
+     seq        INTEGER PRIMARY KEY AUTOINCREMENT,
+     key        TEXT NOT NULL UNIQUE,
+     kind       TEXT NOT NULL CHECK (kind IN ('about', 'feature', 'decision', 'rule')),
+     text       TEXT NOT NULL,
+     why        TEXT,
+     origin     TEXT NOT NULL CHECK (origin IN ('git', 'document', 'instructions', 'conversation', 'agent', 'person')),
+     source     TEXT NOT NULL,
+     unsure     TEXT,
+     state      TEXT NOT NULL CHECK (state IN ('waiting', 'approved', 'deleted')),
+     confirmed  INTEGER NOT NULL DEFAULT 0 CHECK (confirmed IN (0, 1)),
+     found_at   TEXT NOT NULL,
+     decided_at TEXT
+   ) STRICT;
+   INSERT INTO past_lines_new SELECT * FROM past_lines;
+   DROP TABLE past_lines;
+   ALTER TABLE past_lines_new RENAME TO past_lines;`,
+
+  // 28: switching without a word (Phase 19). turn_began_at: when the session's
+  // last turn began (a time, never the text), so that a turn that never ended
+  // can be told from one that did. kept: the person said that a line of what
+  // changehop saw is right.
+  `ALTER TABLE sessions ADD COLUMN turn_began_at TEXT;
+   UPDATE sessions SET turn_began_at = last_at WHERE turns = 0;
+   ALTER TABLE story_marks ADD COLUMN kept INTEGER NOT NULL DEFAULT 0 CHECK (kept IN (0, 1));`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

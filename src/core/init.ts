@@ -9,6 +9,7 @@ import type { FileChange } from "../adapters/types.js";
 import { BridgeError } from "./errors.js";
 import { GUIDANCE_BODY, GUIDANCE_TITLE } from "./guidance.js";
 import { listAgents, registerAgent } from "./agents.js";
+import { soloEnabled } from "./memory.js";
 import { openDatabase } from "./db.js";
 import { CHANGEHOP_DIR, dataDirOf, findMainRoot, findWorktree, refuseTrackedData, type LocationEnv } from "./location.js";
 import { defaultLaunch, type LaunchCommand } from "./self.js";
@@ -34,6 +35,8 @@ export interface InitResult {
   gitignore: FileChange;
   files: FileChange[];
   adapters: readonly AgentAdapter[];
+  /** Two agents or more, and they do not share what they know. */
+  sharingOff: boolean;
 }
 
 /** Make sure the root .gitignore ignores the data folder (.changehop, or .bridge in a project bridge set up). */
@@ -84,6 +87,7 @@ export function init(options: InitOptions): InitResult {
   const databaseCreated = !existsSync(dbPath);
   let capture = false;
   let deliver = true;
+  let sharingOff = false;
   const db = openDatabase(dbPath, { create: true });
   let adapters: readonly AgentAdapter[] = options.adapters ?? [];
   try {
@@ -98,6 +102,7 @@ export function init(options: InitOptions): InitResult {
     if (!hasFullSnapshot(db, worktree)) takeSnapshot(db, worktree, "init");
     capture = captureEnabled(db);
     deliver = deliveryEnabled(db);
+    sharingOff = listAgents(db).length > 1 && !soloEnabled(db);
   } finally {
     db.close();
   }
@@ -105,7 +110,7 @@ export function init(options: InitOptions): InitResult {
   const files = adapters.flatMap((adapter) => agentSteps(adapter, { worktree, launch }, { capture, deliver }));
   // So `changehop uninstall` can find every folder it set up.
   if (options.remember !== false) rememberProject({ ...process.env, ...(options.env as Record<string, string | undefined>) }, worktree, root);
-  return { root, worktree, dbPath, databaseCreated, gitignore, files: oncePerFile(files).filter((f) => f.action !== "unchanged" || existsSync(f.path)), adapters };
+  return { root, worktree, dbPath, databaseCreated, gitignore, files: oncePerFile(files).filter((f) => f.action !== "unchanged" || existsSync(f.path)), adapters, sharingOff };
 }
 
 /**

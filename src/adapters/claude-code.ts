@@ -1,3 +1,5 @@
+import { readdirSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { removeFiles } from "./remove.js";
 import { GUIDANCE_BODY, GUIDANCE_TITLE } from "../core/guidance.js";
@@ -7,6 +9,9 @@ import { upsertSection } from "./text-files.js";
 import type { AgentAdapter } from "./types.js";
 
 const EDIT_TOOLS = "Write|Edit|MultiEdit|NotebookEdit";
+
+/** Entries of a conversation that hold nothing the person typed (Claude Code 2.x). */
+const NOT_THE_PERSON = new Set(["assistant", "system", "attachment", "progress", "summary", "queue-operation", "file-history-snapshot", "file-history-delta", "last-prompt", "ai-title", "custom-title", "mode"]);
 
 export const claudeCode: AgentAdapter = {
   id: "claude-code",
@@ -45,6 +50,7 @@ export const claudeCode: AgentAdapter = {
         const cutoff = { hooks: [{ type: "command", command: hookCommand(launch, "checkpoint", "claude-code", worktree), timeout: CAPTURE_HOOK_TIMEOUT }] };
         let next = setKey(hooks, "StopFailure", withGroup(listAt(hooks.StopFailure, '"hooks.StopFailure"', shown), "checkpoint", cutoff));
         // Interrupt: the person stopped the turn (Esc, Ctrl+C); Stop does not run then.
+        // Claude Code runs it from version 2.1.335, and not while it is closing.
         next = setKey(next, "Interrupt", withGroup(listAt(next.Interrupt, '"hooks.Interrupt"', shown), "checkpoint", cutoff));
         // Guard: before an edit, so two agents do not change one file unnoticed (Phase 10).
         const guard = { matcher: EDIT_TOOLS, hooks: [{ type: "command", command: hookCommand(launch, "guard", "claude-code", worktree), timeout: CAPTURE_HOOK_TIMEOUT }] };
@@ -115,6 +121,7 @@ export const claudeCode: AgentAdapter = {
       }),
     ],
     session: (input) => str(input.session_id),
+    opens: (input) => input.hook_event_name === "SessionStart",
     reply: (text, input) =>
       text ? JSON.stringify({ hookSpecificOutput: { hookEventName: input.hook_event_name === "SessionStart" ? "SessionStart" : "UserPromptSubmit", additionalContext: text } }) : "",
   },
@@ -146,6 +153,47 @@ export const claudeCode: AgentAdapter = {
   },
   // Loaded at launch: CLAUDE.md and .claude/rules/*.md (https://code.claude.com/docs/en/memory).
   instructions: ["CLAUDE.md", ".claude/rules/*.md"],
+  // <config folder>/projects/<project>/<session>.jsonl, <project> being the
+  // working folder with every other character than a letter or digit as "-",
+  // cut and followed by a hash above 200 characters. The entries' form is
+  // Claude Code's own and may change, so anything unknown is reported, not
+  // guessed. Source: https://code.claude.com/docs/en/claude-directory (checked 2026-12-25).
+  conversations: {
+    files(folders, env) {
+      const projects = join(env.CLAUDE_CONFIG_DIR || join(env.HOME || homedir(), ".claude"), "projects");
+      const names = folders.map((f) => f.replace(/[^a-zA-Z0-9]/g, "-").slice(0, 200));
+      const list = (dir: string) => {
+        try {
+          return readdirSync(dir, { withFileTypes: true });
+        } catch {
+          return []; // Claude Code was never used here, or its folder may not be read.
+        }
+      };
+      return list(projects)
+        .filter((d) => d.isDirectory() && names.some((n) => d.name === n || d.name.startsWith(`${n}-`)))
+        .flatMap((d) => list(join(projects, d.name)).filter((f) => f.isFile() && f.name.endsWith(".jsonl")).map((f) => join(projects, d.name, f.name)))
+        .sort();
+    },
+    worthReading: (line) => !line.includes('"toolUseResult"') && !line.includes('"tool_result"') && !/^\{"type":"(?!user")/.test(line),
+    entry(value) {
+      const message = value.message as { content?: unknown } | undefined;
+      if (value.type !== "user") return NOT_THE_PERSON.has(String(value.type)) ? { folder: "", at: "", typed: null } : null;
+      const folder = str(value.cwd);
+      const at = str(value.timestamp);
+      if (!folder || !at || !message) return null;
+      const origin = (value.origin as { kind?: unknown } | null | undefined)?.kind;
+      const notTyped = value.isMeta || value.isSidechain || value.isCompactSummary || value.toolUseResult !== undefined || (origin !== undefined && origin !== "human");
+      const content = message.content;
+      const typed =
+        typeof content === "string"
+          ? content
+          : Array.isArray(content)
+            ? content.flatMap((b) => (b && typeof b === "object" && (b as { type?: unknown }).type === "text" ? [str((b as { text?: unknown }).text) ?? ""] : [])).join("\n")
+            : null;
+      if (typed === null) return null;
+      return { folder, at, typed: notTyped || !typed.trim() ? null : typed };
+    },
+  },
   // Claude Code sets CLAUDE_PROJECT_DIR for the MCP servers it starts, and
   // CLAUDECODE=1 in the shells it runs commands in.
   // Source: https://code.claude.com/docs/en/mcp and /settings (checked 2026-12-22).

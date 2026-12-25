@@ -9,8 +9,9 @@ import { createHash } from "node:crypto";
 import { recordBrief } from "./briefs.js";
 import { handoffWaiting } from "./context.js";
 import { now, transaction, type Db } from "./db.js";
+import { firstTime } from "./stophook.js";
 import { readerView } from "./updates.js";
-import { sessionBrief, startSession, type BriefScope } from "./memory.js";
+import { beginTurn, sessionBrief, startSession, workedSince, type BriefScope } from "./memory.js";
 import { formatUpdates } from "../mcp/format.js";
 
 /** Most agents cap injected context near 10,000 characters; stay well under. */
@@ -32,13 +33,18 @@ const TAIL = "Apply them as part of your task: for each update, change your code
 /**
  * The text to add to the agent's context now, or null when there is nothing
  * new for this session. Records what was delivered. With `brief`, a session
- * changehop has not seen before also gets its short brief (Phase 9), once.
+ * changehop has not seen before also gets its short brief (Phase 9), once; one
+ * the person comes back to gets what is new since (Phase 19). `opens`: the
+ * hook only opened the session, so no turn has begun.
  */
-export function deliveryText(db: Db, agentId: string, worktree: string, session: string | null, brief?: BriefScope): string | null {
+export function deliveryText(db: Db, agentId: string, worktree: string, session: string | null, brief?: BriefScope, opens = false): string | null {
   if (!deliveryEnabled(db)) return null;
   // Outside the transaction: it runs git, which should not hold the database lock.
   const fresh = brief ? startSession(db, agentId, worktree, session) : false;
-  const briefText = fresh && brief ? sessionBrief({ ...brief, agentId, currentSession: session }) : null;
+  const news = brief && !fresh ? workedSince(db, agentId, worktree, session) : null;
+  const back = news && firstTime(db, agentId, worktree, `back:${session ?? ""}:${news.until}`) ? news.since : undefined;
+  if (brief && !opens) beginTurn(db, agentId, worktree, session);
+  const briefText = brief && (fresh || back) ? sessionBrief({ ...brief, agentId, currentSession: session, since: back }) : null;
   const updates = transaction(db, () => {
     const view = readerView(db, agentId, true);
     const items = view.items.filter((i) => i.kind === "update" || i.latest.fromAgent === agentId);

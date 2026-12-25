@@ -1,3 +1,4 @@
+import { SHARING } from "../core/memory.js";
 import { cleanForTerminal } from "../core/plaintext.js";
 import { relative } from "node:path";
 import { withLegacyEnv } from "../core/location.js";
@@ -68,6 +69,13 @@ Review changes (you, not your agents):
                            Correct a decision or take it out. One that came with a change is
                            replaced or hidden; the change itself keeps what it said
   decisions                The decision log: yours, and those in approved changes
+  story                    The project in one place: what it is, what is built, decisions and why,
+                           what did not work, what is left, each with where it comes from.
+                           Every new session of any agent starts with its short form
+  story search <words> | edit <id> "text" [--why "..."] | keep <id> | delete <id>
+                           Search it, correct a line, say it is still right, or take it out
+  story pin <id> | unpin <id> | add <about|built|decision> "text" [--why "..."]
+                           Put a line into every session's start, or add one of your own
   memory [--all]           What the agents noted as they worked (goals, steps, decisions,
                            failed approaches, questions), with outdated ones marked
   memory search <words> | show <id> | edit <id> "text" [--why "..."] | keep <id> | delete <id>
@@ -77,6 +85,12 @@ Review changes (you, not your agents):
   memory export [file] | import <file>
                            Keep a copy of the notes and decisions, or bring them to another
                            computer. Import shows what it would add, then asks
+  learn                    What was built and decided before changehop came, from git, the
+                           documents and (asked separately) what you typed in earlier chats.
+                           Shown to you first; no agent gets a line before you say yes
+  learn show | edit <id> "text" [--why "..."] | keep <id>... | delete <id>... | approve
+                           Look again, correct, confirm, delete, or let the lines through
+  learn ask                A message for your own agent, so that it writes such lines
   solo [on | off]          One agent at a time: every new session of any agent starts from
                            where the last one left off, with nothing to approve (asks first)
   delivery [on | off]      Hand approved updates to each agent through its hooks when a
@@ -230,6 +244,7 @@ export function formatInit(result: InitResult): string {
     for (const step of adapter.afterInstall) lines.push(`  ${n++}. ${adapter.displayName}: ${step}`);
   }
   lines.push(`  ${n}. Each agent should answer "pong" and name itself. If not, the reply says what to fix.`);
+  if (result.sharingOff) lines.push("", SHARING.off);
   lines.push("");
   lines.push("The agent configs contain absolute paths to this copy of changehop and to Node.");
   lines.push("If you move either, or create a new git worktree, run `changehop init` again there.");
@@ -514,6 +529,18 @@ export async function main(argv: string[], partial: Io = defaultIo): Promise<num
         const { positionals, values } = parse(rest, { why: { type: "string" }, all: { type: "boolean" }, yes: { type: "boolean" }, agent: { type: "string" }, task: { type: "string" } });
         const { memory } = await import("./memory.js");
         await memory(cmdIo, positionals, values);
+        return 0;
+      }
+      case "story": {
+        const { positionals, values } = parse(rest, { why: { type: "string" }, yes: { type: "boolean" } });
+        const { story } = await import("./projectstory.js");
+        await story(cmdIo, positionals, values);
+        return 0;
+      }
+      case "learn": {
+        const { positionals, values } = parse(rest, { why: { type: "string" } });
+        const { learn } = await import("./learn.js");
+        await learn(cmdIo, positionals, values);
         return 0;
       }
       case "solo": {

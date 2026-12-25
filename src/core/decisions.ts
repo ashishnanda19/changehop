@@ -4,6 +4,7 @@ import { trustFilter } from "./approval.js";
 import { formatId } from "./changes.js";
 import { now, transaction, type Db } from "./db.js";
 import { BridgeError } from "./errors.js";
+import { hashesOf } from "./filehash.js";
 import { findSecret, readEnvValues } from "./secrets.js";
 
 export interface DecisionRecord {
@@ -53,8 +54,8 @@ function checked(raw: DecisionInput, worktree?: string) {
 export function addDecision(db: Db, raw: DecisionInput, worktree?: string): DecisionRecord {
   const input = checked(raw, worktree);
   const result = db
-    .prepare("INSERT INTO decisions (change_seq, decision, why, files, created_at) VALUES (NULL, ?, ?, ?, ?)")
-    .run(input.decision, input.why ?? null, JSON.stringify(input.files ?? []), now());
+    .prepare("INSERT INTO decisions (change_seq, decision, why, files, created_at, hashes) VALUES (NULL, ?, ?, ?, ?, ?)")
+    .run(input.decision, input.why ?? null, JSON.stringify(input.files ?? []), now(), hashesOf(worktree, input.files ?? []));
   return listDecisions(db).find((d) => d.id === `d${Number(result.lastInsertRowid)}`)!;
 }
 
@@ -107,20 +108,31 @@ export function editDecision(db: Db, seq: number, raw: { decision: string; why?:
   const old = findDecision(db, seq);
   const input = checked({ decision: raw.decision, why: raw.why === undefined ? old.why : raw.why, files: old.files }, worktree);
   if (old.by === "person") {
-    db.prepare("UPDATE decisions SET decision = ?, why = ? WHERE seq = ?").run(input.decision, input.why ?? null, seq);
+    db.prepare("UPDATE decisions SET decision = ?, why = ?, hashes = coalesce(?, hashes) WHERE seq = ?").run(input.decision, input.why ?? null, hashesOf(worktree, old.files), seq);
     return findDecision(db, seq);
   }
   return transaction(db, () => {
-    const made = db.prepare("INSERT INTO decisions (change_seq, decision, why, files, created_at) VALUES (NULL, ?, ?, ?, ?)").run(input.decision, input.why ?? null, JSON.stringify(old.files), now());
+    const made = db.prepare("INSERT INTO decisions (change_seq, decision, why, files, created_at, hashes) VALUES (NULL, ?, ?, ?, ?, ?)").run(input.decision, input.why ?? null, JSON.stringify(old.files), now(), hashesOf(worktree, old.files));
     db.prepare("UPDATE decisions SET replaced_by = ? WHERE seq = ?").run(Number(made.lastInsertRowid), seq);
     return findDecision(db, Number(made.lastInsertRowid));
   });
 }
 
+/** The person says it still holds: its files are compared with what they are now from here on. */
+export function keepDecision(db: Db, seq: number, worktree: string): DecisionRecord {
+  const d = findDecision(db, seq);
+  db.prepare("UPDATE decisions SET hashes = ? WHERE seq = ?").run(hashesOf(worktree, d.files), seq);
+  return d;
+}
+
 /** Take a decision out of the log: the person's own is deleted, a change's is hidden. Returns what it was. */
 export function deleteDecision(db: Db, seq: number): DecisionRecord {
   const old = findDecision(db, seq);
-  if (old.by === "person") db.prepare("DELETE FROM decisions WHERE seq = ?").run(seq);
+  if (old.by === "person") {
+    db.prepare("DELETE FROM decisions WHERE seq = ?").run(seq);
+    // SQLite gives a deleted last number out again: a new decision must not be pinned by it.
+    db.prepare("DELETE FROM story_marks WHERE line = ?").run(`d${seq}`);
+  }
   else db.prepare("UPDATE decisions SET hidden_at = ? WHERE seq = ?").run(now(), seq);
   return old;
 }

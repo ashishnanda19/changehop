@@ -55,7 +55,7 @@ import Testing
         store.close()
     }
 
-    // MARK: Memory
+    // MARK: Story
 
     @Test func memoryIsSearchedAddedCorrectedAndDeleted() async throws {
         let desk = try Desk()
@@ -88,6 +88,58 @@ import Testing
         await store.confirm()
         #expect(store.ask == nil && store.memories.isEmpty)
         #expect(try !desk.agent("cursor", "get_context", #"{"section":"decisions"}"#, in: shop).contains("whole cents"))
+        store.close()
+    }
+
+    /// Everything in one list, part by part; a line about the past is corrected and deleted like a note.
+    @Test func theStoryHasEveryPartAndEveryKindOfLineIsCorrected() async throws {
+        let desk = try Desk()
+        let shop = try desk.project("shop")
+        _ = try desk.agent("claude-code", "save_progress", #"{"goal":"Refunds","next":["Write the refund page"],"failed":[{"tried":"Refunds by hand","why":"too slow"}]}"#, in: shop)
+        try desk.script("""
+        const { addToStory } = await import("\(Desk.repository.appending(path: "dist/core/projectstory.js").absoluteString)");
+        const { addDecision } = await import("\(Desk.repository.appending(path: "dist/core/decisions.js").absoluteString)");
+        const { writeFileSync } = await import("node:fs");
+        addToStory(db, "about", "A shop for bakers", undefined, root);
+        addToStory(db, "built", "A price list", undefined, root);
+        addDecision(db, { decision: "Card data stays out", files: ["backend/orders.js"] }, root);
+        writeFileSync(root + "/backend/orders.js", "changed();\\n");
+        db.prepare("INSERT INTO sessions (agent_id, session, worktree, started_at, last_at, turns, ended, files) VALUES ('antigravity', 'quiet', ?, '2026-11-01T10:00:00.000Z', '2026-11-01T11:00:00.000Z', 1, 'finished', ?)").run(root, JSON.stringify({ total: 1, files: [{ path: "backend/cart.js", added: 3, removed: 0, own: true }] }));
+        """, in: shop)
+        let store = await ready(desk)
+        await store.show(.memory)
+        let lines = store.memories
+        #expect(lines.map(\.part) == lines.map(\.part).sorted { StoryPart.allCases.firstIndex(of: $0)! < StoryPart.allCases.firstIndex(of: $1)! }, "\(String(describing: store.trouble))")
+        #expect(Set(lines.map(\.part)) == [.about, .built, .decision, .failed, .left])
+        #expect(store.memoryItem?.text == "A shop for bakers" && store.memoryItem?.byYou == true)
+
+        // An approved change is in it, and stays as it was approved.
+        let change = try #require(lines.first { $0.change == "c1" && $0.kind == "Change" })
+        #expect(!change.canCorrect)
+        await store.askCorrect(change, text: "Something else", why: "")
+        #expect(store.ask == nil)
+
+        // What changehop saw of a session without notes: it can be called right, not corrected.
+        let seen = try #require(lines.first { $0.text.contains("backend/cart.js") })
+        #expect(seen.kind == "Seen, not noted" && seen.agent?.name == "Antigravity" && !seen.canCorrect && seen.unsure?.contains("no notes") == true)
+        await store.keep(seen)
+        #expect(store.memories.first { $0.id == seen.id }?.unsure == nil, "\(String(describing: store.trouble))")
+
+        // Its code is different now, until the person says that it still holds.
+        let decision = try #require(lines.first { $0.text == "Card data stays out" })
+        #expect(decision.mark?.contains("backend/orders.js is different now") == true)
+        await store.keep(decision)
+        #expect(store.memories.first { $0.id == decision.id }?.mark == nil, "\(String(describing: store.trouble))")
+
+        let price = try #require(lines.first { $0.text == "A price list" })
+        await store.askCorrect(price, text: "A price list as PDF", why: "")
+        await store.confirm()
+        #expect(store.ask == nil, "\(String(describing: store.ask?.trouble))")
+        let now = try #require(store.memories.first { $0.id == price.id })
+        #expect(now.text == "A price list as PDF")
+        await store.askDelete(now)
+        await store.confirm()
+        #expect(store.ask == nil && !store.memories.contains { $0.id == price.id }, "\(String(describing: store.ask?.trouble))")
         store.close()
     }
 

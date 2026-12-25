@@ -102,7 +102,7 @@ struct MainWindow: View {
                 item(.changes, "Changes", "arrow.left.arrow.right", store.summary?.waiting ?? 0)
                 item(.handoff, "Handoff", "arrow.right.square", 0)
                 item(.asked, "Asked and done", "checklist", 0)
-                item(.memory, "Memory", "brain", 0)
+                item(.memory, "Story", "book", 0)
                 item(.mode, "Mode", "slider.horizontal.3", 0)
             }
             Spacer()
@@ -179,7 +179,7 @@ extension Store.Page {
         case .changes: "Changes"
         case .handoff: "Handoff"
         case .asked: "Asked and done"
-        case .memory: "Memory"
+        case .memory: "Story"
         case .mode: "Mode"
         case .projects: "Projects"
         case .setup: "Setup"

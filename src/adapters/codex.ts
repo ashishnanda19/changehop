@@ -109,6 +109,7 @@ export const codex: AgentAdapter = {
     install: (ctx) => [setGroups(ctx.worktree, ["SessionStart", "UserPromptSubmit"], "deliver", group(ctx, "deliver", CAPTURE_HOOK_TIMEOUT))],
     remove: (worktree) => [setGroups(worktree, ["SessionStart", "UserPromptSubmit"], "deliver", null)],
     session: (input) => str(input.session_id),
+    opens: (input) => input.hook_event_name === "SessionStart",
     reply: (text, input) =>
       text ? JSON.stringify({ hookSpecificOutput: { hookEventName: input.hook_event_name === "SessionStart" ? "SessionStart" : "UserPromptSubmit", additionalContext: text } }) : "",
   },

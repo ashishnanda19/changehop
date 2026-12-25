@@ -249,6 +249,7 @@ export function stateToken(db: Db): string {
     n("SELECT max(rowid) AS n FROM auto_decisions"),
     n("SELECT max(seq) AS n FROM handoffs"),
     n("SELECT count(*) AS n FROM decisions WHERE hidden_at IS NOT NULL OR replaced_by IS NOT NULL"),
+    n("SELECT count(*) AS n FROM past_lines WHERE state = 'approved'"),
   ].join(".");
 }
 
@@ -272,5 +273,6 @@ export function whatChanged(since: string, current: string): string | null {
   if (is[11]! > was[11]!) parts.push("changehop decided something automatically.");
   if (is[12]! > was[12]!) parts.push("A new handoff.");
   if (is[13]! > was[13]!) parts.push("A decision was corrected or deleted.");
+  if (is[14] !== was[14]) parts.push("The project's story changed.");
   return parts.length ? parts.join(" ") : "Something changed.";
 }

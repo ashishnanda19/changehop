@@ -126,7 +126,7 @@ describe("the four tools over stdio", () => {
     await client.connect(transport);
     clients.push(client);
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name)).toEqual(["ping", "publish_change", "get_updates", "get_context", "get_details", "ack_update", "report_work", "save_progress"]);
+    expect(tools.map((t) => t.name)).toEqual(["ping", "publish_change", "get_updates", "get_context", "get_details", "ack_update", "report_work", "save_progress", "suggest_past"]);
     const report = tools.find((t) => t.name === "report_work")!;
     expect(JSON.stringify(report.inputSchema)).toContain('"required":["did","files","request"]');
     const publish = tools.find((t) => t.name === "publish_change")!;

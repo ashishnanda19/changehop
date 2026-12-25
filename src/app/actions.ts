@@ -19,12 +19,13 @@ import { BridgeError } from "../core/errors.js";
 import { routeTo } from "../core/handover.js";
 import { deleteData, forgetProject, removeRuns, removeSetup } from "../core/install.js";
 import { deleteMemory, editMemory, loadMemory, parseMemoryId } from "../core/memory.js";
+import { deletePast, editPast, loadPast, parsePastId, type PastLine } from "../core/past.js";
 import { DEFAULT_TIMEOUT_SEC, isKind, KINDS, normalizeFolder, setCommand } from "../core/projectcmds.js";
 import { reviewHash } from "../core/review.js";
 import { saveHandoff } from "../core/context.js";
 import { andList } from "../core/words.js";
 import * as model from "../dashboard/model.js";
-import { changeId, decisionHash, memoryHash, modePlan, optionalText, removalPlan, text, type Params, type Scope } from "./reads.js";
+import { changeId, decisionHash, memoryHash, modePlan, optionalText, pastHash, removalPlan, text, type Params, type Scope } from "./reads.js";
 
 export interface Secrets {
   passphrase: string | null;
@@ -239,7 +240,7 @@ const automatic: Prepare = (s, p) => {
 const memoryEdit: Prepare = (s, p) => {
   const seq = parseMemoryId(text(p, "id", "which note"));
   const m = loadMemory(s.db, seq);
-  if (!m) throw new BridgeError(`There is no note ${String(p.id)}.`, "Open Memory again.");
+  if (!m) throw new BridgeError(`There is no note ${String(p.id)}.`, "Open Story again.");
   const seen = seenOf(p);
   const value = text(p, "text", "what the note should say");
   const why = "why" in p ? optionalText(p, "why") : undefined;
@@ -249,7 +250,7 @@ const memoryEdit: Prepare = (s, p) => {
     say: `Correct the note ${m.id}.`,
     check: () => {
       const now = loadMemory(s.db, seq);
-      if (!now) throw new BridgeError(`${m.id} was deleted meanwhile.`, "Open Memory again.");
+      if (!now) throw new BridgeError(`${m.id} was deleted meanwhile.`, "Open Story again.");
       same(memoryHash(now), seen, m.id);
     },
     run: () => {
@@ -262,7 +263,7 @@ const memoryEdit: Prepare = (s, p) => {
 const memoryDelete: Prepare = (s, p) => {
   const seq = parseMemoryId(text(p, "id", "which note"));
   const m = loadMemory(s.db, seq);
-  if (!m) throw new BridgeError(`There is no note ${String(p.id)}.`, "Open Memory again.");
+  if (!m) throw new BridgeError(`There is no note ${String(p.id)}.`, "Open Story again.");
   const seen = seenOf(p);
   return {
     params: { id: m.id },
@@ -309,6 +310,45 @@ const decisionDelete: Prepare = (s, p) => {
     run: () => {
       deleteDecision(s.db, seq);
       return { ref: `d${seq}`, text: d.by === "person" ? "Deleted the decision." : `No agent is given it from now on. ${d.by} keeps it.` };
+    },
+  };
+};
+
+/** A line about the past that agents already get. One that waits is decided in the terminal, where all are shown. */
+function pastLine(s: ActionScope, p: Params): PastLine {
+  const l = loadPast(s.db, parsePastId(text(p, "id", "which line")));
+  if (l.state !== "approved") throw new BridgeError(`${l.id} still waits for you, so no agent gets it.`, "Decide in a terminal: `changehop learn approve`.");
+  return l;
+}
+
+const pastEdit: Prepare = (s, p) => {
+  const l = pastLine(s, p);
+  const seen = seenOf(p);
+  const value = text(p, "text", "what the line should say");
+  const why = "why" in p ? optionalText(p, "why") : l.why;
+  return {
+    params: { id: l.id, text: value, why },
+    seen,
+    say: `Correct the line ${l.id}.`,
+    check: () => same(pastHash(pastLine(s, p)), seen, l.id),
+    run: () => {
+      editPast(s.db, l.seq, value, why ?? undefined, s.root);
+      return { id: l.id, text: `Corrected ${l.id}.` };
+    },
+  };
+};
+
+const pastDelete: Prepare = (s, p) => {
+  const l = pastLine(s, p);
+  const seen = seenOf(p);
+  return {
+    params: { id: l.id },
+    seen,
+    say: `Delete the line ${l.id} for good.`,
+    check: () => same(pastHash(pastLine(s, p)), seen, l.id),
+    run: () => {
+      deletePast(s.db, l.seq);
+      return { id: l.id, text: `Deleted ${l.id}.` };
     },
   };
 };
@@ -419,6 +459,8 @@ export const ACTIONS: Readonly<Record<string, Prepare>> = {
   "mode.automatic": automatic,
   "memory.edit": memoryEdit,
   "memory.delete": memoryDelete,
+  "past.edit": pastEdit,
+  "past.delete": pastDelete,
   "decision.edit": decisionEdit,
   "decision.delete": decisionDelete,
   "command.set": commandSet,

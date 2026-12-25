@@ -88,6 +88,8 @@ export interface AgentAdapter {
   runsHooks?(input: Record<string, unknown>): boolean;
   capture?: CaptureHooks;
   deliver?: DeliverHooks;
+  /** The conversations this agent keeps on this computer, for `changehop learn` (only after the person's own yes). */
+  conversations?: Conversations;
   /**
    * How changehop starts this agent's own command-line tool, non-interactively,
    * to apply an approved change on its own branch (`changehop run`). Leave it
@@ -110,11 +112,24 @@ export interface AgentSurface {
   stopHook?: StopHook;
   guard?: GuardHook;
   capture?: Pick<CaptureHooks, "prompt" | "promptReply" | "editPath" | "editReply">;
-  deliver?: Pick<DeliverHooks, "session" | "reply" | "startsAt">;
+  deliver?: Pick<DeliverHooks, "session" | "reply" | "startsAt" | "opens">;
   /** What to try when one of its hooks has never run, for `changehop doctor`. */
   hookHelp?: string;
   /** The instruction files this program loads by itself (see AgentAdapter.instructions). */
   instructions?: readonly string[];
+}
+
+/** Where an agent keeps its conversations, and how to find in them what the person typed. */
+export interface Conversations {
+  /** Files that may belong to these project folders. Each entry's own folder is checked afterwards. */
+  files(folders: string[], env: AgentEnv): string[];
+  /** A cheap look at a line before it is parsed: can it hold something the person typed? */
+  worthReading(line: string): boolean;
+  /**
+   * One entry: null when its form is not known. `typed` is what the person
+   * typed, or null for everything else (answers, tools, summaries).
+   */
+  entry(value: Record<string, unknown>): { folder: string; at: string; typed: string | null } | null;
 }
 
 /** What changehop gives a runner to build the command line. */
@@ -178,6 +193,8 @@ export interface DeliverHooks {
   reply(text: string | null, input: Record<string, unknown>): string;
   /** When the first deliver hook of a session runs: at its start (the default), or only after its first tool call. */
   startsAt?: "session" | "first-tool-call";
+  /** True for the event that only opens (or reopens) a session: no turn has begun. Without it, every deliver hook is part of a turn. */
+  opens?(input: Record<string, unknown>): boolean;
 }
 
 /**

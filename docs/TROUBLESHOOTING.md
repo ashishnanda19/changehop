@@ -32,7 +32,7 @@ If the agent answers with an error instead, the error says what to do.
 
 1. `changehop memory brief --agent <agent>` shows exactly what that agent's next session is given.
 2. **It says the session starts with no brief:** the agent has not finished a turn since `changehop init`, or its hooks do not run. `changehop doctor` says which.
-3. **The brief leaves out what another agent did:** that is the default. `changehop solo on` shares notes between all your agents, for people who use one at a time.
+3. **The brief leaves out what another agent did:** that is the default. `changehop solo on` shares what they know between all your agents, for people who use one at a time.
 4. **The brief does not say what you asked for:** changehop keeps your prompts only if you allow it, with `changehop capture on`.
 
 `grok` gets its brief after its first tool call, not at the start of the session.

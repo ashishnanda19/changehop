@@ -244,6 +244,7 @@ export const grokBuild: AgentAdapter = {
       setTerminalGroups(worktree, ["PostToolUse"], "deliver", null),
     ],
     session: (input) => str(input.session_id) ?? str(input.conversation_id),
+    opens: (input) => input.hook_event_name === "sessionStart",
     reply: (text) => JSON.stringify(text ? { additional_context: text } : {}),
   },
   stopHook: {

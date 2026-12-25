@@ -11,16 +11,17 @@
  * notes, unless the person turned solo mode on, which is their approval for
  * every agent's to reach every agent's next session.
  */
-import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { listAgents } from "./agents.js";
 import { now, transaction, type Db } from "./db.js";
-import { listDecisions } from "./decisions.js";
 import { BridgeError } from "./errors.js";
+import { fileHash } from "./filehash.js";
 import { changedBetween, currentCommit, numstat, tryGit, worktreeTree } from "./git.js";
 import { isDataPath } from "./location.js";
+import { activeAt, askedIn, didWork, editedLast, lastNote, reportedIn, turnIsOpen } from "./observed.js";
+import { mainLines, projectStory, type StoryLine } from "./projectstory.js";
 import { findSecret, isSecretFile, readEnvValues, redactSecrets } from "./secrets.js";
 import { captureEnabled, formatRequestId, insideWorktree } from "./work.js";
 import { ago, matchesWords, STOP, taskWords } from "./words.js";
@@ -33,6 +34,8 @@ const AGING: ReadonlySet<MemoryKind> = new Set(["decision", "failed", "question"
 
 /** The short brief a new session gets: under 1,000 tokens at 3 to 4 characters a token. */
 export const BRIEF_MAX = 3000;
+/** The brief for a conversation the person comes back to: it knows the rest. */
+const SINCE_MAX = 2000;
 const LAST_MESSAGE_MAX = 600;
 const NOTE_MAX = 300;
 
@@ -57,6 +60,8 @@ export interface Memory {
   updatedAt: string;
   closedAt: string | null;
   edited: boolean;
+  /** For a goal: the agent said that it is done (closed goals may also have been replaced). */
+  finished: boolean;
   /** Files that changed since it was saved, or null. */
   outdated: string[] | null;
 }
@@ -75,6 +80,7 @@ interface MemoryRow {
   updated_at: string;
   closed_at: string | null;
   edited: number;
+  finished: number;
   outdated: string | null;
 }
 
@@ -102,6 +108,7 @@ function toMemory(r: MemoryRow): Memory {
     updatedAt: r.updated_at,
     closedAt: r.closed_at,
     edited: r.edited === 1,
+    finished: r.finished === 1,
     outdated: r.outdated === null ? null : (JSON.parse(r.outdated) as string[]),
   };
 }
@@ -115,27 +122,15 @@ export function soloEnabled(db: Db): boolean {
   return row?.value === "on";
 }
 
+/** What sharing means, in plain words, for every place that asks for it or suggests it. */
+export const SHARING = {
+  what: "what you type to the agents, the files each session changed, and the notes they save",
+  who: "every agent set up in this project, and so the companies behind them, as with anything else an agent reads",
+  off: "Your agents do not share what they know: one that comes after another starts without it. If you use one at a time, turn sharing on with `changehop solo on`. It asks first.",
+} as const;
+
 export function setSolo(db: Db, on: boolean): void {
   db.prepare("INSERT INTO settings (key, value) VALUES ('solo', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(on ? "on" : "off");
-}
-
-// ---------------------------------------------------------------------------
-// Files and hashes
-// ---------------------------------------------------------------------------
-
-const HASH_MAX_BYTES = 4 * 1024 * 1024;
-
-/** The file's git blob hash, computed here (no git process), or "missing". Large and secret files are never read: size and time stand in. */
-export function fileHash(worktree: string, path: string): string {
-  try {
-    const abs = join(worktree, path);
-    const { size, mtimeMs } = statSync(abs);
-    if (size > HASH_MAX_BYTES || isSecretFile(path)) return `unread:${size}:${mtimeMs}`;
-    const body = readFileSync(abs);
-    return createHash("sha1").update(`blob ${body.length}\0`).update(body).digest("hex");
-  } catch {
-    return "missing";
-  }
 }
 
 // ---------------------------------------------------------------------------
@@ -168,6 +163,8 @@ export interface SessionRow {
   last_message: string | null;
   /** SessionFiles as JSON, written at the end of each turn. */
   files: string | null;
+  /** When its last turn began; null for a session that was only opened, or from before changehop recorded it. */
+  turn_began_at: string | null;
 }
 
 const sessionKey = (session: string | null) => session ?? "";
@@ -197,6 +194,11 @@ export function startSession(db: Db, agentId: string, worktree: string, session:
     )
     .run(agentId, key, worktree, at, head, tree, at, head, tree);
   return result.changes > 0;
+}
+
+/** Note that a turn began (its time only), so that one that never ends can be told from one that did. */
+export function beginTurn(db: Db, agentId: string, worktree: string, session: string | null): void {
+  db.prepare("UPDATE sessions SET turn_began_at = ? WHERE agent_id = ? AND session = ? AND worktree = ?").run(now(), agentId, sessionKey(session), worktree);
 }
 
 /** Record one turn of a session: when, how it ended, and the state of the code. Run by the stop and checkpoint hooks. */
@@ -527,6 +529,7 @@ export function saveProgress(ctx: ProgressContext, raw: unknown): ProgressResult
     for (const d of decisions) saved.push(add("decision", d.decision, d.why ?? null, d.files, goalSeq));
     for (const f of failed) saved.push(add("failed", f.tried, f.why ?? null, f.files, goalSeq));
     if (input.finished && goalSeq !== null) {
+      db.prepare("UPDATE memories SET finished = 1 WHERE seq = ?").run(goalSeq);
       close("UPDATE memories SET closed_at = ? WHERE closed_at IS NULL AND (seq = ? OR (goal_seq = ? AND kind IN ('next', 'question')))", goalSeq, goalSeq);
     }
     return { goal: goalSeq === null ? null : loadMemory(db, goalSeq), saved: saved.map((s) => loadMemory(db, s)!), closed };
@@ -579,6 +582,8 @@ export function keepMemory(db: Db, seq: number): Memory {
 export function deleteMemory(db: Db, seq: number): Memory {
   const m = mustLoad(db, seq);
   db.prepare("DELETE FROM memories WHERE seq = ?").run(seq);
+  // SQLite gives a deleted last number out again: a new note must not be pinned by it.
+  db.prepare("DELETE FROM story_marks WHERE line = ?").run(m.id);
   return m;
 }
 
@@ -611,9 +616,11 @@ export interface BriefScope {
   instructions?: InstructionFiles | undefined;
   /** What an agent's hooks cannot record, from its adapter: said about the session it ran. */
   limitsFor?: ((agentId: string) => readonly string[]) | undefined;
+  /** For a conversation the person comes back to: only what is new since then. */
+  since?: string | undefined;
 }
 
-function expand(worktree: string, pattern: string): string[] {
+export function expand(worktree: string, pattern: string): string[] {
   const star = pattern.indexOf("*");
   if (star === -1) return existsSync(join(worktree, pattern)) ? [pattern] : [];
   const dir = pattern.slice(0, pattern.lastIndexOf("/", star));
@@ -670,8 +677,9 @@ function nameOf(db: Db, id: string): string {
   return listAgents(db).find((a) => a.id === id)?.displayName ?? id;
 }
 
-function endedText(s: SessionRow): string {
-  if (s.turns === 0) return "it was stopped before any of its turns ended (no stop hook ran), so what it changed is measured against the code as it is now";
+function endedText(s: SessionRow, open: boolean): string {
+  if (s.turns === 0) return "none of its turns has a recorded end (it was closed or crashed, or it is still running), so what it changed is measured against the code as it is now";
+  if (open) return "its last turn has no recorded end (it was closed or crashed, or it is still running), so what it changed is measured against the code as it is now";
   if (s.ended === "cut") return `cut off before it finished${s.ended_why ? ` (${s.ended_why})` : ""}`;
   if (s.ended === "cancelled") return "stopped before it finished";
   if (s.ended === "finished") return "its last turn finished";
@@ -687,6 +695,8 @@ interface Section {
   priority: number;
   head: string | null;
   lines: string[];
+  /** Lines it keeps while another section still has more than its own. */
+  floor?: number;
 }
 
 function render(sections: Section[]): string {
@@ -696,11 +706,12 @@ function render(sections: Section[]): string {
     .join("\n\n");
 }
 
-/** Cut lines from the least important sections until the brief fits. */
+/** Cut lines from the least important sections until the brief fits: first those above each section's floor, then any. */
 function fit(sections: Section[], max: number): string {
   let text = render(sections);
   while (text.length > max) {
-    const candidates = sections.filter((s) => s.lines.length > (s.head ? 1 : 0) || (s.lines.length && s.priority < 100));
+    const above = sections.filter((s) => s.floor !== undefined && s.lines.length > s.floor);
+    const candidates = above.length ? above : sections.filter((s) => s.lines.length > (s.head ? 1 : 0) || (s.lines.length && s.priority < 100));
     if (!candidates.length) break;
     const lowest = candidates.reduce((a, b) => (b.priority < a.priority ? b : a));
     if (lowest.lines.length > 1) lowest.lines.pop();
@@ -714,21 +725,18 @@ function fit(sections: Section[], max: number): string {
 }
 
 /** The goal a session continues: the agent's noted goal, else the person's last request that was not "continue". */
-function goalOf(db: Db, scope: BriefScope, last: SessionRow | null): { text: string; source: string } | null {
+function goalOf(db: Db, scope: BriefScope, last: SessionRow | null): { text: string; source: string; request: number | null } | null {
   const goal = openGoal(db, scope.agentId, scope.worktree);
-  if (goal) return { text: goal.text, source: `${goal.id}, noted by ${goal.agentId === scope.agentId ? "you" : nameOf(db, goal.agentId)}` };
+  if (goal) return { text: goal.text, source: `${goal.id}, noted by ${goal.agentId === scope.agentId ? "you" : nameOf(db, goal.agentId)}`, request: null };
   if (!last) return null;
+  // Another session of that agent may be newer: its requests are not this one's goal.
   const rows = db
-    .prepare("SELECT seq, text FROM requests WHERE agent_id = ? AND worktree = ? ORDER BY seq DESC LIMIT 20")
-    .all(last.agent_id, scope.worktree) as Array<{ seq: number; text: string }>;
+    .prepare("SELECT seq, text FROM requests WHERE agent_id = ? AND worktree = ? AND (conversation = ? OR conversation IS NULL OR created_at < ?) ORDER BY seq DESC LIMIT 20")
+    .all(last.agent_id, scope.worktree, last.session, last.started_at) as Array<{ seq: number; text: string }>;
   const asked = rows.find((r) => !isContinuation(r.text));
-  return asked ? { text: asked.text, source: `the person's request ${formatRequestId(asked.seq)}` } : null;
+  return asked ? { text: asked.text, source: `the person's request ${formatRequestId(asked.seq)}`, request: asked.seq } : null;
 }
 
-/**
- * The short brief for an agent's new session: where the work left off, and
- * only the memories that matter to the task. Null when nothing is known.
- */
 /**
  * What has happened since to the changes a note mentions ("c1"): a note is
  * true when it is written, and "waiting for approval" soon is not. Another
@@ -751,27 +759,53 @@ export function changesNow(db: Db, agentId: string, text: string): string[] {
   return out;
 }
 
+/** Approved changes this agent still gets as an update. */
+function stillToApply(db: Db, agentId: string): Set<string> {
+  const rows = db
+    .prepare(
+      `SELECT seq FROM changes c WHERE status = 'approved' AND from_agent != :agent
+       AND NOT EXISTS (SELECT 1 FROM acks a WHERE a.change_seq = c.seq AND a.agent_id = :agent)
+       AND NOT EXISTS (SELECT 1 FROM change_targets t WHERE t.change_seq = c.seq AND t.agent_id = :agent AND t.sent = 0)`,
+    )
+    .all({ agent: agentId }) as Array<{ seq: number }>;
+  return new Set(rows.map((r) => `c${r.seq}`));
+}
+
+/** One line of the story in a brief: short, with its number, so that the agent can ask for the rest. */
+function storyBullet(l: StoryLine, max: number, maxWhy: number): string {
+  const flags = [l.id, l.unsure ? "unsure" : null, l.mark ? (l.part === "built" ? "changed since" : "may be outdated") : null].filter(Boolean).join(", ");
+  return `- ${cut(oneLine(l.text), max).replace(/\.$/, "")}.${l.why && maxWhy ? ` Why: ${cut(oneLine(l.why), maxWhy)}` : ""} (${flags})`;
+}
+
+/**
+ * The short brief for an agent's new session: what the project is, where the
+ * work left off, and the main lines of the project's story, those about the
+ * task first. Null when nothing is known.
+ */
 export function sessionBrief(scope: BriefScope): string | null {
   const { db, worktree, agentId } = scope;
   const solo = soloEnabled(db);
   refreshOutdated(db);
-  const all = (db.prepare("SELECT * FROM sessions WHERE worktree = ? ORDER BY last_at DESC").all(worktree) as unknown as SessionRow[]).filter(
-    (s) => !(s.agent_id === agentId && s.session === sessionKey(scope.currentSession ?? null) && scope.currentSession !== undefined),
-  );
-  // A session with no turn recorded was stopped mid-turn (Esc, a crash) or did
-  // nothing. It counts only if the code changed since it began: then what it
-  // did is measured against the working tree as it is now.
-  let nowTree: string | null | undefined;
-  const sessions = all.filter((s) => {
-    if (s.turns > 0) return true;
-    nowTree ??= worktreeTree(worktree);
-    if (!nowTree || !s.start_tree || nowTree === s.start_tree) return false;
-    s.last_tree = nowTree;
-    s.last_head = currentCommit(worktree);
-    return true;
-  });
-  const last = sessions.find((s) => solo || s.agent_id === agentId) ?? null;
-  const hidden = solo ? null : sessions.find((s) => s.agent_id !== agentId && (!last || s.last_at > last.last_at)) ?? null;
+  const rows = db.prepare("SELECT rowid AS n, * FROM sessions WHERE worktree = ?").all(worktree) as unknown as Array<SessionRow & { n: number }>;
+  const since = scope.since ?? "";
+  const open = new Set(rows.filter((s) => turnIsOpen(db, s)));
+  // A turn with no recorded end is measured up to where the next session began, or against the code as it is now.
+  let current: { tree: string | null; head: string | null } | undefined;
+  for (const s of open) {
+    const next = rows.filter((o) => o !== s && o.started_at > activeAt(s)).sort((a, b) => a.started_at.localeCompare(b.started_at))[0];
+    if (!next) current ??= { tree: worktreeTree(worktree), head: currentCommit(worktree) };
+    s.last_tree = next ? next.start_tree : current!.tree;
+    s.last_head = next ? next.start_head : current!.head;
+  }
+  // A session in which no turn began was only opened.
+  const sessions = rows
+    .filter((s) => !(s.agent_id === agentId && s.session === sessionKey(scope.currentSession ?? null) && scope.currentSession !== undefined))
+    .filter((s) => (s.turns > 0 || open.has(s)) && activeAt(s) > since)
+    .sort((a, b) => activeAt(b).localeCompare(activeAt(a)));
+  const seen = sessions.filter((s) => solo || s.agent_id === agentId);
+  // The one that did the work, not one after it that only asked something.
+  const last = seen.find((s) => didWork(db, s)) ?? seen[0] ?? null;
+  const hidden = solo ? null : sessions.find((s) => s.agent_id !== agentId && didWork(db, s) && (!last || activeAt(s) > activeAt(last))) ?? null;
   const goal = goalOf(db, scope, last);
   const asked = scope.task && !isContinuation(scope.task) ? scope.task.trim() : null;
   const task = asked ?? goal?.text ?? "";
@@ -782,13 +816,31 @@ export function sessionBrief(scope: BriefScope): string | null {
   const unknown: string[] = [];
   const sessionFilesList = last ? sessionFiles(worktree, last) : null;
   const touched = new Set((sessionFilesList ?? []).map((f) => f.path));
+  // What is not in its notes: all of it when there are none, else what came after the last one.
+  const noted = last ? lastNote(db, last) : null;
+  const askedLast = last ? askedIn(db, last, noted ?? since).filter((q) => q.seq !== goal?.request) : [];
+  const reports = last ? reportedIn(db, last, noted ?? since) : [];
 
   if (last) {
     const who = last.agent_id === agentId ? `you (${nameOf(db, agentId)}), in an earlier session` : nameOf(db, last.agent_id);
-    const lines = [`Last session: ${who}, ${ago(last.last_at)}; ${endedText(last)}${last.turns ? `; ${last.turns} turn${last.turns === 1 ? "" : "s"}` : ""}.`];
+    const lines = [`Last session: ${who}, ${ago(activeAt(last))}; ${endedText(last, open.has(last))}${last.turns ? `; ${last.turns} turn${last.turns === 1 ? "" : "s"}` : ""}.`];
     if (goal) lines.push(`Goal (${goal.source}): ${cut(oneLine(goal.text), 300)}`);
     else unknown.push(captureEnabled(db) ? "the goal: no agent noted one and no request was recorded" : "the goal: prompt capture is off (`changehop capture on`) and no agent noted one");
     sections.push({ priority: 100, head: null, lines });
+    if (!noted && !reports.length && (askedLast.length || goal?.request || touched.size)) {
+      const whose = last.agent_id === agentId ? "You" : nameOf(db, last.agent_id);
+      sections.push({ priority: 97, head: null, lines: [`${whose} saved no notes${last.agent_id === agentId ? " then" : ""}: what follows about that session is what changehop's hooks and git saw, not ${last.agent_id === agentId ? "your" : `${whose}'s`} own words.`] });
+    }
+    if (askedLast.length) {
+      const shown = askedLast.length > 5 ? [askedLast[0]!, ...askedLast.slice(-4)] : askedLast;
+      sections.push({
+        priority: 87,
+        floor: 3,
+        head: `The person ${noted ? "asked after the last note" : "asked in that session"}${askedLast.length > shown.length ? ` (${shown.length} of ${askedLast.length}, the first and the newest)` : ""}:`,
+        // The first says what it is about, so it is cut last.
+        lines: shown.map((q) => `- ${q.id}: “${cut(oneLine(q.text), 200)}”`),
+      });
+    }
   } else if (goal) {
     sections.push({ priority: 100, head: null, lines: [`Goal (${goal.source}): ${cut(oneLine(goal.text), 300)}`] });
   }
@@ -797,7 +849,7 @@ export function sessionBrief(scope: BriefScope): string | null {
       priority: 95,
       head: null,
       lines: [
-        `${nameOf(db, hidden.agent_id)} worked in this folder ${ago(hidden.last_at)}. Its notes are not shared with you without the person's approval: ask them, or they can run \`changehop solo on\` (one person, one agent at a time) or \`changehop handoff\`.`,
+        `${nameOf(db, hidden.agent_id)} worked in this folder ${ago(activeAt(hidden))}. Its notes are not shared with you without the person's approval: ask them, or they can run \`changehop solo on\` (one person, one agent at a time) or \`changehop handoff\`.`,
       ],
     });
   }
@@ -806,60 +858,92 @@ export function sessionBrief(scope: BriefScope): string | null {
   const progress = (kind: MemoryKind) =>
     listMemories(db, { agents, worktree, kinds: [kind], open: kind !== "done" }).filter((m) => (goalSeq === null ? m.session === last?.session : m.goalSeq === goalSeq));
 
-  const done = progress("done").slice(0, 6).reverse();
+  const done = progress("done").filter((m) => m.createdAt > since).slice(0, 6).reverse();
   const doneLines = done.map((m) => `- ${cut(oneLine(m.text), 200)}`);
+  for (const r of reports.slice(-5)) doneLines.push(`- Reported: ${cut(oneLine(r.did), 200)}`);
   if (sessionFilesList?.length) {
     const shown = sessionFilesList.slice(0, 8).map(fileStat).join(", ");
     doneLines.push(`- Files changed in that session (git): ${shown}${sessionFilesList.length > 8 ? ` and ${sessionFilesList.length - 8} more` : ""}`);
   } else if (last && sessionFilesList === null) unknown.push("which files the last session changed: its start was not recorded");
   const commits = last ? sessionCommits(worktree, last) : [];
   if (commits.length) doneLines.push(`- Commits: ${commits.join("; ")}`);
-  if (doneLines.length) sections.push({ priority: 90, head: "Done:", lines: doneLines });
+  if (doneLines.length) sections.push({ priority: 90, floor: 3, head: "Done:", lines: doneLines });
 
   const next = progress("next").reverse();
   const nextLines = next.map((m) => `- ${cut(oneLine(m.text), 200)}`);
-  if (last && (last.ended === "cut" || last.ended === "cancelled" || last.turns === 0)) nextLines.push("- The last turn did not finish: check its last edits before you build on them.");
-  if (nextLines.length) sections.push({ priority: 85, head: "Left to do:", lines: nextLines });
+  if (last && (last.ended === "cut" || last.ended === "cancelled" || open.has(last))) {
+    const edited = editedLast(db, last);
+    // First, so that a long list of steps cannot push it out.
+    nextLines.unshift(`- The last turn did not finish: check its last edits before you build on them${edited.length ? ` (${edited.slice(0, 5).join(", ")}${edited.length > 5 ? ` and ${edited.length - 5} more` : ""})` : ""}.`);
+  }
+  if (nextLines.length) sections.push({ priority: 85, floor: 3, head: "Left to do:", lines: nextLines });
+
+  // Newer sessions that changed nothing: what the person wanted to know may matter.
+  const after = seen.slice(0, last ? seen.indexOf(last) : 0).flatMap((s) => {
+    const q = askedIn(db, s, since).at(-1);
+    return q ? [`After that, ${s.agent_id === agentId ? "you were" : `${nameOf(db, s.agent_id)} was`} asked “${cut(oneLine(q.text), 160)}” and changed no files.`] : [];
+  });
+  if (after.length) sections.push({ priority: 83, head: null, lines: after.slice(0, 2) });
 
   if (last?.last_message && (solo || last.agent_id === agentId)) {
     sections.push({ priority: 60, head: null, lines: [`Its last message: "${cut(oneLine(last.last_message), 400)}"`] });
   }
 
-  // Decisions, failed approaches and questions that matter to the task.
-  const relevant = (kinds: MemoryKind[], max: number) => {
-    const pool = listMemories(db, { agents, kinds, open: true }).filter((m) => m.worktree === worktree || m.kind !== "question");
-    const found = new Set(task ? searchMemories(db, task, { agents, kinds }).map((m) => m.seq) : []);
-    const byFile = (m: Memory) => m.files.some((f) => touched.has(f.path) || matchesWords(f.path, words));
-    const inGoal = (m: Memory) => goalSeq !== null && m.goalSeq === goalSeq;
-    const picked = task || touched.size ? pool.filter((m) => inGoal(m) || found.has(m.seq) || byFile(m)) : pool;
-    return picked.slice(0, max);
+  // The project's story: what matters to the task first, then the main lines whatever their words.
+  const whole = projectStory({ db, worktree, agents });
+  const story = whole.filter((l) => l.at > since && !askedLast.some((q) => q.id === l.id && q.text.length <= 200) && !(goal?.request && l.id === `q${goal.request}` && goal.text.length <= 300));
+  const found = new Set(task ? searchMemories(db, task, { agents }).map((m) => m.id) : []);
+  const hit = (l: StoryLine) =>
+    found.has(l.id) ||
+    (goalSeq !== null && l.note?.goalSeq === goalSeq) ||
+    l.files.some((f) => touched.has(f) || matchesWords(f, words)) ||
+    (l.from !== "note" && matchesWords(`${l.text} ${l.why ?? ""}`, words));
+  const of = (part: StoryLine["part"]) => story.filter((l) => l.part === part);
+  const shown = new Set<StoryLine>();
+  const pick = (lines: StoryLine[], most: { hits: number; others: number }) => {
+    const picked = mainLines(lines, hit, most);
+    for (const l of picked) shown.add(l);
+    return picked;
   };
-  const decisions = relevant(["decision"], 5);
-  const personDecisions = listDecisions(db)
-    .filter((d) => (task ? matchesWords(`${d.decision} ${d.why ?? ""} ${d.files.join(" ")}`, words) || d.files.some((f) => touched.has(f)) : true))
-    .slice(0, 3);
-  const decisionLines = [
-    ...decisions.map((m) => `- ${cut(oneLine(m.text), 200).replace(/\.$/, "")}.${m.why ? ` Why: ${cut(oneLine(m.why), 160)}` : ""} (${m.id}${m.outdated ? ", may be outdated" : ""})`),
-    ...personDecisions.map((d) => `- ${cut(oneLine(d.decision), 200).replace(/\.$/, "")}.${d.why ? ` Why: ${cut(oneLine(d.why), 160)}` : ""} (${d.id})`),
-  ];
-  if (decisionLines.length) sections.push({ priority: 80, head: "Decisions to keep:", lines: decisionLines });
-  const failed = relevant(["failed"], 4);
-  if (failed.length) sections.push({ priority: 75, head: "Tried and failed (do not repeat):", lines: failed.map((m) => `- ${cut(oneLine(m.text), 200)}${m.why ? `: ${cut(oneLine(m.why), 160)}` : ""} (${m.id})`) });
-  const questions = relevant(["question"], 4);
-  if (questions.length) sections.push({ priority: 70, head: "Open questions:", lines: questions.map((m) => `- ${cut(oneLine(m.text), 200)} (${m.id})`) });
+  const about = since ? undefined : of("about")[0];
+  if (about) {
+    shown.add(about);
+    sections.unshift({ priority: 96, head: null, lines: [`This project: ${cut(oneLine(about.text), 240).replace(/([^.!?…])$/, "$1.")}${about.unsure ? " (unsure)" : about.mark ? ` (${about.mark})` : ""}`] });
+  }
+  // The ones about the task in more words than the others.
+  const bullets = (lines: StoryLine[]) => lines.map((l) => (hit(l) || l.pinned ? storyBullet(l, 200, 160) : storyBullet(l, 130, 90)));
+  const decisions = pick(of("decision"), { hits: 5, others: last ? 8 : 12 });
+  if (decisions.length) sections.push({ priority: 80, floor: 4, head: "Decisions to keep:", lines: bullets(decisions) });
+  const failed = pick(of("failed"), { hits: 4, others: 1 });
+  if (failed.length) sections.push({ priority: 75, floor: 2, head: "Tried and failed (do not repeat):", lines: bullets(failed) });
+  const questions = mainLines(of("left").filter((l) => l.note?.kind === "question" && !l.note.elsewhere), hit, { hits: 4, others: task || touched.size ? 0 : 4 });
+  if (questions.length) sections.push({ priority: 70, floor: 1, head: "Open questions:", lines: questions.map((l) => `- ${cut(oneLine(l.text), 200)} (${l.id})`) });
 
   // The notes above were true when they were written; say what became of the changes they name.
   const changes = changesNow(db, agentId, sections.flatMap((s) => s.lines).join("\n"));
   if (changes.length) sections.push({ priority: 88, head: null, lines: [`Now (newer than the notes above): ${changes.slice(-6).join("; ")}.`] });
 
+  // Built before this job: not its own steps (above), the steps of a finished goal (the goal says it), or an update that is still to come.
+  const coming = stillToApply(db, agentId);
+  const finished = new Set(of("built").filter((l) => l.note?.finished).map((l) => l.note!.seq));
+  const built = pick(
+    of("built").filter((l) => !coming.has(l.id) && !done.some((m) => m.id === l.id) && !l.note?.elsewhere && !(l.note?.goalSeq && finished.has(l.note.goalSeq)) && !/ (is|are) gone$/.test(l.mark ?? "") && l.id !== `s${last?.n}`),
+    last ? { hits: 2, others: 4 } : { hits: 3, others: 7 },
+  );
+  if (built.length) sections.push({ priority: 65, floor: 2, head: "Built:", lines: built.map((l) => storyBullet(l, l.from === "seen" ? 360 : hit(l) ? 160 : 110, 0)) });
+  // What stands above in the agents' notes is told too.
+  const told = new Set([...done, ...next, ...questions, ...(goalSeq === null ? [] : [{ id: formatMemoryId(goalSeq) }])].map((m) => m.id));
+  const rest = story.filter((l) => !shown.has(l) && !told.has(l.id) && !coming.has(l.id)).length;
+  if (rest > 0 && !since) sections.push({ priority: 86, head: null, lines: [`The whole story of this project, with where each line comes from: get_context with section "story" (${rest} more line${rest === 1 ? "" : "s"}); with task, what matches it.`] });
+
   // The project's own instructions.
-  if (scope.instructions) {
+  if (scope.instructions && !since) {
     const all = [...new Set(scope.instructions.all.flatMap((p) => expand(worktree, p)))];
     const reads = new Set(scope.instructions.reads.flatMap((p) => expand(worktree, p)));
     const { lines, sizes } = instructionLines(worktree, all);
     if (words.length) {
       const matching = lines.filter((l) => matchesWords(l.text, words)).slice(0, 4);
-      if (matching.length) sections.push({ priority: 50, head: "Project rules on this:", lines: matching.map((l) => `- ${l.file}:${l.line}: ${cut(l.text, 160)}`) });
+      if (matching.length) sections.push({ priority: 50, floor: 2, head: "Project rules on this:", lines: matching.map((l) => `- ${l.file}:${l.line}: ${cut(l.text, 160)}`) });
     }
     const notLoaded = [...sizes.keys()].filter((f) => !reads.has(f));
     if (notLoaded.length) {
@@ -868,7 +952,7 @@ export function sessionBrief(scope: BriefScope): string | null {
   }
 
   const outdated = listMemories(db, { agents, open: true }).filter((m) => m.outdated);
-  if (outdated.length) {
+  if (outdated.length && !since) {
     sections.push({
       priority: 40,
       head: null,
@@ -877,16 +961,37 @@ export function sessionBrief(scope: BriefScope): string | null {
   }
 
   const known = sections.length > 0;
-  if (!known) return null;
+  if (!known || (since && !last)) return null;
   if (last) for (const l of scope.limitsFor?.(last.agent_id) ?? []) unknown.push(l);
   if (unknown.length) sections.push({ priority: 30, head: null, lines: [`Not known: ${unknown.join("; ")}.`] });
   sections.unshift({
     priority: 1000,
     head: null,
-    lines: ["changehop: where the work in this folder left off. Facts come from git and the agents' hooks; notes are the agents' own. Use it instead of asking the person to explain again."],
+    lines: [
+      since
+        ? "changehop: since your last turn in this conversation, work was done in this folder that you have not seen. What follows is newer than what you remember: read the changed files again before you edit them."
+        : last || goal
+        ? "changehop: where the work in this folder left off. Facts come from git and the agents' hooks; notes are the agents' own. Use it instead of asking the person to explain again."
+        : "changehop: what is known about this project. Use it instead of asking the person to explain again.",
+    ],
   });
-  sections.push({ priority: 20, head: null, lines: ['More: get_context with section "memory" (all notes), or with task (what matches it). Save your own progress with save_progress as you go. If these tools are not in your list yet, they may still be loading: look again before you finish.'] });
-  return fit(sections, BRIEF_MAX);
+  sections.push({ priority: 20, head: null, lines: ['More: get_context with section "memory" (all notes). Save your own progress with save_progress as you go. If these tools are not in your list yet, they may still be loading: look again before you finish.'] });
+  return fit(sections, since ? SINCE_MAX : BRIEF_MAX);
+}
+
+/**
+ * For a conversation the person comes back to: when it was last active, if
+ * another session worked in this folder since. Only in solo mode, where one
+ * agent works at a time; side by side, every prompt would bring a brief.
+ */
+export function workedSince(db: Db, agentId: string, worktree: string, session: string | null): { since: string; until: string } | null {
+  if (!soloEnabled(db)) return null;
+  const rows = db.prepare("SELECT * FROM sessions WHERE worktree = ?").all(worktree) as unknown as SessionRow[];
+  const mine = rows.find((s) => s.agent_id === agentId && s.session === sessionKey(session));
+  if (!mine) return null;
+  const since = activeAt(mine);
+  const newer = rows.filter((s) => s !== mine && activeAt(s) > since && (s.turns > 0 || turnIsOpen(db, s)) && (turnIsOpen(db, s) || didWork(db, s)));
+  return newer.length ? { since, until: newer.map(activeAt).sort().at(-1)! } : null;
 }
 
 /** Every memory this agent may see, for get_context section "memory" (or the ones matching a task). */

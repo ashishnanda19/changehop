@@ -27,6 +27,8 @@ import { routeTo } from "../core/handover.js";
 import { dataFolders, openRuns, removeSetup } from "../core/install.js";
 import { itemLine } from "../core/itemtext.js";
 import { listMemories, memorySearchAvailable, refreshOutdated, searchMemories, soloEnabled, type Memory } from "../core/memory.js";
+import { listPast, type PastLine } from "../core/past.js";
+import { projectStory, searchStory, type StoryLine } from "../core/projectstory.js";
 import { needsYou } from "../core/needs.js";
 import { lastNotification, notifyEnabled } from "../core/notify.js";
 import { codeTree, commandLabel, coverageOf, detectCommands, latestRunOn, listCommands, type CommandResult } from "../core/projectcmds.js";
@@ -277,6 +279,36 @@ export function decisionRow(d: DecisionRecord) {
 export const decisionHash = (d: DecisionRecord) => hashOf([d.seq, d.by, d.decision, d.why, d.files]);
 export const memoryHash = (m: Memory) => hashOf([m.seq, m.kind, m.text, m.why, m.files.map((f) => f.path), m.agentId]);
 
+export const pastHash = (l: PastLine) => hashOf([l.seq, l.kind, l.text, l.why, l.source, l.unsure]);
+
+/** A line of the project's story. `seen` is null for a change, which stays as it was approved, and for what changehop saw of a session. */
+function storyRow(s: Scope, names: model.Names) {
+  const decisions = new Map(listDecisions(s.db).map((d) => [`d${d.seq}`, d]));
+  const notes = new Map(listMemories(s.db).map((m) => [m.id, m]));
+  const past = new Map(listPast(s.db, "approved").map((l) => [l.id, l]));
+  return (l: StoryLine) => {
+    const d = decisions.get(l.id);
+    const m = notes.get(l.id);
+    const p = past.get(l.id);
+    return {
+      id: l.id,
+      part: l.part,
+      kind: m && !l.note?.finished ? m.kind : l.note?.finished ? "finished" : l.part,
+      text: l.text,
+      why: l.why,
+      source: l.source,
+      unsure: l.unsure,
+      mark: l.mark,
+      files: l.files,
+      pinned: l.pinned,
+      byYou: l.from === "person",
+      agent: l.agent ? agentRow(names, l.agent) : null,
+      change: d && d.by !== "person" ? d.by : l.id.startsWith("c") ? l.id : null,
+      seen: d ? decisionHash(d) : m ? memoryHash(m) : p ? pastHash(p) : null,
+    };
+  };
+}
+
 function memory(s: Scope, p: Params) {
   const { db } = s;
   const names = model.names(db);
@@ -288,8 +320,13 @@ function memory(s: Scope, p: Params) {
     const all = `${d.decision} ${d.why ?? ""} ${d.files.join(" ")}`.toLowerCase();
     return words.every((w) => all.includes(w));
   });
+  const story = projectStory({ db, worktree: s.root });
   return {
     query,
+    /** Everything in one list, part by part (Phase 18). `decisions` and `notes` are for an app from before it. */
+    story: (query ? searchStory(story, query) : story).map(storyRow(s, names)),
+    /** Lines about the past that wait: `changehop learn approve`. */
+    waiting: listPast(db, "waiting").length,
     fullText: memorySearchAvailable(db),
     solo: soloEnabled(db),
     decisions: decisions.map(decisionRow),

@@ -125,7 +125,7 @@ struct SettingsScreen: View {
 
     private var approval: some View {
         group("Approval\(hereTitle)") {
-            row("Touch ID or Mac password", "Each time you approve, reject, hand off, change memory or go automatic.", first: true) { Tag(store.needsPairing ? "Not turned on here" : "On", store.needsPairing ? .gray : .green) }
+            row("Touch ID or Mac password", "Each time you approve, reject, hand off, change the story or go automatic.", first: true) { Tag(store.needsPairing ? "Not turned on here" : "On", store.needsPairing ? .gray : .green) }
             if let s = store.settings {
                 row("Approval passphrase", s.passphrase ? "Set. An approval counts only with it. Automatic mode cannot be on." : "Optional. With one, editing changehop's database is not enough to forge an approval.") {
                     if s.passphrase { Button("Turn off\u{2026}") { Task { await store.askPassphraseOff() } }.buttonStyle(SoftButton(height: 28)) }
@@ -137,7 +137,7 @@ struct SettingsScreen: View {
         }
     }
 
-    private static let keys = [("Home, Changes, Handoff", "⌘1  ⌘2  ⌘3"), ("Asked, Memory, Mode", "⌘4  ⌘5  ⌘6"), ("Previous and next", "⌘[  ⌘]"), ("Approve", "⌘↩"), ("Reject", "⌘⌫"), ("Search memory", "⌘F"), ("Add a project", "⌘O"), ("Stop all runs", "⌘."), ("Settings", "⌘,")]
+    private static let keys = [("Home, Changes, Handoff", "⌘1  ⌘2  ⌘3"), ("Asked, Story, Mode", "⌘4  ⌘5  ⌘6"), ("Previous and next", "⌘[  ⌘]"), ("Approve", "⌘↩"), ("Reject", "⌘⌫"), ("Search the story", "⌘F"), ("Add a project", "⌘O"), ("Stop all runs", "⌘."), ("Settings", "⌘,")]
 
     private var keyboard: some View {
         group("Keyboard") {

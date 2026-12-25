@@ -14,9 +14,10 @@ import { resolveLocation, type Location } from "../core/location.js";
 import { projectDirHints } from "../adapters/index.js";
 import { CHANGEHOP_VERSION } from "../core/version.js";
 import { readerHasFiles } from "../core/diffcheck.js";
-import { formatAck, formatDetails, formatOpenRequests, formatProgress, formatPublished, formatReport, formatUpdates } from "./format.js";
+import { formatAck, formatDetails, formatOpenRequests, formatProgress, formatPublished, formatReport, formatSuggested, formatUpdates } from "./format.js";
 import { openRequests, reportInputSchema, reportWork } from "../core/work.js";
 import { contextInputSchema, getContext, handoffWaiting } from "../core/context.js";
+import { suggestInputSchema, suggestPast } from "../core/past.js";
 import { progressInputSchema, saveProgress } from "../core/memory.js";
 
 /** Everything a tool needs: who is calling and where the shared data is. */
@@ -152,7 +153,7 @@ export const TOOLS: ToolDef[] = [
         "A short brief to start work from: branch and commit, what is built, the API map from the code (method, path, file:line, response shape), key files with line counts, decisions to keep and why, and your unfinished work. " +
         "It points to files and lines instead of pasting code: open only the files you need. " +
         "Call it at the start of a fresh chat (if the person handed work to you, the first call returns their handoff). " +
-        "Ask for more with endpoint (e.g. \"POST /api/orders\": where it is, its shapes, who calls it), file (e.g. \"backend/store.js\"), or section (api, files, decisions, work, changes). Give task to put the matching routes and files first.",
+        "Ask for more with endpoint (e.g. \"POST /api/orders\": where it is, its shapes, who calls it), file (e.g. \"backend/store.js\"), or section (api, files, decisions, work, changes, past). Give task to put the matching routes and files first.",
       inputSchema: jsonSchema(contextInputSchema),
       annotations: { readOnlyHint: false, idempotentHint: false, openWorldHint: false },
     },
@@ -206,6 +207,16 @@ export const TOOLS: ToolDef[] = [
       annotations: { readOnlyHint: false, idempotentHint: false, destructiveHint: false, openWorldHint: false },
     },
     run: (ctx, args) => formatProgress(saveProgress({ db: ctx.db, agentId: ctx.agent.id, worktree: ctx.location.worktree }, args)),
+  },
+  {
+    tool: {
+      name: "suggest_past",
+      title: "Suggest lines about the project's past",
+      description: "Only when the person pastes a request from `changehop learn ask`: what was built and decided before changehop came, each line with its source. The person checks every line.",
+      inputSchema: jsonSchema(suggestInputSchema),
+      annotations: { readOnlyHint: false, idempotentHint: true, destructiveHint: false, openWorldHint: false },
+    },
+    run: (ctx, args) => formatSuggested(suggestPast({ db: ctx.db, agentId: ctx.agent.id, root: ctx.location.root, worktree: ctx.location.worktree }, args)),
   },
 ];
 

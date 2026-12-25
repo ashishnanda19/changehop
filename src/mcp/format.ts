@@ -294,6 +294,15 @@ export function formatReport(r: ReportResult): string {
 }
 
 /** What save_progress tells the agent. */
+export function formatSuggested(r: { saved: number; known: number }): string {
+  const n = (x: number) => `${x} line${x === 1 ? "" : "s"}`;
+  return (
+    (r.saved ? `Saved ${n(r.saved)} for the person to check with \`changehop learn show\`. No agent gets them before that.` : "Nothing new was saved.") +
+    (r.known ? ` ${n(r.known)} said something changehop already had or the person had taken out.` : "") +
+    " Tell the person, and do not call suggest_past again unless they ask."
+  );
+}
+
 export function formatProgress(result: ProgressResult): string {
   const kinds = new Map<string, number>();
   for (const m of result.saved) kinds.set(m.kind, (kinds.get(m.kind) ?? 0) + 1);

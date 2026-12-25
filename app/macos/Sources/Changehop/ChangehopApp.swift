@@ -22,14 +22,14 @@ struct ChangehopApp: App {
                 Button("Settings\u{2026}") { Task { await store.show(.settings) } }.keyboardShortcut(",")
             }
             CommandGroup(replacing: .textEditing) {
-                Button("Search Memory") { Task { await store.searchMemory() } }.keyboardShortcut("f").disabled(store.phase != .ready)
+                Button("Search the Story") { Task { await store.searchMemory() } }.keyboardShortcut("f").disabled(store.phase != .ready)
             }
             CommandGroup(before: .sidebar) {
                 Button("Home") { Task { await store.show(.home) } }.keyboardShortcut("1")
                 Button("Changes") { Task { await store.show(.changes) } }.keyboardShortcut("2")
                 Button("Handoff") { Task { await store.show(.handoff) } }.keyboardShortcut("3")
                 Button("Asked and Done") { Task { await store.show(.asked) } }.keyboardShortcut("4")
-                Button("Memory") { Task { await store.show(.memory) } }.keyboardShortcut("5")
+                Button("Story") { Task { await store.show(.memory) } }.keyboardShortcut("5")
                 Button("Mode") { Task { await store.show(.mode) } }.keyboardShortcut("6")
                 Button("Projects") { Task { await store.show(.projects) } }
                 Button("Setup") { Task { await store.show(.setup) } }
