@@ -533,8 +533,11 @@ export async function readPast(ctx: LearnContext): Promise<PastRead> {
   const lines: FoundLine[] = [];
   const kept: Array<{ kind: PastKind; words: Set<string> }> = [];
   const keys = new Set<string>();
+  // changehop's own note names a commit, and that name can be ten digits: no phone number.
+  const commitNames = new Set(list.map((c) => short(c.sha)));
   for (const l of found) {
-    const all = [l.text, l.why ?? "", l.unsure ?? ""].join("\n");
+    const unsure = (l.unsure ?? "").replace(/\bcommit ([0-9a-f]{10})\b/g, (all, sha: string) => (commitNames.has(sha) ? "commit" : all));
+    const all = [l.text, l.why ?? "", unsure].join("\n");
     if (EMAIL.test(all) || longNumber(all) || findSecret([{ field: "line", value: all }], env.values)) {
       leftOut++;
       continue;

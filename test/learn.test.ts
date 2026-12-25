@@ -1,4 +1,5 @@
 // Phase 17: learn a project's past, and show it to the person before any agent sees it.
+import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -245,6 +246,24 @@ describe("secrets and personal data", () => {
     const all = JSON.stringify([lines, report]);
     for (const no of ["zebra", "hunter2", "anna", "1234567"]) expect(all).not.toContain(no);
     expect(report.leftOut).toBe(4);
+  });
+
+  it("do not include the name of a commit, even one of ten digits", async () => {
+    const { repo } = shop();
+    // One commit in a hundred begins with ten digits. Look for one.
+    const head = `tree ${git(repo, "rev-parse", "HEAD^{tree}")}\nparent ${git(repo, "rev-parse", "HEAD")}\nauthor a <a> 1790000000 +0000\ncommitter a <a> 1790000000 +0000\n\nReplace Paddle with Adyen\n\n`;
+    let body = "";
+    let sha = "";
+    for (let n = 0; !/^\d{10}/.test(sha); n++) {
+      body = `${head}Try ${n}\n`;
+      sha = createHash("sha1").update(`commit ${body.length}\0${body}`).digest("hex");
+    }
+    const file = join(tempDir(), "commit");
+    writeFileSync(file, body);
+    git(repo, "update-ref", "HEAD", git(repo, "hash-object", "-t", "commit", "-w", file));
+    const { lines, report } = await read(repo);
+    expect(report.leftOut).toBe(0);
+    expect(lines.map((l) => l.unsure).join("\n")).toContain(`commit ${sha.slice(0, 10)}`);
   });
 });
 
