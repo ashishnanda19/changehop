@@ -166,7 +166,7 @@ export const publishInputSchema = z
       .trim()
       .min(1, "must not be empty")
       .max(400, "must be at most 400 characters (one or two sentences)")
-      .describe('One or two plain-English sentences, e.g. "GET /api/users/:id now returns fullName instead of name."'),
+      .describe('One short line in plain English, under 80 characters: a person decides from it. Leave the details to the other fields. E.g. "GET /api/users/:id now returns fullName instead of name."'),
     reason: z
       .string()
       .trim()

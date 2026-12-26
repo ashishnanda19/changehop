@@ -29,7 +29,7 @@ body:
     attributes:
       label: Versions
       description: changehop, Node and the system.
-      placeholder: changehop 0.7.0, Node 22.16, macOS 26
+      placeholder: changehop 0.7.1, Node 22.16, macOS 26
     validations:
       required: true
   - type: checkboxes

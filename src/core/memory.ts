@@ -25,6 +25,7 @@ import { mainLines, projectStory, type StoryLine } from "./projectstory.js";
 import { findSecret, isSecretFile, readEnvValues, redactSecrets } from "./secrets.js";
 import { captureEnabled, formatRequestId, insideWorktree } from "./work.js";
 import { ago, matchesWords, STOP, taskWords } from "./words.js";
+import { askedText } from "./told.js";
 
 export const MEMORY_KINDS = ["goal", "done", "next", "decision", "failed", "question"] as const;
 export type MemoryKind = (typeof MEMORY_KINDS)[number];
@@ -740,10 +741,10 @@ function goalOf(db: Db, scope: BriefScope, last: SessionRow | null): { text: str
   if (!last) return null;
   // Another session of that agent may be newer: its requests are not this one's goal.
   const rows = db
-    .prepare("SELECT seq, text FROM requests WHERE agent_id = ? AND worktree = ? AND (conversation = ? OR conversation IS NULL OR created_at < ?) ORDER BY seq DESC LIMIT 20")
-    .all(last.agent_id, scope.worktree, last.session, last.started_at) as Array<{ seq: number; text: string }>;
+    .prepare("SELECT seq, text, created_at AS at FROM requests WHERE agent_id = ? AND worktree = ? AND (conversation = ? OR conversation IS NULL OR created_at < ?) ORDER BY seq DESC LIMIT 20")
+    .all(last.agent_id, scope.worktree, last.session, last.started_at) as Array<{ seq: number; text: string; at: string }>;
   const asked = rows.find((r) => !isContinuation(r.text));
-  return asked ? { text: asked.text, source: `the person's request ${formatRequestId(asked.seq)}`, request: asked.seq } : null;
+  return asked ? { text: askedText(db, { agentId: last.agent_id, worktree: scope.worktree, text: asked.text, at: asked.at }), source: `the person's request ${formatRequestId(asked.seq)}`, request: asked.seq } : null;
 }
 
 /**

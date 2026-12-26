@@ -76,6 +76,12 @@ extension Store {
         await prepare(.approve, "Approve \(change.id)", "approve", params, about, reason: "approve \(change.id)")
     }
 
+    /// The first press opens the note, the second one goes on.
+    public func reject() async {
+        guard change?.waits == true else { return }
+        if isRejecting { await askReject(note: rejectNote) } else { isRejecting = true }
+    }
+
     public func askReject(note: String) async {
         guard let change, change.waits else { return }
         let note = note.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -207,11 +213,11 @@ extension Store {
         case .approve:
             let notSent = (done.notSent ?? []).map { "\($0.name) does not get it: \($0.why)." }
             let landings = (done.sent ?? []).map { Outcome.Landing(id: $0.id, name: $0.name, line: $0.how) }
-            let text = [landings.isEmpty ? done.text : "How each agent gets it:", done.refused.flatMap { $0.isEmpty ? nil : "\($0.joined(separator: ", ")) \($0.count == 1 ? "is" : "are") refused." }].compactMap { $0 } + notSent
+            let text = [landings.isEmpty ? done.text : nil, done.refused.flatMap { $0.isEmpty ? nil : "\($0.joined(separator: ", ")) \($0.count == 1 ? "is" : "are") refused." }].compactMap { $0 } + notSent
             outcome = Outcome(kind: .approve, title: "\(id) is approved", text: text.joined(separator: " "), landings: landings, copy: nil)
             decided()
         case .reject:
-            outcome = Outcome(kind: .reject, title: "\(id) goes back", text: done.text ?? "", landings: done.backTo.map { [.init(id: $0.id, name: $0.name, line: (asked.params["note"] as? String)?.isEmpty == false ? "With your note" : "Rejected")] } ?? [], copy: nil)
+            outcome = Outcome(kind: .reject, title: "\(id) goes back", text: done.backTo == nil ? done.text ?? "" : "", landings: done.backTo.map { [.init(id: $0.id, name: $0.name, line: (asked.params["note"] as? String)?.isEmpty == false ? "Sees it next time, with your note" : "Sees it next time")] } ?? [], copy: nil)
             decided()
         case .send:
             outcome = Outcome(kind: .send, title: "\(id) is on its way", text: "", landings: done.to.map { [.init(id: $0.id, name: $0.name, line: done.how ?? "")] } ?? [], copy: nil)

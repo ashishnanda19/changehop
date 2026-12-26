@@ -7,8 +7,8 @@ struct OutcomeView: View {
     let store: Store
     let outcome: Outcome
 
-    /// Why changehop cannot start an agent matters less here than when it gets the change: that is in the tooltip.
-    private func plain(_ line: String) -> String { line.hasPrefix("changehop cannot start it") ? line.components(separatedBy: "; ").last ?? line : line }
+    /// When it gets the change; how else it could be started is in the tooltip.
+    private func plain(_ line: String) -> String { line.hasPrefix("changehop cannot start it") || line.contains("; otherwise ") ? (line.components(separatedBy: "; ").last ?? line).replacing("otherwise ", with: "") : line }
 
     var body: some View {
         VStack(spacing: 18) {

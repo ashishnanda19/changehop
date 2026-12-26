@@ -39,7 +39,7 @@ struct SetupPart: View {
             if store.isChecking { ProgressView().controlSize(.small).frame(width: 20) } else { icon(store.setup == nil ? .unknown : count(.problem) > 0 ? .problem : .ok) }
             VStack(alignment: .leading, spacing: 2) {
                 Text(headline).font(.system(size: 15, weight: .semibold)).accessibilityAddTraits(.isHeader)
-                if !store.isChecking, count(.unknown) > 0 { Text("\(things(count(.unknown), "part is", "parts are")) checked once you use the agent.").font(.system(size: 12)).foregroundStyle(palette.ink2) }
+                if !store.isChecking, count(.unknown) > 0 { Text("\(count(.unknown)) not used here yet").font(.system(size: 12)).foregroundStyle(palette.ink2) }
             }
             Spacer(minLength: 0)
             Button("Check again") { Task { await store.check() } }.buttonStyle(SoftButton())
@@ -111,7 +111,7 @@ struct SetupPart: View {
             SectionLabel("Your test commands")
             VStack(alignment: .leading, spacing: 14) {
                 let set = store.commands?.commands ?? []
-                Text(set.isEmpty ? "Add the command that tests your code. It runs when an agent says it is done." : "They run when an agent says it is done, and when you press Run now.").foregroundStyle(palette.ink2)
+                Text(set.isEmpty ? "Add the command that tests your code. It runs when an agent is done." : "They run when an agent is done.").foregroundStyle(palette.ink2)
                 ForEach(set, id: \.self) { c in
                     HStack(spacing: 10) {
                         Tag(c.label, .gray)

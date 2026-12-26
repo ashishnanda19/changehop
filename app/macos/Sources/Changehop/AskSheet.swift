@@ -46,7 +46,7 @@ struct AskSheet: View {
                 if ask.wantsNew {
                     secret("New passphrase", $new)
                     secret("New passphrase again", $again)
-                    Text(!again.isEmpty && new != again ? "The two are not the same yet." : "At least \(Self.shortest) characters. changehop cannot recover it, so keep it somewhere safe.").font(.system(size: 12)).foregroundStyle(palette.ink2).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                    Text(!again.isEmpty && new != again ? "The two are not the same yet." : "At least \(Self.shortest) characters. Nobody can recover it.").font(.system(size: 12)).foregroundStyle(palette.ink2).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 }
                 if let trouble = ask.trouble { TroubleNote(trouble: trouble) }
                 HStack(spacing: 10) {
@@ -60,7 +60,6 @@ struct AskSheet: View {
                         .disabled(!canConfirm)
                 }
                 .padding(.top, 4)
-                Text("Touch ID or your Mac password comes next.").font(.system(size: 12)).foregroundStyle(palette.ink3)
             }
             .padding(24)
             .frame(width: ask.job != nil ? 600 : ask.plan == nil ? 400 : 520)

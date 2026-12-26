@@ -5,7 +5,7 @@ import SwiftUI
 @main
 struct ChangehopApp: App {
     @NSApplicationDelegateAdaptor private var delegate: Delegate
-    @AppStorage(Appearance.key) private var dark = false
+    @AppStorage(Appearance.key) private var dark = Appearance.first
 
     var body: some Scene {
         let store = delegate.store
@@ -45,7 +45,7 @@ struct ChangehopApp: App {
         .commands {
             CommandMenu("Change") {
                 Button("Approve\u{2026}") { Task { await store.askApprove() } }.keyboardShortcut(.return).disabled(!store.canDecide)
-                Button("Reject\u{2026}") { Task { await store.askReject(note: store.rejectNote) } }.keyboardShortcut(.delete).disabled(!store.canDecide)
+                Button("Reject\u{2026}") { Task { await store.reject() } }.keyboardShortcut(.delete).disabled(!store.canDecide)
                 Divider()
                 Button("Stop All") { Task { await store.stopAll() } }.keyboardShortcut(".")
             }
@@ -109,6 +109,8 @@ final class Delegate: NSObject, NSApplicationDelegate {
                 store.drafting?.draft.steps[1].task = "Add a Cancel button to each order"
                 if ProcessInfo.processInfo.environment["CHANGEHOP_APP_TEST_PAGE"] == "plan" { await store.reviewDraft() }
             case "handoff": await store.show(.handoff)
+            case "last": await store.show(.changes); await store.show(change: store.cards.last?.id)
+            case "rejecting": await store.show(.changes); await store.reject()
             case "ask": await store.show(.changes); await store.askApprove()
             case "reject": await store.show(.changes); store.rejectNote = "Keep name: the phone app reads it."; await store.askReject(note: store.rejectNote); await store.confirm()
             case "approve": await store.show(.changes); await store.askApprove(); await store.confirm()

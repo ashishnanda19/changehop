@@ -46,6 +46,11 @@ export function isDataPath(path: string): boolean {
   return path.startsWith(`${CHANGEHOP_DIR}/`) || path.startsWith(`${LEGACY_DIR}/`);
 }
 
+/** A file the computer makes by itself (Finder, Explorer): nobody's work. git quotes the name of a folder's icon. */
+export function isSystemFile(path: string): boolean {
+  return /(^|\/)(\.DS_Store|Thumbs\.db|desktop\.ini)$|^"?(.*\/)?Icon(\r|\\r)"?$/.test(path);
+}
+
 /**
  * The data folder of a repository: .changehop, or .bridge when only that has
  * a database. The old one is never moved, because agents' MCP servers may

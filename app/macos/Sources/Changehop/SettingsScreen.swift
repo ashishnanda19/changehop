@@ -34,7 +34,7 @@ struct SettingsScreen: View {
 
 private struct GeneralPart: View {
     @Environment(\.palette) private var palette
-    @AppStorage(Appearance.key) private var dark = false
+    @AppStorage(Appearance.key) private var dark = Appearance.first
     let store: Store
     @State private var atLogin = SMAppService.mainApp.status
     @State private var allowed: UNAuthorizationStatus?
@@ -50,7 +50,6 @@ private struct GeneralPart: View {
             VStack(alignment: .leading, spacing: 18) {
                 approval
                 privacy
-                keyboard
             }
             .frame(maxWidth: .infinity)
         }
@@ -115,7 +114,7 @@ private struct GeneralPart: View {
         group("Notifications\(hereTitle)") {
             switch allowed {
             case .denied?:
-                row("macOS blocks them", "changehop shows them as Script Editor instead. A click on those opens nothing.", first: true) {
+                row("macOS blocks them", "They come from Script Editor for now.", first: true) {
                     Button("Open System Settings") { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")!) }.buttonStyle(SoftButton(height: 28))
                 }
             case .notDetermined?:
@@ -127,11 +126,11 @@ private struct GeneralPart: View {
             let first = allowed != .denied && allowed != .notDetermined
             if let s = store.settings {
                 row("A change is waiting", first: first) { toggle("A change is waiting", s.notifications.waiting) { on in Task { await store.set(notify: "waiting", on: on) } } }
-                row("A run finished", "You are always told when one fails or needs you.") { toggle("A run finished", s.notifications.runs) { on in Task { await store.set(notify: "runs", on: on) } } }
+                row("A run finished", "Failures always notify you.") { toggle("A run finished", s.notifications.runs) { on in Task { await store.set(notify: "runs", on: on) } } }
                 if let on = s.notifications.receipts {
-                    row("Something is wrong with finished work", "A test failed, or a file changed that you did not ask for.") { toggle("Something is wrong with finished work", on) { on in Task { await store.set(notify: "receipts", on: on) } } }
+                    row("Something is wrong with finished work", "A failed test, or a file you did not ask for.") { toggle("Something is wrong with finished work", on) { on in Task { await store.set(notify: "receipts", on: on) } } }
                 }
-                row("An agent does not pick up an update", "After one hour, while this app is open.") { toggle("An agent does not pick up an update", s.notifications.late) { on in Task { await store.set(notify: "late", on: on) } } }
+                row("An agent does not pick up an update", "After one hour.") { toggle("An agent does not pick up an update", s.notifications.late) { on in Task { await store.set(notify: "late", on: on) } } }
             } else {
                 row("Add or open a project to choose", first: first) { EmptyView() }
             }
@@ -143,11 +142,11 @@ private struct GeneralPart: View {
     @ViewBuilder private var privacy: some View {
         if let s = store.settings {
             group("Privacy\(hereTitle)") {
-                row("Save what I ask my agents", "For Requests. It stays on this Mac, and secrets are taken out.", first: true) {
+                row("Save what I ask my agents", "Stays on this Mac, without secrets.", first: true) {
                     toggle("Save what I ask my agents", s.capture) { on in Task { await store.set(capture: on) } }
                 }
                 if let on = s.receipts {
-                    row("Check finished work", "Compares files with git and runs your test commands.") { toggle("Check finished work", on) { on in Task { await store.set(receipts: on) } } }
+                    row("Check finished work", "Compares files and runs your tests.") { toggle("Check finished work", on) { on in Task { await store.set(receipts: on) } } }
                 }
             }
             .disabled(store.isLocked)
@@ -156,25 +155,15 @@ private struct GeneralPart: View {
 
     private var approval: some View {
         group("Approval\(hereTitle)") {
-            row("Touch ID or Mac password", "Asked for each approval and anything else that reaches an agent.", first: true) { Tag(store.needsPairing ? "Off here" : "On", store.needsPairing ? .gray : .green) }
+            row("Touch ID or Mac password", "Asked for every approval.", first: true) { Tag(store.needsPairing ? "Off here" : "On", store.needsPairing ? .gray : .green) }
             if let s = store.settings {
-                row("Approval passphrase", s.passphrase ? "On. Automatic mode cannot be on with it." : "Optional. Approvals then need it too, so no program can fake one in the database.") {
+                row("Approval passphrase", s.passphrase ? "On. No automatic mode with it." : "A second lock, if you want one.") {
                     if s.passphrase { Button("Turn off\u{2026}") { Task { await store.askPassphraseOff() } }.buttonStyle(SoftButton(height: 28)) }
                     Button(s.passphrase ? "Change\u{2026}" : "Set\u{2026}") { Task { await store.askPassphrase() } }.buttonStyle(SoftButton(height: 28))
                 }
                 .disabled(store.isLocked || store.isAsking)
             }
             row("What approval cannot stop") { Button("Read") { limits = true }.buttonStyle(SoftButton(height: 28)) }
-        }
-    }
-
-    private static let keys = [("Home, Changes, Requests", "⌘1  ⌘2  ⌘3"), ("Memory, Hand off", "⌘4  ⌘5"), ("Previous, next", "⌘[  ⌘]"), ("Approve, reject", "⌘↩  ⌘⌫"), ("New job", "⌘N"), ("Search memory", "⌘F"), ("Add a project", "⌘O"), ("Stop all", "⌘.")]
-
-    private var keyboard: some View {
-        group("Keyboard") {
-            ForEach(Array(Self.keys.enumerated()), id: \.offset) { i, k in
-                row(k.0, first: i == 0) { Text(k.1).font(.system(size: 12.5, design: .monospaced)).foregroundStyle(palette.ink2) }.accessibilityElement(children: .combine)
-            }
         }
     }
 }

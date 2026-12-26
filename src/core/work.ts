@@ -10,6 +10,7 @@ import { now, transaction, type Db } from "./db.js";
 import { BridgeError } from "./errors.js";
 import { changedBetween, worktreeTree } from "./git.js";
 import { findSecret, readEnvValues, redactSecrets } from "./secrets.js";
+import { toldByChangehop } from "./told.js";
 
 export const REQUEST_MAX = 4000;
 const SHOWN = 120;
@@ -20,6 +21,8 @@ export interface Request {
   agentId: string;
   worktree: string;
   text: string;
+  /** changehop: one line for what it told an agent it started (told.ts). */
+  by: "person" | "changehop";
   source: "hook" | "typed";
   conversation: string | null;
   createdAt: string;
@@ -106,13 +109,15 @@ interface RequestRow {
   redacted: number;
 }
 
-function toRequest(r: RequestRow): Request {
+function toRequest(db: Db, r: RequestRow): Request {
+  const told = toldByChangehop(db, { agentId: r.agent_id, worktree: r.worktree, text: r.text, at: r.created_at });
   return {
     seq: r.seq,
     id: formatRequestId(r.seq),
     agentId: r.agent_id,
     worktree: r.worktree,
-    text: r.text,
+    text: told ?? r.text,
+    by: told === null ? "person" : "changehop",
     source: r.source,
     conversation: r.conversation,
     createdAt: r.created_at,
@@ -156,14 +161,14 @@ export function recordRequest(db: Db, input: NewRequest): Request | null {
 
 export function loadRequest(db: Db, seq: number): Request | null {
   const row = db.prepare("SELECT * FROM requests WHERE seq = ?").get(seq) as RequestRow | undefined;
-  return row ? toRequest(row) : null;
+  return row ? toRequest(db, row) : null;
 }
 
 function requestsOf(db: Db, agentId: string, worktree?: string): Request[] {
   const rows = (worktree
     ? db.prepare("SELECT * FROM requests WHERE agent_id = ? AND worktree = ? ORDER BY seq").all(agentId, worktree)
     : db.prepare("SELECT * FROM requests WHERE agent_id = ? ORDER BY seq").all(agentId)) as unknown as RequestRow[];
-  return rows.map(toRequest);
+  return rows.map((r) => toRequest(db, r));
 }
 
 /** Record a file an agent's edit hook saw it change, with that agent's latest request. Paths outside the worktree are ignored. */
@@ -191,7 +196,7 @@ export const reportInputSchema = z
       .array(
         z
           .object({
-            did: z.string().min(1).max(500).describe("What you did, in one plain-English sentence the person understands without reading code."),
+            did: z.string().min(1).max(500).describe("What you did, in one short plain-English line (under 80 characters) the person understands without reading code. No lists of fields or paths: the files go in `files`."),
             files: z.array(z.string().min(1)).max(200).describe("The files you changed for it, relative to the repository."),
             request: z.union([z.string(), z.number(), z.null()]).describe('The request id it serves, like "q3" (get_updates lists them), or null if nobody asked for it.'),
           })
@@ -424,7 +429,7 @@ export function openRequests(db: Db, agentId: string, worktree: string, limit = 
        ORDER BY seq DESC LIMIT ?`,
     )
     .all(agentId, worktree, limit) as unknown as RequestRow[])
-    .map(toRequest)
+    .map((r) => toRequest(db, r))
     .reverse();
 }
 

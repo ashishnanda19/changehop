@@ -6,6 +6,8 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { publishChange } from "../src/core/changes.js";
+import { listRuns } from "../src/core/runs.js";
+import { loadRequest, recordRequest } from "../src/core/work.js";
 import { git, writeFile } from "./helpers.js";
 import { changehop, setup } from "./run-helpers.js";
 
@@ -37,6 +39,11 @@ describe("changehop run", () => {
     expect(started.args[1]).toContain("fullName");
     expect(started.args).toEqual(expect.arrayContaining(["--max-budget-usd", "2.00", "--mcp-config", join(worktree, ".mcp.json"), "--strict-mcp-config", "--permission-mode", "acceptEdits"]));
     expect(started.bridgeVars).toEqual([]);
+
+    // Its hook sees the brief as a prompt: one line stands for it, not a request of the person's.
+    const q = recordRequest(db, { agentId: "claude-code", worktree: listRuns(db)[0]!.worktree, text: started.args[1], source: "hook", conversation: "run" })!;
+    db.prepare("UPDATE requests SET created_at = ? WHERE seq = ?").run(listRuns(db)[0]!.startedAt, q.seq);
+    expect(loadRequest(db, q.seq)).toMatchObject({ by: "changehop", text: expect.stringMatching(/^Apply c1: \S.{0,60}$/) });
 
     // The branch holds only the agent's edit, on top of the code c1 was published from.
     expect(git(repo, "show", "--name-only", "--format=%s", "changehop/claude-code-c1").trim().split("\n")).toEqual(["changehop run r1: Claude Code applied c1", "", "frontend/app.js"]);

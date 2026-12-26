@@ -13,7 +13,8 @@ import { init } from "../src/core/init.js";
 import { listRuns } from "../src/core/runs.js";
 import { setCommand } from "../src/core/projectcmds.js";
 import { findUnpublished } from "../src/core/unpublished.js";
-import { reportWork, setCapture } from "../src/core/work.js";
+import { askedView } from "../src/app/asked.js";
+import { recordRequest, reportWork, setCapture, workView } from "../src/core/work.js";
 import { git, makeRepo, tempDir, until, writeFile } from "./helpers.js";
 
 const AGY = `#!/usr/bin/env node
@@ -176,6 +177,54 @@ describe("the next step", () => {
     const r = await changehop(s, ["next"], ["yes"]);
     expect(r.out).toMatch(/notes\.js changed after/);
     expect(git(s.repo, "show", "changehop/antigravity-step1:notes.js")).toContain("the person");
+  });
+});
+
+// changehop's hook in the started agent sees changehop's own brief as a prompt.
+describe("what changehop told the agent is not something the person asked", () => {
+  const run = async (task: string[], prompt?: string) => {
+    const s = shop();
+    await changehop(s, ["next", "antigravity", ...task]);
+    await backend(s, prompt);
+    await changehop(s, ["next"], ["yes"]);
+    const { args, cwd } = s.started()!;
+    const brief = args[args.indexOf("-p") + 1]!;
+    const noted = (text: string, at = listRuns(s.db)[0]!.startedAt) => {
+      const q = recordRequest(s.db, { agentId: "antigravity", worktree: listRuns(s.db)[0]!.worktree, text, source: "hook", conversation: "two" })!;
+      s.db.prepare("UPDATE requests SET created_at = ? WHERE seq = ?").run(at, q.seq);
+      return q.id;
+    };
+    const texts = () => workView(s.db).find((a) => a.agentId === "antigravity")!.requests.map((q) => q.text);
+    return { s, brief, cwd, noted, texts };
+  };
+
+  it("one line stands for the brief, everywhere, and the stored text stays", async () => {
+    const { s, brief, noted, texts } = await run([]);
+    noted(brief);
+    expect(texts()).toEqual(["Continue Claude Code's work: Add an API for the orders"]);
+    const { asked } = askedView(s.db, [s.repo]);
+    expect(asked.map((a) => [a.by, a.text])).toEqual([["changehop", "Continue Claude Code's work: Add an API for the orders"], ["person", "Add an API for the orders"]]);
+    for (const c of ["requests", "story", "timeline"]) expect((await changehop(s, [c])).out, c).not.toContain("You go on from the work of");
+    expect((s.db.prepare("SELECT text FROM requests ORDER BY seq DESC LIMIT 1").get() as { text: string }).text).toContain("You go on from the work of");
+  });
+
+  it("the person's own words for the step are shown as they are", async () => {
+    const { brief, noted, texts } = await run(["Build the page for the orders"]);
+    noted(brief);
+    expect(texts()).toEqual(["Build the page for the orders"]);
+  });
+
+  it("a long request is cut at a word", async () => {
+    const { brief, noted, texts } = await run([], "Add an API for the orders in server.js: who ordered, which items, how much, and whether it is paid. Only the backend.");
+    noted(brief);
+    expect(texts()).toEqual(["Continue Claude Code's work: Add an API for the orders in server.js\u2026"]);
+  });
+
+  it("what a person types in that folder stays theirs, also words that begin like a brief", async () => {
+    const { brief, noted, texts } = await run([]);
+    noted("Make the total bold");
+    noted(brief, "2099-01-01T00:00:00.000Z");
+    expect(texts()).toEqual([expect.stringContaining("You go on from the work of"), "Make the total bold"]);
   });
 });
 

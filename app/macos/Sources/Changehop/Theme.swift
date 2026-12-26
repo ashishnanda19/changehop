@@ -52,13 +52,14 @@ extension EnvironmentValues {
     }
 }
 
-/// Light on first launch, whatever the Mac is set to; the person's choice is remembered.
+/// Dark on first launch, whatever the Mac is set to; the person's choice is remembered.
 enum Appearance {
     static let key = "dark"
+    static let first = true
 }
 
 struct Themed: ViewModifier {
-    @AppStorage(Appearance.key) private var dark = false
+    @AppStorage(Appearance.key) private var dark = Appearance.first
 
     func body(content: Content) -> some View {
         let palette = dark ? Palette.dark : .light
@@ -80,7 +81,7 @@ struct Sky: View {
     /// Text on it.
     static let ink = Color.white, ink2 = Color.white.opacity(0.80), veil = Color.white.opacity(0.13), veilOver = Color.white.opacity(0.20)
 
-    @AppStorage(Appearance.key) private var dark = false
+    @AppStorage(Appearance.key) private var dark = Appearance.first
 
     /// Always the same places: across, down, size, light.
     private static let stars: [(Double, Double, Double, Double)] = (0..<46).map { i in

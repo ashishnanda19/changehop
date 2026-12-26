@@ -39,7 +39,7 @@ describe("asked and done", () => {
     expect(a.results.map((x: { kind: string; tag: string }) => [x.kind, x.tag])).toEqual([
       ["said", "Git shows the change"],
       ["said", "Git shows no change"],
-      ["extra", "You did not ask for this"],
+      ["extra", "Not asked for"],
       ["unsaid", "Not explained"],
     ]);
     const [cancel, , theme, quiet] = a.results;
@@ -48,7 +48,7 @@ describe("asked and done", () => {
     expect(theme).toMatchObject({ change: "c1", undo: expect.stringContaining("Changed the colours") });
     expect(theme.undo).toContain("backend/theme.js");
     expect(theme.undo).toContain("c1");
-    expect(quiet).toMatchObject({ files: [{ path: "backend/quiet.js" }], text: expect.stringContaining("did not say why") });
+    expect(quiet).toMatchObject({ files: [{ path: "backend/quiet.js" }], text: "Claude Code did not explain this file" });
   });
 
   it("says plainly when nothing was done, when work may still come, and when git cannot tell", async () => {

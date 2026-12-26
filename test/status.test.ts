@@ -6,6 +6,7 @@ import { autoRules, decideAutomatically, listDecisions } from "../src/core/auto.
 import { approveChange, loadChange, publishChange, rejectChange } from "../src/core/changes.js";
 import { guardEdit } from "../src/core/claims.js";
 import { recordTurn, saveProgress } from "../src/core/memory.js";
+import { agentStatus } from "../src/core/status.js";
 import { worktreesHome } from "../src/core/runs.js";
 import { recordRequest, setCapture } from "../src/core/work.js";
 import { git, writeFile } from "./helpers.js";
@@ -38,6 +39,24 @@ describe("changehop status", () => {
     // How each agent gets a change.
     expect(part("Claude Code")).toMatch(/Gets changes:\s+you can start it on its own branch/);
     expect(part("Antigravity")).toMatch(/Gets changes:.*cannot start it/);
+  });
+
+  it("says it in a few words too, for a small screen", () => {
+    const { repo, db, env } = setup();
+    const short = (id: string) => agentStatus(db, env).find((a) => a.agentId === id)!.short;
+    expect(short("cursor")).toBe("Not used yet");
+    recordTurn(db, "antigravity", repo, { session: "a1", ended: "finished" });
+    db.prepare("UPDATE sessions SET last_at = ? WHERE agent_id = 'antigravity'").run(new Date(Date.now() - 17 * 3600_000).toISOString());
+    expect(short("antigravity")).toBe("Last active 17 hours ago");
+    recordTurn(db, "antigravity", repo, { session: "a1", ended: "cut", why: "rate_limit" });
+    expect(short("antigravity")).toMatch(/^Cut short /);
+    setCapture(db, true);
+    recordRequest(db, { agentId: "claude-code", worktree: repo, text: "Show full names", source: "hook", conversation: "s1" });
+    expect(short("claude-code")).toBe("Working on your request");
+    guardEdit(db, { agentId: "claude-code", worktree: repo, session: "s1", paths: ["frontend/app.js"], env });
+    expect(short("claude-code")).toBe("Editing app.js");
+    guardEdit(db, { agentId: "claude-code", worktree: repo, session: "s1", paths: ["backend/app.js"], env });
+    expect(short("claude-code")).toBe("Editing 2 files");
   });
 
   it("shows refusals, a stopped edit and a failed run as blocked", async () => {

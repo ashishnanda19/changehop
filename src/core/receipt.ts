@@ -21,6 +21,7 @@ import { codeTree, commandLabel, covers, latestRunOn, listCommands, resultText, 
 import { outside } from "./scope.js";
 import { andList } from "./words.js";
 import { formatRequestId } from "./work.js";
+import { askedText } from "./told.js";
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -159,7 +160,9 @@ interface Asked {
 function requestsOf(db: Db, r: Row): { asked: Asked[]; words: string[] } {
   const all = (
     db.prepare("SELECT seq, text, created_at AS at FROM requests WHERE agent_id = ? AND worktree = ? AND conversation = ? AND created_at <= ? ORDER BY seq").all(r.agent_id, r.worktree, r.session, r.created_at) as Array<{ seq: number; text: string; at: string }>
-  ).filter((q) => !isContinuation(q.text));
+  )
+    .map((q) => ({ ...q, text: askedText(db, { agentId: r.agent_id, worktree: r.worktree, text: q.text, at: q.at }) }))
+    .filter((q) => !isContinuation(q.text));
   const turn = all.filter((q) => q.at > r.since);
   const shown = turn.length ? turn : all.slice(-1);
   const short = shown.reduce((n, q) => n + q.text.length, 0) < 25;

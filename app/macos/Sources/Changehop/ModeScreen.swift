@@ -11,18 +11,18 @@ struct ModePart: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             VStack(spacing: 0) {
-                choice(.manual, "Manual", "Every change waits for your yes.")
+                choice(.manual, "Manual", "You approve every change.")
                 Line().padding(.horizontal, 16)
-                choice(.automatic, "Automatic", "Ordinary changes go through, and changehop starts the agent that needs them. Risky ones wait for you.")
+                choice(.automatic, "Automatic", "Ordinary changes go through and agents start by themselves. Risky ones wait for you.")
             }
             .padding(4)
             .pane()
             .disabled(store.isAsking)
             if store.isLocked { UnlockCard(store: store) }
             HStack(alignment: .top, spacing: 18) {
-                part("Waits for you in automatic mode") {
-                    VStack(alignment: .leading, spacing: 14) {
-                        lines((store.mode?.rules ?? []).map { (sentence(String($0.prefix { $0 != ":" })), $0) })
+                part("Automatic mode") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Details(title: "What still waits for you") { lines((store.mode?.rules ?? []).map { (sentence(String($0.prefix { $0 != ":" })), $0) }) }
                         Details(title: "Limits") { lines((store.mode?.limits ?? []).map { ($0, $0) }) }
                     }
                     .padding(16)

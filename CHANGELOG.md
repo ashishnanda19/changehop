@@ -2,6 +2,17 @@
 
 What changed for you in each version, newest first. Dates are in UTC.
 
+## 0.7.1 (2026-12-26)
+
+The Mac app shows less, so you can decide faster. Your projects' data stays as it is. If you installed changehop with npm, run `npm install -g changehop@latest`, so that the app gets the shorter texts from it.
+
+- **A change** is a short title, one line for each endpoint, the fields that changed, and what breaks, failed or was not checked. The full text, reasons, files and code are one press away.
+- **Requests:** each result is one line. What you did not ask for, what no agent explained and what git does not show come first, already open.
+- **When changehop starts an agent, its long instructions no longer show up as your request.** One line stands for them, in the app and in the terminal. Older entries are covered too.
+- **Files the computer makes by itself,** like `.DS_Store`, no longer count as work an agent did not explain.
+- **Agents are asked for shorter titles and reports:** one line under 80 characters.
+- **The app starts in dark mode.** If you chose light or dark before, that stays.
+
 ## 0.7.0 (2026-12-26)
 
 The Mac app is new. Your projects' data stays as it is. The app needs changehop 0.7.0 for jobs: if you installed it with npm, run `npm install -g changehop@latest`.

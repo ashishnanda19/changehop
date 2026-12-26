@@ -24,7 +24,7 @@ struct ChangesView: View {
                     } else if store.changeId != nil {
                         ProgressView().controlSize(.small).accessibilityLabel("Reading the change")
                     } else {
-                        Empty(title: store.list == .waiting ? "Nothing is waiting" : "Nothing decided yet", text: "When an agent changes something the others need to know, it stops here for your yes.")
+                        Empty(title: store.list == .waiting ? "Nothing is waiting" : "Nothing decided yet", text: store.list == .waiting ? "Changes your agents want to share stop here." : "What you approve or reject is listed here.")
                     }
                 }
             }
@@ -34,7 +34,7 @@ struct ChangesView: View {
     private func row(_ card: Wire.Card) -> some View {
         ChoiceRow(on: card.id == store.changeId) { Task { await store.show(change: card.id) } } label: {
             VStack(alignment: .leading, spacing: 4) {
-                Text(card.summary).fontWeight(.medium).lineLimit(2)
+                Text(brief(card.summary)).fontWeight(.medium).lineLimit(2)
                 HStack(spacing: 6) {
                     Text("\(card.from.name) · \(Moment.ago(card.createdAt))").font(.system(size: 12)).foregroundStyle(palette.ink2).lineLimit(1)
                     Spacer(minLength: 0)
@@ -53,15 +53,14 @@ struct ChangeView: View {
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 18) {
                     head
                     if let problem = change.approvalProblem { TroubleNote(trouble: Trouble(problem: problem, next: "If you want this change, read it and approve it now.")) }
                     ForEach(Array(change.contradictions.enumerated()), id: \.offset) { _, c in contradiction(c) }
-                    ForEach(Array(change.endpoints.enumerated()), id: \.offset) { _, e in EndpointDiff(endpoint: e, waits: change.waits) }
-                    if !change.items.isEmpty { bullets(nil, change.items.map { ($0.text, $0.breaking) }) }
-                    if change.waits { risks }
+                    what
+                    if change.waits, let breaks = change.breaks, !breaks.isEmpty { broken(breaks) }
                     checked
-                    goesTo
+                    if change.status == "approved" { goesTo }
                     more
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -79,11 +78,11 @@ struct ChangeView: View {
             HStack(spacing: 8) {
                 AgentMark(id: change.from.id, name: change.from.name, size: 22)
                 Text("\(change.from.name) · \(Moment.ago(change.createdAt)) · \(change.id)").foregroundStyle(palette.ink2)
-                if change.breaking { Tag("Breaking", .red) }
+                // The endpoint or item that breaks says it itself.
+                if change.breaking, !change.endpoints.contains(where: \.breaking), !change.items.contains(where: \.breaking) { Tag("Breaking", .red) }
                 if change.canUndo { Tag("Approved automatically", .amber) }
             }
-            Text(change.summary).font(.system(size: 20, weight: .semibold)).tracking(-0.2).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
-            if let reason = change.reason { Text(reason).font(.system(size: 14)).foregroundStyle(palette.ink2).fixedSize(horizontal: false, vertical: true) }
+            Text(brief(change.summary)).font(.system(size: 19, weight: .semibold)).tracking(-0.2).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
             if !change.waits { Text("\(change.statusText)\(change.rejectReason.map { ". Your note: \($0)" } ?? "")").foregroundStyle(palette.ink2) }
             if change.canUndo { Button("Undo this approval\u{2026}") { Task { await store.askUndo(change.id) } }.buttonStyle(SoftButton(kind: .danger)).disabled(store.isAsking) }
         }
@@ -96,7 +95,7 @@ struct ChangeView: View {
             Text(c.plain).foregroundStyle(palette.ink2).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 14) {
                 if change.waits {
-                    Toggle("Choose this one\(c.status == "pending" ? ", and reject \(c.id)" : " over \(c.id)")", isOn: Binding { store.over.contains(c.id) } set: { _ in store.toggle(over: c.id) }).toggleStyle(.checkbox)
+                    Toggle("Choose this one\(c.status == "pending" ? ", reject \(c.id)" : " over \(c.id)")", isOn: Binding { store.over.contains(c.id) } set: { _ in store.toggle(over: c.id) }).toggleStyle(.checkbox)
                 }
                 Button("Open \(c.id)") { Task { await store.show(change: c.id) } }.buttonStyle(SoftButton(height: 28))
             }
@@ -120,52 +119,65 @@ struct ChangeView: View {
         .textSelection(.enabled)
     }
 
+    // MARK: What changed
+
+    @State private var showsAll = false
+    private static let (endpoints, items) = (6, 4)
+
+    /// Breaking ones first: they are what the person decides about.
+    @ViewBuilder private var what: some View {
+        let endpoints = change.endpoints.filter(\.breaking) + change.endpoints.filter { !$0.breaking }
+        let items = change.items.filter(\.breaking) + change.items.filter { !$0.breaking }
+        let hidden = max(0, endpoints.count - Self.endpoints) + max(0, items.count - Self.items)
+        if !endpoints.isEmpty || !items.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                if !endpoints.isEmpty {
+                    VStack(spacing: 0) {
+                        ForEach(Array(endpoints.prefix(showsAll ? endpoints.count : Self.endpoints).enumerated()), id: \.offset) { i, e in
+                            if i > 0 { Line() }
+                            EndpointDiff(endpoint: e, waits: change.waits)
+                        }
+                    }
+                    .well()
+                }
+                if !items.isEmpty { bullets(nil, items.prefix(showsAll ? items.count : Self.items).map { ($0.text, $0.breaking) }) }
+                if hidden > 0, !showsAll { Button("Show \(hidden) more") { showsAll = true }.buttonStyle(MoreButton()) }
+            }
+        }
+    }
+
     // MARK: What breaks
 
-    private var risks: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            SectionLabel("What breaks")
-            if let breaks = change.breaks {
-                ForEach(Array(breaks.prefix(8).enumerated()), id: \.offset) { _, b in
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("\(b.file):\(b.line)").font(.system(size: 12.5, weight: .medium, design: .monospaced)).foregroundStyle(palette.red)
-                        // The first sentence says what breaks; the rest is in the tooltip.
-                        Text(sentence(b.message.components(separatedBy: ". ").first ?? b.message)).foregroundStyle(palette.ink2)
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 13)
-                    .padding(.vertical, 9)
-                    .background(palette.redTint, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    .help(sentence(b.message))
-                    .accessibilityElement(children: .combine)
+    @State private var showsBreaks = false
+    private static let breaks = 3
+
+    private func broken(_ all: [Wire.Change.Break]) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Breaks \(things(all.count, "place", "places"))").fontWeight(.medium).foregroundStyle(palette.red)
+            ForEach(Array(all.prefix(showsBreaks ? all.count : Self.breaks).enumerated()), id: \.offset) { _, b in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: "\(b.file):\(b.line)").font(.system(size: 12.5, design: .monospaced))
+                    if showsBreaks { Text(sentence(b.message)).font(.system(size: 12)).foregroundStyle(palette.ink2) }
                 }
-                if breaks.count > 8 { Text(said: "And \(breaks.count - 8) more: `\(store.command("check"))`").foregroundStyle(palette.ink2) }
-                if breaks.isEmpty, change.breaksNote == nil { Checked(true, "No frontend code that breaks. Paths, methods and field names were checked, not behaviour.") }
+                .fixedSize(horizontal: false, vertical: true)
+                .help(sentence(b.message))
+                .accessibilityElement(children: .combine)
             }
-            if let note = change.breaksNote { Checked(nil, change.breaks == nil ? "Not checked: \(note)" : note) }
-            if !change.unreadFolders.isEmpty { Checked(nil, "Not checked: \(change.unreadFolders.joined(separator: ", ")). changehop cannot read that code.") }
+            Button(showsBreaks ? "Show less" : all.count > Self.breaks ? "Show all \(all.count)" : "Why") { showsBreaks.toggle() }.buttonStyle(MoreButton()).font(.system(size: 12))
         }
         .textSelection(.enabled)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .background(palette.redTint, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
     // MARK: Checks
 
     private var checked: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            SectionLabel("Checks")
-            if let note = change.gitNotes.first(where: { $0.kind == "not-checked" }) {
-                Checked(nil, "Files not compared: \(note.text)")
-            } else if change.gitNotes.isEmpty {
-                Checked(true, "git shows the changed \(change.files.count == 1 ? "file" : "files")")
-            } else {
-                ForEach(change.gitNotes, id: \.self) { Checked(false, $0.text) }
-            }
-            if let tests = change.tests {
-                Checked(tests.ok, "\(tests.ok ? "Passed" : "Failed"): \(tests.commands.filter { tests.ok || !$0.ok }.map { "`\($0.command)`" }.joined(separator: ", ")) \(Moment.ago(tests.at))")
-            } else {
-                Checked(nil, "Tests have not run on this code").help(change.testsNote ?? "")
-            }
+        let v = change.verdict
+        return VStack(alignment: .leading, spacing: 7) {
+            ForEach(v.open, id: \.self) { Checked($0.ok, $0.text).help($0.why.map(sentence) ?? "") }
+            if !v.fine.isEmpty { Checked(true, sentence(v.fine.map { $0.lowercased() }.joined(separator: ", "))) }
         }
     }
 
@@ -173,22 +185,17 @@ struct ChangeView: View {
 
     private var goesTo: some View {
         VStack(alignment: .leading, spacing: 9) {
-            SectionLabel(change.waits ? "Send to" : "Sent to")
-            if change.targets.isEmpty { Text(change.waits ? "No other agent is set up here." : "No agent.").foregroundStyle(palette.ink2) }
-            ForEach(change.targets, id: \.id) { t in
-                if change.waits {
-                    let on = store.receivers?.contains(t.id) ?? t.sent
-                    Toggle(isOn: Binding { on } set: { _ in store.toggle(receiver: t.id) }) { target(t, t.sent ? nil : t.why, on) }.toggleStyle(.checkbox).help(t.how ?? t.why)
-                } else if change.status == "approved" {
+            SectionLabel("Sent to")
+            if change.targets.isEmpty { Text("No agent").foregroundStyle(palette.ink2) } else {
+                ForEach(change.targets, id: \.id) { t in
                     HStack(spacing: 10) {
-                        target(t, !t.sent ? "Not sent: \(t.why)" : change.applied.contains { $0.id == t.id } ? "Applied" : "Not applied yet", t.sent)
+                        target(t, !t.sent ? "Not sent" : change.applied.contains { $0.id == t.id } ? "Applied" : "Not applied yet", t.sent)
                         Spacer(minLength: 0)
                         if !t.sent { Button("Send\u{2026}") { Task { await store.askSend(to: t) } }.buttonStyle(SoftButton(height: 26)).accessibilityLabel("Send \(change.id) to \(t.name)") }
                     }
-                    .help(t.how ?? "")
+                    .help(t.sent ? t.how ?? "" : t.why)
                 }
             }
-            if !change.waits, change.status != "approved", !change.targets.isEmpty { Text("No agent.").foregroundStyle(palette.ink2) }
         }
     }
 
@@ -201,6 +208,18 @@ struct ChangeView: View {
     }
 
     // MARK: Code and details
+
+    /// What waits behind Details, so that nobody has to open it to know.
+    private var summed: String {
+        [change.decisions.isEmpty ? nil : things(change.decisions.count, "decision", "decisions"), change.files.isEmpty ? nil : things(change.files.count, "file", "files")].compactMap { $0 }.joined(separator: ", ")
+    }
+
+    private func part(_ title: String, _ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            SectionLabel(title)
+            Text(text).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+        }
+    }
 
     private var more: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -217,11 +236,15 @@ struct ChangeView: View {
                 if let note = code.note { Text(note).foregroundStyle(palette.ink2) }
                 ForEach(code.files, id: \.path) { DiffCard(file: $0) }
             }
-            Details {
+            Details(more: summed) {
                 VStack(alignment: .leading, spacing: 14) {
+                    if brief(change.summary) != change.summary { part("In full", change.summary) }
+                    if let reason = change.reason { part("Why", reason) }
                     if !change.decisions.isEmpty { bullets("Decisions", change.decisions.map { d in (d.why.map { "\(d.decision). \($0)" } ?? d.decision, false) }) }
                     if !change.drafts.isEmpty { bullets("Includes", change.drafts.map { ("\($0.id): \($0.summary)", false) }) }
                     if !change.replaces.isEmpty { bullets("Replaces", change.replaces.map { ("\($0.id): \($0.summary)", false) }) }
+                    let unknown = change.verdict.open.filter { $0.why != nil }
+                    if !unknown.isEmpty { bullets("Not checked", unknown.map { ("\($0.text): \($0.why!)", false) }) }
                     bullets("Files", change.files.map { ($0, false) })
                     if let branch = change.branch { bullets("Branch", [("\(branch), \(change.commit.map { "commit \($0.prefix(7))" } ?? "no commit yet")\(change.uncommitted == true ? ", with uncommitted changes" : "")", false)]) }
                     if let from = store.code?.from { Text("The code is compared with \(from).").foregroundStyle(palette.ink2) }
@@ -231,29 +254,42 @@ struct ChangeView: View {
     }
 }
 
-/// One endpoint as a diff: what is sent and what comes back.
+/// One endpoint: its line, and the fields that changed. A press shows every field.
 struct EndpointDiff: View {
     @Environment(\.palette) private var palette
     let endpoint: Wire.Endpoint
     let waits: Bool
+    @State private var open = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("\(endpoint.method) \(endpoint.path)").font(.system(size: 12.5, weight: .semibold, design: .monospaced)).textSelection(.enabled)
-                Spacer(minLength: 12)
-                if let standing = endpoint.standing(waits: waits) { Text(standing).font(.system(size: 12)).foregroundStyle(palette.ink3).lineLimit(1) }
+            Button { open.toggle() } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(palette.ink3).rotationEffect(.degrees(open ? 90 : 0)).accessibilityHidden(true)
+                    Text(verbatim: "\(endpoint.method) \(endpoint.path)").font(.system(size: 12.5, weight: .medium, design: .monospaced)).lineLimit(open ? nil : 1).truncationMode(.middle).multilineTextAlignment(.leading)
+                    Spacer(minLength: 8)
+                    if endpoint.breaking { Tag("Breaking", .red) } else if !endpoint.changed.isEmpty { Tag("Changed", .blue) }
+                }
+                .padding(.horizontal, 14)
+                .frame(minHeight: 38)
+                .contentShape(.rect)
             }
-            .padding(EdgeInsets(top: 11, leading: 14, bottom: 9, trailing: 14))
-            Line()
-            VStack(alignment: .leading, spacing: 10) {
-                if endpoint.request.fields?.isEmpty != true { shape("Request", endpoint.request) }
-                shape("Response", endpoint.response)
+            .buttonStyle(.plain)
+            .help(endpoint.standing(waits: waits) ?? "")
+            .accessibilityValue(open ? "Open" : "Closed")
+            if open {
+                VStack(alignment: .leading, spacing: 10) {
+                    if endpoint.request.fields?.isEmpty != true { shape("Request", endpoint.request) }
+                    shape("Response", endpoint.response)
+                    // Field by field it says itself what is different.
+                    if endpoint.request.fields == nil || endpoint.response.fields == nil, let note = endpoint.note { Text(note).font(.system(size: 12)).foregroundStyle(palette.ink2).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 14) }
+                }
+                .padding(.bottom, 12)
+            } else if !endpoint.changed.isEmpty {
+                VStack(spacing: 0) { ForEach(Array(endpoint.changed.enumerated()), id: \.offset) { _, f in field(f) } }.padding(.bottom, 10)
             }
-            .padding(.vertical, 10)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .well()
     }
 
     private func shape(_ title: String, _ shape: Wire.Shape) -> some View {
@@ -261,34 +297,37 @@ struct EndpointDiff: View {
             SectionLabel(title).padding(EdgeInsets(top: 0, leading: 14, bottom: 4, trailing: 14))
             if let fields = shape.fields {
                 if fields.isEmpty { Text("Nothing").foregroundStyle(palette.ink2).padding(.horizontal, 14) }
-                ForEach(Array(fields.enumerated()), id: \.offset) { _, f in
-                    // Without an earlier version there is nothing to mark.
-                    switch endpoint.comparedWith == nil ? .same : f.state {
-                    case .same: row(" ", f.name, f.type, "")
-                    case .added: row("+", f.name, f.type, "added")
-                    case .removed: row("-", f.name, f.type, "removed")
-                    case .changed:
-                        row("-", f.name, f.was ?? f.type, "was")
-                        row("+", f.name, f.type, "is now")
-                    }
-                }
+                ForEach(Array(fields.enumerated()), id: \.offset) { _, f in field(f) }
             } else {
                 Text(shape.text).font(.system(size: 12.5, design: .monospaced)).foregroundStyle(palette.ink2).textSelection(.enabled).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 14)
             }
         }
     }
 
+    @ViewBuilder private func field(_ f: Wire.Field) -> some View {
+        // Without an earlier version there is nothing to mark.
+        switch endpoint.comparedWith == nil ? .same : f.state {
+        case .same: row(" ", f.name, f.type, "")
+        case .added: row("+", f.name, f.type, "added")
+        case .removed: row("-", f.name, f.type, "removed")
+        case .changed:
+            row("-", f.name, f.was ?? f.type, "was")
+            row("+", f.name, f.type, "is now")
+        }
+    }
+
     private func row(_ sign: String, _ name: String, _ type: String, _ say: String) -> some View {
         let color = sign == "+" ? palette.green : sign == "-" ? palette.red : palette.ink2
-        return HStack(spacing: 10) {
+        return HStack(alignment: .firstTextBaseline, spacing: 10) {
             Text(verbatim: sign).frame(width: 9)
-            Text(verbatim: "\(name): \(type)").lineLimit(1).truncationMode(.tail)
+            // Opened, it is the place to read all of it.
+            Text(verbatim: "\(name): \(type)").lineLimit(open ? nil : 1).truncationMode(.tail).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
         .font(.system(size: 12.5, design: .monospaced))
         .foregroundStyle(color)
         .padding(.horizontal, 14)
-        .frame(minHeight: 23)
+        .padding(.vertical, 3)
         .background(sign == "+" ? palette.greenTint : sign == "-" ? palette.redTint : .clear)
         .help("\(name): \(type)")
         .accessibilityElement(children: .ignore)
@@ -332,23 +371,31 @@ struct DiffCard: View {
     }
 }
 
+/// Who gets it, and the two answers. The note for a rejection comes after the first press on Reject.
 struct DecideBar: View {
     @Environment(\.palette) private var palette
     @Bindable var store: Store
     let change: Wire.Change
+    @FocusState private var writing: Bool
 
     var body: some View {
         VStack(spacing: 0) {
             Line()
             Group {
-                if change.waits {
-                    // In a small window the note goes above the buttons, so that both keep their whole names.
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 9) { note; reject; approve }
-                        VStack(spacing: 9) { note; HStack(spacing: 9) { Spacer(minLength: 0); reject; approve } }
+                if change.waits, store.isRejecting {
+                    HStack(spacing: 9) {
+                        TextField("Why? (optional)", text: $store.rejectNote).modifier(Field.Box()).focused($writing).onSubmit { Task { await store.reject() } }.accessibilityLabel("Note for \(change.from.name)")
+                        Button("Cancel") { store.isRejecting = false }.buttonStyle(SoftButton(height: 34)).keyboardShortcut(.cancelAction)
+                        reject
                     }
+                    .onAppear { writing = true }
                 } else {
-                    HStack { Spacer(minLength: 0); approve }
+                    // In a small window the agents go above the buttons.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 9) { receivers(true); Spacer(minLength: 12); answers }
+                        VStack(alignment: .leading, spacing: 11) { receivers(true); HStack(spacing: 9) { Spacer(minLength: 0); answers } }
+                        VStack(alignment: .leading, spacing: 11) { receivers(false); HStack(spacing: 9) { Spacer(minLength: 0); answers } }
+                    }
                 }
             }
             .disabled(store.isAsking || store.ask != nil)
@@ -356,16 +403,41 @@ struct DecideBar: View {
         }
     }
 
-    private var note: some View {
-        TextField("If you reject: why?", text: $store.rejectNote).modifier(Field.Box()).frame(minWidth: 150, idealWidth: 170, maxWidth: .infinity).accessibilityLabel("Note for \(change.from.name), if you reject")
+    @ViewBuilder private func receivers(_ named: Bool) -> some View {
+        if change.waits {
+            if change.targets.isEmpty {
+                Text("No other agent here").foregroundStyle(palette.ink2)
+            } else {
+                HStack(spacing: 14) {
+                    Text("Send to").foregroundStyle(palette.ink2)
+                    ForEach(change.targets, id: \.id) { t in
+                        let on = store.receivers?.contains(t.id) ?? t.sent
+                        Toggle(isOn: Binding { on } set: { _ in store.toggle(receiver: t.id) }) {
+                            HStack(spacing: 6) {
+                                AgentMark(id: t.id, name: t.name, size: 22)
+                                if named { Text(t.name).fontWeight(.medium) }
+                            }
+                            .opacity(on ? 1 : 0.5)
+                        }
+                            .toggleStyle(.checkbox).help("\(t.name). \(sentence(t.sent ? t.how ?? t.why : t.why))").accessibilityLabel(t.name)
+                    }
+                }
+                .fixedSize()
+            }
+        }
+    }
+
+    @ViewBuilder private var answers: some View {
+        if change.waits { reject }
+        approve
     }
 
     private var reject: some View {
-        Button("Reject\u{2026}") { Task { await store.askReject(note: store.rejectNote) } }.buttonStyle(SoftButton(kind: .danger, height: 34)).help("Reject (\u{2318}\u{232B})")
+        Button("Reject") { Task { await store.reject() } }.buttonStyle(SoftButton(kind: .danger, height: 34)).help("Reject (\u{2318}\u{232B})")
     }
 
     private var approve: some View {
-        Button { Task { await store.askApprove() } } label: { Label(sends ? "Approve and send" : "Approve", systemImage: "touchid") }.buttonStyle(SoftButton(kind: .main, height: 34)).help("Approve (\u{2318}\u{21A9})")
+        Button { Task { await store.askApprove() } } label: { Label("Approve", systemImage: "touchid") }.buttonStyle(SoftButton(kind: .main, height: 34)).help("\(sends ? "Approve and send" : "Approve, and send it to nobody") (\u{2318}\u{21A9})")
     }
 
     private var sends: Bool { store.receivers.map { !$0.isEmpty } ?? change.targets.contains(where: \.sent) }

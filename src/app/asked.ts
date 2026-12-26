@@ -27,6 +27,8 @@ export interface Asked {
   id: string;
   agent: { id: string; name: string };
   text: string;
+  /** changehop: it started this agent itself. */
+  by: "person" | "changehop";
   source: "hook" | "typed";
   redacted: boolean;
   createdAt: string;
@@ -67,19 +69,19 @@ function rows(work: AgentWork, changes: Change[]): Asked[] {
       ...q.items.map((it) => ({ kind: "said" as const, text: it.did, tag: gitTag(it), files: it.files, change: changeFor(changes, q, until, it.files.map((f) => f.path)), undo: null })),
       ...extra.map((it) => {
         const change = changeFor(changes, q, until, it.files.map((f) => f.path));
-        return { kind: "extra" as const, text: it.did, tag: "You did not ask for this", files: it.files, change, undo: undoMessage(it, change) };
+        return { kind: "extra" as const, text: it.did, tag: "Not asked for", files: it.files, change, undo: undoMessage(it, change) };
       }),
-      ...(unsaid.length ? [{ kind: "unsaid" as const, text: `Changed after this request, but ${work.name} did not say why.`, tag: "Not explained", files: unsaid.map((path) => ({ path, confirmed: true })), change: changeFor(changes, q, until, unsaid), undo: null }] : []),
+      ...(unsaid.length ? [{ kind: "unsaid" as const, text: `${work.name} did not explain ${unsaid.length === 1 ? "this file" : `these ${unsaid.length} files`}`, tag: "Not explained", files: unsaid.map((path) => ({ path, confirmed: true })), change: changeFor(changes, q, until, unsaid), undo: null }] : []),
     ];
     const nothing = work.flags.some((f) => f.kind === "no-work" && f.request === q.id);
     const [state, tag]: [Asked["state"], string] = extra.length
       ? ["extra", `${extra.length} extra`]
       : q.items.length
-        ? unsaid.length ? ["unsaid", "Not all explained"] : ["reported", "Reported"]
+        ? unsaid.length ? ["unsaid", `${unsaid.length} unexplained`] : ["reported", "Reported"]
         : unsaid.length
           ? ["unsaid", "Not explained"]
           : nothing ? ["nothing", "No work"] : ["open", "Not reported yet"];
-    return { id: q.id, agent: { id: work.agentId, name: work.name }, text: q.text, source: q.source, redacted: q.redacted, createdAt: q.createdAt, state, tag, results };
+    return { id: q.id, agent: { id: work.agentId, name: work.name }, text: q.text, by: q.by, source: q.source, redacted: q.redacted, createdAt: q.createdAt, state, tag, results };
   });
 }
 

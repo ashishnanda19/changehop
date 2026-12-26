@@ -187,6 +187,14 @@ describe("what the agent did, against what was asked", () => {
     expect(agent.flags).toEqual([{ kind: "unreported", request: "q1", text: "README.md changed after q1, but Claude Code did not say why.", file: "README.md" }]);
   });
 
+  it("a file the computer itself makes is nobody's work", async () => {
+    const { repo, db } = await extraChange([{ did: "Added nickname and a note.", files: ["backend/store.js", "README.md"], request: "q1" }]);
+    for (const f of [".DS_Store", "backend/.DS_Store", "Thumbs.db", "desktop.ini", "Icon\r"]) writeFileSync(join(repo, f), "x");
+    const agent = workView(db).find((a) => a.agentId === "claude-code")!;
+    expect(agent.flags).toEqual([]);
+    expect(agent.requests[0]!.gitChanged).toEqual(["README.md", "backend/store.js"]);
+  });
+
   it("flags work the agent says nobody asked for", async () => {
     const { agent } = await extraChange([
       { did: "Added nickname to users in the store.", files: ["backend/store.js"], request: "q1" },

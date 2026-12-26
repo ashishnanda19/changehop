@@ -11,7 +11,7 @@ struct MemoryScreen: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            ScreenHead(title: "Memory", more: "What your agents know when they start.") {
+            ScreenHead(title: "Memory") {
                 if !store.isLocked, store.memory != nil { Button { adding = true } label: { Label("Add a decision", systemImage: "plus") }.buttonStyle(SoftButton()) }
             }
             if store.isLocked {
@@ -25,7 +25,7 @@ struct MemoryScreen: View {
                     } else if let item = store.memoryItem {
                         MemoryDetail(store: store, item: item).id("\(item.id) \(item.text) \(item.why ?? "")")
                     } else if store.memoryQuery.isEmpty {
-                        Empty(title: "Nothing here yet", text: "Agents write here what they build and decide. Add what every agent should know, such as \u{201C}Money is whole cents\u{201D}. `\(store.command("learn"))` finds what was built before.") {
+                        Empty(title: "Nothing here yet", text: "What your agents build and decide shows up here. `\(store.command("learn"))` finds what was built before.") {
                             Button("Add a decision") { adding = true }.buttonStyle(SoftButton(kind: .main, height: 34))
                         }
                     }
@@ -66,14 +66,14 @@ struct MemoryScreen: View {
                             store.show(memory: m.id)
                         } label: {
                             HStack(spacing: 6) {
-                                Text(m.text).lineLimit(2)
+                                Text(brief(m.text)).lineLimit(2)
                                 Spacer(minLength: 0)
                                 if m.unsure != nil { Tag("Unsure", .amber) } else if m.mark != nil { Tag("Outdated?", .amber) }
                             }
                         }
                     }
                     if store.memories.isEmpty, !store.memoryQuery.isEmpty { Text("Nothing matches.").foregroundStyle(palette.ink2).padding(12) }
-                    if store.waitingLines > 0 { note("\(things(store.waitingLines, "line", "lines")) about the past \(store.waitingLines == 1 ? "waits" : "wait") for you: `\(store.command("learn approve"))`") }
+                    if store.waitingLines > 0 { note("\(things(store.waitingLines, "old line waits", "old lines wait")) for you: `\(store.command("learn approve"))`") }
                     if let more = store.memory?.more, more > 0 { note("\(more) more. Search to find them.") }
                     if store.memoryQuery.isEmpty {
                         Toggle("Show what is done", isOn: Binding { store.showsClosed } set: { on in Task { await store.show(closed: on) } }).toggleStyle(.checkbox).font(.system(size: 12)).foregroundStyle(palette.ink2).frame(maxWidth: .infinity, alignment: .leading).padding(12)
@@ -126,7 +126,7 @@ private struct MemoryDetail: View {
                     VStack(alignment: .leading, spacing: 7) { SectionLabel("What it should say"); Field("What it should say", text: $text, lines: 2...10) }
                     VStack(alignment: .leading, spacing: 7) { SectionLabel("Why"); Field("Why (you can leave this empty)", text: $why, lines: 2...8) }
                 } else {
-                    Text(said: item.text).font(.system(size: item.text.count > 140 ? 15 : 19, weight: .semibold)).lineSpacing(2).accessibilityAddTraits(.isHeader)
+                    LongText(text: item.text)
                     if let why = item.why { Text(said: why).font(.system(size: 14)).foregroundStyle(palette.ink2) }
                 }
                 if let doubt = item.unsure.map({ "Unsure: \($0)" }) ?? item.mark, !editing {
@@ -139,7 +139,7 @@ private struct MemoryDetail: View {
                     .background(palette.amberTint, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
                 if !item.files.isEmpty { Text(item.files.joined(separator: "\n")).font(.system(size: 12.5, design: .monospaced)).foregroundStyle(palette.ink2) }
-                Text("From \(item.source)\(item.agent != nil && !item.isClosed ? ". Only \(item.agent!.name) gets it, and in solo mode the others too." : "")").font(.system(size: 12)).foregroundStyle(palette.ink3)
+                Text("From \(item.source)\(item.agent != nil && !item.isClosed ? ". Only \(item.agent!.name) gets it, except in solo mode." : "")").font(.system(size: 12)).foregroundStyle(palette.ink3)
             }
             .textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true)

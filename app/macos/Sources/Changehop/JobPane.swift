@@ -10,7 +10,7 @@ struct StartPane: View {
         HStack(spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Give your agents a task").font(.system(size: 17, weight: .semibold)).accessibilityAddTraits(.isHeader)
-                Text("Say who does what. They take turns, check the work and fix it until it is done.").foregroundStyle(palette.ink2).fixedSize(horizontal: false, vertical: true)
+                Text("They work in turns until it is done.").foregroundStyle(palette.ink2)
             }
             Spacer(minLength: 0)
             NewJobButton(store: store)
@@ -37,7 +37,7 @@ struct UpdatePane: View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Update changehop to see your jobs here").font(.system(size: 17, weight: .semibold)).accessibilityAddTraits(.isHeader)
-                Text("The one on your Mac is older than this app. Then open the app again.").foregroundStyle(palette.ink2)
+                Text("Run this, then open the app again.").foregroundStyle(palette.ink2)
             }
             CommandLine(command: "npm install -g changehop@latest")
         }
@@ -57,8 +57,8 @@ struct JobPane: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(job.task).font(.system(size: 17, weight: .semibold)).lineLimit(3).textSelection(.enabled).accessibilityAddTraits(.isHeader)
-                    Text("\(job.done) of \(job.steps) done · \(job.isGoing ? Moment.length(from: job.startedAt, to: nil) : Moment.ago(job.finishedAt ?? job.startedAt))").font(.system(size: 12)).foregroundStyle(palette.ink2).monospacedDigit()
+                    Text(brief(job.task, atMost: 90)).font(.system(size: 17, weight: .semibold)).lineLimit(2).help(job.task).textSelection(.enabled).accessibilityAddTraits(.isHeader)
+                    Text("\(job.status == .done ? "" : "\(job.done) of \(job.steps) done · ")\(job.isGoing ? Moment.length(from: job.startedAt, to: nil) : Moment.ago(job.finishedAt ?? job.startedAt))").font(.system(size: 12)).foregroundStyle(palette.ink2).monospacedDigit()
                 }
                 Spacer(minLength: 0)
                 state
@@ -66,12 +66,17 @@ struct JobPane: View {
             .padding(EdgeInsets(top: 18, leading: 20, bottom: 14, trailing: 20))
             if let why = job.why { Text(said: why).foregroundStyle(palette.ink2).fixedSize(horizontal: false, vertical: true).padding(EdgeInsets(top: 0, leading: 20, bottom: 14, trailing: 20)) }
             ForEach(job.windows) { window($0).padding(EdgeInsets(top: 0, leading: 12, bottom: 8, trailing: 12)) }
-            VStack(spacing: 4) { ForEach(job.list) { step in StepRow(store: store, step: step, paused: job.status == .paused, needsWindow: job.windows.contains { $0.agent.id == step.agent.id }) } }.padding(.horizontal, 12)
+            // Of a job that is done, only what came of it.
+            if job.status == .done { Details(title: "Steps") { steps }.padding(.horizontal, 20) } else { steps.padding(.horizontal, 12) }
             if let checked = job.checked { checks(checked).padding(EdgeInsets(top: 12, leading: 20, bottom: 0, trailing: 20)) }
             foot.padding(EdgeInsets(top: 14, leading: 20, bottom: 18, trailing: 20))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .pane()
+    }
+
+    private var steps: some View {
+        VStack(spacing: 4) { ForEach(job.list) { step in StepRow(store: store, step: step, paused: job.status == .paused, needsWindow: job.windows.contains { $0.agent.id == step.agent.id }) } }
     }
 
     @ViewBuilder private var state: some View {
@@ -95,8 +100,8 @@ struct JobPane: View {
     private func window(_ w: Wire.Job.Window) -> some View {
         VStack(alignment: .leading, spacing: 9) {
             VStack(alignment: .leading, spacing: 3) {
-                Text("Open \(w.agent.name) in a terminal and leave it open").fontWeight(.medium)
-                Text("Paste this line. Say yes if it asks about the folder or the changehop server. If it asks before each edit, press Shift+Tab until it stops.").font(.system(size: 12.5)).foregroundStyle(palette.ink2).fixedSize(horizontal: false, vertical: true)
+                Text("Open \(w.agent.name) in a terminal").fontWeight(.medium)
+                Text("Paste this line and leave it open. If it asks before each edit, press Shift+Tab until it stops.").font(.system(size: 12.5)).foregroundStyle(palette.ink2).fixedSize(horizontal: false, vertical: true)
             }
             CommandLine(command: w.command)
         }

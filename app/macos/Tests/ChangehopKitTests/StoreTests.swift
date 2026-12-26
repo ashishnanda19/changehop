@@ -20,6 +20,8 @@ import Testing
             "PATH": "\(root.path)/bin:\(Self.node.deletingLastPathComponent().path):/usr/bin:/bin", "HOME": root.path, "CHANGEHOP_NOTIFY_COMMAND": "true",
             // No test may start a real agent.
             "CHANGEHOP_NO_BACKGROUND": "1",
+            // Without a name, git makes one up from the network the computer is in, or refuses to commit.
+            "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com",
             "CHANGEHOP_KEYS_DIR": root.appending(path: "keys").path, "CHANGEHOP_STATE_DIR": root.appending(path: "state").path,
         ]
     }

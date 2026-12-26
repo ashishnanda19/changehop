@@ -14,6 +14,7 @@ import { filesSeenEdited, isContinuation, listMemories, sessionCommits, sessionF
 import { listRuns, runAbout, type RunRecord } from "./runs.js";
 import { runProblem } from "./status.js";
 import { captureEnabled, formatRequestId, quoteRequest } from "./work.js";
+import { askedText } from "./told.js";
 
 export interface StoryItem {
   did: string;
@@ -117,7 +118,7 @@ class Sorted {
         // A request typed into changehop may be for a session that has not started: only inside one does it count.
         this.at(q.agent_id, q.worktree, q.created_at, q.source === "hook");
       if (row) sessionOfRequest.set(q.seq, row);
-      put(this.requests, row, q);
+      put(this.requests, row, { ...q, text: askedText(db, { agentId: q.agent_id, worktree: q.worktree, text: q.text, at: q.created_at }) });
     }
     const items = db
       .prepare("SELECT i.did, i.files, i.request_seq, r.agent_id, r.worktree, r.created_at FROM work_items i JOIN work_reports r ON r.seq = i.report_seq ORDER BY i.report_seq, i.position")

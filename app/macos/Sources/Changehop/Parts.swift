@@ -120,6 +120,8 @@ struct Details<Content: View>: View {
     @Environment(\.palette) private var palette
     @Environment(\.accessibilityReduceMotion) private var still
     var title = "Details"
+    /// What is in it, in a few words.
+    var more = ""
     @State private var open = false
     @ViewBuilder let content: Content
 
@@ -129,6 +131,7 @@ struct Details<Content: View>: View {
                 HStack(spacing: 6) {
                     Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).rotationEffect(.degrees(open ? 90 : 0)).accessibilityHidden(true)
                     Text(title).fontWeight(.medium)
+                    if !more.isEmpty { Text(more).foregroundStyle(palette.ink3) }
                 }
                 .foregroundStyle(palette.ink2)
                 .padding(.vertical, 4)
@@ -139,6 +142,24 @@ struct Details<Content: View>: View {
             if open { content }
         }
         .animation(still ? nil : .easeOut(duration: 0.18), value: open)
+    }
+}
+
+/// A text whose length nobody knows: its beginning, and the rest after a press.
+struct LongText: View {
+    let text: String
+    var size: CGFloat = 18
+    var limit = 140
+    @Environment(\.palette) private var palette
+    @State private var open = false
+    private var isLong: Bool { brief(text, atMost: limit) != text }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(said: isLong ? brief(text, atMost: limit) : text).font(.system(size: size, weight: .semibold)).tracking(-0.2).lineSpacing(2).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+            if open, isLong { Text(said: text).lineSpacing(3).foregroundStyle(palette.ink2).fixedSize(horizontal: false, vertical: true).textSelection(.enabled) }
+            if isLong { Button(open ? "Show less" : "Show all") { open.toggle() }.buttonStyle(MoreButton()).font(.system(size: 12)) }
+        }
     }
 }
 
@@ -232,6 +253,12 @@ struct SoftButton: ButtonStyle {
                 .onHover { over = $0 }
         }
     }
+}
+
+/// More of the same text, or of the same list.
+struct MoreButton: ButtonStyle {
+    @Environment(\.palette) private var palette
+    func makeBody(configuration: Configuration) -> some View { configuration.label.fontWeight(.medium).foregroundStyle(palette.brandText).opacity(configuration.isPressed ? 0.6 : 1).contentShape(.rect) }
 }
 
 /// A row that opens something.

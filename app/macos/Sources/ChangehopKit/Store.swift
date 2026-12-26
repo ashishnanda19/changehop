@@ -72,6 +72,8 @@ public final class Store {
     public var handoff = Handoff()
     /// For the agent whose change is on screen, if it is rejected.
     public var rejectNote = ""
+    /// The note is open: the next press asks for the proof.
+    public var isRejecting = false
     /// What went wrong last, until it works or the person closes it.
     public var trouble: Trouble?
     public internal(set) var isProving = false
@@ -227,6 +229,7 @@ public final class Store {
         receivers = nil
         over = []
         rejectNote = ""
+        isRejecting = false
         handoff = Handoff()
         requests = nil
         requestId = nil
@@ -455,6 +458,7 @@ public final class Store {
             receivers = nil
             over = []
             rejectNote = ""
+            isRejecting = false
         }
         changeId = id
         // Locked: it opens once the person has unlocked.
@@ -475,6 +479,7 @@ public final class Store {
         receivers = nil
         over = []
         rejectNote = ""
+        isRejecting = false
         list = .waiting
     }
 

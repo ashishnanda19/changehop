@@ -87,7 +87,7 @@ struct Popover: View {
             if let job = store.job, job.isGoing || job.asks > 0 {
                 Button { open() } label: {
                     HStack(spacing: 10) {
-                        Text(job.task).fontWeight(.medium).lineLimit(1)
+                        Text(brief(job.task)).fontWeight(.medium).lineLimit(1)
                         Spacer(minLength: 0)
                         if job.asks > 0 { Tag("Needs you", .amber) } else { Text("\(job.done) of \(job.steps)").font(.system(size: 12)).monospacedDigit().foregroundStyle(palette.ink2) }
                     }
@@ -103,7 +103,7 @@ struct Popover: View {
                         Button { open(card.id) } label: {
                             HStack(spacing: 10) {
                                 AgentMark(id: card.from.id, name: card.from.name, size: 22)
-                                Text(card.summary).lineLimit(1)
+                                Text(brief(card.summary)).lineLimit(1)
                                 Spacer(minLength: 0)
                                 if card.breaking { Tag("Breaking", .red) }
                             }

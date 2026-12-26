@@ -15,14 +15,16 @@ struct HomeView: View {
             VStack(alignment: .leading, spacing: 22) {
                 ZStack(alignment: .bottomTrailing) {
                     hop
-                    ScreenHead(title: headline, more: subline) { if store.canStop { StopButton(store: store).padding(.trailing, 104) } }.padding(.bottom, 18)
+                    ScreenHead(title: headline) { if store.canStop { StopButton(store: store).padding(.trailing, 104) } }.padding(.bottom, 18)
                 }
                 VStack(alignment: .leading, spacing: 18) {
                     if store.isLocked {
                         UnlockCard(store: store)
                     } else {
-                        if let job = store.job { JobPane(store: store, job: job) } else if store.cannotShowJobs { UpdatePane() } else { StartPane(store: store) }
+                        // What needs the person comes first.
+                        if let job = store.job, asks > 0 { JobPane(store: store, job: job) }
                         if !cards.isEmpty || !urgent.isEmpty { needsYou }
+                        if let job = store.job { if asks == 0 { JobPane(store: store, job: job) } } else if store.cannotShowJobs { UpdatePane() } else { StartPane(store: store) }
                         if !other.isEmpty { alsoOpen }
                     }
                 }
@@ -53,11 +55,6 @@ struct HomeView: View {
         }
     }
 
-    private var subline: String? {
-        if waiting > 0, asks + urgent.count == 0 { return "No other agent gets \(waiting == 1 ? "it" : "them") before your yes." }
-        return store.job?.status == .running && asks == 0 ? "You get a notification when they are done or need you." : nil
-    }
-
     // MARK: Needs you
 
     private var cards: [Wire.Card] { store.summary?.changes ?? [] }
@@ -65,9 +62,7 @@ struct HomeView: View {
     private static let rows = 4
 
     private var needsYou: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            SectionLabel("Needs you")
-            VStack(spacing: 0) {
+        VStack(spacing: 0) {
                 ForEach(Array(urgent.enumerated()), id: \.offset) { i, need in
                     if i > 0 { Line().padding(.horizontal, 16) }
                     note(need.text, need.more, palette.red) {
@@ -80,12 +75,11 @@ struct HomeView: View {
                 }
                 if cards.count > Self.rows {
                     Line().padding(.horizontal, 16)
-                    Button("Show all \(cards.count)") { Task { await store.show(.changes) } }.buttonStyle(.link).padding(12)
+                    Button("Show all \(cards.count)") { Task { await store.show(.changes) } }.buttonStyle(MoreButton()).padding(12)
                 }
-            }
-            .padding(4)
-            .pane()
         }
+        .padding(4)
+        .pane()
     }
 
     // MARK: Also open
@@ -114,7 +108,7 @@ struct HomeView: View {
                 }
                 if other.count > 3, !showsAll {
                     Line().padding(.horizontal, 16)
-                    Button("Show all \(other.count)") { showsAll = true }.buttonStyle(.link).padding(12)
+                    Button("Show all \(other.count)") { showsAll = true }.buttonStyle(MoreButton()).padding(12)
                 }
             }
             .padding(4)
@@ -126,10 +120,11 @@ struct HomeView: View {
         HStack(alignment: .firstTextBaseline, spacing: 11) {
             Circle().fill(color).frame(width: 7, height: 7).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(text)
-                if let more { Text(said: more).font(.system(size: 12)).foregroundStyle(palette.ink2) }
+                Text(brief(text, atMost: 110))
+                if let more { Text(said: more).font(.system(size: 12)).foregroundStyle(palette.ink2).lineLimit(2) }
             }
             .fixedSize(horizontal: false, vertical: true)
+            .help([text, more].compactMap { $0 }.joined(separator: "\n"))
             Spacer(minLength: 0)
             end()
         }
@@ -146,14 +141,15 @@ struct HomeView: View {
                 SectionLabel("Your agents")
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 210), spacing: 20, alignment: .top)], alignment: .leading, spacing: 16) {
                     ForEach(all) { agent in
-                        let now = store.summary?.agents?.first { $0.agentId == agent.id }?.now
+                        let status = store.summary?.agents?.first { $0.agentId == agent.id }
+                        let now = status.map { sentence($0.now.replacing(/\bq\d+ (?=")/, with: "")) }
                         let run = store.isLocked ? nil : store.runs.first { $0.agent.id == agent.id }
                         Button { if let run { Task { await store.show(run: run.id) } } } label: {
-                            HStack(alignment: .top, spacing: 11) {
+                            HStack(spacing: 11) {
                                 AgentMark(id: agent.id, name: agent.name, size: 38)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(agent.name).font(.system(size: 13.5, weight: .medium)).foregroundStyle(Sky.ink)
-                                    if let now { Text(sentence(now.replacing(/\bq\d+ (?=")/, with: ""))).font(.system(size: 12)).foregroundStyle(Sky.ink2).lineLimit(2).multilineTextAlignment(.leading) }
+                                    if let line = status?.short ?? now { Text(line).font(.system(size: 12)).foregroundStyle(Sky.ink2).lineLimit(1) }
                                 }
                                 .frame(minHeight: 38)
                                 Spacer(minLength: 0)
@@ -162,7 +158,7 @@ struct HomeView: View {
                         }
                         .buttonStyle(.plain)
                         .allowsHitTesting(run != nil)
-                        .help(run.map { "Open its last run, \($0.id)" } ?? now ?? "")
+                        .help(now ?? "")
                     }
                 }
             }
@@ -180,8 +176,8 @@ struct ChangeRow: View {
             HStack(spacing: 11) {
                 AgentMark(id: card.from.id, name: card.from.name, size: 28)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(card.summary).font(.system(size: 13.5, weight: .medium)).lineLimit(2).multilineTextAlignment(.leading)
-                    Text([card.from.name, card.about, Moment.ago(card.createdAt)].compactMap { $0 }.joined(separator: " · ")).font(.system(size: 12)).foregroundStyle(palette.ink2).lineLimit(1)
+                    Text(brief(card.summary)).font(.system(size: 13.5, weight: .medium)).lineLimit(2).multilineTextAlignment(.leading)
+                    Text("\(card.from.name) · \(Moment.ago(card.createdAt))").font(.system(size: 12)).foregroundStyle(palette.ink2).lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 if let against = card.contradicts, !against.isEmpty { Tag("Against \(against.joined(separator: ", "))", .amber) }

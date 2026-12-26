@@ -25,6 +25,7 @@ import { linkPackages } from "./packages.js";
 import { runVerify, type VerifyResult } from "./projectcmds.js";
 import { defaultLaunch, type LaunchCommand } from "./self.js";
 import { isSecretFile, readEnvValues, redactSecrets } from "./secrets.js";
+import { CHANGE_HEAD } from "./told.js";
 import { takeSnapshot } from "./unpublished.js";
 import { readerView } from "./updates.js";
 
@@ -227,7 +228,7 @@ export function childEnv(env: Readonly<Record<string, string | undefined>>): Rec
 
 /** The brief: the update exactly as get_updates gives it, and the rules of a run. */
 function briefFor(text: string, change: Change, updateId: string, from: string, branch: string): string {
-  const head = `The person approved ${change.id} from ${from} and asked changehop to have you apply it now, on your own branch.`;
+  const head = `${CHANGE_HEAD}${change.seq} from ${from} and asked changehop to have you apply it now, on your own branch.`;
   const rules = [
     `You are working in a separate git worktree on the branch ${branch}. Work only in this folder. Do not merge, push or switch branches; changehop commits your changes when you finish, and the person reviews them.`,
     `Change your code to match the update below, then call the changehop ack_update tool with id "${updateId}". If you also change an API, publish it with publish_change.`,

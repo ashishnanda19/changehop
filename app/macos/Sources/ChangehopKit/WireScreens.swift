@@ -27,6 +27,8 @@ extension Wire {
         public let id: String
         public let agent: Agent
         public let text: String
+        /// "changehop" when it started this agent itself. nil: an older core.
+        public let by: String?
         public let source: String
         public let redacted: Bool
         public let createdAt: String

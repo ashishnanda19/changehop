@@ -26,6 +26,7 @@ import { DEFAULT_RUN_BUDGET_USD, DEFAULT_RUN_TIMEOUT_SEC, freeBranch, listRuns, 
 import { readEnvValues, redactSecrets } from "./secrets.js";
 import { runProblem } from "./status.js";
 import { stepDone, type Step } from "./steps.js";
+import { STEP_HEAD } from "./told.js";
 import { contractKey, DEFAULT_TRIES, failures, failureText } from "./tries.js";
 import { defaultLaunch } from "./self.js";
 
@@ -102,7 +103,7 @@ function stepBrief({ db, root, worktree, step, receipt, data, branch, lanes }: B
   const folders = lanes?.lanes.filter((l) => l.agent === step.to).map((l) => `${l.folder}/`) ?? [];
   const list = (title: string, lines: string[]) => (lines.length ? ["", title, ...lines.map((l) => `- ${l}`)] : []);
   const out = [
-    `You go on from the work of ${from}, another coding agent. The person said yes to this and is not there to answer questions.`,
+    `${STEP_HEAD}${from}, another coding agent. The person said yes to this and is not there to answer questions.`,
     "",
     "Your task",
     step.task ?? defaultTask(from),

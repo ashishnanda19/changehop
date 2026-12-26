@@ -1,4 +1,4 @@
-import { isDataPath } from "./location.js";
+import { isDataPath, isSystemFile } from "./location.js";
 import { execFileSync, spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -160,11 +160,13 @@ export function numstat(worktree: string, from: string, to: string): string[] | 
   return once(`numstat:${worktree}:${from}:${to}`, () => tryGit(worktree, ["diff-tree", "-r", "--numstat", "--no-renames", from, to])?.split("\n").filter(Boolean) ?? null);
 }
 
+const isWork = (path: string) => !isDataPath(path) && !isSystemFile(path);
+
 /** Files that differ between two trees, sorted. Null when git cannot compare them. */
 export function changedBetween(worktree: string, from: string, to: string): string[] | null {
   if (from === to) return [];
   const counted = known?.get(`numstat:${worktree}:${from}:${to}`) as string[] | undefined;
-  if (counted) return counted.map((l) => l.split("\t").slice(2).join("\t")).filter((l) => !isDataPath(l)).sort();
+  if (counted) return counted.map((l) => l.split("\t").slice(2).join("\t")).filter(isWork).sort();
   const out = once(`diff:${worktree}:${from}:${to}`, () => tryGit(worktree, ["diff-tree", "-r", "--name-only", "--no-renames", from, to]));
-  return out === null ? null : out.split("\n").filter((l) => l !== "" && !isDataPath(l)).sort();
+  return out === null ? null : out.split("\n").filter((l) => l !== "" && isWork(l)).sort();
 }

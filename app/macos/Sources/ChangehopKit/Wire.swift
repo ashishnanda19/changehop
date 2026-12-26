@@ -82,6 +82,8 @@ public enum Wire {
         public let agentId: String
         public let name: String
         public let now: String
+        /// In a few words. An older core does not say it.
+        public let short: String?
         public let unfinished: [String]
         public let blocked: [String]
         public var id: String { agentId }

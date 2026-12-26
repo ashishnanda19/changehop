@@ -80,7 +80,11 @@ import Testing
         let desk = try Desk()
         let shop = try desk.project("shop")
         let store = await ready(desk)
-        await store.askReject(note: "  Keep name: the phone app reads it. ")
+        // The first press only opens the note.
+        await store.reject()
+        #expect(store.isRejecting && store.ask == nil)
+        store.rejectNote = "  Keep name: the phone app reads it. "
+        await store.reject()
         #expect(store.ask?.say.contains("and your note") == true)
         await store.confirm()
         #expect(store.outcome?.kind == .reject && store.outcome?.landings.first?.name == "Claude Code")

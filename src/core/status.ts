@@ -3,6 +3,7 @@
  * blocked, from what changehop already records: hooks, runs, changes, notes.
  * What changehop cannot know, it says.
  */
+import { basename } from "node:path";
 import { listAgents } from "./agents.js";
 import { acksFor, isBreaking, listChanges, listPending } from "./changes.js";
 import { activeClaims, editWarnings } from "./claims.js";
@@ -20,6 +21,8 @@ export interface AgentStatus {
   name: string;
   /** One sentence, without its full stop. */
   now: string;
+  /** The same in a few words, for a small screen. */
+  short: string;
   unfinished: string[];
   blocked: string[];
   /** How it gets an approved change. */
@@ -93,9 +96,17 @@ export function agentStatus(db: Db, env: Readonly<Record<string, string | undefi
     const current = request && (claims.length || !last || last.turns === 0 || request.createdAt > last.last_at) ? request : undefined;
     const on = current ? `on ${current.id} "${quoteRequest(current.text)}"` : "";
 
+    const files = [...new Set(claims.map((c) => c.path))];
+    const short = running ? `Working on ${runAbout(running)}`
+      : files.length ? `Editing ${files.length === 1 ? basename(files[0]!) : `${files.length} files`}`
+      : on ? "Working on your request"
+      : last ? `${last.turns === 0 ? "Started" : last.ended === "cut" ? "Cut short" : last.ended === "cancelled" ? "Stopped by you" : "Last active"} ${ago(last.last_at)}`
+      : agent.lastSeenAt ? `Last seen ${ago(agent.lastSeenAt)}`
+      : "Not used yet";
+
     let now: string;
     if (running) now = `${running.stepSeq === null ? "applying" : "on"} ${runAbout(running)} on its own branch ${running.branch} (${running.id}, started ${ago(running.startedAt)})`;
-    else if (claims.length) now = `editing ${some([...new Set(claims.map((c) => c.path))])}${on ? `, ${on}` : ""}`;
+    else if (claims.length) now = `editing ${some(files)}${on ? `, ${on}` : ""}`;
     else if (on) now = `${on}, asked ${ago(current!.createdAt)}`;
     else if (last) now = `nothing changehop can see: ${turnText(last)}`;
     else if (agent.lastSeenAt) now = `changehop cannot tell: it last called changehop ${ago(agent.lastSeenAt)}, and its hooks have not run yet`;
@@ -127,6 +138,6 @@ export function agentStatus(db: Db, env: Readonly<Record<string, string | undefi
       told.add(key);
       blocked.push(`was stopped before editing ${w.path}, which ${name(w.otherAgent)} ${w.worktree === w.otherWorktree ? "was editing" : "changed on another branch"} (${ago(w.at)})`);
     }
-    return { agentId: id, name: agent.displayName, now, unfinished, blocked, gets: routeTo(db, id, env, { automatic }).text };
+    return { agentId: id, name: agent.displayName, now, short, unfinished, blocked, gets: routeTo(db, id, env, { automatic }).text };
   });
 }

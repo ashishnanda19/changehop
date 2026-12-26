@@ -9,6 +9,7 @@ import { isContinuation, storedFiles, type SessionRow } from "./memory.js";
 import type { StoryLine } from "./projectstory.js";
 import { oneLine, saidLines } from "./said.js";
 import { formatRequestId } from "./work.js";
+import { askedText } from "./told.js";
 
 export interface Asked {
   seq: number;
@@ -59,7 +60,7 @@ export function askedIn(db: Db, s: SessionRow, after = ""): Asked[] {
   const rows = db
     .prepare("SELECT seq, text, created_at AS at FROM requests WHERE agent_id = ? AND worktree = ? AND conversation = ? AND created_at > ? ORDER BY seq")
     .all(s.agent_id, s.worktree, s.session, after) as Array<{ seq: number; text: string; at: string }>;
-  return rows.filter((r) => !isContinuation(r.text)).map((r) => ({ ...r, id: formatRequestId(r.seq) }));
+  return rows.filter((r) => !isContinuation(r.text)).map((r) => ({ ...r, text: askedText(db, { agentId: s.agent_id, worktree: s.worktree, text: r.text, at: r.at }), id: formatRequestId(r.seq) }));
 }
 
 interface ReportRow {
@@ -110,7 +111,7 @@ export function seenLines({ db, worktree, agents, nameOf, kept }: SeenScope): Ar
 
   const asked = new Map<string, Asked[]>();
   for (const q of db.prepare("SELECT seq, agent_id, conversation AS session, text, created_at AS at FROM requests WHERE worktree = ? AND conversation IS NOT NULL ORDER BY seq").all(worktree) as Array<{ seq: number; agent_id: string; session: string; text: string; at: string }>) {
-    if (!isContinuation(q.text)) asked.set(key(q), [...(asked.get(key(q)) ?? []), { ...q, id: formatRequestId(q.seq) }]);
+    if (!isContinuation(q.text)) asked.set(key(q), [...(asked.get(key(q)) ?? []), { ...q, text: askedText(db, { agentId: q.agent_id, worktree, text: q.text, at: q.at }), id: formatRequestId(q.seq) }]);
   }
   const reports = db.prepare(`${REPORTS} WHERE r.worktree = ? ORDER BY i.report_seq, i.position`).all(worktree) as unknown as ReportRow[];
 
