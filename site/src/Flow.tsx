@@ -7,7 +7,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { BookOpen, Check, FileDown, LayoutPanelTop, LoaderCircle, Mail, MousePointerClick, Search, SlidersHorizontal, Webhook, X } from "lucide-react";
 import { Hop } from "./Hop";
 import { AgentMark, Logo } from "./marks";
-import { arc, at, type Place, useBeats } from "./play";
+import { at, type Place, useBeats } from "./play";
 
 /** One way out and back takes four beats: there, work, back, what the tests say. The third part needs a second one. */
 const RUNS = [{ part: 0 }, { part: 1 }, { part: 2, isBad: true }, { part: 2, isFix: true }, { part: 3 }] as const;
@@ -40,14 +40,6 @@ const GATE: Place = { wide: [590, 112], tall: [175, 262] };
 const far = (n: number) => (n === 0 || n === 3 ? 112 : 74);
 const TALL = 46;
 
-const Ways = ({ kind, box, isOn }: { kind: "wide" | "tall"; box: string; isOn: (worker: number) => boolean }) => (
-  <svg aria-hidden="true" className={`ways is-${kind}`} viewBox={box}>
-    {WORKERS.map((w, n) => (
-      <path key={w.id} data-on={isOn(n) ? "" : undefined} d={arc(GATE[kind]!, w.place[kind], kind === "wide" ? far(n) : TALL)} />
-    ))}
-  </svg>
-);
-
 export function Flow() {
   const { beat, setBeat, round, box, stage } = useBeats(BEATS, END);
   const { task, who, parts } = TASKS[round % TASKS.length]!;
@@ -75,10 +67,6 @@ export function Flow() {
     <VStack className="flow" ref={box} {...stage}>
       <VStack className="flow-box" aria-hidden="true">
         <VStack className="stage">
-          {(["wide", "tall"] as const).map((kind) => (
-            <Ways key={kind} kind={kind} box={kind === "wide" ? "0 0 1180 466" : "0 0 350 640"} isOn={(n) => run >= RUNS.findIndex((r) => who[r.part] === n)} />
-          ))}
-
           {WORKERS.map(({ id, name, place }, n) => {
             const part = (who as readonly number[]).indexOf(n);
             const [title, Icon] = parts[part]!;
