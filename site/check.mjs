@@ -132,8 +132,8 @@ const opening = (async () => {
   ok("the opening: nothing covers its words and its drawing", covered.length === 0, covered.join(", "));
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.getByRole("button", { name: "Copy the command" }).click();
-  await page.locator(".command-said", { hasText: "Copied" }).waitFor({ timeout: 1800 }).catch(() => {});
-  const [said, copied] = await Promise.all([page.locator(".command-said").innerText(), page.evaluate(() => navigator.clipboard.readText())]);
+  await page.locator(".hero .command-said", { hasText: "Copied" }).waitFor({ timeout: 1800 }).catch(() => {});
+  const [said, copied] = await Promise.all([page.locator(".hero .command-said").innerText(), page.evaluate(() => navigator.clipboard.readText())]);
   ok("the opening: the install command is copied", copied === "npm install -g changehop" && said === "Copied", `${copied} | ${said}`);
   const picture = async () => (await page.screenshot({ clip: { x: 0, y: 300, width: 90, height: 500 } })).toString("base64");
   const [first] = [await picture()];
@@ -175,6 +175,32 @@ const how = Promise.all([[1280, 800], [390, 844]].flatMap((size) => [["how", "ho
   await done();
 }));
 
+// Four commands in a terminal. Each one is typed, answers, and can be opened and copied.
+const start = Promise.all([[1280, 900], [390, 844]].map(async ([width, height]) => {
+  const name = `getting started at ${width}`;
+  const { page, done } = await open({ viewport: { width, height } }, name);
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  const box = page.locator(".start");
+  await box.locator(".terminal").evaluate((e) => e.scrollIntoView({ block: "center", behavior: "instant" }));
+  const played = await page.waitForFunction(() => document.querySelector(".start").dataset.beat === "1", null, { timeout: 15000 }).then(() => true, () => false);
+  ok(`${name}: it goes on by itself`, played);
+  for (const [n, title, command] of [[0, "Install it", "npm install -g changehop"], [1, "Set up your project", "changehop init"], [2, "Give a task", "changehop job \"Customers can see their orders\""], [3, "Come back and look", "changehop job"]]) {
+    await box.getByRole("button", { name: title }).focus();
+    await page.keyboard.press("Enter");
+    const seen = await page.waitForFunction((n) => {
+      const all = [...document.querySelectorAll(".start .screen")].filter((e) => getComputedStyle(e).visibility === "visible");
+      const lines = [...document.querySelectorAll(".start .screen")[n].children];
+      return document.querySelector(".start").dataset.beat === String(n) && all.length === 1 && lines.every((e) => getComputedStyle(e).opacity === "1" && e.getAnimations().every((a) => a.playState === "finished"));
+    }, n, { timeout: 7500 }).then(() => true, () => false);
+    const over = await box.locator(".terminal").evaluate((e) => { const b = e.getBoundingClientRect(); return [...e.querySelectorAll(".screen > span > span")].filter((x) => { const r = x.getBoundingClientRect(); return r.right > b.right - 8 || r.bottom > b.bottom; }).map((x) => x.textContent); });
+    await box.getByRole("button", { name: "Copy this step’s command" }).evaluate((e) => e.click());
+    await page.waitForTimeout(150);
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    ok(`${name}: ${title}, typed to its end, inside the window, copied`, seen && over.length === 0 && copied.startsWith(command) && (n !== 3 || copied === command), `${seen} ${over.join(", ")} ${copied}`);
+  }
+  await done();
+}));
+
 // Each of the six drawings plays to its end, and every feature is there to read.
 const ENDS = [4, 5, 3, 5, 3, 3];
 const features = Promise.all([[1280, 900], [390, 844]].map(async ([width, height]) => {
@@ -187,12 +213,15 @@ const features = Promise.all([[1280, 900], [390, 844]].map(async ([width, height
     await drawing.evaluate((e) => e.scrollIntoView({ block: "center", behavior: "instant" }));
     const ended = await page.waitForFunction(([n, end]) => document.querySelectorAll(".group .scene")[n].dataset.beat === String(end), [n, end], { timeout: 12000 }).then(() => true, () => false);
     await page.waitForTimeout(1400);
-    const over = await drawing.evaluate((e) => { const b = e.getBoundingClientRect(); return [...e.querySelectorAll(".panel, .source, .verdict, .phone, .tile, .paper, .caption")].filter((x) => { const r = x.getBoundingClientRect(); return r.left < b.left || r.right > b.right || r.top < b.top || r.bottom > b.bottom; }).map((x) => x.className); });
+    const over = await drawing.evaluate((e) => { const b = e.getBoundingClientRect(); return [...e.querySelectorAll(".panel, .source, .verdict, .phone, .tile, .branch-name, .paper, .caption")].filter((x) => { const r = x.getBoundingClientRect(); return r.left < b.left || r.right > b.right || r.top < b.top || r.bottom > b.bottom; }).map((x) => x.className); });
+    if (n === 5) ok(`${name}: the words on the phone fit`, await drawing.evaluate((e) => { const [a, b] = [e.querySelector(".phone-what"), e.querySelector(".phone-in")].map((x) => x.getBoundingClientRect()); return a.left >= b.left + 2 && a.right <= b.right - 2; }));
     ok(`${name}: drawing ${n + 1} plays to its end, inside its frame`, ended && over.length === 0, `${ended} ${over.join(", ")}`);
   }
   const bare = await page.locator(":is(.window-code, .paper-lines) > span, .story-line").evaluateAll((all) => all.filter((e) => !e.textContent.trim()).length);
   ok(`${name}: no bars in place of words, and a light around Hop in each drawing`, bare === 0 && (await groups.locator(".glow").evaluateAll((all) => all.filter((e) => getComputedStyle(e).display === "block").length)) === 6, String(bare));
   ok(`${name}: every feature can be read`, await groups.locator("li").evaluateAll((all) => all.every((e) => getComputedStyle(e).opacity === "1")));
+  const commands = groups.locator(".command");
+  ok(`${name}: every group has a command to begin with, on one line`, (await commands.count()) === 6 && (await commands.locator("code").evaluateAll((all) => all.every((e) => e.getClientRects().length === 1 || e.getBoundingClientRect().height < 30))));
   await done();
 }));
 
@@ -256,7 +285,7 @@ const rest = (async () => {
 
 const plain = (async () => {
   const { page, done } = await open({ javaScriptEnabled: false, viewport: { width: 1280, height: 800 } }, "without JavaScript");
-  ok("without JavaScript: the words, three workflows and the download", (await page.getByRole("heading").count()) >= 14 && (await page.locator(".thing:visible").count()) === 3 && (await page.locator("a[href$='.dmg']").count()) === 4 && (await page.locator(".how-scene:visible").count()) === 8);
+  ok("without JavaScript: the words, three workflows and the download", (await page.getByRole("heading").count()) >= 14 && (await page.locator(".thing:visible").count()) === 3 && (await page.locator("a[href$='.dmg']").count()) === 4 && (await page.locator(".how-scene:visible").count()) === 8 && (await page.locator(".start .screen:visible").count()) === 1);
   ok("without JavaScript: nothing stays hidden, and the workflow shows its end", await page.evaluate(() => [...document.querySelectorAll("[data-reveal]")].every((e) => getComputedStyle(e).opacity === "1") && document.querySelectorAll(".worker[data-knows]").length === 4 && document.querySelectorAll(".gate[data-done]").length === 1));
   await done();
 })();
@@ -273,7 +302,7 @@ const contrast = Promise.all([320, 390, 1280, 1920].map(async (width) => {
   const { page, done } = await open({ reducedMotion: "reduce", viewport: { width, height: 900 } }, `contrast ${width}`);
   const probe = await browser.newPage();
   // On the narrowest phone the round corners of the names' white ground are more than a hundredth of the picture.
-  for (const at of ["h1", ".lead", ".hero .cta-quiet span:not(:has(*))", ".flow-title", ...(width > 320 ? [".who b"] : []), ".gate-top span", ".gate-line[data-part] b", ...(width > 1152 ? [".reader-end[data-tone=bad]"] : []), ".command-for", ".command code", ".uses p", ".group li b + span", ".caption > span", ".agents .quiet", ".part h2 .more .title-word > span", ".privacy p", ".steps p", ".mac-top b", ".is-from > span", ".setup-row > :last-child", ".questions summary", ".thing p", ".job-who", ".how-words p", ".foot nav a", ".known > span", ".tile-name", ".end h2", ".foot-version"]) {
+  for (const at of ["h1", ".lead", ".hero .cta-quiet span:not(:has(*))", ".flow-title", ...(width > 320 ? [".who b"] : []), ".gate-top span", ".gate-line[data-part] b", ...(width > 1152 ? [".reader-end[data-tone=bad]"] : []), ".command-for", ".command code", ".uses p", ".start-steps p", ".start-steps li > code", ".terminal-top > span:nth-child(2)", ...["run", "quiet", "good", "says", "head"].map((k) => `.start .screen[data-now] [data-kind=${k}] > span`), ".group li b + span", ".caption > span", ".agents .quiet", ".part h2 .more .title-word > span", ".privacy p", ".steps p", ".mac-top b", ".is-from > span", ".setup-row > :last-child", ".questions summary", ".thing p", ".job-who", ".how-words p", ".foot nav a", ".known > span", ".tile-name", ".end h2", ".foot-version"]) {
     const words = page.locator(at).last();
     await words.scrollIntoViewIfNeeded();
     await page.addStyleTag({ content: ".top { visibility: hidden }" });
@@ -320,7 +349,7 @@ const links = (async () => {
   }));
 })();
 
-await Promise.all([...sizes, opening, how, features, scenes, install, rest, plain, still, contrast, links]);
+await Promise.all([...sizes, opening, how, start, features, scenes, install, rest, plain, still, contrast, links]);
 await browser.close();
 await server.close();
 console.log(failed ? `${failed} failed` : "All good");

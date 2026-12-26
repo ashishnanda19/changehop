@@ -42,7 +42,7 @@ const Station = ({ top, side, children }: { top: ReactNode; side?: ReactNode; ch
 );
 
 /** An agent tells changehop something: it turns, and then it is done. */
-const Call = ({ said, d }: { said: string; d: number }) => (
+const Call = ({ said, d }: { said: ReactNode; d: number }) => (
   <span className="call arrives" style={after(d)}>
     <span className="call-mark">
       <LoaderCircle className="leaves" style={after(d + 0.8)} size={18} strokeWidth={2.25} />
@@ -50,7 +50,7 @@ const Call = ({ said, d }: { said: string; d: number }) => (
         <Check size={13} strokeWidth={3} />
       </span>
     </span>
-    {said}
+    <span>{said}</span>
   </span>
 );
 
@@ -58,8 +58,8 @@ const Reports = () => (
   <Station
     top={
       <>
-        <FileMark name="backend.ts" />
-        Backend
+        <FileMark name="users.ts" />
+        api/users.ts
       </>
     }
     side={<AgentMark id="cursor" />}
@@ -81,7 +81,7 @@ const Compares = () => (
     top={
       <>
         <Logo />
-        What is different?
+        What changed?
       </>
     }
   >
@@ -142,8 +142,8 @@ const Fixes = () => (
   <Station
     top={
       <>
-        <FileMark name="frontend.tsx" />
-        Frontend
+        <FileMark name="Profile.tsx" />
+        web/Profile.tsx
       </>
     }
     side={<AgentMark id="antigravity" />}
@@ -154,7 +154,7 @@ const Fixes = () => (
 );
 
 /** One line of a window: what it is, and beside it who does it or how it went. */
-const Line = ({ Icon, name, d, tone, children }: { Icon: typeof Webhook; name: string; d: number; tone?: "good" | "bad"; children: ReactNode }) => (
+const Line = ({ Icon, name, d, tone, children }: { Icon: typeof Webhook; name: ReactNode; d: number; tone?: "good" | "bad"; children: ReactNode }) => (
   <span className="reader" style={after(d)}>
     <Icon size={16} strokeWidth={1.75} />
     {name}
@@ -169,7 +169,7 @@ const Gives = () => (
     top={
       <>
         <Logo />
-        Your task
+        Customers see their orders
       </>
     }
   >
@@ -195,8 +195,8 @@ const Builds = () => (
   <Station
     top={
       <>
-        <FileMark name="backend.ts" />
-        Orders API
+        <FileMark name="orders.ts" />
+        api/orders.ts
       </>
     }
     side={<AgentMark id="claude-code" />}
@@ -217,18 +217,18 @@ const Tests = () => (
   >
     <VStack className="readers">
       <span className="scan" />
-      <Line Icon={FlaskConical} name="Orders API" d={1.1} tone="good">
-        Pass
+      <Line Icon={Package} name={<code>npm run build</code>} d={1.1} tone="good">
+        Passed
       </Line>
-      <Line Icon={Mail} name="Order emails" d={1.4} tone="good">
-        Pass
+      <Line Icon={Braces} name={<code>npm run typecheck</code>} d={1.4} tone="good">
+        Passed
       </Line>
-      <Line Icon={Braces} name="Type check" d={1.7} tone="good">
-        Pass
+      <Line Icon={FlaskConical} name={<code>npm test</code>} d={1.7} tone="bad">
+        1 failed
       </Line>
-      <Line Icon={LayoutPanelTop} name="Orders page" d={2} tone="bad">
-        1 fails
-      </Line>
+      <span className="reader is-error arrives" style={after(2)}>
+        <code>orders page: expected 3, got 0</code>
+      </span>
     </VStack>
     <span className="found arrives" style={after(2.5)}>
       <RotateCcw size={16} strokeWidth={2} />
@@ -260,16 +260,16 @@ const Reads = () => (
         For you
       </Line>
     </VStack>
-    <Call said="On its own branch" d={1.9} />
+    <Call said={<>Branch <code>changehop/job1</code></>} d={1.9} />
   </Station>
 );
 
 type Step = { title: string; text: string; Scene: () => ReactNode };
 
 const JOB: readonly Step[] = [
-  { title: "You give a task", text: "Who does what, and how long it may take. You say yes once.", Scene: Gives },
-  { title: "The agents take turns", text: "Each one gets what the others built and decided.", Scene: Builds },
-  { title: "Your tests check it", text: "What fails goes back with the real error, to be fixed.", Scene: Tests },
+  { title: "You give a task", text: "Who does what, and how long it may take. Then you say yes once.", Scene: Gives },
+  { title: "The agents take turns", text: "Each one gets what the others built and decided, on one branch.", Scene: Builds },
+  { title: "Your tests check it", text: "changehop runs your own commands. What fails goes back with the real error.", Scene: Tests },
   { title: "You read one page", text: "What was done, what was checked, and what is left for you.", Scene: Reads },
 ];
 

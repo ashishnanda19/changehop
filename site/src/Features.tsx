@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 import { Code } from "./Code";
+import { Command } from "./Copy";
 import { Hop } from "./Hop";
 import { AgentMark, FileMark, Logo } from "./marks";
 import { arc, at, type Place, useBeats } from "./play";
@@ -51,9 +52,9 @@ const Zzz = () => (
 const NIGHT = [1.1, 1.5, 1.7, 1.5, 2.8, 0.4] as const;
 const CLOCK = ["22:10", "22:40", "23:15", "23:50", "00:20", "00:20"];
 const SHIFT = [
-  { id: "codex", far: [0, 0.4, 0.75, 1, 1, 1] },
-  { id: "claude-code", far: [0, 0.45, 0.45, 0.75, 1, 1] },
-  { id: "cursor", far: [0, 0.25, 0.6, 0.85, 1, 1] },
+  { id: "codex", part: "Orders page", far: [0, 0.4, 0.75, 1, 1, 1] },
+  { id: "claude-code", part: "Orders API", far: [0, 0.45, 0.45, 0.75, 1, 1] },
+  { id: "cursor", part: "Order emails", far: [0, 0.25, 0.6, 0.85, 1, 1] },
 ];
 
 function Night() {
@@ -62,22 +63,25 @@ function Night() {
     <Scene box={box} stage={stage}>
       <span className="panel" style={{ ...at(spot(170, 76)), "--w": 270 } as CSSProperties}>
         <span className="panel-top">
-          <b>Your job</b>
+          <b>Customers see their orders</b>
           <span className="clock">
             <span key={CLOCK[beat]}>{CLOCK[beat]}</span>
           </span>
         </span>
-        {SHIFT.map(({ id, far }) => {
+        {SHIFT.map(({ id, part, far }) => {
           const waits = id === "claude-code" && beat === 2;
           const done = far[beat] === 1;
           return (
             <span key={id} className="panel-row">
               <AgentMark id={id} />
-              <span className="bar" data-waits={on(waits)} data-full={on(done)}>
-                <i style={{ transform: `scaleX(${far[beat]})` }} />
+              <span className="shift">
+                {part}
+                <span className="bar" data-waits={on(waits)} data-full={on(done)}>
+                  <i style={{ transform: `scaleX(${far[beat]})` }} />
+                </span>
               </span>
               <b key={String([waits, done])} className="panel-says" data-tone={done ? "good" : undefined}>
-                {waits ? "Limit" : done ? "Done" : beat ? "Works" : "Ready"}
+                {waits ? "Pauses" : done ? "Done" : beat ? "Works" : "Ready"}
               </b>
             </span>
           );
@@ -174,11 +178,11 @@ function Same() {
 /* 4. The receipt prints itself. */
 const PRINT = [0.9, 0.8, 0.8, 0.8, 0.9, 3, 0.4] as const;
 const LINES = [
-  { name: "Orders page", says: "You asked", tone: undefined },
-  { name: "Your tests", says: "Pass", tone: "good" },
-  { name: "Type check", says: "Pass", tone: "good" },
-  { name: "mail.ts changed", says: "Asked for?", tone: "bad" },
-  { name: "How it looks", says: "For you", tone: undefined },
+  { Icon: MessagesSquare, name: "Add an orders page", says: "You asked", tone: undefined },
+  { Icon: FlaskConical, name: "npm test", says: "Passed", tone: "good" },
+  { Icon: Braces, name: "npm run typecheck", says: "Passed", tone: "good" },
+  { Icon: ShieldQuestion, name: "mail.ts changed", says: "Not asked", tone: "bad" },
+  { Icon: Eye, name: "How it looks", says: "Not proven", tone: undefined },
 ];
 
 function Receipt() {
@@ -186,14 +190,15 @@ function Receipt() {
   const shown = beat === 6 ? 0 : beat;
   return (
     <Scene box={box} stage={stage}>
-      <span className="panel is-receipt" style={{ ...at(spot(170, 62)), "--w": 224 } as CSSProperties}>
+      <span className="panel is-receipt" style={{ ...at(spot(170, 62)), "--w": 268 } as CSSProperties}>
         <span className="panel-top">
-          <b>Receipt</b>
+          <b>Receipt for Cursor</b>
           <AgentMark id="cursor" />
         </span>
-        {LINES.map(({ name, says, tone }, i) => (
+        {LINES.map(({ Icon, name, says, tone }, i) => (
           <span key={name} className="panel-row prints" data-on={on(shown > i)}>
-            {name}
+            <Icon strokeWidth={1.75} />
+            <span>{name}</span>
             <b className="panel-says" data-tone={tone}>
               {says}
             </b>
@@ -222,16 +227,18 @@ function Merge() {
       </svg>
       <span className="tile is-small" style={at(spot(44, 26))} data-busy={on(beat === 0)}>
         <AgentMark id="claude-code" />
+        <span className="branch-name">prices</span>
       </span>
       <span className="tile is-small" style={at(spot(44, 134))} data-busy={on(beat === 0)}>
         <AgentMark id="cursor" />
+        <span className="branch-name">cart</span>
       </span>
       <span className="node" style={at(NODE)} data-is={isFound ? "broken" : beat === 1 ? "fine" : undefined} />
       <span className="verdict" style={at(spot(262, 128))} data-on={on(beat > 0 && beat < 4)}>
-        <Check size={13} strokeWidth={3} /> No conflict
+        <Check size={13} strokeWidth={3} /> git: no conflict
       </span>
       <span className="verdict is-bad" style={at(spot(262, 162))} data-on={on(isFound)}>
-        <TriangleAlert size={13} strokeWidth={2.5} /> cart.ts, line 4
+        <TriangleAlert size={13} strokeWidth={2.5} /> cart.ts:4 breaks
       </span>
       <Hop place={isFound ? spot(196, 102) : spot(44, 26)} jump={isFound ? 1 : 0} height={isFound ? 40 : 0} seconds={0.6} carries={isFound ? "change" : "nothing"} mood={beat === 3 ? "happy" : "calm"} isHidden={beat === 4} />
       <Caption>{MERGE_SAYS[beat]!}</Caption>
@@ -253,6 +260,7 @@ function Away() {
         <span className="phone-in">
           <Logo />
           <b>Send it?</b>
+          <span className="phone-what">name → fullName</span>
           <span className="face" data-on={on(beat === 2 || beat === 3)}>
             <ScanFace strokeWidth={1.4} />
             <ScanFace className="face-ink" strokeWidth={1.4} />
@@ -264,7 +272,7 @@ function Away() {
       </span>
       <span className="panel" style={{ ...at(MAC), "--w": 172 } as CSSProperties}>
         <span className="panel-top">
-          <b>At home</b>
+          <b>Your computer</b>
           <b key={String(isYes)} className="panel-says" data-tone={isYes ? "good" : undefined}>
             {isYes ? "Goes on" : "Waits"}
           </b>
@@ -285,6 +293,8 @@ interface Group {
   title: string;
   text: string;
   Drawing: () => ReactNode;
+  /** Where to begin: a command that works as it stands here. */
+  command: string;
   all: readonly Feature[];
 }
 
@@ -293,6 +303,7 @@ const GROUPS: readonly Group[] = [
     title: "Whole jobs, without you",
     text: "One yes at the start, one page to read at the end.",
     Drawing: Night,
+    command: 'changehop job "Your task"',
     all: [
       [Split, "At the same time", "Steps that don’t need each other run side by side."],
       [RefreshCw, "Check and fix", "A failed test goes back to the agent with the real error."],
@@ -306,6 +317,7 @@ const GROUPS: readonly Group[] = [
     title: "No agent starts from zero",
     text: "What one agent knows, the next one knows too.",
     Drawing: Story,
+    command: "changehop story",
     all: [
       [Play, "Just type “continue”", "The next agent has the goal, what is done and what is left."],
       [History, "Learns the past", "From git, your documents and, if you allow it, old Claude Code chats."],
@@ -319,6 +331,7 @@ const GROUPS: readonly Group[] = [
     title: "No surprise in the code",
     text: "When one agent changes something, the others hear about it in time.",
     Drawing: Same,
+    command: "changehop pending",
     all: [
       [Radar, "What would break", "APIs, tables, types, packages and variables, before and after."],
       [FileSearch, "File and line", "Frontend calls that no longer match the backend."],
@@ -334,6 +347,7 @@ const GROUPS: readonly Group[] = [
     title: "Proof, not promises",
     text: "“Done” counts when your own checks say so.",
     Drawing: Receipt,
+    command: "changehop receipt",
     all: [
       [ReceiptText, "A receipt", "What you asked, what the agent says, and what is proven."],
       [FlaskConical, "Your own commands", "Tests, build and types, in any language, once you confirm them."],
@@ -347,6 +361,7 @@ const GROUPS: readonly Group[] = [
     title: "Branches that fit",
     text: "Finds what breaks although git sees no conflict.",
     Drawing: Merge,
+    command: "npx changehop fit",
     all: [
       [Terminal, "One command", "npx changehop fit. Any git project, nothing to set up."],
       [GitPullRequest, "Pull requests", "One comment on GitHub that names both, and stays up to date."],
@@ -360,6 +375,7 @@ const GROUPS: readonly Group[] = [
     title: "You stay in charge",
     text: "Decide every step, or only the ones that matter.",
     Drawing: Away,
+    command: "changehop phone on",
     all: [
       [ToggleRight, "Manual or automatic", "Approve each change, or let the ordinary ones pass."],
       [Hand, "Risky work asks first", "Database, deleting, login, payments, secrets, new packages."],
@@ -375,7 +391,7 @@ const GROUPS: readonly Group[] = [
 
 export const Features = () => (
   <VStack className="groups">
-    {GROUPS.map(({ title, text, Drawing, all }, n) => (
+    {GROUPS.map(({ title, text, Drawing, command, all }, n) => (
       <VStack key={title} className="group" data-reveal="">
         <VStack className="thing-world">
           <Land id={`group-${n}`} />
@@ -389,7 +405,9 @@ export const Features = () => (
           <ul>
             {all.map(([Icon, name, what], i) => (
               <li key={name} style={{ "--i": i } as CSSProperties}>
-                <Icon aria-hidden size={18} strokeWidth={1.75} />
+                <span className="feature-icon">
+                  <Icon aria-hidden size={18} strokeWidth={1.75} />
+                </span>
                 <span>
                   <b>{name}</b>
                   <span>{what}</span>
@@ -397,6 +415,7 @@ export const Features = () => (
               </li>
             ))}
           </ul>
+          <Command before="Try it" text={command} />
         </VStack>
       </VStack>
     ))}

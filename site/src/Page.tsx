@@ -6,11 +6,12 @@ import { Text } from "@astryxdesign/core/Text";
 import { Theme } from "@astryxdesign/core/theme";
 import { VStack } from "@astryxdesign/core/VStack";
 import { Padlock } from "@lucasmarkes/hairline/react";
-import { Check, Copy, Download, Plus } from "lucide-react";
-import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
+import { Download, Plus } from "lucide-react";
+import type { CSSProperties, ReactNode } from "react";
 import builtbyindies from "./badges/builtbyindies.svg";
 import macappDirectory from "./badges/macapp-directory.svg";
 import macbase from "./badges/macbase.svg";
+import { Command } from "./Copy";
 import { AGENTS, RELEASE, REPO } from "./facts";
 import { Features } from "./Features";
 import { Flow } from "./Flow";
@@ -20,6 +21,7 @@ import { AgentMark, Logo } from "./marks";
 import { PauseButton } from "./PauseButton";
 import { Scenes } from "./Scenes";
 import { Land, Sky } from "./Sky";
+import { Start } from "./Start";
 import { Steps } from "./Steps";
 import { changehopTheme } from "./theme/changehop.js";
 import { Uses } from "./Uses";
@@ -37,11 +39,10 @@ const Top = () => (
         changehop
       </a>
       <nav aria-label="Main" className="top-links">
-        <a href="#does">What it does</a>
         <a href="#how">How it works</a>
+        <a href="#start">Get started</a>
         <a href="#features">Features</a>
         <a href="#privacy">Privacy</a>
-        <a href="#install">Install</a>
         <a href="#questions">Questions</a>
       </nav>
       <DownloadButton isSmall />
@@ -49,30 +50,8 @@ const Top = () => (
   </header>
 );
 
-const COMMAND = "npm install -g changehop";
-
 /** For everybody without a Mac, and for Macs without the app. npm refuses Windows, so the label names who it is for. */
-function Command() {
-  const [isCopied, setCopied] = useState(false);
-  useEffect(() => {
-    if (!isCopied) return;
-    const back = setTimeout(() => setCopied(false), 2000);
-    return () => clearTimeout(back);
-  }, [isCopied]);
-  const copy = () => navigator.clipboard.writeText(COMMAND).then(() => setCopied(true), () => {});
-  return (
-    <VStack className="command">
-      <span className="command-for">Linux or Mac</span>
-      <code>{COMMAND}</code>
-      <button type="button" className="needs-js" onClick={copy} aria-label="Copy the command">
-        {isCopied ? <Check aria-hidden size={16} strokeWidth={2.5} /> : <Copy aria-hidden size={16} strokeWidth={1.75} />}
-      </button>
-      <span role="status" className="command-said">
-        {isCopied ? "Copied" : ""}
-      </span>
-    </VStack>
-  );
-}
+const COMMAND = "npm install -g changehop";
 
 /** Every word comes up out of its own line, one after the other. */
 const Words = ({ text, from = 0 }: { text: string; from?: number }) =>
@@ -94,13 +73,13 @@ const Hero = () => (
       </Heading>
       <VStack>
         <Text as="p" color="inherit" className="lead">
-          Use any coding agents you like. They hand the work to each other, check it and fix it, until it is done or they need you.
+          changehop connects your coding agents. They hand the work to each other, run your tests and fix what fails.
         </Text>
         <VStack className="buttons">
           <DownloadButton />
           <GitHubButton />
         </VStack>
-        <Command />
+        <Command before="Linux or Mac" text={COMMAND} label="Copy the command" />
       </VStack>
     </VStack>
     <VStack className="wide">
@@ -154,7 +133,7 @@ const QUESTIONS = [
 ] as const;
 
 const LINKS = [
-  { title: "Product", links: [["What it does", "#does"], ["How it works", "#how"], ["All features", "#features"], ["What it is for", "#uses"], ["Deciding yourself", "#decide"], ["Install", "#install"], ["Download", RELEASE.dmg]] },
+  { title: "Product", links: [["What it does", "#does"], ["How it works", "#how"], ["Get started", "#start"], ["All features", "#features"], ["What it is for", "#uses"], ["Deciding yourself", "#decide"], ["Install on a Mac", "#install"], ["Download", RELEASE.dmg]] },
   { title: "Learn", links: [["Quickstart", `${REPO}/blob/main/docs/QUICKSTART.md`], ["Troubleshooting", `${REPO}/blob/main/docs/TROUBLESHOOTING.md`], ["Privacy", `${REPO}/blob/main/docs/PRIVACY.md`], ["Security", `${REPO}/blob/main/SECURITY.md`]] },
   { title: "Project", links: [["GitHub", REPO], ["npm", "https://www.npmjs.com/package/changehop"], ["Report a problem", `${REPO}/issues`], ["MIT license", `${REPO}/blob/main/LICENSE`]] },
 ] as const;
@@ -186,7 +165,7 @@ export function Page() {
       <main>
         <Hero />
 
-        <Part id="agents" className="agents" title="Bring your own agents." more="Two of them, or all at once, on the same project.">
+        <Part id="agents" className="agents" title="Bring your own agents." more="changehop is a command line tool and a Mac app that connects them in one project.">
           <ul aria-label="Agents, and when each hears about a change">
             {AGENTS.map((a, i) => (
               <li key={a.id} data-reveal="" style={{ "--i": i } as CSSProperties}>
@@ -200,15 +179,19 @@ export function Page() {
           </ul>
         </Part>
 
-        <Part id="does" title="Meet Hop." more="Hop carries what one agent knows to the next.">
+        <Part id="does" title="Meet Hop." more="Your agents can’t see each other. Hop carries work, changes and decisions between them.">
           <Scenes />
         </Part>
 
-        <Part id="how" title="How it works." more="You start it and read the result. The agents do the middle.">
+        <Part id="how" title="How it works." more="You start a job and read the result. The agents do the middle.">
           <Job />
         </Part>
 
-        <Part id="features" title="Everything it does." more="For one agent or many, on any git project.">
+        <Part id="start" title="Get started." more="Four steps in your terminal, in any git project.">
+          <Start />
+        </Part>
+
+        <Part id="features" title="Everything it does." more="Each part works on its own. Start with the one you need.">
           <Features />
         </Part>
 
@@ -236,7 +219,7 @@ export function Page() {
           </VStack>
         </Part>
 
-        <Part id="install" title="Three hops to install." more={`Version ${RELEASE.version} is early, free and open source.`}>
+        <Part id="install" title="Or take the Mac app." more={`Three hops to install. Version ${RELEASE.version} is early, free and open source.`}>
           <Steps all={STEPS} />
         </Part>
 

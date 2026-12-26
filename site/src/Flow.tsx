@@ -4,7 +4,7 @@
  * change parts. A drawing, not a screen of the app.
  */
 import { VStack } from "@astryxdesign/core/VStack";
-import { BookOpen, Check, FileDown, LayoutPanelTop, LoaderCircle, Mail, MousePointerClick, Search, SlidersHorizontal, Webhook } from "lucide-react";
+import { BookOpen, Check, FileDown, LayoutPanelTop, LoaderCircle, Mail, MousePointerClick, Search, SlidersHorizontal, Webhook, X } from "lucide-react";
 import { Hop } from "./Hop";
 import { AgentMark, Logo } from "./marks";
 import { arc, at, type Place, useBeats } from "./play";
@@ -108,17 +108,20 @@ export function Flow() {
             </span>
             <span className="gate-line">
               <b>{task}</b>
+              <span className="gate-count">{states.filter((s) => s.is === "good").length} of 4</span>
             </span>
-            {states.map(({ name, says, is }) => (
+            {states.map(({ name, says, is }, part) => (
               <span key={name} className="gate-line is-fact" data-part={is}>
+                <AgentMark id={WORKERS[who[part]!]!.id} />
                 {name}{" "}
                 <b key={says} className="gate-says">
+                  {is === "good" ? <Check size={14} strokeWidth={2.75} /> : is === "bad" ? <X size={14} strokeWidth={2.75} /> : says.endsWith("ing") ? <LoaderCircle size={14} strokeWidth={2.5} /> : null}
                   {says}
                 </b>
               </span>
             ))}
             <span className="gate-buttons">
-              <span className="fake-button">{isDone ? "Look" : isStarted ? "Stop" : "No"}</span>
+              <span className="fake-button">{isDone ? "Review" : isStarted ? "Stop" : "Cancel"}</span>
               <span className="fake-button is-main">
                 <span className="before">Start</span>
                 <span className="during">
