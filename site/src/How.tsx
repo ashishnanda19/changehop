@@ -1,11 +1,12 @@
 /**
- * How it works, in one frame: four stations of one change, side by side. Hop jumps from one to the next, and a
- * station plays when Hop lands on it. On a narrow screen the frame shows one station at a time.
+ * How it works, in one frame: four stations side by side. Hop jumps from one to the next, and a station plays when
+ * Hop lands on it. On a narrow screen the frame shows one station at a time. There are two such frames: a whole job
+ * after one yes, and one change that waits for your yes.
  */
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { Check, Database, Fingerprint, LoaderCircle, Package, TriangleAlert, Webhook } from "lucide-react";
+import { Check, Clock, Database, Eye, Fingerprint, FlaskConical, LayoutPanelTop, LoaderCircle, Package, RotateCcw, TriangleAlert, Webhook } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 import { Hop } from "./Hop";
 import { AgentMark, FileMark, Logo } from "./marks";
@@ -140,26 +141,138 @@ const Fixes = () => (
   </Station>
 );
 
-const STEPS = [
+/** One line of a window: what it is, and beside it who does it or how it went. */
+const Line = ({ Icon, name, d, tone, children }: { Icon: typeof Webhook; name: string; d: number; tone?: "good" | "bad"; children: ReactNode }) => (
+  <span className="reader" style={after(d)}>
+    <Icon size={16} strokeWidth={1.75} />
+    {name}
+    <span className="reader-end arrives" data-tone={tone} style={after(d + 0.1)}>
+      {children}
+    </span>
+  </span>
+);
+
+const Gives = () => (
+  <Station
+    top={
+      <>
+        <Logo />
+        Your task
+      </>
+    }
+  >
+    <VStack className="readers">
+      <Line Icon={Webhook} name="Orders API" d={0.5}>
+        <AgentMark id="claude-code" />
+      </Line>
+      <Line Icon={LayoutPanelTop} name="Orders page" d={0.9}>
+        <AgentMark id="antigravity" />
+      </Line>
+      <Line Icon={Clock} name="Time limit" d={1.3}>
+        2 hours
+      </Line>
+    </VStack>
+    <Call said="You said yes" d={1.7} />
+  </Station>
+);
+
+const Builds = () => (
+  <Station
+    top={
+      <>
+        <FileMark name="backend.ts" />
+        Orders API
+      </>
+    }
+    side={<AgentMark id="claude-code" />}
+  >
+    <Lines d={0.6} all={[["same", 0, 46], ["same", 1, 58], ["add", 1, 66], ["add", 2, 40], ["add", 1, 48], ["same", 0, 22]]} />
+    <Call said="Handed to Antigravity" d={1.9} />
+  </Station>
+);
+
+const Tests = () => (
+  <Station
+    top={
+      <>
+        <Logo />
+        Your tests
+      </>
+    }
+  >
+    <VStack className="readers">
+      <span className="scan" />
+      <Line Icon={FlaskConical} name="Orders API" d={1.1} tone="good">
+        Pass
+      </Line>
+      <Line Icon={FlaskConical} name="Everything else" d={1.5} tone="good">
+        Pass
+      </Line>
+      <Line Icon={FlaskConical} name="Orders page" d={1.9} tone="bad">
+        1 fails
+      </Line>
+    </VStack>
+    <span className="found arrives" style={after(2.5)}>
+      <RotateCcw size={16} strokeWidth={2} />
+      Back to Antigravity
+    </span>
+  </Station>
+);
+
+const Reads = () => (
+  <Station
+    top={
+      <>
+        <Logo />
+        What was done
+      </>
+    }
+  >
+    <VStack className="readers">
+      <Line Icon={Webhook} name="Orders API" d={0.6} tone="good">
+        Checked
+      </Line>
+      <Line Icon={LayoutPanelTop} name="Orders page" d={1} tone="good">
+        Fixed once
+      </Line>
+      <Line Icon={Eye} name="How it looks" d={1.4}>
+        For you
+      </Line>
+    </VStack>
+    <Call said="On its own branch" d={1.9} />
+  </Station>
+);
+
+type Step = { title: string; text: string; Scene: () => ReactNode };
+
+const JOB: readonly Step[] = [
+  { title: "You give a task", text: "Who does what, and how long it may take. You say yes once.", Scene: Gives },
+  { title: "The agents take turns", text: "Each one gets what the others built and decided.", Scene: Builds },
+  { title: "Your tests check it", text: "What fails goes back with the real error, to be fixed.", Scene: Tests },
+  { title: "You read one page", text: "What was done, what was checked, and what is left for you.", Scene: Reads },
+];
+
+const CHANGE: readonly Step[] = [
   { title: "The agent reports", text: "It changes something and says so in a few lines.", Scene: Reports },
   { title: "changehop compares", text: "Before and after. You see what would break.", Scene: Compares },
   { title: "You approve", text: "By fingerprint or password. Automatic mode is optional.", Scene: Approves },
   { title: "The next agent goes on", text: "It gets the short version and adapts its own work.", Scene: Fixes },
-] as const;
+];
 
-const BEATS = [2.9, 3.3, 3, 4.8, 0.45] as const;
+const JOB_BEATS = [3.1, 3, 3.6, 4.8, 0.45] as const;
+const CHANGE_BEATS = [2.9, 3.3, 3, 4.8, 0.45] as const;
 const END = 3;
 /** The middle of each station's upper edge, in the frame's own unit (page.css). */
 const PLACES: Place[] = [0, 1, 2, 3].map((i) => ({ wide: [128.5 + 281 * i, 104], tall: [270, 84] }));
 
-export function How() {
-  const { beat, setBeat, box, stage } = useBeats(BEATS, END);
+function Stations({ steps, beats }: { steps: readonly Step[]; beats: readonly number[] }) {
+  const { beat, setBeat, box, stage } = useBeats(beats, END);
   // In the last beat the frame is empty for a moment, and it begins again.
   const step = beat > END ? -1 : beat;
   const i = Math.max(step, 0);
   return (
     <VStack className="how" ref={box} {...stage}>
-      <Land id="noon" />
+      <Land id={steps === JOB ? "noon" : "evening"} />
       <VStack className="how-in">
         <VStack className="stage" aria-hidden="true">
           <svg aria-hidden="true" className="ways" viewBox="0 0 1100 104">
@@ -170,7 +283,7 @@ export function How() {
           <Hop place={PLACES[i]!} jump={i} height={i ? 44 : 0} tallHeight={26} seconds={0.6} carries={step >= END ? "approved" : "change"} mood={step >= END ? "happy" : "calm"} isHidden={step < 0} />
         </VStack>
         <ol>
-          {STEPS.map(({ title, text, Scene }, n) => (
+          {steps.map(({ title, text, Scene }, n) => (
             <li key={title} data-now={step === n ? "" : undefined} data-past={step > n ? "" : undefined} data-shown={i === n ? "" : undefined} style={{ "--n": n } as CSSProperties}>
               <VStack className="how-scene" aria-hidden="true">
                 <Scene />
@@ -193,3 +306,6 @@ export function How() {
     </VStack>
   );
 }
+
+export const Job = () => <Stations steps={JOB} beats={JOB_BEATS} />;
+export const Decide = () => <Stations steps={CHANGE} beats={CHANGE_BEATS} />;

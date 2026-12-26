@@ -145,11 +145,11 @@ const Thing = ({ title, text, children }: { title: string; text: string; childre
 
 export const Scenes = () => (
   <VStack className="things">
-    <Thing title="It finds what breaks" text="You see which files still expect the old API, before it goes wrong.">
-      <Find />
-    </Thing>
     <Thing title="It hands work over" text="One agent hits its limit. The next goes on from there.">
       <Hand />
+    </Thing>
+    <Thing title="It finds what breaks" text="You see which files still expect the old API, before it goes wrong.">
+      <Find />
     </Thing>
     <Thing title="It remembers" text="A new agent starts with what the others already know.">
       <Know />

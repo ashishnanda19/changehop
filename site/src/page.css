@@ -436,6 +436,10 @@ html:not(.js) .top {
   text-wrap: balance;
 }
 
+.hero h1 {
+  text-wrap: balance;
+}
+
 /* The words of the title come up one after the other, each out of its own line. */
 .title-word {
   display: inline-block;
@@ -553,7 +557,7 @@ html:not(.js) .top {
 }
 
 .stage > *,
-.other > * {
+.worker > * {
   --x: var(--wx);
   --y: var(--wy);
 }
@@ -612,12 +616,11 @@ html:not(.js) .top {
 }
 
 /* The drawing sets itself up while the title is read. */
-.flow :is(.tile, .gate, .pad) {
+.flow :is(.tile, .gate) {
   animation: appear 0.7s var(--spring) 0.35s backwards;
 }
 
-.flow .pad,
-.other:nth-of-type(n) .tile {
+.worker:nth-of-type(n) .tile {
   animation-delay: 0.5s;
 }
 
@@ -628,8 +631,8 @@ html:not(.js) .top {
   }
 }
 
-/* A ring goes out from an agent that has just heard. */
-.other .tile::before {
+/* A ring goes out from an agent whose part is done. */
+.worker .tile::before {
   position: absolute;
   inset: 0;
   content: "";
@@ -638,7 +641,7 @@ html:not(.js) .top {
   opacity: 0;
 }
 
-[data-live] .other[data-knows] .tile::before {
+[data-live] .worker[data-knows] .tile::before {
   animation: ring 0.9s var(--ease);
 }
 
@@ -971,112 +974,26 @@ html:not(.js) .top {
   display: none;
 }
 
-.tile.is-first {
+.worker .tile {
   --size: 112;
-}
-
-.other .tile {
-  --size: 84;
 }
 
 .who {
   position: absolute;
-  top: calc((var(--y) + 16) * var(--u));
-  left: calc((var(--x) + 60) * var(--u));
-  display: grid;
-  gap: 0.375rem;
-  justify-items: start;
-  font: 500 1rem / 1.3 var(--font-family-body);
-  white-space: nowrap;
-}
-
-.who.is-first {
   top: calc((var(--y) + 126) * var(--u));
   left: calc(var(--x) * var(--u));
+  display: grid;
+  gap: 0.375rem;
   justify-items: center;
-  transform: translateX(-50%);
-}
-
-.typed {
-  overflow: hidden;
+  font: 500 1rem / 1.3 var(--font-family-body);
   white-space: nowrap;
-}
-
-[data-live][data-beat="0"] .typed {
-  animation: type 0.9s steps(8) 0.6s backwards;
-}
-
-@keyframes type {
-  from {
-    clip-path: inset(0 100% 0 0);
-  }
-
-  to {
-    clip-path: inset(0);
-  }
-}
-
-.other .chip {
-  display: inline-grid;
-  justify-items: start;
-  padding: 0;
-  background: none;
-}
-
-.other .chip > * {
-  grid-area: 1 / 1;
-  padding: var(--space-2xs) var(--space-xs);
-  background: var(--white);
-  border-radius: var(--round-sm);
-  transition:
-    opacity 0.25s,
-    transform 0.4s var(--ease);
-}
-
-.other .chip .after {
-  color: var(--add);
-}
-
-.other:not([data-knows]) .chip .before {
-  opacity: 1;
-}
-
-.js .other:not([data-knows]) .chip .after {
-  opacity: 0;
-  transform: translateY(0.5rem);
-}
-
-.other[data-knows]:nth-of-type(2n) :is(.tick, .chip > *) {
-  transition-delay: 0.08s;
-}
-
-.pad {
-  position: absolute;
-  top: calc(var(--y) * var(--u));
-  left: calc(var(--x) * var(--u));
-  width: calc(58 * var(--u));
-  height: calc(12 * var(--u));
-  background: var(--white);
-  border-radius: 1rem;
-  translate: -50% 0;
-}
-
-[data-live] :is(.pad, .gate)[data-hit] {
-  animation:
-    appear 0.7s var(--spring) backwards,
-    give 0.45s var(--ease) 0.5s;
-}
-
-@keyframes give {
-  30% {
-    transform: translateY(5px);
-  }
+  transform: translateX(-50%);
 }
 
 .gate {
   position: absolute;
   top: calc(var(--y) * var(--u));
-  left: calc(450 * var(--u));
+  left: calc(430 * var(--u));
   gap: 0.375rem;
   width: calc(320 * var(--u));
   padding: var(--space-md);
@@ -1122,37 +1039,44 @@ html:not(.js) .top {
   color: var(--color-text-primary);
 }
 
-.gate-line.is-bad,
-.gate-line.is-bad b {
+.gate-line {
+  transition: background-color 0.25s;
+}
+
+.gate-line[data-part="good"] b {
+  color: var(--add);
+}
+
+.gate-line[data-part="bad"],
+.gate-line[data-part="bad"] b {
   color: var(--cut);
 }
 
-.gate-line.is-bad {
+.gate-line[data-part="bad"] {
   background: var(--cut-back);
 }
 
-/* Before the change is here, there are only empty lines. */
-.gate-line::after {
-  position: absolute;
-  inset: 0;
-  content: "";
-  background: var(--soft);
-  border-radius: var(--round-sm);
-  opacity: 0;
-  transition: opacity 0.35s;
-  box-shadow: 0 0 0 1px var(--white);
+/* What an agent is doing changes in its place. */
+[data-live] .gate-says {
+  animation: says 0.35s var(--ease) backwards;
 }
 
-.gate:not([data-open]) .gate-line::after {
-  opacity: 1;
+@keyframes says {
+  from {
+    opacity: 0;
+    transform: translateY(0.375rem);
+  }
 }
 
-.gate-line:nth-child(3)::after {
-  transition-delay: 0.5s;
+/* The card gives in when Hop lands on it with something to check. */
+[data-live] .gate[data-hit] {
+  animation: give 0.45s var(--ease);
 }
 
-.gate-line:nth-child(4)::after {
-  transition-delay: 1s;
+@keyframes give {
+  30% {
+    transform: translateY(5px);
+  }
 }
 
 .gate-buttons {
@@ -1180,7 +1104,7 @@ html:not(.js) .top {
   transition: background-color 0.2s;
 }
 
-.gate[data-yes] .is-main {
+.gate[data-done] .is-main {
   background: var(--add);
 }
 
@@ -1194,19 +1118,54 @@ html:not(.js) .top {
   }
 }
 
-.is-main > :is(.before, .after) {
+.is-main > :is(.before, .during, .after) {
   display: flex;
   grid-area: 1 / 1;
   gap: 0.375rem;
   align-items: center;
 }
 
-.gate:not([data-yes]) .is-main .before {
+.gate:not([data-yes]) .before,
+.gate[data-yes]:not([data-done]) .during,
+.gate[data-done] .after {
   opacity: 1;
 }
 
-.gate:not([data-yes]) .is-main .after {
+.is-main > :is(.during, .after) {
   opacity: 0;
+}
+
+[data-live] .gate[data-yes]:not([data-done]) .during svg {
+  animation: turn 1.1s linear infinite;
+}
+
+/* You, while the agents work: below the card, asleep. */
+.rests {
+  position: absolute;
+  top: calc(100% + 2.25rem);
+  left: 50%;
+  padding: 0.4375rem 0.875rem;
+  font: 600 0.8125rem / 1 var(--font-family-body);
+  color: var(--ink);
+  background: var(--hop-skin);
+  border-radius: 1rem;
+  opacity: 0;
+  transform: translateX(-50%) rotate(-5deg);
+  transition:
+    opacity 0.3s,
+    translate 0.5s var(--ease);
+}
+
+.js .rests:not([data-asleep]) {
+  translate: 0 -1.5rem;
+}
+
+.rests[data-asleep] {
+  opacity: 1;
+}
+
+.rests .zzz {
+  color: var(--white);
 }
 
 .you {
@@ -2070,6 +2029,21 @@ html:not(.js) .top {
 .reader-end {
   margin-inline-start: auto;
   color: var(--quiet);
+}
+
+.reader-end > .agent-mark {
+  display: block;
+  width: 1.625rem;
+  height: 1.625rem;
+}
+
+.reader-end[data-tone] {
+  font-weight: 500;
+  color: var(--add);
+}
+
+.reader-end[data-tone="bad"] {
+  color: var(--cut);
 }
 
 .is-new > .reader-end {
@@ -2946,12 +2920,12 @@ html:not(.js) .top {
 
   .flow .stage {
     --across: 350;
-    --down: 774;
+    --down: 610;
     --hop: 48;
   }
 
   .flow .stage > *,
-  .other > * {
+  .worker > * {
     --x: var(--tx);
     --y: var(--ty);
   }
@@ -2968,28 +2942,25 @@ html:not(.js) .top {
     display: block;
   }
 
-  .tile.is-first {
-    --size: 76;
+  .worker .tile {
+    --size: 84;
   }
 
-  .other .tile {
-    --size: 64;
+  /* The card says who does what. The names stand close to the light behind it, so each has its own ground. */
+  .who {
+    top: calc((var(--y) + 98) * var(--u));
   }
 
-  .who.is-first {
-    top: calc((var(--y) + 84) * var(--u));
+  .who b {
+    padding: var(--space-2xs) var(--space-xs);
+    font: 500 0.875rem / 1.25rem var(--font-family-body);
+    color: var(--ink);
+    background: var(--white);
+    border-radius: var(--round-sm);
   }
 
-  .other .who {
-    top: calc((var(--y) + 74) * var(--u));
-    left: calc(var(--x) * var(--u));
-    justify-items: center;
-    font-size: 0.9375rem;
-    transform: translateX(-50%);
-  }
-
-  .other .chip {
-    justify-items: center;
+  .who .chip {
+    display: none;
   }
 
   .gate {
@@ -3226,7 +3197,6 @@ html:not(.js) .top {
 @media (max-width: 22.5rem) {
   .hero h1 {
     font-size: clamp(1.875rem, 0.4rem + 7.4vw, 2.375rem);
-    text-wrap: balance;
   }
 
   .command {

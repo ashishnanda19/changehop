@@ -7,7 +7,7 @@ import { Hop } from "./Hop";
 import { type Place, useBeats } from "./play";
 
 const USES = [
-  { Icon: Layers, title: "Frontend and backend in step", text: "One agent builds the API, another the pages." },
+  { Icon: Layers, title: "Leave a whole feature to them", text: "One agent builds the API, the next the pages." },
   { Icon: ArrowLeftRight, title: "Switch agents halfway", text: "One runs out of credit, the next takes over." },
   { Icon: MessagesSquare, title: "Explain things once", text: "Your decisions, and why, stay with the project." },
   { Icon: Scale, title: "Settle disagreements", text: "Two agents contradict each other? You choose." },

@@ -47,7 +47,7 @@ void main(){
 /** One point of the sky is two of the page's: it is soft anyway, and four times less work. */
 const POINT = 2;
 
-/** The sun stands behind the first of these that is on the screen. `data-yes` on it sends the wave. */
+/** The sun stands behind the first of these that is on the screen. `data-done` on it sends the wave. */
 const MATTERS = [".gate", ".how li[data-now] .how-scene", ".install li[data-now] .mac", ".peek"];
 
 export function startSky(canvas: HTMLCanvasElement): () => void {
@@ -87,7 +87,7 @@ export function startSky(canvas: HTMLCanvasElement): () => void {
     titleEnds = title.getBoundingClientRect().bottom / h;
     // Below the opening the sky is darker, because there is more to read.
     goal.rest = titleEnds < -0.25 ? 1 : 0;
-    const it = MATTERS.map((m) => document.querySelector(m)).find((e) => {
+    const it = MATTERS.flatMap((m) => [...document.querySelectorAll(m)]).find((e) => {
       const r = e?.getBoundingClientRect();
       return r && r.bottom > h * 0.12 && r.top < h * 0.92;
     });
@@ -102,7 +102,7 @@ export function startSky(canvas: HTMLCanvasElement): () => void {
     }
     if (it !== stoodBehind && !isNear) now.sun = 0;
     stoodBehind = it;
-    const says = it.hasAttribute("data-yes");
+    const says = it.hasAttribute("data-done");
     if (says && !saidYes) wave = 0.001;
     saidYes = says;
   };

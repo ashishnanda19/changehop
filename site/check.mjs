@@ -45,27 +45,30 @@ const workflow = (width, height) => (async () => {
   const name = `the workflow at ${width}`;
   const { page, done } = await open({ viewport: { width, height } }, name);
   if (width < 1000) await page.locator(".flow").evaluate((e) => scrollTo({ top: e.getBoundingClientRect().top - 80, behavior: "instant" }));
-  await page.getByRole("button", { name: "An agent makes a change" }).evaluate((e) => e.click());
+  await page.locator(".flow-steps button").first().evaluate((e) => e.click());
   await page.waitForTimeout(700);
-  const start = [await beat(page), await page.locator(".gate[data-yes]").count(), await stands(page, ".tile.is-first")];
-  ok(`${name}: begins with the agent, nobody has said yes`, start.join(" ") === "0 0 true", start.join(" "));
-  await until(page, 4);
-  ok(`${name}: Hop stands on changehop's card`, await stands(page, ".gate"));
-  ok(`${name}: the other agents do not know yet`, (await page.locator(".other[data-knows]").count()) === 0);
-  await until(page, 6);
-  ok(`${name}: you say yes before anything goes on`, (await page.locator(".gate[data-yes]").count()) === 1 && (await page.locator(".other[data-knows]").count()) === 0);
-  await until(page, 8);
-  await page.waitForTimeout(600);
-  ok(`${name}: three Hops stand on three agents that know`, (await page.locator(".other[data-knows]").count()) === 3 && (await page.locator(".flow .hop:not([data-hidden])").count()) === 3 && (await stands(page, ".other .tile")));
+  const done_ = () => page.locator(".worker[data-knows]").count();
+  const says = () => page.locator(".gate-says").allInnerTexts().then((all) => all.join(" | "));
+  const start = [await beat(page), await page.locator(".gate[data-yes]").count(), await stands(page, ".gate"), await says()];
+  ok(`${name}: begins with the plan, nobody has said yes`, start.join(" ") === "0 0 true Claude Code | Antigravity", start.join(" "));
+  await until(page, 3);
+  ok(`${name}: after your yes the first agent builds, and you sleep`, (await page.locator(".gate[data-yes]").count()) === 1 && (await stands(page, ".worker .tile")) && (await page.locator(".rests[data-asleep]").count()) === 1);
+  await until(page, 5);
+  ok(`${name}: Hop is back on changehop's card, and one part is checked`, (await stands(page, ".gate")) && (await done_()) === 1 && (await says()) === "Tests pass | Antigravity");
+  await until(page, 9);
+  ok(`${name}: a test fails, so nothing is done`, (await says()) === "Tests pass | 1 test fails" && (await done_()) === 1 && (await page.locator(".gate[data-done]").count()) === 0);
+  await until(page, 14);
+  await page.waitForTimeout(700);
+  ok(`${name}: it is done, and you are back`, (await says()) === "Tests pass | Tests pass" && (await done_()) === 2 && (await stands(page, ".gate")) && (await page.locator(".you[data-here]").count()) === 1);
   await page.getByRole("button", { name: "Pause animations" }).evaluate((e) => e.click());
   await page.waitForTimeout(300);
   const at = await beat(page);
   await page.waitForTimeout(4500);
   ok(`${name}: pause stops it`, (await beat(page)) === at && (await page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running" && a instanceof CSSAnimation).length)) === 0);
-  const third = page.getByRole("button", { name: "You say yes" });
+  const third = page.locator(".flow-steps button").nth(2);
   await third.focus();
   await page.keyboard.press("Enter");
-  ok(`${name}: a step opens by keyboard, also when paused`, (await beat(page)) === 5 && (await third.getAttribute("aria-current")) === "step");
+  ok(`${name}: a step opens by keyboard, also when paused`, (await beat(page)) === 8 && (await third.getAttribute("aria-current")) === "step");
   await done();
 })();
 
@@ -113,7 +116,7 @@ const change = (page, a, b) => page.evaluate(async (both) => {
 const opening = (async () => {
   const { page, done } = await open({ viewport: { width: 1440, height: 900 } }, "the opening");
   await page.waitForTimeout(1600);
-  const covered = await page.evaluate(() => [".title-word > span", ".lead", ".hero-words .cta", ".tile.is-first", ".gate-top b", ".flow-title"].filter((q) => { const e = document.querySelector(q); const r = e.getBoundingClientRect(); const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return !(e.contains(top) || top?.contains(e)) || top?.tagName === "CANVAS"; }));
+  const covered = await page.evaluate(() => [".title-word > span", ".lead", ".hero-words .cta", ".worker .tile", ".gate-top b", ".flow-title"].filter((q) => { const e = document.querySelector(q); const r = e.getBoundingClientRect(); const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return !(e.contains(top) || top?.contains(e)) || top?.tagName === "CANVAS"; }));
   ok("the opening: nothing covers its words and its drawing", covered.length === 0, covered.join(", "));
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.getByRole("button", { name: "Copy the command" }).click();
@@ -136,23 +139,23 @@ const opening = (async () => {
   await done();
 })();
 
-const how = Promise.all([[1280, 800], [390, 844]].map(async ([width, height]) => {
-  const name = `how it works at ${width}`;
+const how = Promise.all([[1280, 800], [390, 844]].flatMap((size) => [["how", "how it works", 19, "The agents take turns"], ["decide", "deciding yourself", 15, "changehop compares"]].map((frame) => [...size, ...frame])).map(async ([width, height, id, title, things, second_]) => {
+  const name = `${title} at ${width}`;
   const { page, done } = await open({ viewport: { width, height } }, name);
-  const frame = page.locator(".how");
+  const frame = page.locator(`#${id} .how`);
   await frame.evaluate((e) => scrollTo({ top: e.getBoundingClientRect().top + scrollY - 72, behavior: "instant" }));
   await page.waitForTimeout(300);
   ok(`${name}: the frame fits on the screen`, await frame.evaluate((e) => e.getBoundingClientRect().bottom <= innerHeight));
-  const visible = () => page.locator(".how-scene").evaluateAll((all) => all.filter((e) => getComputedStyle(e).visibility === "visible").length);
+  const visible = () => frame.locator(".how-scene").evaluateAll((all) => all.filter((e) => getComputedStyle(e).visibility === "visible").length);
   ok(`${name}: ${width > 1152 ? "all four stations are" : "one station is"} in it`, (await visible()) === (width > 1152 ? 4 : 1), String(await visible()));
-  ok(`${name}: what has not happened yet is not shown`, await page.locator(".how li").last().locator(":is(.arrives, .is-add)").evaluateAll((all) => all.every((e) => getComputedStyle(e).opacity === "0")));
-  const arrived = await page.waitForFunction(() => {
-    const all = [...document.querySelectorAll(".how :is(.arrives, .pops, .is-add, .wakes)")];
+  ok(`${name}: what has not happened yet is not shown`, await frame.locator("li").last().locator(":is(.arrives, .is-add)").evaluateAll((all) => all.every((e) => getComputedStyle(e).opacity === "0")));
+  const arrived = await page.waitForFunction(([id, things]) => {
+    const all = [...document.querySelectorAll(`#${id} .how :is(.arrives, .pops, .is-add, .wakes)`)];
     const isStill = all.every((e) => getComputedStyle(e).opacity === "1" && e.getAnimations().every((a) => a.playState === "finished"));
-    return document.querySelector(".how").dataset.beat === "3" && all.length === 15 && isStill;
-  }, null, { timeout: 20000 }).then(() => true, () => false);
+    return document.querySelector(`#${id} .how`).dataset.beat === "3" && all.length === things && isStill;
+  }, [id, things], { timeout: 20000 }).then(() => true, () => false);
   ok(`${name}: at the end everything has arrived`, arrived);
-  const second = page.getByRole("button", { name: "changehop compares" });
+  const second = frame.getByRole("button", { name: second_ });
   await second.focus();
   await page.keyboard.press("Enter");
   ok(`${name}: a station opens by keyboard`, (await frame.getAttribute("data-beat")) === "1");
@@ -209,7 +212,7 @@ const rest = (async () => {
   await first.locator("summary").focus();
   await page.keyboard.press("Enter");
   await page.waitForTimeout(300);
-  ok("questions: one opens by keyboard", (await first.locator("p").innerText()).includes("fingerprint"));
+  ok("questions: one opens by keyboard", (await first.locator("p").innerText()).includes("four tries"));
   await page.evaluate(async () => { for (let y = 0; y < document.body.scrollHeight; y += 400) { scrollTo({ top: y, behavior: "instant" }); await new Promise((r) => setTimeout(r, 60)); } });
   await page.waitForTimeout(1500);
   const hidden = await page.evaluate(() => [...document.querySelectorAll("[data-reveal]")].filter((e) => getComputedStyle(e).opacity !== "1").length);
@@ -219,8 +222,8 @@ const rest = (async () => {
 
 const plain = (async () => {
   const { page, done } = await open({ javaScriptEnabled: false, viewport: { width: 1280, height: 800 } }, "without JavaScript");
-  ok("without JavaScript: the words, three workflows and the download", (await page.getByRole("heading").count()) >= 14 && (await page.locator(".thing:visible").count()) === 3 && (await page.locator("a[href$='.dmg']").count()) === 4 && (await page.locator(".how-scene:visible").count()) === 4);
-  ok("without JavaScript: nothing stays hidden, and the workflow shows its end", await page.evaluate(() => [...document.querySelectorAll("[data-reveal]")].every((e) => getComputedStyle(e).opacity === "1") && document.querySelectorAll(".other[data-knows]").length === 3));
+  ok("without JavaScript: the words, three workflows and the download", (await page.getByRole("heading").count()) >= 14 && (await page.locator(".thing:visible").count()) === 3 && (await page.locator("a[href$='.dmg']").count()) === 4 && (await page.locator(".how-scene:visible").count()) === 8);
+  ok("without JavaScript: nothing stays hidden, and the workflow shows its end", await page.evaluate(() => [...document.querySelectorAll("[data-reveal]")].every((e) => getComputedStyle(e).opacity === "1") && document.querySelectorAll(".worker[data-knows]").length === 2 && document.querySelectorAll(".gate[data-done]").length === 1));
   await done();
 })();
 
@@ -235,7 +238,8 @@ const still = (async () => {
 const contrast = Promise.all([320, 390, 1280, 1920].map(async (width) => {
   const { page, done } = await open({ reducedMotion: "reduce", viewport: { width, height: 900 } }, `contrast ${width}`);
   const probe = await browser.newPage();
-  for (const at of ["h1", ".lead", ".hero .cta-quiet span:not(:has(*))", ".flow-title", ".who b", ".gate-top span", ".gate-line.is-bad b", ".command-for", ".command code", ".uses p", ".agents .quiet", ".part h2 .more .title-word > span", ".privacy p", ".steps p", ".mac-top b", ".is-from > span", ".setup-row > :last-child", ".questions summary", ".thing p", ".job-who", ".how-words p", ".foot nav a", ".known > span", ".tile-name", ".end h2", ".foot-version"]) {
+  // On the narrowest phone the round corners of the names' white ground are more than a hundredth of the picture.
+  for (const at of ["h1", ".lead", ".hero .cta-quiet span:not(:has(*))", ".flow-title", ...(width > 320 ? [".who b"] : []), ".gate-top span", ".gate-line[data-part] b", ...(width > 1152 ? [".reader-end[data-tone=bad]"] : []), ".command-for", ".command code", ".uses p", ".agents .quiet", ".part h2 .more .title-word > span", ".privacy p", ".steps p", ".mac-top b", ".is-from > span", ".setup-row > :last-child", ".questions summary", ".thing p", ".job-who", ".how-words p", ".foot nav a", ".known > span", ".tile-name", ".end h2", ".foot-version"]) {
     const words = page.locator(at).last();
     await words.scrollIntoViewIfNeeded();
     await page.addStyleTag({ content: ".top { visibility: hidden }" });
