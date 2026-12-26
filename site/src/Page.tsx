@@ -131,7 +131,7 @@ const QUESTIONS = [
   ["Do I need an API key?", "Not for Claude Code, Codex or Antigravity: they use the plan you are signed in with. Claude Code takes its steps in a window that you leave open. To start Cursor by itself, changehop needs your xAI API key."],
   ["How do I get rid of it?", "One command takes it out of a project, another out of every project and off your computer: changehop remove and changehop uninstall. Your own files and settings stay as they were."],
   ["What comes next?", "Numbers. The same tasks with one agent, with several, and with changehop, and how often its checks are right on real open-source projects. They will be published, also if they are bad."],
-  ["Why does macOS block the app?", "Apple checks apps whose makers pay for a developer account, and changehop has none yet. You press Open Anyway once for each version. The code is open, and this is the download’s SHA-256:"],
+  ["Why does macOS block the app?", "Apple checks apps whose makers pay for a developer account, and changehop has none yet. You press Open Anyway once after you download it. The code is open, and this is the download’s SHA-256:"],
   ["Does it work on Linux or Windows?", "Windows is not supported. On Linux you get the same rules in the terminal, without the app:"],
 ] as const;
 
