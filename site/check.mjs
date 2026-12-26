@@ -151,7 +151,7 @@ const opening = (async () => {
   await done();
 })();
 
-const how = Promise.all([[1280, 800], [390, 844]].flatMap((size) => [["how", "how it works", 19, "The agents take turns"], ["decide", "deciding yourself", 15, "changehop compares"]].map((frame) => [...size, ...frame])).map(async ([width, height, id, title, things, second_]) => {
+const how = Promise.all([[1280, 800], [390, 844]].flatMap((size) => [["how", "how it works", 22, "The agents take turns"], ["decide", "deciding yourself", 16, "changehop compares"]].map((frame) => [...size, ...frame])).map(async ([width, height, id, title, things, second_]) => {
   const name = `${title} at ${width}`;
   const { page, done } = await open({ viewport: { width, height } }, name);
   const frame = page.locator(`#${id} .how`);
@@ -160,6 +160,7 @@ const how = Promise.all([[1280, 800], [390, 844]].flatMap((size) => [["how", "ho
   ok(`${name}: the frame fits on the screen`, await frame.evaluate((e) => e.getBoundingClientRect().bottom <= innerHeight));
   const visible = () => frame.locator(".how-scene").evaluateAll((all) => all.filter((e) => getComputedStyle(e).visibility === "visible").length);
   ok(`${name}: ${width > 1152 ? "all four stations are" : "one station is"} in it`, (await visible()) === (width > 1152 ? 4 : 1), String(await visible()));
+  ok(`${name}: a window that waits is white and says so`, await frame.locator("li").last().evaluate((e) => getComputedStyle(e.querySelector(".window")).opacity === "1" && getComputedStyle(e.querySelector(".waits")).opacity === "1"));
   ok(`${name}: what has not happened yet is not shown`, await frame.locator("li").last().locator(":is(.arrives, .is-add)").evaluateAll((all) => all.every((e) => getComputedStyle(e).opacity === "0")));
   const arrived = await page.waitForFunction(([id, things]) => {
     const all = [...document.querySelectorAll(`#${id} .how :is(.arrives, .pops, .is-add, .wakes)`)];
@@ -189,6 +190,8 @@ const features = Promise.all([[1280, 900], [390, 844]].map(async ([width, height
     const over = await drawing.evaluate((e) => { const b = e.getBoundingClientRect(); return [...e.querySelectorAll(".panel, .source, .verdict, .phone, .tile, .paper, .caption")].filter((x) => { const r = x.getBoundingClientRect(); return r.left < b.left || r.right > b.right || r.top < b.top || r.bottom > b.bottom; }).map((x) => x.className); });
     ok(`${name}: drawing ${n + 1} plays to its end, inside its frame`, ended && over.length === 0, `${ended} ${over.join(", ")}`);
   }
+  const bare = await page.locator(":is(.window-code, .paper-lines) > span, .story-line").evaluateAll((all) => all.filter((e) => !e.textContent.trim()).length);
+  ok(`${name}: no bars in place of words, and a light around Hop in each drawing`, bare === 0 && (await groups.locator(".glow").evaluateAll((all) => all.filter((e) => getComputedStyle(e).display === "block").length)) === 6, String(bare));
   ok(`${name}: every feature can be read`, await groups.locator("li").evaluateAll((all) => all.every((e) => getComputedStyle(e).opacity === "1")));
   await done();
 }));

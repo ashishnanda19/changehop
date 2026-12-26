@@ -56,13 +56,18 @@ interface Props {
   isHidden?: boolean;
 }
 
-/** Flies to `place` in a curve, stretches on the way and gives in on landing. */
+/** Flies to `place` in a curve, stretches on the way and gives in on landing. A light behind everything goes along. */
 export function Hop({ place, jump, height = 0, tallHeight = height, seconds = 0.5, mood, carries, isHidden = false }: Props) {
   return (
-    <span className="hop" data-hidden={isHidden ? "" : undefined} data-flies={height ? "" : undefined} style={{ ...at(place), "--wh": height, "--th": tallHeight, "--t": `${seconds}s` } as CSSProperties}>
+    <>
+      <span className="glow" data-hidden={isHidden ? "" : undefined} data-flies={height ? "" : undefined} style={{ ...at(place), "--t": `${seconds}s` } as CSSProperties}>
+        <i />
+      </span>
+      <span className="hop" data-hidden={isHidden ? "" : undefined} data-flies={height ? "" : undefined} style={{ ...at(place), "--wh": height, "--th": tallHeight, "--t": `${seconds}s` } as CSSProperties}>
       <span className="hop-air" key={jump}>
         <HopBody mood={mood} carries={carries} />
       </span>
     </span>
+    </>
   );
 }

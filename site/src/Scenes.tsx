@@ -4,10 +4,11 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { Check } from "lucide-react";
 import type { ReactNode } from "react";
+import { Code } from "./Code";
 import { Hop } from "./Hop";
 import { AgentMark, FileMark, MemoryMark } from "./marks";
 import { arc, at, type Place, useBeats } from "./play";
-import { Hills } from "./Sky";
+import { Land } from "./Sky";
 
 const spot = (x: number, y: number): Place => ({ wide: [x, y] });
 const Ways = ({ all }: { all: string[] }) => (
@@ -19,9 +20,9 @@ const Ways = ({ all }: { all: string[] }) => (
 );
 
 const FILES = [
-  { name: "Page.tsx", place: spot(59, 84), breaks: true },
-  { name: "Form.tsx", place: spot(168, 84), breaks: false },
-  { name: "List.tsx", place: spot(277, 84), breaks: true },
+  { name: "Page.tsx", place: spot(59, 84), breaks: true, code: ["const user =", "  getUser(id);", "user.name", "user.email", "user.photo"] },
+  { name: "Form.tsx", place: spot(168, 84), breaks: false, code: ["const form =", "  useForm();", "form.email", "form.phone", "form.save()"] },
+  { name: "List.tsx", place: spot(277, 84), breaks: true, code: ["users.map(", "  (user) => [", "user.name", "user.photo", "]);"] },
 ];
 const FIND = [0.9, 1.15, 1.15, 2.8, 0.4] as const;
 
@@ -32,20 +33,18 @@ function Find() {
     <VStack className="scene" ref={box} {...stage} aria-hidden="true">
       <VStack className="stage">
         <Ways all={[arc([59, 84], [168, 84], 34), arc([168, 84], [277, 84], 34)]} />
-        {FILES.map(({ name, place, breaks }, n) => (
+        {FILES.map(({ name, place, breaks, code }, n) => (
           <span key={name} className="paper" style={at(place)} data-is={beat > n && beat < 4 ? (breaks ? "broken" : "fine") : undefined}>
             <span className="paper-name">
               <FileMark name={name} />
               {name}
             </span>
             <span className="paper-lines">
-              <i className="is-word" />
-              <i />
-              <span className="paper-hit">
-                <i />
-              </span>
-              <i />
-              <i className="is-word" />
+              {code.map((line, l) => (
+                <span key={line} className={l === 2 ? "paper-hit" : undefined}>
+                  <Code>{line}</Code>
+                </span>
+              ))}
             </span>
             <span className="tick">{breaks ? "!" : <Check size={13} strokeWidth={3} />}</span>
           </span>
@@ -131,7 +130,7 @@ function Know() {
 const Thing = ({ title, text, children }: { title: string; text: string; children: ReactNode }) => (
   <VStack className="thing" data-reveal="">
     <VStack className="thing-world">
-      <Hills id={title.split(" ")[1]!} from={1} to={3} />
+      <Land id={title.split(" ")[1]!} />
       {children}
     </VStack>
     <VStack className="thing-words">

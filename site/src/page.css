@@ -26,6 +26,7 @@
   --spring: linear(0, 0.5 14%, 0.94 25%, 1.13 36%, 1.1 46%, 0.98 62%, 1);
   /* The nearest hill, and the footer that stands on it. */
   --ground: color-mix(in oklab, var(--blue-deep) 46%, var(--ink));
+  --glow: color-mix(in oklab, var(--blue) 45%, var(--white));
   --night: color-mix(in oklab, var(--blue-deep) 62%, var(--ink));
   color-scheme: dark;
 }
@@ -784,6 +785,66 @@ html:not(.js) .top {
   }
 }
 
+/* The light around Hop, behind everything in the drawing. Where the sky's own sun stands behind Hop, there is none. */
+.glow {
+  display: none;
+}
+
+.scene .stage {
+  isolation: isolate;
+}
+
+.scene .glow {
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  left: 0;
+  display: block;
+  transform: translate(calc(var(--x) * var(--u)), calc((var(--y) - 14) * var(--u)));
+  transition: opacity 0.4s;
+}
+
+[data-live] .glow[data-flies] {
+  transition:
+    transform calc(var(--t) * 1.5) var(--ease),
+    opacity 0.4s;
+}
+
+.glow[data-hidden] {
+  opacity: 0;
+}
+
+.glow i {
+  position: absolute;
+  top: calc(-150 * var(--u));
+  left: calc(-150 * var(--u));
+  width: calc(300 * var(--u));
+  height: calc(300 * var(--u));
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--peach) 92%, transparent),
+    color-mix(in srgb, var(--peach) 62%, transparent) 24%,
+    color-mix(in srgb, var(--glow) 58%, transparent) 46%,
+    color-mix(in srgb, var(--glow) 20%, transparent) 72%,
+    transparent
+  );
+}
+
+[data-live] .glow i {
+  animation: breathe 3.2s ease-in-out infinite alternate;
+}
+
+@keyframes breathe {
+  from {
+    opacity: 0.72;
+    transform: scale(0.92);
+  }
+
+  to {
+    transform: scale(1.08);
+  }
+}
+
 .hop-body {
   display: block;
   width: 100%;
@@ -1405,9 +1466,8 @@ html:not(.js) .top {
   background: linear-gradient(transparent, color-mix(in srgb, var(--blue) 45%, transparent));
 }
 
-.thing-world > .hill {
-  inset: auto -4% 0;
-  height: 62%;
+.thing-world > .land {
+  --land: 62%;
 }
 
 .thing-words {
@@ -1461,40 +1521,47 @@ html:not(.js) .top {
 
 .paper-lines {
   display: grid;
-  gap: calc(7 * var(--u));
   align-content: center;
   height: calc(98 * var(--u));
+  font-size: calc(8.6 * var(--u));
+  line-height: calc(16 * var(--u));
 }
 
-.paper i {
-  width: 58%;
-  height: calc(5 * var(--u));
-  margin-inline: calc(9 * var(--u));
-  background: var(--line);
-  border-radius: 1rem;
-}
-
-.paper i.is-word {
-  width: 38%;
-  background: color-mix(in srgb, var(--blue) 32%, var(--white));
-}
-
-.paper-hit {
-  padding-block: calc(6 * var(--u));
+.paper-lines > span {
+  padding-inline: calc(9 * var(--u)) 0;
+  overflow: clip;
   transition: background-color 0.3s;
-}
-
-.paper-hit i {
-  display: block;
-  width: 66%;
 }
 
 .paper[data-is="broken"] .paper-hit {
   background: var(--cut-back);
 }
 
-.paper[data-is="broken"] .paper-hit i {
-  background: var(--cut);
+.paper[data-is="broken"] .paper-hit code > span {
+  color: var(--cut);
+}
+
+/* Code, with its colours. */
+code {
+  font-family: var(--mono);
+}
+
+:is(.line, .paper) code {
+  font-size: inherit;
+  letter-spacing: -0.02em;
+  white-space: pre;
+}
+
+:is(.line, .paper) code > [data-is="string"] {
+  color: var(--add);
+}
+
+:is(.line, .paper) code > [data-is="word"] {
+  color: var(--blue);
+}
+
+:is(.line, .paper) code > [data-is="sign"] {
+  color: var(--quiet);
 }
 
 .tile-name {
@@ -1515,9 +1582,9 @@ html:not(.js) .top {
   white-space: nowrap;
 }
 
+/* Asleep, and still white: nothing of the blue shines through. */
 [data-asleep] > .agent-mark {
-  filter: grayscale(1);
-  opacity: 0.6;
+  filter: grayscale(1) contrast(0.45) brightness(1.32);
 }
 
 .zzz {
@@ -1712,9 +1779,24 @@ html:not(.js) .top {
   order: 1;
 }
 
+/* The light may shine over to the words, and the hills end before them without an edge. */
 .group > .thing-world {
   display: grid;
   align-items: center;
+  overflow: visible;
+  background: none;
+}
+
+.group .land {
+  mask-image: linear-gradient(to right, var(--ink) 70%, transparent);
+}
+
+.group:nth-child(even) .land {
+  mask-image: linear-gradient(to left, var(--ink) 70%, transparent);
+}
+
+.group-words {
+  position: relative;
 }
 
 .group-words {
@@ -1885,7 +1967,7 @@ html:not(.js) .top {
   white-space: nowrap;
   background: var(--white);
   border-radius: calc(8 * var(--u));
-  transition: opacity 0.4s;
+  transition: color 0.4s;
 }
 
 .source svg,
@@ -1900,74 +1982,66 @@ html:not(.js) .top {
 }
 
 .source[data-read] {
-  opacity: 0.6;
+  color: var(--quiet);
 }
 
-.story-line {
+.source[data-read] svg {
+  color: var(--add);
+}
+
+.panel-row.story-line {
   display: grid;
-  grid-template-columns: 5.2em minmax(0, 1fr);
+  gap: 0;
+  padding-block: calc(6 * var(--u));
 }
 
-.story-line b {
-  opacity: 0.35;
-  transition: opacity 0.3s 0.4s;
+.story-line > span:first-child {
+  font-size: calc(10.5 * var(--u));
+  color: var(--quiet);
 }
 
-.story-line[data-on] b {
-  opacity: 1;
-}
-
-.words {
+.story-now {
   display: grid;
-  gap: calc(5 * var(--u));
 }
 
-.words i {
-  height: calc(5 * var(--u));
-  background: color-mix(in srgb, var(--blue) 45%, var(--white));
-  border-radius: 1rem;
-  transform: scaleX(0);
-  transform-origin: 0 50%;
+.story-now > * {
+  grid-area: 1 / 1;
 }
 
-.words i + i {
-  width: 60%;
+.story-now > span {
+  color: var(--quiet);
 }
 
-.story-line[data-on] .words i {
-  transform: none;
+.story-line:not([data-on]) b,
+.story-line[data-on] .story-now > span {
+  opacity: 0;
 }
 
-[data-live] .story-line[data-on] .words i {
-  transition: transform 0.5s var(--ease) 0.45s;
+[data-live] .story-line[data-on] b {
+  animation: type 0.7s steps(16) 0.5s backwards;
 }
 
-[data-live] .story-line[data-on] .words i + i {
-  transition-delay: 0.65s;
-}
-
-/* Who is writing in the file now: the line has that agent's colour. */
-.paper .is-typed {
-  width: 66%;
-  background: var(--blue);
-  transform-origin: 0 50%;
+/* Who writes in the file now: the line has that agent's ground. */
+.paper[data-by] .is-typed {
+  background: color-mix(in srgb, var(--blue) 12%, var(--white));
 }
 
 .paper[data-by="two"] .is-typed {
-  background: var(--clay);
+  background: color-mix(in srgb, var(--clay) 22%, var(--white));
 }
 
-.paper[data-is="fine"]:not([data-by]) .is-typed {
-  background: var(--add);
-}
-
-[data-live] .paper[data-by] .is-typed {
-  animation: type 1.1s ease-in-out infinite alternate;
+[data-live] .paper[data-by] .is-typed code {
+  display: inline-block;
+  animation: type 1.2s steps(14) 0.4s backwards;
 }
 
 @keyframes type {
   from {
-    transform: scaleX(0.15);
+    clip-path: inset(0 100% 0 0);
+  }
+
+  to {
+    clip-path: inset(0);
   }
 }
 
@@ -1992,7 +2066,7 @@ html:not(.js) .top {
 }
 
 [data-live] .prints[data-on] {
-  animation: open 0.35s var(--ease) backwards;
+  animation: says 0.35s var(--ease) backwards;
 }
 
 /* Two lines become one. */
@@ -2255,13 +2329,32 @@ html:not(.js) .top {
   height: 100%;
 }
 
-/* A station that Hop has not reached yet waits in the background. */
-.window {
+/* A station that Hop has not reached yet is quieter, and says that it waits. The window itself stays white. */
+:is(.window, .mac) > * {
   transition: opacity 0.35s;
 }
 
-.js :is(.how, .install) li:not([data-now], [data-past]) :is(.window, .mac) {
-  opacity: 0.62;
+.js :is(.how, .install) li:not([data-now], [data-past]) :is(.window-top, .window-code, .readers, .asked, .touch, .mac-top, .allow, .disk, .setup) {
+  opacity: 0.55;
+}
+
+.waits {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  gap: var(--space-xs);
+  align-items: center;
+  min-height: 2.75rem;
+  padding-inline: var(--space-sm);
+  color: var(--quiet);
+  background: var(--white);
+  border-top: 1px solid var(--line);
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+
+.js .how li:not([data-now], [data-past]) .waits {
+  opacity: 1;
 }
 
 .js :is(.how, .install) li:not([data-now], [data-past]) :is(.arrives, .pops, .leaves, .is-add, .touch-ink, .is-cut > :first-child:not(svg)) {
@@ -2273,8 +2366,8 @@ html:not(.js) .top {
   background: none;
 }
 
-.js .how li:not([data-now], [data-past]) .line.is-cut i {
-  background: var(--line);
+.js .how li:not([data-now], [data-past]) .line.is-add {
+  height: 0;
 }
 
 .how h3 {
@@ -2418,6 +2511,8 @@ html:not(.js) .top {
 }
 
 .window-code {
+  box-sizing: border-box;
+  height: 11.5rem;
   padding-block: var(--space-sm) var(--space-md);
 }
 
@@ -2426,25 +2521,13 @@ html:not(.js) .top {
   grid-template-columns: 0.875rem minmax(0, 1fr);
   align-items: center;
   height: 1.625rem;
-  padding-inline: var(--space-xs) var(--space-sm);
+  padding-inline: var(--space-xs) 0;
+  overflow: clip;
   font: 500 0.75rem / 1 var(--mono);
 }
 
-.line i {
-  width: var(--wide);
-  height: 0.4375rem;
-  margin-inline-start: calc(var(--in) * 0.875rem);
-  background: var(--line);
-  border-radius: 1rem;
-}
-
-.line.is-cut i {
-  background: color-mix(in srgb, var(--cut) 45%, var(--white));
-}
-
-.line.is-add i {
-  background: color-mix(in srgb, var(--add) 55%, var(--white));
-  transform-origin: 0 50%;
+.line code {
+  margin-inline-start: calc(var(--in) * 0.75rem);
 }
 
 .line.is-cut {
@@ -2465,14 +2548,8 @@ html:not(.js) .top {
   animation: open 0.45s var(--ease) var(--d) backwards;
 }
 
-[data-live] [data-now] .line.is-add i {
-  animation: write 0.5s var(--ease) calc(var(--d) + 0.2s) backwards;
-}
-
-@keyframes write {
-  from {
-    transform: scaleX(0);
-  }
+[data-live] [data-now] .line.is-add code {
+  animation: type 0.6s steps(18) calc(var(--d) + 0.15s) backwards;
 }
 
 @keyframes mark {
@@ -2484,8 +2561,8 @@ html:not(.js) .top {
 
 @keyframes open {
   from {
+    height: 0;
     opacity: 0;
-    transform: translateY(-0.5rem);
   }
 }
 
@@ -2608,8 +2685,27 @@ html:not(.js) .top {
 
   100% {
     opacity: 0;
-    transform: translateY(200%);
+    transform: translateY(300%);
   }
+}
+
+/* What the yes is for. */
+.asked {
+  display: flex;
+  gap: var(--space-xs);
+  align-items: center;
+  justify-content: space-between;
+  min-height: 2.875rem;
+  padding-inline: var(--space-sm);
+  font: 500 0.75rem / 1.25rem var(--mono);
+  border-bottom: 1px solid var(--line);
+}
+
+.asked > span {
+  display: flex;
+  gap: 0.25rem;
+  align-items: center;
+  color: var(--blue);
 }
 
 .touch {
@@ -3441,6 +3537,10 @@ html:not(.js) .top {
 
   .group:nth-child(even) > .thing-world {
     order: 0;
+  }
+
+  .group:nth-child(n) .land {
+    mask-image: linear-gradient(var(--ink) 80%, transparent);
   }
 
   .group .scene {

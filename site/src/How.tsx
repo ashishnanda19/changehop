@@ -6,21 +6,22 @@
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { Check, Database, Eye, Fingerprint, FlaskConical, LayoutPanelTop, LoaderCircle, Mail, Package, RotateCcw, TriangleAlert, Webhook } from "lucide-react";
+import { ArrowRight, Braces, Check, Clock, Database, Eye, Fingerprint, FlaskConical, LayoutPanelTop, LoaderCircle, Mail, Package, RotateCcw, TriangleAlert, Webhook } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
+import { Code } from "./Code";
 import { Hop } from "./Hop";
 import { AgentMark, FileMark, Logo } from "./marks";
 import { after, arc, type Place, useBeats } from "./play";
 import { Land } from "./Sky";
 
 
-/** Lines of code without words: what counts is that some go and some come. */
-const Lines = ({ d, all }: { d: number; all: readonly (readonly [kind: "same" | "cut" | "add", indent: number, wide: number])[] }) => (
+/** A few lines of code: some go and some come. */
+const Lines = ({ d, all }: { d: number; all: readonly (readonly [kind: "same" | "cut" | "add", indent: number, text: string])[] }) => (
   <VStack className="window-code">
-    {all.map(([kind, indent, wide], n) => (
-      <span key={n} className={`line is-${kind}`} style={{ ...after(d + (kind === "add" ? 0.4 : 0) + n * 0.08), "--in": indent, "--wide": `${wide}%` } as CSSProperties}>
+    {all.map(([kind, indent, text], n) => (
+      <span key={n} className={`line is-${kind}`} style={{ ...after(d + (kind === "add" ? 0.4 : 0) + n * 0.08), "--in": indent } as CSSProperties}>
         <span>{kind === "cut" ? "−" : kind === "add" ? "+" : ""}</span>
-        <i />
+        <Code>{text}</Code>
       </span>
     ))}
   </VStack>
@@ -33,6 +34,10 @@ const Station = ({ top, side, children }: { top: ReactNode; side?: ReactNode; ch
       {side}
     </span>
     {children}
+    <span className="waits">
+      <Clock size={16} strokeWidth={2} />
+      Waits for its turn
+    </span>
   </VStack>
 );
 
@@ -59,7 +64,7 @@ const Reports = () => (
     }
     side={<AgentMark id="cursor" />}
   >
-    <Lines d={0.6} all={[["same", 0, 46], ["same", 1, 58], ["cut", 1, 40], ["add", 1, 66], ["add", 1, 48], ["same", 0, 22]]} />
+    <Lines d={0.6} all={[["same", 0, 'app.get("/users/:id",'], ["same", 1, "(req, res) => res.json({"], ["cut", 2, "name: user.name,"], ["add", 2, "fullName: user.fullName,"], ["add", 2, "email: user.email,"], ["same", 0, "}));"]]} />
     <Call said="Change reported" d={1.9} />
   </Station>
 );
@@ -68,6 +73,7 @@ const KINDS = [
   { Icon: Webhook, name: "API", isNew: true },
   { Icon: Database, name: "Database", isNew: false },
   { Icon: Package, name: "Packages", isNew: false },
+  { Icon: Braces, name: "Shared types", isNew: false },
 ];
 
 const Compares = () => (
@@ -82,10 +88,10 @@ const Compares = () => (
     <VStack className="readers">
       <span className="scan" />
       {KINDS.map(({ Icon, name, isNew }, i) => (
-        <span key={name} className={isNew ? "reader is-new" : "reader"} style={after(1.1 + i * 0.4)}>
+        <span key={name} className={isNew ? "reader is-new" : "reader"} style={after(1.1 + i * 0.32)}>
           <Icon size={16} strokeWidth={1.75} />
           {name}
-          <span className="reader-end arrives" style={after(1.2 + i * 0.4)}>
+          <span className="reader-end arrives" style={after(1.2 + i * 0.32)}>
             {isNew ? "Changed" : "Same"}
           </span>
         </span>
@@ -107,10 +113,16 @@ const Approves = () => (
       </>
     }
   >
+    <span className="asked">
+      <b>GET /users/:id</b>
+      <span>
+        name <ArrowRight size={13} strokeWidth={2} /> fullName
+      </span>
+    </span>
     <VStack className="touch">
       <span className="touch-print">
-        <Fingerprint size={84} strokeWidth={1.25} />
-        <Fingerprint className="touch-ink" size={84} strokeWidth={1.25} />
+        <Fingerprint size={68} strokeWidth={1.25} />
+        <Fingerprint className="touch-ink" size={68} strokeWidth={1.25} />
         <span className="touch-done pops" style={after(2.2)}>
           <Check size={20} strokeWidth={3} />
         </span>
@@ -136,7 +148,7 @@ const Fixes = () => (
     }
     side={<AgentMark id="antigravity" />}
   >
-    <Lines d={1} all={[["same", 0, 34], ["same", 1, 50], ["cut", 2, 36], ["add", 2, 54], ["same", 1, 28], ["same", 0, 34]]} />
+    <Lines d={1} all={[["same", 0, "function Profile({ user }) {"], ["same", 1, "return ("], ["cut", 2, "<h1>{user.name}</h1>"], ["add", 2, "<h1>{user.fullName}</h1>"], ["same", 1, ");"], ["same", 0, "}"]]} />
     <Call said="Up to date" d={2.3} />
   </Station>
 );
@@ -171,6 +183,9 @@ const Gives = () => (
       <Line Icon={Mail} name="Order emails" d={1.3}>
         <AgentMark id="cursor" />
       </Line>
+      <Line Icon={Clock} name="Time limit" d={1.5}>
+        2 hours
+      </Line>
     </VStack>
     <Call said="You said yes" d={1.7} />
   </Station>
@@ -186,7 +201,7 @@ const Builds = () => (
     }
     side={<AgentMark id="claude-code" />}
   >
-    <Lines d={0.6} all={[["same", 0, 46], ["same", 1, 58], ["add", 1, 66], ["add", 2, 40], ["add", 1, 48], ["same", 0, 22]]} />
+    <Lines d={0.6} all={[["same", 0, "const api = Router();"], ["same", 0, "api.use(signedIn);"], ["add", 0, 'api.get("/orders",'], ["add", 1, "(req, res) => res.json("], ["add", 2, "ordersOf(req.user)));"], ["same", 0, "export default api;"]]} />
     <Call said="Handed to Codex" d={1.9} />
   </Station>
 );
@@ -205,10 +220,13 @@ const Tests = () => (
       <Line Icon={FlaskConical} name="Orders API" d={1.1} tone="good">
         Pass
       </Line>
-      <Line Icon={FlaskConical} name="Everything else" d={1.5} tone="good">
+      <Line Icon={Mail} name="Order emails" d={1.4} tone="good">
         Pass
       </Line>
-      <Line Icon={FlaskConical} name="Orders page" d={1.9} tone="bad">
+      <Line Icon={Braces} name="Type check" d={1.7} tone="good">
+        Pass
+      </Line>
+      <Line Icon={LayoutPanelTop} name="Orders page" d={2} tone="bad">
         1 fails
       </Line>
     </VStack>
@@ -234,6 +252,9 @@ const Reads = () => (
       </Line>
       <Line Icon={LayoutPanelTop} name="Orders page" d={1} tone="good">
         Fixed once
+      </Line>
+      <Line Icon={Mail} name="Order emails" d={1.2} tone="good">
+        Checked
       </Line>
       <Line Icon={Eye} name="How it looks" d={1.4}>
         For you

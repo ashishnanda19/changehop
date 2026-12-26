@@ -8,10 +8,11 @@ import {
   TriangleAlert, Undo2, Users, Zap,
 } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
+import { Code } from "./Code";
 import { Hop } from "./Hop";
 import { AgentMark, FileMark, Logo } from "./marks";
 import { arc, at, type Place, useBeats } from "./play";
-import { Hills } from "./Sky";
+import { Land } from "./Sky";
 
 const spot = (x: number, y: number): Place => ({ wide: [x, y] });
 const on = (yes: boolean) => (yes ? "" : undefined);
@@ -90,9 +91,9 @@ function Night() {
 /* 2. What was there before becomes one story. */
 const LEARN = [0.9, 1.1, 0.75, 1.1, 0.75, 2.9, 0.4] as const;
 const SOURCES = [
-  { name: "Git history", Icon: GitBranch, line: "Built" },
-  { name: "Documents", Icon: FileText, line: "Decided" },
-  { name: "Old chats", Icon: MessagesSquare, line: "Still open" },
+  { name: "Git history", Icon: GitBranch, line: "Built", text: "Orders and search" },
+  { name: "Documents", Icon: FileText, line: "Decided", text: "Prices are in cents" },
+  { name: "Old chats", Icon: MessagesSquare, line: "Still open", text: "Refund emails" },
 ];
 const from = (n: number) => spot(62, 58 + 74 * n);
 /** Hop stands beside a source, so that its name can be read. */
@@ -115,12 +116,12 @@ function Story() {
         <span className="panel-top">
           <b>Project story</b>
         </span>
-        {SOURCES.map(({ line }, i) => (
+        {SOURCES.map(({ line, text }, i) => (
           <span key={line} className="panel-row story-line" data-on={on(beat > i * 2 && beat < 6)}>
-            <b>{line}</b>
-            <span className="words">
-              <i />
-              <i />
+            <span>{line}</span>
+            <span className="story-now">
+              <span>Not known yet</span>
+              <b>{text}</b>
             </span>
           </span>
         ))}
@@ -133,6 +134,8 @@ function Story() {
 /* 3. Two agents want the same file. */
 const SAME = [2, 2.2, 1.5, 2.6, 0.4] as const;
 const [ONE, FILE, TWO] = [spot(48, 104), spot(170, 84), spot(292, 104)];
+/** Codex writes the last of these lines, and Antigravity one more after it. */
+const ORDER = ["type Order = {", "  id: string;", "  items: Item[];", "  total: number;"];
 const SAME_SAYS = ["Codex works on a file", "Antigravity is told, and waits", "Codex is finished", "Now it is Antigravity’s turn", " "];
 
 function Same() {
@@ -148,11 +151,11 @@ function Same() {
           types.ts
         </span>
         <span className="paper-lines">
-          <i className="is-word" />
-          <i />
-          <i className="is-typed" />
-          <i />
-          <i className="is-word" />
+          {[...ORDER, ...(beat === 3 ? ["  paid: boolean;"] : []), "};"].map((line) => (
+            <span key={line} className={line.includes(beat === 3 ? "paid" : "total") ? "is-typed" : undefined}>
+              <Code>{line}</Code>
+            </span>
+          ))}
         </span>
         <span className="tick">
           <Check size={13} strokeWidth={3} />
@@ -375,7 +378,7 @@ export const Features = () => (
     {GROUPS.map(({ title, text, Drawing, all }, n) => (
       <VStack key={title} className="group" data-reveal="">
         <VStack className="thing-world">
-          <Hills id={`group-${n}`} from={1} to={3} />
+          <Land id={`group-${n}`} />
           <Drawing />
         </VStack>
         <VStack className="group-words">
