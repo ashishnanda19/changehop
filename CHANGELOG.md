@@ -2,6 +2,28 @@
 
 What changed for you in each version, newest first. Dates are in UTC.
 
+## 0.6.0 (2026-12-26)
+
+This version upgrades the data of each project it opens. Version 0.5.0 and older cannot open that project afterwards.
+
+- **Yes from the phone:** `changehop phone on` pairs your phone. It gets an alert when something needs you or an agent is finished, and a page to look, approve, reject, start the next agent, let a job go on, and stop. Each yes needs the phone's face or fingerprint check, or its passcode. Off until you turn it on; the page is reached only over your own Tailscale network.
+- **`changehop fit` reads more kinds of code:** shared TypeScript types, OpenAPI and Swagger files, database migrations (SQL, Alembic, Django, Knex, Kysely, Sequelize, TypeORM, Rails, Prisma), FastAPI routes, and the fields of Python classes.
+- **The same check on GitHub:** `changehop github add` writes one workflow file. When a pull request breaks another open one although git sees no conflict, it gets one comment that names both and is kept up to date. It runs in your own GitHub Actions, never blocks a merge, and is off until you add the file.
+- **`changehop check` and the API map read FastAPI,** and use an OpenAPI file where there is no backend code they can read. A project that was set up before: run `changehop accept` once, so that changehop has a record of its FastAPI routes.
+- **`changehop check` works out what `API_URL` stands for** in calls like `${API_URL}/users` from your other calls, and leaves out calls to another server.
+- **Codex and Grok Build's terminal work better.** Checked by running the real programs (Codex 0.180.0, `grok` 1.0.116 and 2.0.25) with a stand-in for the model. They are still not tried with a real account.
+  - Codex no longer asks before each call of a changehop tool, and `codex exec` no longer refuses them. Every tool now says that it destroys nothing.
+  - `changehop run`, `next` and `job` start Codex without network, questions or web search, with changehop's tools also in a folder that Codex does not trust yet, and it goes on in the same conversation when a check fails.
+  - **`grok` started by changehop could still run commands** through its `monitor` tool and subagents. It now gets a short list of tools instead of a list of forbidden ones.
+  - A turn that you interrupt, or that an error or a usage limit ends, is recorded for Codex, and no longer counted as finished for `grok`.
+  - The check that no other agent is on a file covers new and deleted files in `grok`.
+  - Codex in a second git worktree counts there, not in the main folder.
+  - `changehop approve` refuses in the shells of Codex and `grok`.
+  - `grok` no longer reads changehop's rules twice (about 1,100 tokens in each session).
+  - `changehop job` and `changehop log --agent` take the name `grok-build`.
+  - After the update run `changehop init` once. In Codex, type `/hooks` and trust the new ones.
+- **`changehop job allow <step>`:** take the work of a step that waits because it needed more than you had allowed. changehop checks it once more on the job's branch, and the steps after it go on.
+
 ## 0.5.0 (2026-12-25)
 
 This version upgrades the data of each project it opens. Version 0.4.0 and older cannot open that project afterwards.

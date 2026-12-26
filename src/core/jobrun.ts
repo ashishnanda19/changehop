@@ -25,6 +25,7 @@ import { createJudge, type Judge } from "./judge.js";
 import { loadLanes } from "./lanes.js";
 import { codeNow, commitOf, STEP_BRIEF_MAX } from "./next.js";
 import { sendNotification } from "./notify.js";
+import { alertPhone, type AlertKind } from "./phone.js";
 import { clearTemporaryFolders, inTemporaryFolder, linkPackages } from "./packages.js";
 import { commandLabel, listCommands, runCommands, runVerify } from "./projectcmds.js";
 import { branchTaken, cleanRun, commitWork, DEFAULT_RUN_BUDGET_USD, DEFAULT_RUN_TIMEOUT_SEC, freeName, loadRun, NO_SCRATCH, OUTPUT_FILE, programEnv, runnerReady, startRun, worktreesHome, type RunPlan, type TryResult, type Verdict } from "./runs.js";
@@ -191,11 +192,12 @@ export async function runJob(db: Db, seq: number, { root, env, say = () => {}, t
       c.job.before = whatFailsBefore(c);
       db.prepare("UPDATE jobs SET before = ? WHERE seq = ?").run(JSON.stringify(c.job.before), seq);
     }
-    await runSteps(c);
-    if (isRunning(db, seq)) finish(c);
+    // A step can be allowed while the end is being checked.
+    do await runSteps(c);
+    while (isRunning(db, seq) && !finish(c));
   } catch (e) {
     say(`${now()} job ${seq}: ${(e as Error).stack ?? (e as Error).message}\n`);
-    if (pauseJob(db, seq, `changehop itself failed: ${(e as Error).message.split("\n")[0]}`)) tell(c, `job ${seq} is paused`, "changehop itself failed. `changehop job` says more.");
+    if (pauseJob(db, seq, `changehop itself failed: ${(e as Error).message.split("\n")[0]}`)) tell(c, `job ${seq} is paused`, "changehop itself failed. `changehop job` says more.", "needs");
   } finally {
     clearInterval(look);
     awake(null);
@@ -215,7 +217,7 @@ function whatFailsBefore(c: Context): JobBefore {
 async function runSteps(c: Context): Promise<void> {
   const { db, job, going } = c;
   const start = (s: JobStep, again: boolean) => {
-    going.set(s.n, (adapterOf(s.agentId).wake ? sessionStep(c, s, again) : startedStep(c, s, again)).catch((e: Error) => {
+    going.set(s.n, (s.allowedAt ? allowedStep(c, s) : adapterOf(s.agentId).wake ? sessionStep(c, s, again) : startedStep(c, s, again)).catch((e: Error) => {
       c.say(`${now()} job ${job.seq}, step ${s.n}: ${e.stack ?? e.message}\n`);
       end(c, s, { status: "failed", why: e.message.split("\n")[0]! });
     }).finally(() => going.delete(s.n)));
@@ -238,7 +240,11 @@ async function runSteps(c: Context): Promise<void> {
         const running = [...going.keys()].map((n) => by.get(n)!);
         const session = adapterOf(s.agentId).wake !== undefined;
         if (timeLeft(c) < LEAST_MS) skip(c, s, `${sentence(timeOver(c))}.`);
-        else if (session ? running.some((r) => r.agentId === s.agentId) : running.filter((r) => !adapterOf(r.agentId).wake).length >= AT_ONCE) continue;
+        else if (s.allowedAt) {
+          setJobStep(db, job.seq, s.n, { status: "running" });
+          by.set(s.n, { ...s, status: "running" });
+          start(s, false);
+        } else if (session ? running.some((r) => r.agentId === s.agentId) : running.filter((r) => !adapterOf(r.agentId).wake).length >= AT_ONCE) continue;
         else if (startsInLastHour(db) >= job.perHour) waits = c.full = true;
         else {
           setJobStep(db, job.seq, s.n, { status: "running", startedAt: now() });
@@ -259,7 +265,9 @@ const skip = (c: Context, s: JobStep, why: string) => setJobStep(c.db, c.job.seq
 
 /** Write how a step ended, unless `changehop stop` did. */
 function end(c: Context, s: JobStep, what: Parameters<typeof setJobStep>[3]): void {
-  if (isRunning(c.db, c.job.seq)) setJobStep(c.db, c.job.seq, s.n, { ...what, finishedAt: now(), waitsWhy: null, waitsUntil: null });
+  if (!isRunning(c.db, c.job.seq)) return;
+  setJobStep(c.db, c.job.seq, s.n, { ...what, finishedAt: now(), waitsWhy: null, waitsUntil: null });
+  if (what.status === "question") alertPhone(c.db, "needs");
 }
 
 /** Wait until a usage limit is over; the clock of the job stands still when nobody else works. "leave": the job was stopped or paused meanwhile. */
@@ -293,7 +301,7 @@ function leaveFor(c: Context, began: number, at: number, why: string): boolean {
   // A moment, for steps that can start now.
   if (Date.now() - began < 3000 || !allLimited(c) || c.full || at - began < LONGEST_WAIT_MS) return false;
   if (!pauseJob(c.db, c.job.seq, why)) return true;
-  tell(c, `job ${c.job.seq} is paused`, `${why} When it is over: \`changehop job continue\`.`);
+  tell(c, `job ${c.job.seq} is paused`, `${why} When it is over: \`changehop job continue\`.`, "needs");
   return true;
 }
 
@@ -310,7 +318,7 @@ const QUESTION = /^[\s>*_-]*QUESTION:[*_\s]*(.+)$/gim;
 export const questionsIn = (says: string): string[] => [...says.matchAll(QUESTION)].map((m) => m[1]!.trim()).slice(0, 5);
 
 /** Everything that decides whether a step's work gets on the job's branch. */
-function stepJudge(c: Context, s: JobStep, worktree: string, secrets: () => string[], again: string | null): { j: Judge; judge: (t: TryResult) => Verdict; settle: () => void; landed: () => string | null } {
+function stepJudge(c: Context, s: JobStep, worktree: string, secrets: () => string[], again: string | null, allowed = false): { j: Judge; judge: (t: TryResult) => Verdict; settle: () => void; landed: () => string | null } {
   const { db, job } = c;
   // `again`: where a step began that was cut off. A conflict may be open from then.
   let conflicts: string[] = again ? (tryGit(worktree, ["diff", "--name-only", again]) ?? "").split("\n").filter(Boolean) : [];
@@ -342,7 +350,7 @@ function stepJudge(c: Context, s: JobStep, worktree: string, secrets: () => stri
     excused: (r) => others() && known.has(commandLabel(r)),
     more: (files, from) => [
       ...(open.length ? [`${andList(open)}: another step changed the same lines. Both versions are in the file, between the marks <<<<<<< and >>>>>>>. Put them together so that both do what they should, and remove the marks.`] : []),
-      ...outOfBounds(worktree, from, "HEAD", files, { folders: s.folders, allow: job.allow }, secrets()).map((x) => `${x} Take it back, and go on with what does not need it. If it is needed, say so with a QUESTION line.`),
+      ...(allowed ? [] : outOfBounds(worktree, from, "HEAD", files, { folders: s.folders, allow: job.allow }, secrets())).map((x) => `${x} Take it back, and go on with what does not need it. If it is needed, say so with a QUESTION line.`),
     ],
     limit: () => (timeLeft(c) < LEAST_MS ? timeOver(c) : startsInLastHour(db) >= job.perHour ? `changehop may start agents only ${job.perHour} times in an hour` : null),
   });
@@ -412,7 +420,7 @@ async function startedStep(c: Context, s: JobStep, again: boolean): Promise<void
   const plan: RunPlan = {
     adapter, runner: ready.runner, program: ready.program, login: ready.login, branch, worktree, brief: "", briefIn: (place) => jobBrief(c, s, place, STEP_BRIEF_MAX),
     about: { changeSeq: null, stepSeq: row, id: aboutOf(c, s), summary: s.task },
-    start: () => headOf(c), startNote: `the job's branch ${job.branch}`, args: ready.runner.args({ brief: "", worktree, timeoutSec, budgetUsd: DEFAULT_RUN_BUDGET_USD, outputFile: join(worktree, OUTPUT_FILE), scratchDir: NO_SCRATCH, env: c.env }),
+    start: () => headOf(c), startNote: `the job's branch ${job.branch}`, args: ready.runner.args({ brief: "", worktree, timeoutSec, budgetUsd: DEFAULT_RUN_BUDGET_USD, outputFile: join(worktree, OUTPUT_FILE), scratchDir: NO_SCRATCH, launch: defaultLaunch(), env: c.env }),
     timeoutSec, budgetUsd: DEFAULT_RUN_BUDGET_USD, firstRun: false, goOn: old && { seq: old.seq },
   };
   const started = () => giveTurn(db, { jobSeq: job.seq, n: s.n, agentId: s.agentId, message: null });
@@ -510,6 +518,26 @@ async function sessionStep(c: Context, s: JobStep, again: boolean): Promise<void
   }
 }
 
+/** A step whose work the person allowed: no agent, only the check, on the job's branch as it is now. */
+async function allowedStep(c: Context, s: JobStep): Promise<void> {
+  const { db, job } = c;
+  const no = (why: string) => end(c, s, { status: "question", allowedAt: null, why: `${(s.why ?? "").replace(/ ?You allowed it, but[\s\S]*$/, "")} You allowed it, but ${why} So it is not on the job's branch.`.trim() });
+  const result = inTemporaryFolder(c.root, s.commitHash!, job.worktree, (place) => {
+    const judged = stepJudge(c, s, place, () => [], null, true);
+    judged.settle();
+    const commit = tryGit(place, ["rev-parse", "HEAD"])!;
+    const start = tryGit(place, ["merge-base", headOf(c), commit]) ?? job.baseCommit;
+    if (tryGit(place, ["diff", "--name-only", "--diff-filter=U"])) return { why: "it changed the same lines as another step.", landed: null, look: [] };
+    const verify = runVerify(db, place, { start: { commit: start, label: "the job's branch" }, env: c.env as NodeJS.ProcessEnv });
+    // The last try: nobody is there to repair it.
+    const v = judged.judge({ n: Math.max(job.tries, 1), agentOk: true, changed: true, files: changedBetween(place, start, commit) ?? [], verify, start, commit });
+    return { why: judged.landed() ? null : `${v.failed ?? "its work could not be put there"}.`, landed: judged.landed(), look: verify.commands.length ? [] : ["No command of yours checked it: you have set none."] };
+  });
+  if (!result) return no("git could not make a folder to check it in.");
+  if (!result.landed) return no(result.why!);
+  end(c, s, { status: "done", why: null, commitHash: result.landed, look: [`You allowed this: ${(s.why ?? "its work").replace(/\s+/g, " ")}`, ...result.look] });
+}
+
 /** Waits for a session to take its turn and to end it. Returns "ended", "stopped", or why not. */
 async function turnEnded(c: Context, s: JobStep, turn: number, folder: () => JobFolder): Promise<string> {
   const { db, job } = c;
@@ -538,7 +566,7 @@ async function turnEnded(c: Context, s: JobStep, turn: number, folder: () => Job
           tell(c, `job ${job.seq} waits`, `${name} has reached its usage limit: ${t.cut}. It goes on by itself after the reset if you leave its window open. Otherwise type "go on" there.`);
         } else {
           c.limited.delete(s.n);
-          if (t.cut) tell(c, `job ${job.seq} needs you`, `${name} was cut short: ${t.cut}. Type "go on" in its window.`);
+          if (t.cut) tell(c, `job ${job.seq} needs you`, `${name} was cut short: ${t.cut}. Type "go on" in its window.`, "needs");
         }
       }
       // An agent waits at most a day for its limit; a session cannot be asked how long it lasts.
@@ -557,7 +585,7 @@ async function turnEnded(c: Context, s: JobStep, turn: number, folder: () => Job
         const since = f.joinedAt ? Date.parse((db.prepare("SELECT at FROM job_turns WHERE seq = ?").get(turn) as { at: string }).at) : Date.parse(job.createdAt);
         if (!told && Date.now() - since > patience && !sessionWaits(db, f)) {
           told = true;
-          tell(c, `job ${job.seq} needs you`, `It is ${name}'s turn, and its session is not open. \`changehop job\` shows how to open it.`);
+          tell(c, `job ${job.seq} needs you`, `It is ${name}'s turn, and its session is not open. \`changehop job\` shows how to open it.`, "needs");
         }
       }
       await pause(TICK_MS);
@@ -607,7 +635,8 @@ function jobBrief(c: Context, s: JobStep, worktree: string, max: number): string
 
 // ---------------------------------------------------------------- the end
 
-function finish(c: Context): void {
+/** False when a step can go on after all: the person allowed its work meanwhile. */
+function finish(c: Context): boolean {
   const { db, job, root } = c;
   const steps = jobSteps(db, job.seq);
   const head = headOf(c);
@@ -623,10 +652,12 @@ function finish(c: Context): void {
         });
   const right = final !== null && !failures(final.commands).length && !final.contract.length;
   const all = done === steps.length && (right || final === null);
+  if (jobSteps(db, job.seq).some((s) => s.status === "waiting")) return false;
   tidy(c, steps);
-  if (!endJob(db, job.seq, all ? "done" : "incomplete", null, final)) return;
+  if (!endJob(db, job.seq, all ? "done" : "incomplete", null, final)) return true;
   const asks = jobSteps(db, job.seq).reduce((n, s) => n + s.questions.length + (s.status === "question" && !s.questions.length ? 1 : 0), 0);
-  tell(c, all ? `job ${job.seq} is finished` : `job ${job.seq} ended, not everything is done`, `${done} of ${steps.length} steps are on the branch ${job.branch}.${asks ? ` ${asks === 1 ? "One question waits" : `${asks} questions wait`} for you.` : ""} \`changehop job\` shows everything.`);
+  tell(c, all ? `job ${job.seq} is finished` : `job ${job.seq} ended, not everything is done`, `${done} of ${steps.length} steps are on the branch ${job.branch}.${asks ? ` ${asks === 1 ? "One question waits" : `${asks} questions wait`} for you.` : ""} \`changehop job\` shows everything.`, asks ? "needs" : "ended");
+  return true;
 }
 
 /** Remove what is on the job's branch anyway: the folders and branches of steps that got there. */
@@ -663,7 +694,8 @@ export function cleanJob(db: Db, root: string, job: Job): void {
   db.prepare("UPDATE agent_runs SET cleaned_at = ? WHERE cleaned_at IS NULL AND seq IN (SELECT run_seq FROM job_steps WHERE job_seq = ?)").run(now(), job.seq);
 }
 
-function tell(c: Context, title: string, text: string): void {
+function tell(c: Context, title: string, text: string, phone?: AlertKind): void {
+  if (phone) alertPhone(c.db, phone);
   try {
     sendNotification(c.db, `changehop: ${title}`, text, c.env);
   } catch {

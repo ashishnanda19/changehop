@@ -8,7 +8,7 @@ import { BridgeError, describeError } from "../core/errors.js";
 import { connectAgent, init, type ConnectResult, type InitResult } from "../core/init.js";
 import { tomlString } from "../adapters/toml-config.js";
 import { ALLOWABLE } from "../core/bounds.js";
-import { ADAPTERS, adaptersFor, agentList } from "../adapters/index.js";
+import { ADAPTERS, adaptersFor, agentList, typedName } from "../adapters/index.js";
 import { CHANGEHOP_VERSION } from "../core/version.js";
 import * as commands from "./commands.js";
 
@@ -34,6 +34,9 @@ Review changes (you, not your agents):
                            Do your branches fit together? What breaks when they are merged
                            although git has no complaint, with file and line. Works in any git
                            project, without init. Exit 1 (breaks), 2 (look at it) or 0
+  github add               The same check on GitHub: one comment on a pull request that breaks
+                           another open one, in your own GitHub Actions. Writes one workflow
+                           file; you commit it. Delete the file to turn it off
   commands [detect|set|remove]
                            Your own test, build and type-check commands: changehop suggests
                            them, runs only those you confirm. set <kind> "<command>"
@@ -64,6 +67,7 @@ Review changes (you, not your agents):
   job --on <computer> ...  The same on another computer of yours, reached with your own ssh:
                            "task" sends the code there and starts it, fetch brings the
                            branch of the job back
+  job allow <step>         Take a step's work that waits because it needs more than you allowed
   job stop                 End it now. job clean <n>: remove its folders
   runs                     Every run changehop started, and how it went
   run --clean <run>        Remove a run's worktree and branch (kept if merged)
@@ -77,6 +81,10 @@ Review changes (you, not your agents):
                            with history, each agent's activity and your requirements
   app [unpair]             Is the changehop Mac app paired, so it can approve with your
                            fingerprint or Mac password? unpair takes that back
+  phone [on | off | test]  An alert on your phone when something needs you, and approving there
+                           with its face or fingerprint check. Off until you turn it on
+                           (needs Tailscale, or --address and --port for your own network)
+  phone unpair             Take the phone back, in every project
   accept                   Say the backend code as it is now needs no publishing, so changehop
                            stops warning about changes nobody published (asks to confirm)
   passphrase [set | off]   An optional approval passphrase: with it, a change counts as
@@ -265,7 +273,7 @@ export function formatInit(result: InitResult): string {
     lines.push(`  ${show(f.path, result.worktree)} ${f.action}`);
   }
   lines.push("");
-  lines.push(`Registered agents: ${result.adapters.map((a) => a.id).join(", ")}`);
+  lines.push(`Registered agents: ${result.adapters.map(typedName).join(", ")}`);
   lines.push("");
   lines.push("Next steps:");
   let n = 1;
@@ -384,7 +392,7 @@ export async function main(argv: string[], partial: Io = defaultIo): Promise<num
         const { positionals, values } = parse(rest, { agents: { type: "string" }, yes: { type: "boolean" }, guided: { type: "boolean" } });
         noArgs("init", positionals);
         const adapters = values.agents === undefined ? undefined : adaptersFor(values.agents.split(",").map((x) => x.trim()).filter(Boolean));
-        if (adapters?.length === 0) throw new BridgeError("`--agents` needs at least one agent id.", `For example: changehop init --agents ${ADAPTERS.map((a) => a.id).join(",")}`);
+        if (adapters?.length === 0) throw new BridgeError("`--agents` needs at least one agent id.", `For example: changehop init --agents ${ADAPTERS.map(typedName).join(",")}`);
         const { guidedInit, wantsGuide } = await import("./setup.js");
         if (!adapters && wantsGuide(cmdIo, values)) {
           await guidedInit(cmdIo);
@@ -416,6 +424,10 @@ export async function main(argv: string[], partial: Io = defaultIo): Promise<num
         const { jobRun } = await import("./job.js");
         await jobRun(cmdIo, rest);
         return 0;
+      }
+      case "next-run": {
+        const { nextRun } = await import("./next.js");
+        return await nextRun(cmdIo, rest);
       }
       case "receipt-run": {
         const { receiptRun } = await import("./receipt.js");
@@ -541,9 +553,24 @@ export async function main(argv: string[], partial: Io = defaultIo): Promise<num
         const { fit } = await import("./fit.js");
         return fit(cmdIo, positionals, values.into);
       }
+      case "github": {
+        const { github } = await import("./github.js");
+        return await github(cmdIo, parse(rest).positionals);
+      }
       case "app": {
         const { app } = await import("./app.js");
         return await app(cmdIo, parse(rest).positionals);
+      }
+      case "phone": {
+        const { positionals, values } = parse(rest, { address: { type: "string" }, port: { type: "string" } });
+        const { phone } = await import("./phone.js");
+        return await phone(cmdIo, positionals, values);
+      }
+      case "phone-serve": {
+        noArgs("phone-serve", rest);
+        const { phoneServe } = await import("./phone.js");
+        await phoneServe(cmdIo);
+        return 0;
       }
       case "accept":
         noArgs("accept", rest);

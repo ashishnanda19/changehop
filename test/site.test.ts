@@ -87,8 +87,8 @@ describe("the website", () => {
     expect(steps).toContain("Set up changehop");
   });
 
-  it("says the same first sentence as the README: what breaks, not memory", () => {
-    const first = "Stop your AI agents from breaking each other’s code";
+  it("says the same first sentence as the README: the main idea", () => {
+    const first = "Give your AI agents a task and go rest";
     expect(readFileSync(join(site, "src", "Page.tsx"), "utf8")).toContain(`const TITLE = "${first}"`);
     expect(readFileSync(join(site, "..", "README.md"), "utf8")).toContain(`**${first.replace("’", "'")}.**`);
     expect(readFileSync(join(site, "index.html"), "utf8")).toContain(`content="${first}"`);

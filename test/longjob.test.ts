@@ -100,8 +100,9 @@ describe("sleep", () => {
 describe("a usage limit", () => {
   it("of an agent changehop starts: the step waits until it is over, and the try does not count", { timeout: 90_000 }, async () => {
     const s = shop();
-    s.usage(usage(0, inMs(-57_000))); // It is over in 3 seconds: a minute is added for clocks that differ.
     await plan(s, ["antigravity: a"], ["--tries", "1"]);
+    // Over in 10 seconds (a minute is added for clocks that differ): long enough to see the wait on a busy computer.
+    s.usage(usage(0, inMs(-50_000)));
     const going = run(s, { 1: [{ fail: "RESOURCE_EXHAUSTED" }, { "price.js": PRICE }] });
     await until(() => Boolean(s.steps()[0]!.waitsWhy), "the wait");
     expect(await page(s)).toMatch(/Antigravity has reached its usage limit\. It goes on by itself at/);

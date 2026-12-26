@@ -1,8 +1,8 @@
 // Phase 5: the Codex adapter (untested with a real Codex, opt-in).
 // Formats from learn.chatgpt.com/docs (where developers.openai.com/codex redirects), checked 2026-12-23.
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
@@ -166,10 +166,108 @@ describe("Codex adapter", () => {
     expect(rows.map((r) => r.path)).toEqual(["backend/backend/store.js", "backend/frontend/nick.js", "backend/new.js", "backend/old.js"]);
   });
 
-  it("reads skills from .agents/skills and does not claim to know its shell", () => {
+  // Phase 29: seen with the real Codex (0.180.0) and a stand-in for the model (eval/agents).
+  it("a session in a second worktree counts there, though Codex runs the hooks of the main checkout", () => {
+    const repo = makeRepo();
+    init({ cwd: repo, env: {}, launch, adapters: adaptersFor(["claude-code", "codex"]) });
+    const wt = join(repo, "..", `${basename(repo)}-wt`);
+    git(repo, "worktree", "add", "-q", "-b", "other", wt);
+    writeFile(join(repo, "backend/app.js"), 'import express from "express";\nconst app = express();\napp.get("/api/users", (req, res) => res.json([]));\n');
+    const hooks = hooksOf(repo);
+    const place = realpathSync(wt);
+    sh(hooks.SessionStart[0].hooks[0].command, { session_id: "s1", hook_event_name: "SessionStart", source: "startup", cwd: join(wt) });
+    // The route was added in the main checkout: not this session's work.
+    expect(sh(hooks.Stop[0].hooks[0].command, { session_id: "s1", hook_event_name: "Stop", stop_hook_active: false, cwd: wt }).stdout.trim()).toBe("");
+    // A folder of another project, or none, changes nothing.
+    sh(hooks.Stop[0].hooks[0].command, { session_id: "s2", hook_event_name: "Stop", stop_hook_active: true, cwd: makeRepo() });
+    const db = openDatabase(join(repo, ".changehop", "changehop.db"));
+    const rows = db.prepare("SELECT session, worktree FROM sessions ORDER BY session").all() as Array<{ session: string; worktree: string }>;
+    db.close();
+    expect(rows.map((r) => [r.session, r.worktree])).toEqual([["s1", place], ["s2", realpathSync(repo)]]);
+  });
+
+  it("records a turn the person interrupted, and one that a usage limit or an error ended", () => {
+    const repo = makeRepo();
+    init({ cwd: repo, env: {}, launch, adapters: codex() });
+    const hooks = hooksOf(repo);
+    const ended = () => {
+      const db = openDatabase(join(repo, ".changehop", "changehop.db"));
+      const r = db.prepare("SELECT ended, ended_why FROM sessions").all();
+      db.close();
+      return r.map((x) => ({ ...x }));
+    };
+    const model = hooks.PostModelRequest[0].hooks[0];
+    // Runs after every request: what went well is let through without starting changehop.
+    expect(sh(model.command, { session_id: "s1", hook_event_name: "PostModelRequest", status: "completed", error: null, cwd: repo }).stdout).toBe("");
+    expect(ended()).toEqual([]);
+    expect(sh(model.command, { session_id: "s1", hook_event_name: "PostModelRequest", status: "failed", error: "You’ve hit your usage limit. Try again at 9:16 PM.", cwd: repo }).stdout).toBe("");
+    expect(ended()).toEqual([{ ended: "cut", ended_why: "rate_limit" }]);
+    sh(model.command, { session_id: "s1", hook_event_name: "PostModelRequest", status: "failed", error: "unexpected status 500", cwd: repo });
+    expect(ended()).toEqual([{ ended: "cut", ended_why: "an API error" }]);
+    const interrupt = hooks.Interrupt[0].hooks[0];
+    expect(interrupt.timeout).toBe(3); // Codex allows no more.
+    sh(interrupt.command, { session_id: "s1", hook_event_name: "Interrupt", cwd: repo });
+    expect(ended()).toEqual([{ ended: "cancelled", ended_why: null }]);
+    codex()[0]!.remove!(repo);
+    expect(existsSync(join(repo, ".codex"))).toBe(false);
+  });
+
+  describe("started by changehop", () => {
+    const runner = codex()[0]!.runner!;
+    const ctx = { brief: "Apply c1.", worktree: "/w/t", timeoutSec: 600, budgetUsd: 2, outputFile: "/w/t/out.txt", scratchDir: "/tmp/s", launch: { command: "/bin/node", args: ["/x/changehop.js", "mcp"] }, env: {} };
+
+    it("has changehop's tools in a folder Codex does not trust, no network, and no questions nobody answers", () => {
+      const args = runner.args(ctx);
+      const set = args.filter((_, i) => args[i - 1] === "-c");
+      expect(set).toContain('mcp_servers.changehop={ command = "/bin/node", args = ["/x/changehop.js", "mcp"], env = { CHANGEHOP_AGENT = "codex", CHANGEHOP_WORKTREE = "/w/t" } }');
+      expect(set).toContain('approval_policy="never"');
+      expect(set).toContain("sandbox_workspace_write.network_access=false");
+      expect(args.slice(0, 5)).toEqual(["exec", "--sandbox", "workspace-write", "-C", "/w/t"]);
+      expect(args.at(-1)).toBe("Apply c1.");
+      expect(args.join(" ")).not.toMatch(/bypass|danger|--trust|resume/);
+    });
+
+    it("goes on in the conversation of the first try", () => {
+      const out = '{"type":"thread.started","thread_id":"t-1"}\n{"type":"turn.started"}\nnot json\n{"type":"item.completed","item":{"id":"i","type":"agent_message","text":"Changed it."}}\n{"type":"turn.completed","usage":{}}\n';
+      expect(runner.resumes).toBe(true);
+      expect(runner.parse({ stdout: out, stderr: "", exitCode: 0, outputFileText: null })).toMatchObject({ ok: true, summary: "Changed it.", conversation: "t-1" });
+      expect(runner.parse({ stdout: out, stderr: "", exitCode: 0, outputFileText: "The last word." }).summary).toBe("The last word.");
+      const args = runner.args({ ...ctx, resume: "t-1", brief: "The tests fail." });
+      expect(args.slice(args.indexOf("resume"))).toEqual(["resume", "--json", "-o", "/w/t/out.txt", "t-1", "The tests fail."]);
+      expect(args.indexOf("--sandbox")).toBeLessThan(args.indexOf("resume"));
+    });
+
+    it("says why a run failed, and when a usage limit is over", () => {
+      const said = "You’ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro) or try again at ";
+      const failed = runner.parse({ stdout: `{"type":"thread.started","thread_id":"t-1"}\n${JSON.stringify({ type: "turn.failed", error: { message: `${said}9:16 PM.` } })}\n`, stderr: "", exitCode: 1, outputFileText: null });
+      expect(failed).toMatchObject({ ok: false, conversation: "t-1" });
+      expect(failed.summary).toContain("usage limit");
+      const never = () => ({ status: 1, stdout: "" });
+      const today = new Date();
+      today.setHours(21, 16, 0, 0);
+      expect(runner.limit!(never, failed.summary)).toEqual({ until: today.toISOString() });
+      expect(runner.limit!(never, `${said}Dec 28th, 2026 9:05 AM.`)).toEqual({ until: new Date(2026, 11, 28, 9, 5).toISOString() });
+      expect(runner.limit!(never, "You’ve hit your usage limit. Try again later.")).toEqual({ until: null });
+      expect(runner.limit!(never, "unexpected status 500")).toBeNull();
+    });
+
+    it("asks Codex itself whether it is signed in, and never repeats what it answers", () => {
+      const home = makeRepo();
+      const auth = (status: number, env = {}) => runner.auth!((args) => (expect(args).toEqual(["login", "status"]), { status, stdout: "Logged in using an API key - sk-abc" }), { HOME: home, ...env });
+      expect(auth(0)).toEqual({ ok: true, kind: "your own Codex login" });
+      expect(auth(1).ok).toBe(false);
+      expect(auth(1).why).toContain("codex login");
+      expect(auth(1, { CODEX_API_KEY: "sk-abc" })).toEqual({ ok: true, kind: "CODEX_API_KEY" });
+      // A model provider of the person's own needs no OpenAI login.
+      writeFile(join(home, ".codex/config.toml"), 'model_provider = "ollama"\n\n[model_providers.ollama]\nname = "x"\n');
+      expect(auth(1)).toEqual({ ok: true, kind: 'your own model provider "ollama"' });
+    });
+  });
+
+  it("reads skills from .agents/skills, and knows its own shell", () => {
     const [a] = codex();
     expect(a!.skills).toEqual({ install: ".agents/skills", reads: [".agents/skills"] });
-    expect(a!.isAgentShell).toBeUndefined();
+    expect(inAgentShell({ CODEX_THREAD_ID: "01a2" })).toBe(true);
     expect(inAgentShell({ CODEX_HOME: "/x" })).toBe(false);
   });
 });

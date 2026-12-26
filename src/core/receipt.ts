@@ -13,6 +13,7 @@ import { changedBetween, worktreeTree } from "./git.js";
 import { isTestFile, languageOf } from "./languages.js";
 import { isContinuation, type SessionRow } from "./memory.js";
 import { notifyEnabled, sendNotification } from "./notify.js";
+import { alertPhone } from "./phone.js";
 import { decideFix, fixing } from "./fix.js";
 import { stepIsReady } from "./steps.js";
 import { reportedIn, turnIsOpen } from "./observed.js";
@@ -377,6 +378,7 @@ function tell(db: Db, r: Row, data: ReceiptData, env: Env, ended: string | null,
   // A document alone is worth a line in the receipt, not an interruption.
   const documentsOnly = data.outside.length > 0 && data.look.length === data.lookAtFiles && data.outside.every((x) => DOCUMENT.test(x.file));
   const lookFirst = data.look.length > 0 && !documentsOnly;
+  if (next) alertPhone(db, "waiting");
   if ((!lookFirst && !next) || !notifyEnabled(db, "receipts")) return;
   const name = nameIn(db, r.agent_id);
   try {

@@ -5,7 +5,8 @@ import { resolveLocation } from "../core/location.js";
 import { planStep, startStep, type StepPlan, type StepReport } from "../core/next.js";
 import { receiptsOn } from "../core/receipt.js";
 import { acceptTerms, rememberProgram, runnerReady } from "../core/runs.js";
-import { dropStep, openStep, setStep, workingHere, type Step } from "../core/steps.js";
+import { dropStep, openStep, setStep, takeYes, workingHere, type Step } from "../core/steps.js";
+import { withoutOwn } from "../core/background.js";
 import { ago, andList } from "../core/words.js";
 import { requirePerson, type CommandIo } from "./commands.js";
 import { formatVerify } from "./verify.js";
@@ -22,8 +23,28 @@ const minutes = (plan: StepPlan) => {
 };
 const some = (files: string[]) => (files.length > 5 ? `${files.slice(0, 5).join(", ")} and ${files.length - 5} more` : andList(files));
 
+/** Where, from what and with whose means it runs. `isWarning`: worth a look before the yes. */
+export function howItRuns(plan: StepPlan, working: string | null): Array<{ text: string; isWarning: boolean }> {
+  const { since } = plan;
+  const name = plan.adapter.displayName;
+  const line = (text: string) => ({ text, isWarning: false });
+  const warning = (text: string) => ({ text, isWarning: true });
+  return [
+    line(`On the branch ${plan.branch}, in a folder of its own${plan.tries === 1 ? `, for at most ${minutes(plan)}` : ""}.`),
+    ...(plan.tries > 1 ? [line(`If your commands fail there, it gets the error and tries again: at most ${plan.tries} tries, ${minutes(plan)} each.`)] : []),
+    line("It starts from the code as it is in this folder now, uncommitted work included."),
+    ...(since?.length ? [warning(`${some(since)} changed after the receipt was made.`)] : []),
+    ...(working ? [warning(`${nameOf(working)} is working in this folder again. What it has not finished would go along.`)] : []),
+    line(plan.runner.powersNote),
+    line(plan.runner.costNote({ budgetUsd: plan.budgetUsd })),
+    ...(plan.firstRun ? [line(plan.runner.termsNote)] : []),
+    ...(plan.runner.untested ? [line(`Untested: changehop has not started a real ${name} yet; tell me what fails.`)] : []),
+    line("Then changehop runs your commands on the branch. It never merges or pushes."),
+  ];
+}
+
 export function formatStep(plan: StepPlan, s: Style, working: string | null): string {
-  const { data, receipt, since } = plan;
+  const { data, receipt } = plan;
   const name = plan.adapter.displayName;
   const lines = [s.bold(`${name} can go on from ${receipt.agentName}`) + s.dim(`  receipt ${receipt.seq}, ${ago(receipt.createdAt)}`), ""];
   const part = (title: string, text: string[]) => {
@@ -34,18 +55,7 @@ export function formatStep(plan: StepPlan, s: Style, working: string | null): st
   part("Look at this", data.look.map((t) => `${s.red("!")} ${t}`));
   part("Proven", data.proven.map((t) => `${s.green("✓")} ${t}`));
   part(`${name} will do`, [plan.step.task ?? `What ${receipt.agentName}'s work needs on its side. In your own words: changehop next ${plan.step.to} "..."`]);
-  part("How", [
-    `On the branch ${plan.branch}, in a folder of its own${plan.tries === 1 ? `, for at most ${minutes(plan)}` : ""}.`,
-    ...(plan.tries > 1 ? [`If your commands fail there, it gets the error and tries again: at most ${plan.tries} tries, ${minutes(plan)} each.`] : []),
-    "It starts from the code as it is in this folder now, uncommitted work included.",
-    ...(since?.length ? [`${s.red("!")} ${some(since)} changed after the receipt was made.`] : []),
-    ...(working ? [`${s.red("!")} ${nameOf(working)} is working in this folder again. What it has not finished would go along.`] : []),
-    plan.runner.powersNote,
-    plan.runner.costNote({ budgetUsd: plan.budgetUsd }),
-    ...(plan.firstRun ? [plan.runner.termsNote] : []),
-    ...(plan.runner.untested ? [`Untested: changehop has not started a real ${name} yet; tell me what fails.`] : []),
-    "Then changehop runs your commands on the branch. It never merges or pushes.",
-  ]);
+  part("How", howItRuns(plan, working).map((x) => (x.isWarning ? `${s.red("!")} ${x.text}` : x.text)));
   return lines.join("\n");
 }
 
@@ -112,6 +122,22 @@ export async function next(io: CommandIo, args: string[], opts: { timeout?: stri
       return 0;
     }
     return await start(io, db, step, location, { timeoutSec, tries });
+  } finally {
+    db.close();
+  }
+}
+
+/** `changehop next-run <step>`: the background process after a yes from the phone. */
+export async function nextRun(io: CommandIo, args: string[]): Promise<number> {
+  const { root, dbPath } = resolveLocation(io.cwd, io.env);
+  const db = openDatabase(dbPath);
+  try {
+    const yes = args.length === 1 && /^\d+$/.test(args[0]!) ? takeYes(db, Number(args[0])) : null;
+    if (!yes) throw new BridgeError("Nobody said yes to this step, so changehop starts nothing.", "See it and say yes with `changehop next`.");
+    const plan = planStep(db, yes.step, { root, worktree: yes.step.worktree, env: withoutOwn(io.env), adapter: adaptersFor([yes.step.to])[0]!, from: yes.commit });
+    const report = await startStep(db, plan, { root, env: withoutOwn(io.env), say: (line) => io.out(`${line}\n`) });
+    io.out(formatStepReport(report, plan, makeStyle(false)));
+    return report.missing.length ? 1 : 0;
   } finally {
     db.close();
   }

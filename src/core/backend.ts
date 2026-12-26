@@ -13,6 +13,7 @@
 import { parse } from "@babel/parser";
 import { dirname, join, normalize } from "node:path";
 import type { Method } from "./changes.js";
+import { readFastApi } from "./fastapi.js";
 
 // Kept here rather than imported, because changes.ts loads this module through routes.ts.
 const METHODS: readonly Method[] = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
@@ -42,6 +43,8 @@ export interface Endpoint {
   request: string | null;
   /** Every file changehop read to work out the shapes, sorted. */
   deps: string[];
+  /** The request is checked before the code runs (FastAPI): one without a required field is refused. */
+  typed?: boolean;
 }
 
 export interface Unread {
@@ -343,7 +346,10 @@ interface Edge {
 }
 
 export function readBackend(files: SourceFile[], opts: { parseAll?: boolean } = {}): BackendApi {
-  return new Reader(files).run(opts.parseAll);
+  const python = files.filter((f) => f.file.endsWith(".py"));
+  if (!python.length) return new Reader(files).run(opts.parseAll);
+  const [js, py] = [new Reader(files.filter((f) => !f.file.endsWith(".py"))).run(opts.parseAll), readFastApi(python)];
+  return { endpoints: [...js.endpoints, ...py.endpoints], unread: [...js.unread, ...py.unread] };
 }
 
 /** The files `readBackend` parses. For tests. */
@@ -359,6 +365,7 @@ export function parsedFiles(files: SourceFile[]): string[] {
  * be parsed.
  */
 export function routesInFile(file: string, text: string): Array<{ method: EndpointMethod; path: string; line: number }> | null {
+  if (file.endsWith(".py")) return readFastApi([{ file, text }]).endpoints;
   return new Reader([{ file, text }]).discover();
 }
 

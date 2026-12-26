@@ -180,7 +180,7 @@ describe("existing setups keep working", () => {
     const repo = makeRepo();
     const r = await changehop(repo, ["init", "--agents", "claude-code,cursor"]);
     expect(r.code).toBe(0);
-    expect(r.out).toContain("Registered agents: claude-code, cursor\n");
+    expect(r.out).toContain("Registered agents: claude-code, grok-build\n");
     expect(existsSync(join(repo, ".agents"))).toBe(false);
 
     const bad = await changehop(repo, ["init", "--agents", "claude-code,copilot"]);
@@ -192,7 +192,7 @@ describe("existing setups keep working", () => {
   it("prints each agent's own next steps, including Antigravity's workspace trust", async () => {
     const repo = makeRepo();
     const r = await changehop(repo, ["init", "--yes"]);
-    expect(r.out).toContain("Registered agents: claude-code, cursor, antigravity");
+    expect(r.out).toContain("Registered agents: claude-code, grok-build, antigravity");
     expect(r.out).toMatch(/\d\. Antigravity: Open this folder in Antigravity and trust the workspace/);
   });
 });

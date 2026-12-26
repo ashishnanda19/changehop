@@ -29,6 +29,10 @@ export interface ApiCall {
   segments: string[] | null;
   /** The URL starts with something computed (a base URL variable): match the rest only. */
   prefixUnknown: boolean;
+  /** The last word has something computed behind it, which may be a further word: `/models/download${"/1" or ""}`. */
+  tail?: string;
+  /** What it starts with, as written: `API_URL`. */
+  base?: string;
   /** Another server (an absolute URL to a different host). */
   external: boolean;
   /** "GET", "POST", ...; null when it could not be told. */
@@ -53,6 +57,7 @@ const SKIP_KEYS = new Set(["loc", "start", "end", "extra", "leadingComments", "t
 const FUNCTIONS = new Set(["FunctionDeclaration", "FunctionExpression", "ArrowFunctionExpression", "ObjectMethod", "ClassMethod", "ClassPrivateMethod"]);
 const TRANSPARENT = new Set(["AwaitExpression", "ParenthesizedExpression", "TSAsExpression", "TSNonNullExpression", "TSSatisfiesExpression", "TypeCastExpression", "TSTypeAssertion"]);
 const HTTP = ["get", "post", "put", "patch", "delete", "head", "options"];
+const CLIENT = /^(\$?http|api|axios\w*|\w*(Api|API|Client|Http|Axios))$/i;
 /** Array methods whose callback gets each item, and what the call returns. */
 const EACH: Record<string, "list" | "item" | "none"> = {
   map: "none", forEach: "none", flatMap: "none", some: "none", every: "none",
@@ -259,13 +264,19 @@ class Scanner {
   // ------------------------------------------------------------ sources
 
   /** Is this call fetch or axios? Returns where its URL, options and body are. */
-  private client(call: Node): { lib: "fetch" | "axios"; url: Node | null; options: Node | null; body: Node | null; method: string | null } | null {
+  private client(call: Node): { lib: "fetch" | "axios"; url: Node | null; options: Node | null; body: Node | null; method: string | null; own?: boolean } | null {
     const c = call.callee;
     const args = call.arguments as Node[];
     const global = (id: Node) => id.type === "Identifier" && this.resolve(id) === null;
     if (c.type === "Identifier" && c.name === "fetch" && global(c)) return { lib: "fetch", url: args[0] ?? null, options: args[1] ?? null, body: null, method: null };
     if (isMember(c) && propName(c) === "fetch" && c.object.type === "Identifier" && ["window", "globalThis", "self"].includes(c.object.name)) {
       return { lib: "fetch", url: args[0] ?? null, options: args[1] ?? null, body: null, method: null };
+    }
+    // openapi-fetch: client.GET("/pets/{id}", { body }) gives { data, error }.
+    const typed = isMember(c) ? propName(c) : null;
+    if (typed && /^(GET|POST|PUT|PATCH|DELETE)$/.test(typed) && args[0]?.type === "StringLiteral" && args[0].value.startsWith("/")) {
+      const body = args[1]?.type === "ObjectExpression" ? (args[1].properties.find((p: Node) => p.type === "ObjectProperty" && !p.computed && p.key.name === "body")?.value ?? null) : null;
+      return { lib: "axios", url: args[0], options: null, body, method: typed };
     }
     const axiosLike = (id: Node) => id.type === "Identifier" && (id.name === "axios" || this.isAxiosInstance(id));
     if (isMember(c) && axiosLike(c.object)) {
@@ -277,6 +288,11 @@ class Scanner {
       if (m === "request") return this.axiosConfig(args[0] ?? null);
       return null;
     }
+    // A client of the project's own, from another file: `import API from "@/api"`. What it returns is not known.
+    if (isMember(c) && c.object.type === "Identifier" && CLIENT.test(c.object.name) && this.isImported(c.object)) {
+      const m = propName(c);
+      if (m && HTTP.includes(m) && args[0] && this.isPath(args[0])) return { lib: "axios", own: true, url: args[0], options: null, body: /^(post|put|patch)$/.test(m) ? (args[1] ?? null) : null, method: m.toUpperCase() };
+    }
     if (axiosLike(c)) {
       if (args[0]?.type === "ObjectExpression") return this.axiosConfig(args[0]);
       return { lib: "axios", url: args[0] ?? null, options: args[1] ?? null, body: null, method: null };
@@ -287,6 +303,16 @@ class Scanner {
   private axiosConfig(config: Node | null) {
     const get = (key: string) => (config?.type === "ObjectExpression" ? config.properties.find((p: Node) => p.type === "ObjectProperty" && !p.computed && (p.key.name ?? p.key.value) === key)?.value ?? null : null);
     return { lib: "axios" as const, url: get("url"), options: config, body: get("data"), method: null };
+  }
+
+  private isImported(id: Node): boolean {
+    const decl = this.resolve(id);
+    return /^Import/.test((decl && this.parent(decl)?.type) ?? "") || /^Import/.test(decl?.type ?? "");
+  }
+
+  /** "/users", `/users/${id}`, `${resource}/${id}` with a constant of this file. */
+  private isPath(n: Node): boolean {
+    return /^\/?[A-Za-z][\w-]*(\/|$)/.test(this.stringOf(n));
   }
 
   private isAxiosInstance(id: Node): boolean {
@@ -344,11 +370,15 @@ class Scanner {
       file: this.file,
       line: lineOf(at),
       url: this.src(url),
-      ...this.readUrl(url, client.lib === "axios" ? this.axiosBase(origin) : null),
+      ...this.readUrl(url, isMember(origin.callee) && /^[A-Z]+$/.test(propName(origin.callee) ?? "") ? "\u0000" : client.own ? "\u0000" : client.lib === "axios" ? this.axiosBase(origin) : null),
       method: client.method ?? this.methodOf(client.lib, options),
       body: this.bodyOf(client.lib, client.lib === "axios" ? body : options),
       reads: [],
     };
+    if (api.prefixUnknown) {
+      const base = client.own ? (isMember(origin.callee) ? this.src(origin.callee.object) : null) : this.baseOf(url);
+      if (base) api.base = base;
+    }
     if (api.external) {
       this.calls.push(api);
       return;
@@ -358,7 +388,7 @@ class Scanner {
       return;
     }
     this.calls.push(api);
-    this.track(origin, { t: "response", lib: client.lib }, api, frames);
+    if (!client.own) this.track(origin, { t: "response", lib: client.lib }, api, frames);
   }
 
   private paramIndex(n: Node): { fn: Node; index: number } | null {
@@ -369,6 +399,19 @@ class Scanner {
     if (!fn || !FUNCTIONS.has(fn.type)) return null;
     const index = (fn.params as Node[]).indexOf(decl);
     return index >= 0 && this.nameOf(fn) ? { fn, index } : null;
+  }
+
+  /** The first part of a URL that starts with something computed, as written. */
+  private baseOf(n: Node, depth = 0): string | null {
+    if (depth > 4) return null;
+    if (n.type === "TemplateLiteral" && n.expressions.length && n.quasis[0].value.raw === "") return this.baseOf(n.expressions[0], depth + 1);
+    if (n.type === "BinaryExpression" && n.operator === "+") return this.baseOf(n.left, depth + 1);
+    if (n.type === "Identifier") {
+      const decl = this.resolve(n);
+      const p = decl ? this.parent(decl) : null;
+      if (p?.type === "VariableDeclarator" && p.id === decl && (p.init?.type === "TemplateLiteral" || p.init?.type === "BinaryExpression")) return this.baseOf(p.init, depth + 1);
+    }
+    return this.src(n);
   }
 
   /** Static text of a string expression; "\u0000" marks a computed part. */
@@ -393,7 +436,7 @@ class Scanner {
     return "\u0000";
   }
 
-  private readUrl(n: Node, base: string | null): Pick<ApiCall, "segments" | "prefixUnknown" | "external"> {
+  private readUrl(n: Node, base: string | null): Pick<ApiCall, "segments" | "prefixUnknown" | "external" | "tail"> {
     let s = this.stringOf(n);
     if (base !== null && !/^[a-z]+:\/\//i.test(s)) s = base.replace(/\/+$/, "") + (s.startsWith("/") ? s : `/${s}`);
     s = s.split(/[?#]/)[0]!;
@@ -417,9 +460,10 @@ class Scanner {
     const segments = s
       .split("/")
       .filter((x) => x !== "")
-      .map((x) => (x.includes("\u0000") ? ":" : x));
+      .map((x) => (x.includes("\u0000") || /^\{[^}]+\}$/.test(x) ? ":" : x));
     if (segments.length === 0) return { segments: null, prefixUnknown, external: false };
-    return { segments, prefixUnknown, external: false };
+    const tail = s.match(/\/([\w-]*\w)\u0000+$/)?.[1];
+    return { segments, prefixUnknown, external: false, ...(tail ? { tail } : {}) };
   }
 
   private methodOf(lib: "fetch" | "axios", options: Node | null): string | null {

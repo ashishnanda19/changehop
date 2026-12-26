@@ -1,0 +1,414 @@
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: changehop on Astryx neutral · states: loading, empty, error, full · v2.0.0 */
+/* Hallmark · waive 80 · one figure, only on empty pages and from the Hairline package · the person asked for Hairline, and an empty list has nothing of its own to show */
+
+/* The agents' own colours, as in the Mac app. They stay the same in the dark. */
+:root {
+  --agent-claude-code-back: #ffb98d;
+  --agent-claude-code-line: #3b1b0b;
+  --agent-cursor-back: #e9ebf6;
+  --agent-cursor-line: #1b1e2e;
+  --agent-antigravity-back: #86e8c8;
+  --agent-antigravity-line: #0b3527;
+  --agent-codex-back: #c9d2ff;
+  --agent-codex-line: #16205e;
+  --agent-other-back: #dde1f2;
+  --agent-other-line: #2a3050;
+}
+
+html,
+body {
+  overflow-x: clip;
+}
+
+h1 {
+  text-wrap: balance;
+}
+
+/* The page puts the focus here itself, for screen readers. */
+h1:focus {
+  outline: none;
+}
+
+.lucide {
+  stroke-width: 1.5;
+}
+
+.figure {
+  width: 14rem;
+}
+
+/* The logo: a circle hops over and lands as a square. */
+.logo {
+  width: 2rem;
+  height: 2rem;
+}
+
+.logo-tile {
+  fill: var(--color-accent);
+}
+
+.logo-ink {
+  fill: var(--color-on-accent);
+}
+
+.logo-arc {
+  fill: none;
+  stroke: var(--color-on-accent);
+  stroke-width: 9;
+  stroke-linecap: round;
+}
+
+/* A change: a circle waits, a square was sent. */
+.change-mark {
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+}
+
+.mark text {
+  font: var(--font-weight-semibold) 0.8125rem var(--font-family-body);
+  font-variant-numeric: tabular-nums;
+  fill: var(--color-on-accent);
+}
+
+.mark .mark-small {
+  font-size: 0.6875rem;
+}
+
+.mark-waiting > :first-child {
+  fill: var(--color-accent);
+}
+
+.mark-breaking > :first-child {
+  fill: var(--color-error);
+}
+
+.mark-breaking text {
+  fill: var(--color-on-error);
+}
+
+.mark-back {
+  fill: var(--color-background-popover);
+}
+
+.mark-sent .mark-face {
+  fill: var(--color-background-green);
+  stroke: var(--color-text-green);
+  stroke-width: 1.5;
+}
+
+.mark-sent text {
+  fill: var(--color-text-green);
+}
+
+.mark-closed .mark-face {
+  fill: none;
+  stroke: var(--color-border-emphasized);
+  stroke-width: 1.5;
+}
+
+.mark-closed text {
+  fill: var(--color-text-secondary);
+}
+
+/* The agents: the Mac app's marks. */
+.agent-claude-code {
+  --agent-back: var(--agent-claude-code-back);
+  --agent-line: var(--agent-claude-code-line);
+}
+
+.agent-cursor {
+  --agent-back: var(--agent-cursor-back);
+  --agent-line: var(--agent-cursor-line);
+}
+
+.agent-antigravity {
+  --agent-back: var(--agent-antigravity-back);
+  --agent-line: var(--agent-antigravity-line);
+}
+
+.agent-codex {
+  --agent-back: var(--agent-codex-back);
+  --agent-line: var(--agent-codex-line);
+}
+
+.agent-other {
+  --agent-back: var(--agent-other-back);
+  --agent-line: var(--agent-other-line);
+}
+
+.agent-back {
+  fill: var(--agent-back);
+}
+
+.agent-mark {
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+}
+
+.agent-mark.is-large {
+  width: 3.5rem;
+  height: 3.5rem;
+}
+
+.agent-line {
+  fill: none;
+  stroke: var(--agent-line);
+  stroke-width: 2.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.agent-letter {
+  fill: var(--agent-line);
+  font: var(--font-weight-semibold) 1rem var(--font-family-body);
+}
+
+/* Home's map */
+.map {
+  position: relative;
+}
+
+.map-list {
+  padding: var(--spacing-5);
+}
+
+.map-drawing {
+  position: absolute;
+  inset: 0;
+  /* Only what is drawn as a link takes the pointer. */
+  pointer-events: none;
+}
+
+.map-arc {
+  fill: none;
+  stroke: var(--color-accent);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-dasharray: 0.1 9;
+  opacity: 0.55;
+}
+
+/* At rest the light is off the arc; it passes three times. */
+.map-light {
+  fill: none;
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-dasharray: 10 200;
+  stroke-dashoffset: 20;
+  visibility: hidden;
+}
+
+.light-in {
+  stroke: var(--color-accent);
+}
+
+.light-out {
+  stroke: var(--color-text-green);
+}
+
+@keyframes pass {
+  from {
+    stroke-dashoffset: 10;
+    visibility: visible;
+  }
+  to {
+    stroke-dashoffset: -100;
+    visibility: visible;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .map-light {
+    animation: pass 1.6s ease-in-out 0.3s 3;
+  }
+}
+
+.map-change {
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.map-change:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-container);
+}
+
+.map-hit {
+  fill: transparent;
+}
+
+.map-change:hover .map-hit {
+  fill: var(--color-accent-muted);
+}
+
+.map-you:hover rect {
+  stroke: var(--color-accent-muted);
+  stroke-width: 8;
+}
+
+.you-waiting {
+  fill: var(--color-accent);
+}
+
+.you-clear {
+  fill: var(--color-background-green);
+  stroke: var(--color-text-green);
+  stroke-width: 1.5;
+}
+
+.map-you text {
+  font: var(--font-weight-semibold) 2.75rem var(--font-family-body);
+  font-variant-numeric: tabular-nums;
+  fill: var(--color-on-accent);
+}
+
+.map-you path {
+  fill: none;
+  stroke: var(--color-text-green);
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.map-spot,
+.map-words,
+.map-name,
+.map-more {
+  position: absolute;
+  z-index: 1;
+}
+
+.map-words.is-under {
+  text-align: center;
+}
+
+.map-words.is-beside {
+  transform: translateY(-50%);
+}
+
+.map-name {
+  transform: translateX(-50%);
+}
+
+.map-more {
+  inset-block-end: var(--spacing-3);
+  inset-inline-end: var(--spacing-4);
+}
+
+/* One endpoint, before and after */
+.fields {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.field {
+  min-height: 2rem;
+  padding: var(--spacing-1) var(--spacing-3);
+  border-radius: var(--radius-inner);
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.compare > * {
+  min-width: 0;
+}
+
+.is-long .hop {
+  visibility: hidden;
+}
+
+.field-before {
+  background: var(--color-background-red);
+  color: var(--color-text-red);
+}
+
+.field-after {
+  background: var(--color-background-green);
+  color: var(--color-text-green);
+}
+
+.hop {
+  flex: none;
+  overflow: visible;
+}
+
+.hop-line {
+  fill: none;
+  stroke: var(--color-text-green);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.hop-head {
+  fill: var(--color-text-green);
+}
+
+/* A change */
+.change-main {
+  min-width: 0;
+}
+
+.change-side {
+  flex: none;
+  width: 18rem;
+}
+
+.note {
+  min-width: 14rem;
+}
+
+@media (max-width: 40rem) {
+  .compare {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--spacing-3);
+  }
+
+  .hop {
+    display: none;
+  }
+
+  /* Side by side the rows line up; here they need no extra room. */
+  .fields {
+    min-height: 0 !important;
+  }
+
+  .note {
+    min-width: 100%;
+  }
+}
+
+@media (max-width: 68rem) {
+  .change-columns {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .change-side {
+    width: auto;
+  }
+}
+
+/* What was sent */
+.landing {
+  width: 15rem;
+  align-self: center;
+}
+
+.landing-arc {
+  fill: none;
+  stroke: var(--color-accent);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-dasharray: 0.1 9;
+}
+
+.landing-from {
+  fill: none;
+  stroke: var(--color-border-emphasized);
+  stroke-width: 1.5;
+}

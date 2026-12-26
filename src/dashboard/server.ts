@@ -16,7 +16,6 @@ import { checkoutChanges, recordRequest, workView } from "../core/work.js";
 import { approvalKey, unlock, untrustedApprovals, type Signer } from "../core/approval.js";
 import { findUnpublished, findUnpublishedAll } from "../core/unpublished.js";
 import { notPickedUp } from "../core/updates.js";
-import { randomBytes, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { homedir } from "node:os";
@@ -34,6 +33,7 @@ import { andList } from "../core/words.js";
 import { skillsOnDisk, skillsUsed } from "../core/skills.js";
 import { skillDirs } from "../adapters/index.js";
 import { addRequirement, linkChange, parseRequirementId, setRequirementDone, unlinkChange, listRequirements, requirementsFor } from "../core/requirements.js";
+import { cookies, same, token } from "../web/guard.js";
 import * as model from "./model.js";
 import { approvedShapes, checkContract } from "../core/contract/check.js";
 import { homeBody, sessionsBody, timelineBody, SESSIONS_PER_PAGE, EVENTS_PER_PAGE, HOME_STORIES } from "./story.js";
@@ -93,25 +93,6 @@ interface Session {
   id: string;
   csrf: string;
   flash: Flash | null;
-}
-
-function token(): string {
-  return randomBytes(24).toString("base64url");
-}
-
-function same(a: string, b: string): boolean {
-  const x = Buffer.from(a);
-  const y = Buffer.from(b);
-  return x.length === y.length && timingSafeEqual(x, y);
-}
-
-function cookies(req: IncomingMessage): Map<string, string> {
-  const out = new Map<string, string>();
-  for (const part of (req.headers.cookie ?? "").split(";")) {
-    const i = part.indexOf("=");
-    if (i > 0) out.set(part.slice(0, i).trim(), part.slice(i + 1).trim());
-  }
-  return out;
 }
 
 class HttpError extends Error {

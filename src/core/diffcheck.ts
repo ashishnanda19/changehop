@@ -171,8 +171,10 @@ function changedRoutes(worktree: string, base: string, file: string, untracked: 
   const oldRoutes = oldText ? extractRoutes(oldText, file) : [];
   const nowRoutes = nowText ? extractRoutes(nowText, file) : [];
   const { old, now } = changedLines(worktree, base, file, untracked);
+  // `@router.get("")` says nothing without the prefix, which another file of a FastAPI project gives.
+  const bare = (r: RouteDef) => file.endsWith(".py") && r.path.length < 3;
   const result = new Map<string, RouteDef>();
-  for (const r of [...touched(oldRoutes, old), ...touched(nowRoutes, now)]) result.set(key(r), r);
+  for (const r of [...touched(oldRoutes, old), ...touched(nowRoutes, now)]) if (!bare(r)) result.set(key(r), r);
   // Added or removed routes count even if the line numbers say otherwise.
   const oldKeys = new Set(oldRoutes.map(key));
   const nowKeys = new Set(nowRoutes.map(key));
@@ -262,7 +264,7 @@ function check({ db, agentId, worktree, files, endpoints }: CheckInput): GitChec
   const publishedByAnother = (file: string, route: RouteDef) =>
     others.some((o) => sameRoute(o, route) && exists(worktree, o.snapshot) && !(changedRoutes(worktree, o.snapshot, file, false) ?? []).some((r) => key(r) === key(route)));
   for (const file of [...changed].sort()) {
-    if (!CODE_FILE.test(file)) continue;
+    if (!CODE_FILE.test(file) && !file.endsWith(".py")) continue;
     const routes = changedRoutes(worktree, base.commit, file, untracked.has(file));
     for (const route of routes ?? []) {
       if (claimed.some((e) => sameRoute(e, route)) || publishedByAnother(file, route)) continue;

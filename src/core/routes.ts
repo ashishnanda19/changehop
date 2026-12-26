@@ -19,7 +19,7 @@ export interface RouteDef {
 }
 
 const ROUTE = /\b[A-Za-z_$][\w$]*\s*\.\s*(get|post|put|patch|delete|head|options)\s*\(\s*(['"`])(\/[^'"`]*)\2/gi;
-const SERVER_HINT = /\b(express|fastify|hono|koa-router|@koa\/router)\b|\bRouter\s*\(/;
+const SERVER_HINT = /\b(express|fastify|hono|koa-router|@koa\/router)\b|\bRouter\s*\(|^\s*(?:from|import)\s+fastapi\b/m;
 export const CODE_FILE = /\.(m|c)?[jt]sx?$/;
 
 export function looksLikeServerCode(text: string): boolean {

@@ -4,33 +4,9 @@ import { existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { fitExitCode, runFit, type FitReport } from "../src/core/fit/fit.js";
+import { commit, fit, project, put } from "./fit-helpers.js";
 import { addWorktree, git, makeRepo, tempDir, writeFile } from "./helpers.js";
 
-type Files = Record<string, string | null>;
-
-function put(dir: string, files: Files): void {
-  for (const [path, text] of Object.entries(files)) text === null ? rmSync(join(dir, path)) : writeFile(join(dir, path), text);
-}
-
-function commit(dir: string, files: Files, message = "work"): void {
-  put(dir, files);
-  git(dir, "add", "-A");
-  git(dir, "commit", "-q", "-m", message);
-}
-
-/** A project, and one branch for each set of files, all from the same start. */
-function project(base: Files, ...branches: Files[]): string {
-  const repo = makeRepo();
-  commit(repo, base, "base");
-  branches.forEach((files, i) => {
-    git(repo, "checkout", "-q", "-b", ["ann", "bob", "cid"][i]!, "main");
-    commit(repo, files);
-  });
-  git(repo, "checkout", "-q", "main");
-  return repo;
-}
-
-const fit = (repo: string, ...names: string[]): FitReport => runFit({ cwd: repo, names });
 const found = (r: FitReport) => r.findings.map((f) => `${f.level} ${f.file}:${f.line}`);
 
 /** Everything in a folder, .git included. */

@@ -70,7 +70,7 @@ describe("changehop init installs a Stop hook for each agent", () => {
         stop: [{ command: `${command} --agent cursor --worktree "${repo}"`, timeout: 30, loop_limit: 1 }],
         sessionStart: [{ command: deliver("cursor"), timeout: 10 }],
         postToolUse: [{ command: deliver("cursor"), timeout: 10 }],
-        preToolUse: [{ command: guard("cursor"), timeout: 10, matcher: "Write" }],
+        preToolUse: [{ command: guard("cursor"), timeout: 10, matcher: "Write|Delete" }],
       },
     });
     const agDeliver = [{ type: "command", command: deliver("antigravity"), timeout: 10 }];

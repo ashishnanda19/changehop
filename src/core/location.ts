@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, realpathSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { BridgeError } from "./errors.js";
 import { assertGitAvailable, hasOwnGitFolder, tryGit } from "./git.js";
 
@@ -122,6 +122,23 @@ export function findMainRoot(worktree: string): string {
   }
   const main = first.slice("worktree ".length);
   return existsSync(main) ? real(main) : main;
+}
+
+/**
+ * The linked worktree that holds `folder`, and its main checkout; null in a
+ * main checkout or outside a repository. Reads git's own `.git` file instead
+ * of starting git: a hook asks this every time.
+ */
+export function linkedWorktree(folder: string): { worktree: string; root: string } | null {
+  for (let dir = real(folder); ; dir = dirname(dir)) {
+    const mark = join(dir, ".git");
+    if (existsSync(mark)) {
+      if (statSync(mark).isDirectory()) return null;
+      const main = /^gitdir: (.+)[\\/]\.git[\\/]worktrees[\\/][^\\/]+\s*$/.exec(readFileSync(mark, "utf8"))?.[1];
+      return main ? { worktree: dir, root: real(resolve(dir, main)) } : null;
+    }
+    if (dirname(dir) === dir) return null;
+  }
 }
 
 function requireDir(path: string, name: string): string {

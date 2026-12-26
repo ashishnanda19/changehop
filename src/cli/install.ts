@@ -18,6 +18,7 @@ import {
 } from "../core/install.js";
 import { LANES_FILE } from "../core/lanes.js";
 import { findMainRoot, findWorktree } from "../core/location.js";
+import { phoneFile } from "../core/phone.js";
 import { requirePerson, type CommandIo } from "./commands.js";
 
 const yes = (answer: string) => /^\s*y(es)?\s*$/i.test(answer);
@@ -89,12 +90,14 @@ export async function uninstall(io: CommandIo): Promise<void> {
   const all = [...known, ...(current && !known.some((p) => p.worktree === current.worktree) && dataFolders(current.root).length ? [current] : [])];
   const folders = all.filter((p) => existsSync(p.worktree));
   const pkg = globalPackage(io.env);
+  const hasPhone = existsSync(phoneFile(io.env));
   io.out(
     [
       "changehop uninstall will:",
       folders.length
         ? `  1. Take changehop's setup (agent configs, hooks, rules) out of:\n${folders.map((p) => `       ${p.worktree}`).join("\n")}`
         : "  1. Take changehop's setup out of every folder it set up: it knows of none.",
+      ...(hasPhone ? ["     Unpair your phone, so that it can approve nothing any more."] : []),
       "  2. Ask you separately before deleting run worktrees, data and approval keys.",
       pkg.installed
         ? "  3. Remove the changehop package: npm uninstall -g changehop."
@@ -105,6 +108,11 @@ export async function uninstall(io: CommandIo): Promise<void> {
   if (!yes(await io.ask("Go on? [y/N] "))) {
     io.out("Nothing was changed.\n");
     return;
+  }
+  if (hasPhone) {
+    const { forgetEverywhere } = await import("./phone.js");
+    const phone = await forgetEverywhere(io);
+    io.out(`Unpaired your phone.${phone.tailscale === "left" ? " Tailscale did not answer: run `tailscale serve --https=7443 off` yourself." : ""}\n`);
   }
   for (const p of folders) {
     const r = removeSetup(p.worktree);

@@ -9,6 +9,15 @@ changehop-*.tgz
 app/macos/.build/
 app/macos/build/
 
+# The built page of the phone (npm run build:web)
+assets/web/
+
 # The built website (npm --prefix site run build)
 site/dist/
 site/.server/
+
+# The launch video (node brand/video/render.mjs)
+brand/video/out/
+
+# The short launch film, made with the viral-hook-launch skill (npm run render in there)
+changehop-hook/

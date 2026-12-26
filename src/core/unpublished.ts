@@ -43,6 +43,8 @@ export interface CodeApi {
    * their text. Missing in snapshots taken before Phase 6.
    */
   other?: Record<string, string>;
+  /** FastAPI routes are among the endpoints. Snapshots from before Phase 27 only have the files' hashes. */
+  python?: true;
 }
 
 export type SnapshotReason = "init" | "publish" | "accept" | "first-look";
@@ -83,7 +85,19 @@ export function codeApi(worktree: string): CodeApi {
   for (const e of api.endpoints) {
     endpoints[routeKey(e.method, e.path)] = { method: e.method, path: e.path, file: e.file, line: e.line, response: e.response, request: e.request, why: e.why, deps: e.deps };
   }
-  return { endpoints, files: Object.fromEntries(texts.map((t) => [t.file, hash(t.text)])), unread: api.unread, other: otherCodeHashes(worktree) };
+  return { endpoints, files: Object.fromEntries(texts.map((t) => [t.file, hash(t.text)])), unread: api.unread, other: otherCodeHashes(worktree), python: true };
+}
+
+/** The API as a changehop saw it that could not read Python yet. */
+function withoutPython(api: CodeApi): CodeApi {
+  const js = (file: string) => !file.endsWith(".py");
+  const { python: _, ...rest } = api;
+  return {
+    ...rest,
+    endpoints: Object.fromEntries(Object.entries(api.endpoints).filter(([, e]) => js(e.file))),
+    files: Object.fromEntries(Object.entries(api.files).filter(([f]) => js(f))),
+    unread: api.unread.filter((u) => js(u.file)),
+  };
 }
 
 /**
@@ -171,13 +185,20 @@ export function findUnpublished(db: Db, root: string, worktree: string): Worktre
   } catch (e) {
     return { ...empty, error: `changehop could not read the backend code in ${worktree} (${(e as Error).message.split("\n")[0]}), so it cannot tell whether anything changed without being published.` };
   }
-  const snaps = snapshotsFor(db, worktree);
+  let snaps = snapshotsFor(db, worktree);
   const fullIndex = snaps.findIndex((s) => s.reason !== "publish");
   if (fullIndex === -1) {
     takeSnapshot(db, worktree, "first-look", null, api);
     return { ...empty, base: "the API as it is now", note: `changehop started watching branch ${branch} now; changes made before were not seen.`, unreadable: unreadableOf(api) };
   }
   void root;
+  // Compared with an old snapshot, every FastAPI route would be new.
+  const old = !snaps[fullIndex]!.data.python;
+  const hadPython = Object.values(api.endpoints).some((e) => e.file.endsWith(".py"));
+  if (old && hadPython) {
+    api = withoutPython(api);
+    snaps = snaps.map((s) => ({ ...s, data: withoutPython(s.data) }));
+  }
   const full = snaps[fullIndex]!;
   const later = snaps.slice(0, fullIndex).filter((s) => s.change_seq !== null);
   const coverage = new Map(later.map((s) => [s.id, covered(db, s.change_seq!)]));
@@ -239,7 +260,7 @@ export function findUnpublished(db: Db, root: string, worktree: string): Worktre
     }
   }
   items.sort((a, b) => a.endpoint.replace(/^[A-Z]+ /, "").localeCompare(b.endpoint.replace(/^[A-Z]+ /, "")) || a.endpoint.localeCompare(b.endpoint));
-  items.push(...otherLanguageItems(full, later, api));
+  items.push(...otherLanguageItems(full, later, api, old && hadPython));
   return { worktree, branch, items, unreadable, base: baseLabel(full), note: null, error: null };
 }
 
@@ -250,18 +271,23 @@ const NAMED_FILES = 10;
  * cannot tell whether the API changed, so it says so. A later publish with
  * the same text covers a file. Old snapshots have no hashes: nothing to say.
  */
-function otherLanguageItems(full: { data: CodeApi }, later: Array<{ data: CodeApi }>, api: CodeApi): UnpublishedItem[] {
+function otherLanguageItems(full: { data: CodeApi }, later: Array<{ data: CodeApi }>, api: CodeApi, beforePython: boolean): UnpublishedItem[] {
   const before = full.data.other;
   if (!before) return [];
   const nowHashes = api.other ?? {};
+  // Python that feeds a FastAPI route was compared as routes. What else there is only counts when an answer could not be read, as with JavaScript.
+  const python = api.python && full.data.python && Object.values({ ...full.data.endpoints, ...api.endpoints }).some((e) => e.file.endsWith(".py"));
+  const sure = !unreadableOf(api).length && !api.unread.some((u) => u.file.endsWith(".py"));
   const changed = [...new Set([...Object.keys(before), ...Object.keys(nowHashes)])]
     .filter((f) => before[f] !== nowHashes[f])
+    .filter((f) => !(python && f.endsWith(".py") && (sure || api.files[f] !== undefined || full.data.files[f] !== undefined)))
     .filter((f) => !later.some((s) => s.data.other?.[f] !== undefined && s.data.other[f] === nowHashes[f]))
     .sort();
   const items: UnpublishedItem[] = changed.slice(0, NAMED_FILES).map((file) => {
     const language = languageOf(file)!;
     const what = nowHashes[file] === undefined ? "was deleted" : "changed";
-    return { kind: "unknown", endpoint: file, message: `${file} ${what} (${language}). changehop cannot read ${language}, so it cannot tell whether the API changed. If it did, publish it; if not, run \`changehop accept\`.` };
+    const why = beforePython && language === "Python" ? "The last full look at this project was before changehop could read FastAPI" : python && language === "Python" ? "It feeds no FastAPI route that changehop could follow, but some answers could not be read" : `changehop cannot read ${language}`;
+    return { kind: "unknown", endpoint: file, message: `${file} ${what} (${language}). ${why}, so it cannot tell whether the API changed. If it did, publish it; if not, run \`changehop accept\`.` };
   });
   const rest = changed.slice(NAMED_FILES);
   if (rest.length) {

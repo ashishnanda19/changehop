@@ -122,7 +122,7 @@ export function unreadLine(c: CodeCoverage): string {
   const top = [...new Set(c.files.map((f) => (f.includes("/") ? `${f.split("/")[0]}/` : "the top folder")))].sort();
   const what = c.languages.includes(" and ") ? `${n} files in ${c.languages}` : `${n} ${c.languages} ${n === 1 ? "file" : "files"}`;
   const it = n === 1 ? "it" : "them";
-  const parts = [`changehop reads JavaScript and TypeScript only. Not read: ${what} (${top.join(", ")}).`];
+  const parts = [`changehop reads JavaScript, TypeScript and the routes of FastAPI. Not read: ${what} (${top.join(", ")}).`];
   if (c.covering.length) parts.push(`Your commands cover ${c.uncoveredFolders.length ? "some of them" : it}: ${c.covering.map(commandLabel).join(", ")}. Run \`changehop verify\` to run them.`);
   if (c.uncoveredFolders.length) parts.push(`No command covers ${c.uncoveredFolders.map(folderText).join(", ")}, so changehop could not verify ${it}.`);
   return parts.join(" ");
@@ -132,7 +132,7 @@ export function unreadLine(c: CodeCoverage): string {
 export function verifyLine(note: VerifyNote, now?: number): string {
   const { coverage, run } = note;
   const shown = coverage.files.slice(0, 3).join(", ") + (coverage.files.length > 3 ? `, and ${coverage.files.length - 3} more` : "");
-  const parts = [`changehop cannot read ${coverage.languages} (${shown}).`];
+  const parts = [`changehop cannot read ${coverage.languages}${/Python/.test(coverage.languages) ? ", apart from the routes of FastAPI" : ""} (${shown}).`];
   if (coverage.uncoveredFolders.length) {
     parts.push(`No command covers ${coverage.uncoveredFolders.map(folderText).join(", ")}, so changehop could not verify ${coverage.files.length === 1 ? "it" : "them"}.`);
   }

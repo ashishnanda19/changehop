@@ -117,8 +117,8 @@ describe("installing it", () => {
     const { repo } = setup();
     const read = (f: string) => JSON.parse(readFileSync(join(repo, f), "utf8"));
     expect(read(".claude/settings.local.json").hooks.PreToolUse[0]).toMatchObject({ matcher: "Write|Edit|MultiEdit|NotebookEdit" });
-    expect(read(".cursor/hooks.json").hooks.preToolUse[0]).toMatchObject({ matcher: "Write" });
-    expect(read(".grok/hooks/changehop.json").hooks.PreToolUse[0]).toMatchObject({ matcher: "search_replace" });
+    expect(read(".cursor/hooks.json").hooks.preToolUse[0]).toMatchObject({ matcher: "Write|Delete" });
+    expect(read(".grok/hooks/changehop.json").hooks.PreToolUse[0]).toMatchObject({ matcher: "search_replace|write|Delete" });
     expect(read(".agents/hooks.json")["changehop-guard"].PreToolUse[0]).toMatchObject({ matcher: "write_file|edit_file" });
     expect(read(".codex/hooks.json").hooks.PreToolUse[0]).toMatchObject({ matcher: "apply_patch" });
     let out = "";

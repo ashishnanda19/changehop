@@ -8,6 +8,10 @@
  * signature the Secure Enclave made after Touch ID or the Mac password.
  * Unlocking once lets this one process read what waits; every approval, and
  * everything else that changes what agents get, is signed for itself.
+ *
+ * The phone (Phase 26) signs like the Mac app, with the passkey it was paired
+ * with. It may do only what src/app/phone.ts names, sees only the projects it
+ * is on for, and before the unlock it sees nothing at all.
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -39,6 +43,8 @@ import { andList, ago } from "../core/words.js";
 import { setReceipts } from "../core/receipt.js";
 import { captureEnabled, recordRequest } from "../core/work.js";
 import * as model from "../dashboard/model.js";
+import { continueJob, PHONE_ACTIONS, PHONE_CALLS, PHONE_ONLY_ACTIONS, PHONE_READS } from "./phone.js";
+import { phoneState } from "../core/phone.js";
 import { ACTIONS, type BriefShown, type Prepared } from "./actions.js";
 import { agentChoices, brief, counts, optionalText, projectName, projectView, READS, text, type Params, type ProjectRow, type Scope } from "./reads.js";
 
@@ -57,6 +63,8 @@ export const MAX_LINE = 1024 * 1024;
 export interface ServeOptions {
   env: NodeJS.ProcessEnv;
   send: (message: Record<string, unknown>) => void;
+  /** The phone's door instead: its paired key as it is now, and whether that key signed a text (src/phone/server.ts). */
+  phone?: { key: () => string | null; signed: (publicKey: string, text: string, given: unknown) => boolean };
   /** For tests. */
   now?: () => number;
   launch?: LaunchCommand;
@@ -82,6 +90,8 @@ interface Open {
 
 interface Challenge {
   text: string;
+  /** The sentence the person confirms. */
+  say: string;
   until: number;
   /** null: unlock, which belongs to no project. */
   project: string | null;
@@ -114,13 +124,25 @@ export class AppSession {
     this.clock = opts.now ?? Date.now;
   }
 
-  private get unlocked(): boolean {
-    return this.unlockedBy !== null && macKey(this.env)?.publicKey === this.unlockedBy;
+  /** The key this door's signatures come from, as it is on this computer now. */
+  private get trusted(): string | null {
+    return this.opts.phone ? this.opts.phone.key() : (macKey(this.env)?.publicKey ?? null);
+  }
+
+  private joined(db: Db): "none" | "here" | "elsewhere" | "mismatch" {
+    return this.opts.phone ? phoneState(db, this.env) : pairingOf(db, this.env);
+  }
+
+  get unlocked(): boolean {
+    return this.unlockedBy !== null && this.trusted === this.unlockedBy;
   }
 
   /** One line from the app. Never throws; always answers. */
   async handle(line: string): Promise<void> {
-    if (!line.trim()) return;
+    if (line.trim()) this.reply(await this.answer(line));
+  }
+
+  async answer(line: string): Promise<Record<string, unknown>> {
     let id: unknown = null;
     try {
       if (line.length > MAX_LINE) throw new BridgeError("The app sent a message that is too large.", "Shorten the text and try again.");
@@ -134,10 +156,10 @@ export class AppSession {
       if (typeof message.id === "number" || typeof message.id === "string") id = message.id;
       const params = typeof message.params === "object" && message.params !== null && !Array.isArray(message.params) ? (message.params as Params) : {};
       const result = await this.call(String(message.call ?? ""), message.project, params);
-      this.reply({ id, ok: true, result: cleanDeep(result) });
+      return { id, ok: true, result: cleanDeep(result) };
     } catch (err) {
       const [problem, next] = err instanceof BridgeError ? [err.problem, err.next] : splitError(describeError(err));
-      this.reply({ id, ok: false, error: cleanDeep({ problem, next }) });
+      return { id, ok: false, error: cleanDeep({ problem, next }) };
     }
   }
 
@@ -148,6 +170,10 @@ export class AppSession {
   private async call(name: string, project: unknown, p: Params): Promise<unknown> {
     if (name === "hello") return this.hello(p);
     if (!this.greeted) throw new BridgeError("The app has to say hello first.", "Restart the changehop app.");
+    if (this.opts.phone && name !== "begin" && name !== "confirm") {
+      if (!PHONE_CALLS.has(name)) throw notOnPhone();
+      if (!this.unlocked) throw LOCKED_PHONE;
+    }
     switch (name) {
       case "projects":
         return { projects: this.projects() };
@@ -168,9 +194,11 @@ export class AppSession {
       default:
     }
     const at = this.project(project);
+    if (this.opts.phone) this.needUnlocked(at);
     const scope = this.scope(at);
     // Own names only: `toString` is not a call.
-    const read = Object.hasOwn(READS, name) ? READS[name] : undefined;
+    const reads = this.opts.phone ? { ...READS, ...PHONE_READS } : READS;
+    const read = Object.hasOwn(reads, name) ? reads[name] : undefined;
     if (read) {
       if (!read.locked) this.needUnlocked(at);
       return read.run(scope, p);
@@ -182,6 +210,9 @@ export class AppSession {
         const r = stopAutomatic(at.db);
         return { wasAutomatic: r.wasAutomatic, runs: r.runs.map((x) => ({ id: x.id, branch: x.branch })), mode: getMode(at.db) };
       }
+      case "job.continue":
+        if (!this.opts.phone) break;
+        return continueJob(scope);
       case "mode.manual":
         if (getMode(at.db) !== "manual") setMode(at.db, "manual", "Switched to manual mode.");
         return { mode: "manual" };
@@ -260,6 +291,8 @@ export class AppSession {
       );
     }
     this.greeted = true;
+    // Anyone on the person's network can ask this much.
+    if (this.opts.phone) return { unlocked: this.unlocked };
     const key = macKey(this.env);
     return {
       core: CHANGEHOP_VERSION,
@@ -285,12 +318,15 @@ export class AppSession {
     return [...this.known()].map(([root, worktrees]) => {
       const row: ProjectRow = { path: root, name: projectName(root), worktrees, found: existsSync(root), problem: null };
       try {
-        return { ...row, ...projectView(this.scope(this.project(root))) };
+        const at = this.project(root);
+        if (this.opts.phone && this.joined(at.db) !== "here") return null;
+        return { ...row, ...projectView(this.scope(at)) };
       } catch (err) {
         const [problem, next] = err instanceof BridgeError ? [err.problem, err.next] : splitError(describeError(err));
-        return { ...row, problem: { problem, next } };
+        // changehop cannot tell whether the phone is on for this one.
+        return this.opts.phone ? null : { ...row, problem: { problem, next } };
       }
-    });
+    }).filter((x) => x !== null);
   }
 
   /** Only folders the person set changehop up in: a call cannot name any other. */
@@ -324,11 +360,12 @@ export class AppSession {
   }
 
   private scope(at: Open): Scope {
-    return { db: at.db, root: at.root, worktrees: at.worktrees, env: this.env, unlocked: this.unlocked && pairingOf(at.db, this.env) === "here" };
+    return { db: at.db, root: at.root, worktrees: at.worktrees, env: this.env, unlocked: this.unlocked && this.joined(at.db) === "here" };
   }
 
   private needUnlocked(at: Open): void {
-    const pairing = pairingOf(at.db, this.env);
+    const pairing = this.joined(at.db);
+    if (this.opts.phone && pairing !== "here") throw new BridgeError("The phone is not on for this project.", "Run `changehop phone on` in its folder on the computer.");
     if (pairing === "mismatch") throw MISMATCH;
     if (pairing !== "here") throw new BridgeError("This app is not paired with this project, so changehop shows it only how many changes wait.", "Turn on approvals for this project in the app.");
     if (!this.unlocked) throw LOCKED;
@@ -452,6 +489,8 @@ export class AppSession {
 
   private begin(p: Params, project: unknown) {
     const action = String(p.action ?? "");
+    if (this.opts.phone && !PHONE_ACTIONS.has(action)) throw notOnPhone();
+    if (this.opts.phone && action !== "unlock" && !this.unlocked) throw LOCKED_PHONE;
     const given = typeof p.params === "object" && p.params !== null && !Array.isArray(p.params) ? (p.params as Params) : {};
     const until = this.clock() + CHALLENGE_MS;
     const nonce = randomBytes(32).toString("base64url");
@@ -459,11 +498,12 @@ export class AppSession {
     let prepared: Prepared | null = null;
     let root: string | null = null;
     if (action === "unlock") {
-      const key = macKey(this.env);
-      if (!key) throw new BridgeError("No app is paired with changehop on this Mac yet.", "Turn on approvals for a project first.");
-      signer = key.publicKey;
+      const key = this.trusted;
+      if (!key) throw this.opts.phone ? new BridgeError("No phone is paired with this computer.", "Run `changehop phone on` in a project's folder on the computer.") : new BridgeError("No app is paired with changehop on this Mac yet.", "Turn on approvals for a project first.");
+      signer = key;
     } else {
-      const prepare = Object.hasOwn(ACTIONS, action) ? ACTIONS[action] : undefined;
+      const actions = this.opts.phone ? { ...ACTIONS, ...PHONE_ONLY_ACTIONS } : ACTIONS;
+      const prepare = Object.hasOwn(actions, action) ? actions[action] : undefined;
       if (!prepare) throw new BridgeError(`changehop does not know the action "${action.slice(0, 60)}".`, "Update changehop to the newest version.");
       const at = this.project(project);
       root = at.root;
@@ -471,13 +511,14 @@ export class AppSession {
       if (action !== "pair") this.needUnlocked(at);
       prepared = prepare({ ...this.scope(at), briefs: this.briefs.get(at.root) ?? new Map(), release: () => this.release(at.root) }, given);
       prepared.check();
-      signer = prepared.signer ?? macKey(this.env)!.publicKey;
+      signer = prepared.signer ?? this.trusted!;
     }
-    const challenge = JSON.stringify({ changehop: "app", v: PROTOCOL, action, project: root, params: prepared?.params ?? {}, seen: prepared?.seen ?? null, nonce, until: new Date(until).toISOString() });
+    const challenge = JSON.stringify({ changehop: this.opts.phone ? "phone" : "app", v: PROTOCOL, action, project: root, params: prepared?.params ?? {}, seen: prepared?.seen ?? null, nonce, until: new Date(until).toISOString() });
     for (const [n, c] of this.challenges) if (c.until < this.clock()) this.challenges.delete(n);
     while (this.challenges.size >= MAX_OPEN) this.challenges.delete(this.challenges.keys().next().value!);
-    this.challenges.set(nonce, { text: challenge, until, project: root, signer, prepared });
-    return { nonce, challenge, say: prepared?.say ?? "Show what waits, until you quit the app.", until: new Date(until).toISOString(), passphrase: Boolean(prepared?.passphrase) && root !== null && approvalKey(this.project(root).db) !== null };
+    const say = cleanDeep(prepared?.say ?? (this.opts.phone ? "Show what waits." : "Show what waits, until you quit the app.")) as string;
+    this.challenges.set(nonce, { text: challenge, say, until, project: root, signer, prepared });
+    return { nonce, challenge, say, until: new Date(until).toISOString(), passphrase: Boolean(prepared?.passphrase) && root !== null && approvalKey(this.project(root).db) !== null };
   }
 
   private confirm(p: Params) {
@@ -487,17 +528,20 @@ export class AppSession {
     this.challenges.delete(nonce);
     if (!c) throw new BridgeError("This confirmation was already used, or changehop does not know it.", "Try the action again. Nothing was done.");
     if (c.until < this.clock()) throw new BridgeError("This confirmation is too old.", "Try the action again. Nothing was done.");
-    if (!signedBy(c.signer, c.text, p.signature)) throw new BridgeError("The signature does not match, so changehop did nothing.", "Try again. If it keeps happening, run `changehop app unpair` in your terminal and pair the app again.");
+    if (this.opts.phone && p.say !== c.say) throw new BridgeError("What the page confirmed is not what changehop asked, so changehop did nothing.", "Reload the page and try again.");
+    if (this.opts.phone && !this.opts.phone.signed(c.signer, c.text, p.signature)) {
+      throw new BridgeError("This yes did not come from the phone that is paired with this computer, so changehop did nothing.", "Try again. If you paired another phone meanwhile, use that one.");
+    } else if (!this.opts.phone && !signedBy(c.signer, c.text, p.signature)) throw new BridgeError("The signature does not match, so changehop did nothing.", "Try again. If it keeps happening, run `changehop app unpair` in your terminal and pair the app again.");
     if (!c.prepared) {
       // The key may have been replaced since.
-      if (macKey(this.env)?.publicKey !== c.signer) throw MISMATCH;
+      if (this.trusted !== c.signer) throw MISMATCH;
       this.unlockedBy = c.signer;
       return { unlocked: true };
     }
     const at = this.project(c.project);
     if (c.prepared.signer === undefined) {
       this.needUnlocked(at);
-      if (macKey(this.env)?.publicKey !== c.signer) throw MISMATCH;
+      if (this.trusted !== c.signer) throw MISMATCH;
     }
     c.prepared.check();
     at.wrote = true;
@@ -620,6 +664,9 @@ export class AppSession {
     this.open.clear();
   }
 }
+
+const notOnPhone = () => new BridgeError("This is not for the phone.", "Do it on the computer.");
+const LOCKED_PHONE = new BridgeError("changehop is locked.", "Unlock it with your phone's face or fingerprint check, or its passcode.");
 
 const MISMATCH = new BridgeError(
   "The app key in this project is not the one paired on this Mac, so changehop does not accept it.",

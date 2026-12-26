@@ -15,7 +15,7 @@ const launch = { command: process.execPath, args: ["/x/changehop.js", "mcp"] };
 
 function setup() {
   const repo = makeRepo();
-  writeFile(join(repo, "backend/app.py"), 'from fastapi import FastAPI\napp = FastAPI()\n\n@app.get("/api/users/{id}")\ndef user(id: int):\n    return {"id": id}\n');
+  writeFile(join(repo, "backend/app.py"), 'from flask import Flask\napp = Flask(__name__)\n\n@app.get("/api/users/<id>")\ndef user(id):\n    return {"id": id}\n');
   writeFile(join(repo, "frontend/app.js"), 'fetch("/api/users/1");\n');
   git(repo, "add", "-A");
   git(repo, "commit", "-q", "-m", "app");
@@ -147,7 +147,7 @@ describe("changehop verify", () => {
       { db, agentId: "claude-code", worktree: repo, root: repo },
       { summary: "Users have fullName.", reason: "Full names.", endpoints: [{ method: "GET", path: "/api/users/:id", request_shape: "none", response_shape: "{ id: number; fullName: string }", breaking: true }], files: ["backend/app.py"] },
     );
-    expect((await changehop(repo, ["pending"])).out).toContain("changehop cannot read Python (backend/app.py). No command covers backend/, so changehop could not verify it.");
+    expect((await changehop(repo, ["pending"])).out).toContain("changehop cannot read Python, apart from the routes of FastAPI (backend/app.py). No command covers backend/, so changehop could not verify it.");
     setCommand(db, { kind: "test", folder: "backend", command: "true", timeoutSec: 60 });
     expect((await changehop(repo, ["pending"])).out).toContain("Your commands have not run on this code yet: run `changehop verify`.");
     await changehop(repo, ["verify"]);
@@ -156,7 +156,7 @@ describe("changehop verify", () => {
 
   it("changehop check says which files it could not read and what covers them", async () => {
     const { repo, db } = setup();
-    expect((await changehop(repo, ["check"])).out).toContain("changehop reads JavaScript and TypeScript only. Not read: 1 Python file (backend/). No command covers backend/, so changehop could not verify it.");
+    expect((await changehop(repo, ["check"])).out).toContain("changehop reads JavaScript, TypeScript and the routes of FastAPI. Not read: 1 Python file (backend/). No command covers backend/, so changehop could not verify it.");
     setCommand(db, { kind: "test", folder: "backend", command: "true", timeoutSec: 60 });
     expect((await changehop(repo, ["check"])).out).toContain("Not read: 1 Python file (backend/). Your commands cover it: test in backend/. Run `changehop verify` to run them.");
   });

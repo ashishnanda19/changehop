@@ -24,7 +24,7 @@ p { position: absolute; left: 72px; top: 505px; padding: 16px 24px; font: 500 28
 <img class="hop" src="${face}">
 <svg viewBox="0 0 1200 630"><path fill="#2a3fce" d="M0 520C190 440 330 560 560 520S930 455 1200 520V630H0Z"/><path fill="#1c2ca3" d="M0 575C260 520 420 610 700 580S1050 540 1200 580V630H0Z"/></svg>
 <div class="brand">changehop</div>
-<h1>Stop your AI agents from breaking each other’s code</h1>
+<h1>Give your AI agents a task and go rest</h1>
 <p>npm install -g changehop</p>`;
 
 const browser = await chromium.launch({ channel: "chrome" });

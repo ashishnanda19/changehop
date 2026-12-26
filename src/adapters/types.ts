@@ -102,6 +102,12 @@ export interface AgentAdapter {
    * in a worktree that has its own: each event would count twice.
    */
   sharedHookFile?: string;
+  /**
+   * The folder a hook's session works in, from the hook's input. For an agent
+   * that runs the main checkout's hooks in every linked worktree: the hook
+   * then counts for the session's own worktree.
+   */
+  sessionFolder?(input: Record<string, unknown>): string | null;
   /** How a hook of this agent can wake an open, idle session. Leave it out when its docs have no such way. */
   wake?: WakeHook;
 }
@@ -160,6 +166,8 @@ export interface RunContext {
   budgetUsd: number;
   /** A file the CLI may write its final message to. */
   outputFile: string;
+  /** How to start changehop's MCP server. */
+  launch: LaunchCommand;
   /** An empty folder made for this run, outside the worktree, removed afterwards. */
   scratchDir: string;
   /** The conversation of an earlier try to go on in; only for a runner that `resumes`. */
@@ -260,6 +268,8 @@ export interface GuardHook {
 export interface StopHook {
   /** True when changehop must not ask now: the agent is already continuing because of a stop hook, or the run did not end normally. */
   skip(input: Record<string, unknown>): boolean;
+  /** True when the session itself is closing, after its last turn ended or in the middle of one: no turn is recorded. */
+  closes?(input: Record<string, unknown>): boolean;
   /**
    * How the turn ended, for memory: the session id, finished or cut short
    * (and why), and the agent's last message if its hook sends it. Read for

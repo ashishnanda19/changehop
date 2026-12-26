@@ -15,7 +15,7 @@ You need:
    npm install -g changehop@latest
    ```
 
-   **Expect:** `changehop help | head -1` prints `changehop 0.5.0: ...`.
+   **Expect:** `changehop help | head -1` prints `changehop 0.6.0: ...`.
 2. **Make the demo project:**
 
    ```sh
@@ -24,7 +24,7 @@ You need:
 
    The demo script runs `init` with this repository's copy. Running `changehop init` again points the agents at the version you installed.
 
-   **Expect:** the list of files includes the Grok Build terminal's `.grok/config.toml`, `.grok/rules/changehop.md` and `.grok/hooks/changehop.json`.
+   **Expect:** the list of files includes the Grok Build terminal's `.grok/config.toml` and `.grok/hooks/changehop.json`.
 3. **Check the setup:** `changehop doctor`.
 
    **Expect:**
@@ -40,7 +40,7 @@ You need:
    2. Approve the **changehop** server when it asks.
    3. Ask: `call the changehop ping tool`.
 
-   **Expect:** `pong: changehop 0.5.0 is connected.` and `You are: claude-code (Claude Code)`.
+   **Expect:** `pong: changehop 0.6.0 is connected.` and `You are: claude-code (Claude Code)`.
 3. **Hooks:**
    1. In the same session, ask: `What does backend/store.js do? Do not change anything.` Wait until it finishes.
    2. In another terminal, run `changehop doctor`.
@@ -214,25 +214,38 @@ Anything else odd:
 
 ## 5. Codex (untested; only if you have it)
 
-1. **Install:** run `changehop init --agents claude-code,grok-build,antigravity,codex`, then `changehop doctor`.
+It takes about ten minutes, and uses a little of your Codex allowance.
 
-   **Expect:** a **Codex (untested)** section with a ✓ `config:` line.
+1. **Install:** run `changehop init --agents claude-code,codex`, then `changehop doctor`.
+
+   **Expect:** a **Codex (untested)** section with a ✓ `config:` line, and `changehop run: can start it`.
 2. **Ping:**
    1. Run `codex` in `~/changehop-p8` and trust the project.
-   2. Ask: `call the changehop ping tool`.
+   2. Type `/hooks` and trust changehop's hooks.
+   3. Ask: `call the changehop ping tool`.
 
-   **Expect:** `You are: codex (Codex)`.
-3. **Receive:** type only: `Make the user list page work with the current backend.`
+   **Expect:** `You are: codex (Codex)`, without a question about the tool.
+3. **Receive:** make a change in Claude Code and approve it (checklist 1, step 4). Then open a new Codex session and type only: `Make the user list page work with the current backend.`
 
-   **Expect:** it applies and acknowledges the approved updates.
+   **Expect:** Codex knows the change without looking for it, applies it and acknowledges it.
+4. **Switch:** in your terminal, `changehop next codex "Show each user's creation date on the user list."` Then ask Claude Code for a small change in the backend, and when it is done type `changehop next` and answer y.
+
+   **Expect:** Codex works on a branch of its own, and the page at the end says what it did and what was checked.
+5. **Job:** `changehop job "Users have a nickname" --step "codex: Add an optional nickname to the users API" --step "codex: Show the nickname on the user list"`.
+
+   **Expect:** both steps are done one after the other, and nothing is merged.
 
 **Paste back:**
 ```
 codex --version:
-2 ping reply:
-3 what it did:
+2 ping reply, and did it ask before the tool call?
+3 what it did (did it know the change by itself?):
+4 what `changehop next` said at the end:
+5 the job's page:
 changehop doctor, Codex section:
 ```
+
+With Grok Build in the terminal, steps 4 and 5 are the same with `grok-build` instead of `codex`, and `XAI_API_KEY` set. That costs money: it is billed to the key.
 
 ## Done when
 

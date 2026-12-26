@@ -1,7 +1,8 @@
 # Quickstart
 
-changehop is a shared notebook for the coding agents in one project. It does two things:
+changehop lets the coding agents in one project work together. It does three things:
 
+- **You give a task and go rest:** the agents hand the work to each other, check it with your tests and fix it, until it is done or they need you. You say yes once, at the start.
 - **You switch between agents, or start a new chat:** the next session starts with a short brief of where the last one stopped.
 - **You run several agents at once:** when one changes something another depends on, the other gets a short update, after you approve it.
 
@@ -36,6 +37,17 @@ Follow that list. It comes down to this, for each agent:
 The agent should answer `pong` and its own name. If it does not, see [Troubleshooting](TROUBLESHOOTING.md#an-agent-does-not-answer-pong).
 
 ## 4. Use it
+
+### Give a task and leave
+
+```sh
+changehop commands detect          # once: which of your tests changehop may run
+changehop job "Customers can see their orders" \
+  --step "claude-code: Build the orders API" \
+  --step "antigravity: Build the orders page"
+```
+
+You see the plan and its limits, and say yes. For Claude Code changehop prints a line that you run in a second window and leave open. Leave the computer on, with its lid open. `changehop job` shows how far it is. The result waits on a branch of its own. [More about jobs](REFERENCE.md#a-whole-job-after-one-yes)
 
 ### One agent at a time
 

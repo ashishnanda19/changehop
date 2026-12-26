@@ -56,6 +56,18 @@ export function stepDone(db: Db, seq: number): void {
   db.prepare("UPDATE next_steps SET status = 'done' WHERE seq = ?").run(seq);
 }
 
+/** The person said yes to this step away from the terminal: `changehop next-run` may start it once, from the code they saw. */
+export function sayYes(db: Db, seq: number, commit: string): void {
+  db.prepare("UPDATE next_steps SET yes_at = ?, yes_commit = ? WHERE seq = ? AND status = 'ready'").run(now(), commit, seq);
+}
+
+/** Use that yes up. Null when there is none, or it is older than ten minutes: nobody waits for it any more. */
+export function takeYes(db: Db, seq: number): { step: Step; commit: string } | null {
+  const r = db.prepare("SELECT * FROM next_steps WHERE seq = ? AND status = 'ready' AND yes_at > ?").get(seq, new Date(Date.now() - 600_000).toISOString()) as Record<string, unknown> | undefined;
+  if (!r || !db.prepare("UPDATE next_steps SET yes_at = NULL, yes_commit = NULL WHERE seq = ? AND yes_at = ?").run(seq, r.yes_at as string).changes) return null;
+  return { step: toStep(r), commit: r.yes_commit as string };
+}
+
 /** An agent's receipt is done: the open step of that folder goes on from it, unless it is that agent's own. Returns who can go on. */
 export function stepIsReady(db: Db, { worktree, agentId, receiptSeq }: { worktree: string; agentId: string; receiptSeq: number }): string | null {
   const step = openStep(db, worktree);

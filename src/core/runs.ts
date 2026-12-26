@@ -336,7 +336,7 @@ export function planRun(db: Db, opts: PlanOptions): RunPlan {
   const brief = briefFor(formatUpdates({ items: [item], dropped: [] }, adapter.id), change, item.id, names(change.fromAgent)?.display_name ?? change.fromAgent, branch);
   const timeoutSec = opts.timeoutSec ?? DEFAULT_RUN_TIMEOUT_SEC;
   const budgetUsd = opts.budgetUsd ?? DEFAULT_RUN_BUDGET_USD;
-  const args = runner.args({ brief, worktree, timeoutSec, budgetUsd, outputFile: join(worktree, OUTPUT_FILE), scratchDir: NO_SCRATCH, env });
+  const args = runner.args({ brief, worktree, timeoutSec, budgetUsd, outputFile: join(worktree, OUTPUT_FILE), scratchDir: NO_SCRATCH, launch: defaultLaunch(), env });
   return { adapter, runner, program: ready.program, about: { changeSeq: change.seq, stepSeq: null, id: change.id, summary: change.summary }, branch, worktree, start: () => startCommit(root, change), startNote, brief, args, timeoutSec, budgetUsd, login, firstRun: !termsAccepted(db, adapter.id) };
 }
 
@@ -472,7 +472,7 @@ export async function startRun(db: Db, plan: RunPlan, opts: StartOptions): Promi
     n++;
     // An empty folder outside the worktree for the CLI's own files (see RunContext.scratchDir); removed after the try.
     const scratchDir = mkdtempSync(join(tmpdir(), "changehop-run-"));
-    const ctx = { brief, worktree: plan.worktree, timeoutSec: plan.timeoutSec, budgetUsd: plan.budgetUsd, outputFile, scratchDir, env, resume };
+    const ctx = { brief, worktree: plan.worktree, timeoutSec: plan.timeoutSec, budgetUsd: plan.budgetUsd, outputFile, scratchDir, launch: opts.launch ?? defaultLaunch(), env, resume };
     let ran: ProcessResult;
     const sleptBefore = clock().slept();
     try {

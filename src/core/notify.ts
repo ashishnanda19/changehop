@@ -9,6 +9,7 @@ import { listAgents } from "./agents.js";
 import { isBreaking, type Change } from "./changes.js";
 import { contradictions } from "./contradictions.js";
 import { appTakesNotices, handOver } from "./appnotices.js";
+import { alertPhone } from "./phone.js";
 import { now, type Db } from "./db.js";
 import { andList } from "./words.js";
 
@@ -127,6 +128,7 @@ const cut = (text: string, max: number) => (text.length > max ? `${text.slice(0,
 
 /** A change is waiting: tell the person, if notifications are on. Never throws: publishing must not fail because of it. */
 export function notifyWaiting(db: Db, change: Change, autoReasons?: string[], env: NodeJS.ProcessEnv | Record<string, string | undefined> = process.env): void {
+  alertPhone(db, "waiting");
   try {
     // In automatic mode the person is always told when a change waits for them.
     if (!notifyEnabled(db) && !autoReasons) return;

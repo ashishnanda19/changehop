@@ -45,6 +45,12 @@ export function agentIdFor(name: string): string {
   return ADAPTERS.find((a) => a.aliases?.includes(name))?.id ?? name;
 }
 
+/** The name to type for a stored agent id. */
+export function typedNameOf(id: string): string {
+  const a = ADAPTERS.find((x) => x.id === id);
+  return a ? typedName(a) : id;
+}
+
 /** The agent names for help text: "a, b; c (untested) only when listed". */
 export function agentList(): string {
   const label = (a: AgentAdapter) => `${typedName(a)}${a.untested ? " (untested)" : ""}`;

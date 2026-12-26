@@ -52,6 +52,8 @@ export interface FitReport {
   /** Branches there was no room for. */
   leftOut: string[];
   pairs: number;
+  /** Pairs without any common history. */
+  strangers: number;
   findings: FitFinding[];
   conflicts: FitConflict[];
   notRead: string[];
@@ -66,6 +68,7 @@ export interface FitInput {
 }
 
 export const MAX_SIDES = 8;
+const CODE_SHOWN = 160;
 
 interface Candidate extends Side {
   uncommitted: number;
@@ -75,15 +78,80 @@ interface Candidate extends Side {
 export function runFit(input: FitInput): FitReport {
   const repo = new Repo(input.cwd);
   try {
-    return compare(repo, input);
+    const { sides, leftOut, into } = choose(repo, input);
+    const report = compare(repo, sides, into, leftOut);
+    if (!report.pairs && !report.strangers) throw nothing(input.names.length ? null : into, input.names.length > 0);
+    return report;
   } finally {
     repo.close();
   }
 }
 
-function compare(repo: Repo, input: FitInput): FitReport {
-  const { sides, leftOut, into } = choose(repo, input);
-  const facts = new Facts(repo);
+/** A commit and what to call it: "#12". */
+export interface Named {
+  name: string;
+  commit: string;
+}
+
+/**
+ * One branch against the main branch and against each of the others, which
+ * are not compared with each other. Several can be asked about in turn; what
+ * was read once is kept.
+ */
+export class Around {
+  private repo: Repo;
+  private facts: Facts;
+  private known = new Map<string, Set<string>>();
+
+  constructor(folder: string, private main: Named) {
+    this.repo = new Repo(folder);
+    this.facts = new Facts(this.repo);
+  }
+
+  /** `until`: from then on only the main branch and `first` are compared; the rest is in `leftOut`. */
+  of(one: Named, others: Named[], until = Infinity, first: string[] = []): FitReport {
+    const side = (s: Named): Candidate => ({ ...s, uncommitted: 0, folder: null });
+    const main = side(this.main);
+    return compare(this.repo, [main, side(one), ...others.map(side)], main, [], { facts: this.facts, name: one.name, before: (other) => this.before(other, one.commit), late: (name) => !first.includes(name) && Date.now() >= until });
+  }
+
+  /** Where the line of a finding is in the branch it was written in; `f.line` counts in the merged code. */
+  line(commit: string, f: FitFinding): number | null {
+    const lines = this.repo.tree(commit).text(f.file)?.split("\n") ?? [];
+    let best: number | null = null;
+    lines.forEach((l, i) => {
+      if (l.trim().slice(0, CODE_SHOWN) === f.code && (best === null || Math.abs(i + 1 - f.line) < Math.abs(best - f.line))) best = i + 1;
+    });
+    return best;
+  }
+
+  close(): void {
+    this.repo.close();
+  }
+
+  /** What is wrong between the main branch and this one already, whatever else is merged. */
+  private before(other: Side, one: string): Set<string> {
+    let keys = this.known.get(other.commit);
+    if (!keys) {
+      const contained = this.repo.contains(this.main.commit, other.commit) || this.repo.contains(other.commit, this.main.commit);
+      const r = contained ? null : comparePair(this.facts, this.main, other);
+      this.facts.forget((tree) => tree.id !== this.main.commit && tree.id !== one);
+      keys = new Set([...(r?.found.map((f) => f.key) ?? []), ...(r?.conflicts.map((c) => `${c.file} ${c.type}`) ?? [])]);
+      this.known.set(other.commit, keys);
+    }
+    return keys;
+  }
+}
+
+interface Focus {
+  facts: Facts;
+  name: string;
+  before: (other: Side) => Set<string>;
+  late: (name: string) => boolean;
+}
+
+function compare(repo: Repo, sides: Candidate[], into: Candidate | null, leftOut: string[], focus?: Focus): FitReport {
+  const facts = focus?.facts ?? new Facts(repo);
   const findings = new Map<string, FitFinding>();
   const causes = new Map<string, FitFinding>();
   const conflicts = new Map<string, FitConflict>();
@@ -91,19 +159,34 @@ function compare(repo: Repo, input: FitInput): FitReport {
   const files = new Map<string, string>();
   const computed = new Set<string>();
   const stopped = new Set<string>();
+  const types = new Map<string, string>();
+  const routes = new Set<string>();
+  const moves = new Set<string>();
   const strangers: string[] = [];
   let pairs = 0;
   for (let i = 0; i < sides.length; i++) {
     for (let j = i + 1; j < sides.length; j++) {
       const [a, b] = [sides[i]!, sides[j]!];
+      if (focus && a.name !== focus.name && b.name !== focus.name) continue;
+      if (focus && a !== into && focus.late(a.name === focus.name ? b.name : a.name)) {
+        leftOut.push(a.name === focus.name ? b.name : a.name);
+        continue;
+      }
       if (repo.contains(a.commit, b.commit) || repo.contains(b.commit, a.commit)) continue;
       const r = comparePair(facts, a, b);
+      const keep = focus ? [into!.commit, (a.name === focus.name ? a : b).commit] : [...sides.map((s) => s.commit), repo.base(a.commit, b.commit)];
+      facts.forget((tree) => !keep.includes(tree.id));
       if (!r) {
         strangers.push(`${a.name} and ${b.name} share no history, so they were not compared.`);
         continue;
       }
       pairs++;
       const pair: [string, string] = [a.name, b.name];
+      if (focus && a !== into && (r.found.length || r.conflicts.length)) {
+        const before = focus.before(a.name === focus.name ? b : a);
+        r.found = r.found.filter((f) => !before.has(f.key));
+        r.conflicts = r.conflicts.filter((c) => !before.has(`${c.file} ${c.type}`));
+      }
       for (const f of r.found) {
         const known = findings.get(f.key);
         if (known) {
@@ -120,7 +203,7 @@ function compare(repo: Repo, input: FitInput): FitReport {
         const finding: FitFinding = {
           level: f.level, kind: f.kind, file: f.file, line: f.line, message: f.message, why: f.why,
           by: pair[f.by], other: pair[f.by === 0 ? 1 : 0],
-          code: findSecret([{ field: "code", value: f.code }]) ? "" : f.code.slice(0, 160),
+          code: findSecret([{ field: "code", value: f.code }]) ? "" : f.code.slice(0, CODE_SHOWN),
           also: [],
           pairs: [pair],
         };
@@ -137,9 +220,11 @@ function compare(repo: Repo, input: FitInput): FitReport {
       for (const [file, why] of r.notRead.files) files.set(file, why);
       for (const file of r.notRead.conflicts) stopped.add(file);
       for (const file of r.notRead.computed) computed.add(file);
+      for (const [type, why] of r.notRead.types) types.set(type, why);
+      for (const route of r.notRead.routes) routes.add(route);
+      for (const m of r.notRead.migrations) moves.add(m);
     }
   }
-  if (!pairs && !strangers.length) throw nothing(input.names.length ? null : into, input.names.length > 0);
   const some = (list: string[]) => `${list.slice(0, 3).join(", ")}${list.length > 3 ? ` and ${list.length - 3} more` : ""}`;
   const count = (n: number, one: string, more: string) => (n === 1 ? `1 ${one}` : `${n} ${more}`);
   const unread = [...languages.values()].reduce((n, l) => n + l.size, 0) + files.size + stopped.size;
@@ -148,6 +233,7 @@ function compare(repo: Repo, input: FitInput): FitReport {
     into: into?.name ?? null,
     leftOut,
     pairs,
+    strangers: strangers.length,
     findings: [...new Set(findings.values())].sort((a, b) => a.level.localeCompare(b.level) || a.file.localeCompare(b.file) || a.line - b.line),
     conflicts: [...conflicts.values()].sort((a, b) => a.file.localeCompare(b.file)),
     unread,
@@ -158,6 +244,9 @@ function compare(repo: Repo, input: FitInput): FitReport {
       ...[...files].sort().slice(0, 10).map(([file, why]) => `${file}: ${why}.`),
       ...(files.size > 10 ? [`${files.size - 10} more files it could not read.`] : []),
       ...(computed.size ? [`Imports whose name is computed while the program runs, in ${some([...computed].sort())}.`] : []),
+      ...(moves.size ? [`What some migrations do (${some([...moves].sort())}).`] : []),
+      ...(routes.size ? [`Routes it could not read (${some([...routes].sort())}).`] : []),
+      ...(types.size ? [`${count(types.size, "type", "types")} only in part (${some([...types].sort().map(([type, why]) => `${type}: ${why}`))}).`] : []),
       ...(sides.length > 2 ? ["What breaks only when three or more of them come together: they were compared two at a time."] : []),
       "How the code behaves. Only running your tests on the merged code shows that.",
     ],

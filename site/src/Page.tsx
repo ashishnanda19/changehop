@@ -80,7 +80,7 @@ const Words = ({ text, from = 0 }: { text: string; from?: number }) =>
     </span>
   ));
 
-const TITLE = "Stop your AI agents from breaking each other’s code";
+const TITLE = "Give your AI agents a task and go rest";
 
 const Hero = () => (
   <section className="hero" id="top">
@@ -92,7 +92,7 @@ const Hero = () => (
       </Heading>
       <VStack>
         <Text as="p" color="inherit" className="lead">
-          When one changes something, you see what breaks. Say yes, and the others know.
+          They hand the work to each other, check it and fix it, until it is done or they need you.
         </Text>
         <VStack className="buttons">
           <DownloadButton />
@@ -275,7 +275,7 @@ export function Page() {
               changehop
             </span>
             <Text as="p" color="secondary">
-              Stop your AI agents from breaking each other’s code.
+              Give your AI agents a task and go rest.
             </Text>
             <a className="foot-version" href={`${REPO}/releases`}>
               Version {RELEASE.version}, early release

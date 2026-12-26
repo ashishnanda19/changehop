@@ -23,6 +23,13 @@ function tomlKey(key: string): string {
   return /^[A-Za-z0-9_-]+$/.test(key) ? key : tomlString(key);
 }
 
+const tomlTable = (values: Record<string, string>) => `{ ${Object.entries(values).map(([k, v]) => `${tomlKey(k)} = ${tomlString(v)}`).join(", ")} }`;
+
+/** The same server on one line, for a program that takes settings on its command line. */
+export function tomlMcpServer(entry: McpServerEntry): string {
+  return `{ command = ${tomlString(entry.command)}, args = [${entry.args.map(tomlString).join(", ")}], env = ${tomlTable(entry.env)} }`;
+}
+
 /**
  * Add or refresh `[mcp_servers.<name>]` in a TOML config such as
  * `.codex/config.toml`. changehop writes only between its comment markers, at
@@ -31,13 +38,12 @@ function tomlKey(key: string): string {
  */
 export function upsertTomlMcpServer(file: string, serverName: string, entry: McpServerEntry, worktree: string): FileChange {
   const shown = relative(worktree, file) || file;
-  const env = Object.entries(entry.env).map(([k, v]) => `${tomlKey(k)} = ${tomlString(v)}`).join(", ");
   const block = [
     TOML_START,
     `[mcp_servers.${tomlKey(serverName)}]`,
     `command = ${tomlString(entry.command)}`,
     `args = [${entry.args.map(tomlString).join(", ")}]`,
-    `env = { ${env} }`,
+    `env = ${tomlTable(entry.env)}`,
     ...(entry.cwd ? [`cwd = ${tomlString(entry.cwd)}`] : []),
     TOML_END,
   ].join("\n");

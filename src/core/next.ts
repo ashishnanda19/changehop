@@ -19,6 +19,7 @@ import { changedBetween, currentBranch, currentCommit, readTree, tryGit } from "
 import { createJudge } from "./judge.js";
 import { loadLanes, type LanesConfig } from "./lanes.js";
 import { notifyEnabled, sendNotification } from "./notify.js";
+import { alertPhone } from "./phone.js";
 import { commandLabel, listCommands } from "./projectcmds.js";
 import { loadReceipt, type Receipt, type ReceiptData } from "./receipt.js";
 import { DEFAULT_RUN_BUDGET_USD, DEFAULT_RUN_TIMEOUT_SEC, freeBranch, listRuns, NO_SCRATCH, OUTPUT_FILE, runnerReady, startRun, termsAccepted, worktreesHome, type RunPlan, type RunReport } from "./runs.js";
@@ -26,6 +27,7 @@ import { readEnvValues, redactSecrets } from "./secrets.js";
 import { runProblem } from "./status.js";
 import { stepDone, type Step } from "./steps.js";
 import { contractKey, DEFAULT_TRIES, failures, failureText } from "./tries.js";
+import { defaultLaunch } from "./self.js";
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -127,7 +129,7 @@ function stepBrief({ db, root, worktree, step, receipt, data, branch, lanes }: B
 }
 
 /** Everything the yes will start. Throws with the reason when it cannot. */
-export function planStep(db: Db, step: Step, { root, worktree, env, adapter, timeoutSec = DEFAULT_RUN_TIMEOUT_SEC, tries = DEFAULT_TRIES }: { root: string; worktree: string; env: Env; adapter: AgentAdapter; timeoutSec?: number | undefined; tries?: number | undefined }): StepPlan {
+export function planStep(db: Db, step: Step, { root, worktree, env, adapter, timeoutSec = DEFAULT_RUN_TIMEOUT_SEC, tries = DEFAULT_TRIES, from }: { root: string; worktree: string; env: Env; adapter: AgentAdapter; timeoutSec?: number | undefined; tries?: number | undefined; from?: string | undefined }): StepPlan {
   const going = listRuns(db).find((r) => r.stepSeq === step.seq && r.status === "running");
   if (going) throw new BridgeError(`${adapter.displayName} is already working on it (${going.id}, branch ${going.branch}).`, "Wait for it, or end it with `changehop stop`.");
   const receipt = step.receiptSeq === null ? null : loadReceipt(db, step.receiptSeq);
@@ -138,7 +140,9 @@ export function planStep(db: Db, step: Step, { root, worktree, env, adapter, tim
   const branch = freeBranch(root, adapter.id, `step${step.seq}`);
   const folder = join(worktreesHome(root, env), branch.replace(/\//g, "-"));
   const lanes = loadLanes(root, listAgents(db).map((a) => a.id)).config;
-  const tree = codeNow(worktree);
+  // `from`: the commit of the code the person said yes to.
+  const tree = from ? tryGit(worktree, ["rev-parse", "--verify", "--quiet", `${from}^{tree}`]) : codeNow(worktree);
+  if (!tree) throw new BridgeError("The code you said yes to is gone from git.", "Look at the next step again: `changehop next`.");
   const then = (db.prepare("SELECT to_tree FROM receipts WHERE seq = ?").get(receipt.seq) as { to_tree: string }).to_tree;
   const setup = new Set(uncommittedFiles(worktree).setup);
   const since = changedBetween(worktree, then, tree)?.filter((f) => !setup.has(f)) ?? null;
@@ -149,9 +153,9 @@ export function planStep(db: Db, step: Step, { root, worktree, env, adapter, tim
     adapter, runner, program, login, branch, worktree: folder, brief, timeoutSec, budgetUsd,
     about: { changeSeq: null, stepSeq: step.seq, id: `step ${step.seq}`, summary: step.task ?? defaultTask(receipt.agentName) },
     // The code the person was shown, also when it changes before the yes.
-    start: () => commitOf(worktree, tree, `changehop: the code as ${adapter.displayName} got it (step ${step.seq})`),
+    start: () => from ?? commitOf(worktree, tree, `changehop: the code as ${adapter.displayName} got it (step ${step.seq})`),
     startNote: `the code as it is now in ${worktree} (branch ${currentBranch(worktree)}), uncommitted work included`,
-    args: runner.args({ brief, worktree: folder, timeoutSec, budgetUsd, outputFile: join(folder, OUTPUT_FILE), scratchDir: NO_SCRATCH, env }),
+    args: runner.args({ brief, worktree: folder, timeoutSec, budgetUsd, outputFile: join(folder, OUTPUT_FILE), scratchDir: NO_SCRATCH, launch: defaultLaunch(), env }),
     firstRun: !termsAccepted(db, adapter.id),
   };
 }
@@ -205,6 +209,7 @@ export async function startStep(db: Db, plan: StepPlan, { root, env, say }: Step
 
 /** One notification when a step ends: they may be away. */
 function tellStep(db: Db, plan: StepPlan, report: RunReport, missing: string[], env: Env): void {
+  alertPhone(db, "ended");
   if (!notifyEnabled(db, "receipts")) return;
   const name = plan.adapter.displayName;
   try {

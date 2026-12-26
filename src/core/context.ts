@@ -1,3 +1,4 @@
+import { typedNameOf } from "../adapters/index.js";
 import { isDataPath } from "./location.js";
 /**
  * Phase 3: the project map and the brief a fresh agent starts from. The
@@ -560,7 +561,7 @@ export function handoffBrief(input: HandoffInput): string {
   const agents = listAgents(db);
   for (const id of [input.to, input.from].filter((x): x is string => Boolean(x))) {
     if (!agents.some((a) => a.id === id)) {
-      throw new BridgeError(`There is no agent called "${id}".`, `Use one of: ${agents.map((a) => a.id).join(", ") || "none yet; run `changehop init`"}.`);
+      throw new BridgeError(`There is no agent called "${id}".`, `Use one of: ${agents.map((a) => typedNameOf(a.id)).join(", ") || "none yet; run `changehop init`"}.`);
     }
   }
   if (input.from === input.to) throw new BridgeError("--from and the receiving agent are the same.", "Hand off from one agent to another.");

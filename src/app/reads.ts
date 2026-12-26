@@ -99,6 +99,7 @@ function card(d: model.Declaration, names: model.Names) {
     breaking: d.breaking,
     status: c.status,
     statusText: status.text,
+    link: status.link,
     createdAt: c.createdAt,
     decidedAt: c.decidedAt,
     about: route ? `${route.method} ${route.path}` : c.items[0] ? itemLine(c.items[0]) : null,

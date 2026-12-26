@@ -5,7 +5,7 @@ import type { AgentAdapter } from "../adapters/types.js";
 import { now, openDatabase, type Db } from "../core/db.js";
 import { cleanDeep } from "../core/plaintext.js";
 import { BridgeError } from "../core/errors.js";
-import { resolveLocation } from "../core/location.js";
+import { linkedWorktree, resolveLocation } from "../core/location.js";
 import { askingGitOnce, once } from "../core/git.js";
 import { stopHookMessage } from "../core/stophook.js";
 import { captureEnabled, recordEdit, recordRequest } from "../core/work.js";
@@ -14,6 +14,7 @@ import { recordTurn, type TurnEnd } from "../core/memory.js";
 import { briefScope } from "../core/briefscope.js";
 import { openReceipt, startReceipt } from "../core/receipt.js";
 import { jobPlace, loadJob, resumeJob, SESSION_PROMPT, sessionCut, sessionPrompt, sessionStopped, startJob, waitForJob } from "../core/jobs.js";
+import { ensurePhone } from "../core/phoneprocess.js";
 import { waitForFix } from "../core/fix.js";
 import { FIX_MARK } from "../core/tries.js";
 import { guardEdit, releaseClaims } from "../core/claims.js";
@@ -93,8 +94,9 @@ export async function runHook(opts: HookOptions): Promise<string> {
   return askingGitOnce(() => runHookNow(opts));
 }
 
-async function runHookNow(opts: HookOptions): Promise<string> {
-  const [adapter] = adaptersFor([opts.agent]) as [AgentAdapter];
+async function runHookNow(given: HookOptions): Promise<string> {
+  const [adapter] = adaptersFor([given.agent]) as [AgentAdapter];
+  const opts = { ...given, worktree: sessionWorktree(adapter, given) };
   // Some agent programs also run other agents' hook files, for compatibility.
   // A hook in a program it was not written for does nothing: it would answer
   // in the wrong format, as the wrong agent (see AgentAdapter.surfaces).
@@ -116,6 +118,17 @@ async function runHookNow(opts: HookOptions): Promise<string> {
     const formats = opts.surface === undefined ? adapter : adapter.surfaces?.find((x) => x.id === opts.surface);
     if (opts.event === "guard" && formats?.guard) return line(formats.guard.reply(null));
     throw e;
+  }
+}
+
+/** The hook's own worktree, or the linked one of the same repository its session works in (AgentAdapter.sessionFolder). */
+function sessionWorktree(adapter: AgentAdapter, opts: HookOptions): string {
+  const folder = adapter.sessionFolder?.(inputOrEmpty(opts.input));
+  try {
+    const linked = folder ? linkedWorktree(folder) : null;
+    return linked && linked.root === realpathSync(opts.worktree) ? linked.worktree : opts.worktree;
+  } catch {
+    return opts.worktree;
   }
 }
 
@@ -156,10 +169,13 @@ async function answerHook(opts: HookOptions, adapter: AgentAdapter): Promise<str
     if (!stopHook) throw new BridgeError(`${opts.agent} has no stop hook in changehop.`, "Remove the hook from that agent's config.");
     // Every turn is recorded first, even one changehop then says nothing about (Phase 9).
     const turn: TurnEnd = stopHook.turn?.(input, opts.env) ?? { session: null, ended: "finished" };
-    withDb(opts, (db, _root, worktree) => {
+    const closing = stopHook.closes?.(input) ?? false;
+    withDb(opts, (db, root, worktree) => {
+      ensurePhone(opts.env, root);
       releaseClaims(db, adapter.id, worktree, turn.session);
-      recordTurn(db, adapter.id, worktree, opts.event === "checkpoint" && turn.ended === "finished" ? { ...turn, ended: "cut" } : turn);
+      if (!closing) recordTurn(db, adapter.id, worktree, opts.event === "checkpoint" && turn.ended === "finished" ? { ...turn, ended: "cut" } : turn);
     });
+    if (closing) return "";
     // A checkpoint only records: it runs when a turn ended early, and its output is ignored.
     // In a job's folder changehop asks for nothing: the job checks the work itself (core/jobrun.ts).
     const inJob = withDb(opts, (db, _root, worktree) => {
@@ -195,6 +211,7 @@ async function answerHook(opts: HookOptions, adapter: AgentAdapter): Promise<str
     if (!deliver) throw new BridgeError(`${opts.agent} has no deliver hook in changehop.`, "Run `changehop delivery off` to remove it.");
     // Only the session id is read from the input. The prompt is looked at only in a job's own folder (is it the one that asks for the step?), and never stored.
     const text = withDb(opts, (db, root, worktree) => {
+      ensurePhone(opts.env, root);
       const place = jobPlace(db, worktree);
       if (place) {
         if (!place.session || deliver.opens?.(input)) return "";

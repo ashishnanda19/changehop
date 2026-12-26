@@ -15,6 +15,7 @@ Reviewed on 2026-12-24, by changehop's own author and tools. Nobody independent 
 | **A file or folder name contains shell commands** | Paths in hook commands are quoted, and changehop passes file names to programs without a shell. |
 | **An agent's text hides something in your terminal or browser** | Control codes and characters that reverse text are removed. The dashboard escapes all text and runs no JavaScript. |
 | **Another website or local server uses the dashboard** | It listens on 127.0.0.1 only. It opens from a link that works once, lives under a secret address, and accepts forms only from its own pages. Its cookie is not sent to other local servers. |
+| **Somebody on your network, or a program on your computer, uses the phone's page** | It shows nothing before your paired phone has signed, and each approval needs a new signature after the phone's face or fingerprint check. It listens on 127.0.0.1 and is passed on only to your own Tailscale network. See [The phone](docs/REFERENCE.md#the-phone). |
 | **Secrets end up in the database** | Text is checked for keys, tokens and `.env` values first. |
 | **Other users of the computer read your data** | The data folder is open only to you. |
 
@@ -22,6 +23,7 @@ Reviewed on 2026-12-24, by changehop's own author and tools. Nobody independent 
 
 - **An agent that sets out to get around it.** Agents run as you. One could fake a terminal, edit `.changehop/changehop.db`, read the dashboard's link, or change changehop itself. The [approval passphrase](docs/REFERENCE.md#approval-passphrase-optional) makes edited approvals invalid, but it does not stop the rest.
 - **A program that pairs its own key before you pair the Mac app, or that raises a fingerprint prompt you did not ask for.** changehop notifies you when a key is paired. Cancel prompts you did not cause. See [The Mac app](docs/REFERENCE.md#the-mac-app).
+- **A browser extension you installed.** One that may read every page can read the dashboard and press its buttons. Use a browser profile without extensions if that worries you. The Mac app asks for your fingerprint instead.
 - **What an agent does with its own powers.** changehop does not limit which files an agent can change or which commands it can run. Use the agent's own permission settings or a sandbox for that.
 - **What your own commands do with an agent's code.** After an agent says it is done, changehop runs the commands you allowed for that. A test the agent has just written, or a changed `package.json`, then runs as you, outside the agent's own permission prompts and sandbox. Do not allow it where you would not let that agent run your tests by itself. `changehop receipt off` stops it.
 - **False or manipulated text that you approve.** Updates and notes are instructions another agent will read. Notes in an agent's own memory reach its next session without your approval, and in solo mode those of every agent do. `changehop memory` shows them all.

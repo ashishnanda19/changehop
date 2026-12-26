@@ -749,6 +749,24 @@ export const MIGRATIONS: readonly string[] = [
    ALTER TABLE job_turns ADD COLUMN cut_limit INTEGER NOT NULL DEFAULT 0;
    ALTER TABLE agent_runs ADD COLUMN setup TEXT;
    ALTER TABLE agent_runs ADD COLUMN conversation TEXT;`,
+  // 34: yes from the phone (Phase 26). phone_key: the paired phone, as in the
+  // file outside the project. phone_alerts: only what kind of news there is.
+  // yes_at, yes_commit: a next step the person said yes to away from the
+  // terminal, and the code they saw. allowed_at: a step's work the person
+  // allowed although the yes to the job did not cover it.
+  `CREATE TABLE phone_key (
+     id         INTEGER PRIMARY KEY CHECK (id = 1),
+     public_key TEXT NOT NULL,
+     since      TEXT NOT NULL
+   ) STRICT;
+   CREATE TABLE phone_alerts (
+     id   INTEGER PRIMARY KEY AUTOINCREMENT,
+     at   TEXT NOT NULL,
+     kind TEXT NOT NULL CHECK (kind IN ('waiting', 'needs', 'ended'))
+   ) STRICT;
+   ALTER TABLE next_steps ADD COLUMN yes_at TEXT;
+   ALTER TABLE next_steps ADD COLUMN yes_commit TEXT;
+   ALTER TABLE job_steps ADD COLUMN allowed_at TEXT;`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

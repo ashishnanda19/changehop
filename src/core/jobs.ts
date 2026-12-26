@@ -5,7 +5,8 @@
  * hook says that the turn ended.
  */
 import { uptime } from "node:os";
-import { now, type Db } from "./db.js";
+import { now, transaction, type Db } from "./db.js";
+import { BridgeError } from "./errors.js";
 import { startInBackground } from "./background.js";
 import type { Allowed } from "./bounds.js";
 import type { CommandResult } from "./projectcmds.js";
@@ -90,6 +91,8 @@ export interface JobStep {
   /** Why it waits in the middle, and until when. */
   waitsWhy: string | null;
   waitsUntil: string | null;
+  /** The person allowed its work, which the yes to the job did not cover. */
+  allowedAt: string | null;
 }
 
 export interface JobFolder {
@@ -114,7 +117,7 @@ const toStep = (r: Row): JobStep => ({
   jobSeq: r.job_seq as number, n: r.n as number, agentId: r.agent_id as string, task: r.task as string, folders: json(r.folders), after: json(r.after), status: r.status as StepStatus,
   branch: r.branch as string | null, worktree: r.worktree as string | null, startedAt: r.started_at as string | null, finishedAt: r.finished_at as string | null, tries: r.tries as number,
   commitHash: r.commit_hash as string | null, says: r.says as string | null, questions: json(r.questions), files: json(r.files), look: json(r.look), why: r.why as string | null,
-  startCommit: r.start_commit as string | null, waitsWhy: r.waits_why as string | null, waitsUntil: r.waits_until as string | null,
+  startCommit: r.start_commit as string | null, waitsWhy: r.waits_why as string | null, waitsUntil: r.waits_until as string | null, allowedAt: r.allowed_at as string | null,
 });
 
 const toFolder = (r: Row): JobFolder => ({ jobSeq: r.job_seq as number, agentId: r.agent_id as string, worktree: r.worktree as string, setup: json(r.setup), session: r.session as string | null, joinedAt: r.joined_at as string | null });
@@ -158,7 +161,7 @@ const isUnfinished = (db: Db, seq: number): boolean => db.prepare("SELECT 1 FROM
 export const jobSteps = (db: Db, seq: number): JobStep[] => (db.prepare("SELECT * FROM job_steps WHERE job_seq = ? ORDER BY n").all(seq) as Row[]).map(toStep);
 export const jobFolders = (db: Db, seq: number): JobFolder[] => (db.prepare("SELECT * FROM job_folders WHERE job_seq = ?").all(seq) as Row[]).map(toFolder);
 
-const COLUMNS = { status: "status", branch: "branch", worktree: "worktree", startedAt: "started_at", finishedAt: "finished_at", tries: "tries", commitHash: "commit_hash", says: "says", questions: "questions", files: "files", look: "look", why: "why", startCommit: "start_commit", waitsWhy: "waits_why", waitsUntil: "waits_until" } as const;
+const COLUMNS = { status: "status", branch: "branch", worktree: "worktree", startedAt: "started_at", finishedAt: "finished_at", tries: "tries", commitHash: "commit_hash", says: "says", questions: "questions", files: "files", look: "look", why: "why", startCommit: "start_commit", waitsWhy: "waits_why", waitsUntil: "waits_until", allowedAt: "allowed_at" } as const;
 
 export function setJobStep(db: Db, jobSeq: number, n: number, what: Partial<Pick<JobStep, keyof typeof COLUMNS>>): void {
   const keys = Object.keys(what) as Array<keyof typeof COLUMNS>;
@@ -173,6 +176,33 @@ export function endJob(db: Db, seq: number, status: Exclude<JobStatus, "running"
   db.prepare("UPDATE job_steps SET status = 'stopped', finished_at = ?, why = coalesce(why, 'The job was stopped.') WHERE job_seq = ? AND status = 'running'").run(now(), seq);
   db.prepare("UPDATE job_steps SET status = 'skipped', why = coalesce(why, 'The job ended before it.') WHERE job_seq = ? AND status = 'waiting'").run(seq);
   return true;
+}
+
+/** Does this step wait only because its work holds what the yes to the job did not cover? */
+export const canAllow = (s: JobStep): boolean => s.status === "question" && s.files.length > 0 && s.commitHash !== null && s.branch !== null;
+
+/**
+ * The person allows the work of a step that waits. Nothing is on the job's
+ * branch by that: the job's process checks it there first. The steps that
+ * waited for it are open again, and so is a job that had ended; the time in
+ * between does not count. The caller starts the process. True when it has to.
+ */
+export function allowStep(db: Db, job: Job, n: number): boolean {
+  return transaction(db, () => {
+    const steps = jobSteps(db, job.seq);
+    const step = steps.find((s) => s.n === n);
+    if (!step) throw new BridgeError(`Job ${job.seq} has no step ${n}.`, "See its steps with `changehop job`.");
+    if (!canAllow(step)) throw new BridgeError(`Step ${n} of job ${job.seq} does not wait for your permission.`, "See what waits with `changehop job`.");
+    const now_ = db.prepare("SELECT status, finished_at AS at FROM jobs WHERE seq = ?").get(job.seq) as { status: string; at: string | null };
+    if (now_.status === "stopped") throw new BridgeError(`Job ${job.seq} was stopped, and a stopped job does not go on.`, `Its work is on the branch ${step.branch}.`);
+    const over = now_.status !== "running";
+    if (over && db.prepare("SELECT 1 FROM jobs WHERE seq > ? OR status = 'running'").get(job.seq)) throw new BridgeError(`There is a newer job than ${job.seq}, so this one does not go on.`, `Its work is on the branch ${step.branch}.`);
+    const open = new Set([n]);
+    for (const s of steps) if (s.status === "skipped" && s.after.some((a) => open.has(a))) open.add(s.n);
+    for (const x of open) setJobStep(db, job.seq, x, { status: "waiting", finishedAt: null, ...(x === n ? { allowedAt: now() } : { why: null }) });
+    if (over) db.prepare("UPDATE jobs SET status = 'running', finished_at = NULL, final = NULL, why = NULL, owner_pid = NULL, paused_at = NULL, paused_ms = paused_ms + ?, beat_at = ? WHERE seq = ?").run(Math.max(0, Date.now() - Date.parse(now_.at!)), now(), job.seq);
+    return over;
+  });
 }
 
 /** `changehop stop`: the process that runs the job sees this and starts nothing more. */

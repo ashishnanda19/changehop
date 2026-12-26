@@ -16,8 +16,11 @@ import { formatId } from "../changes.js";
 import { overrules } from "../contradictions.js";
 import type { Db } from "../db.js";
 import { BridgeError } from "../errors.js";
-import { readBackend, type SourceFile, type Unread } from "../backend.js";
-import { CODE_FILE, looksLikeServerCode, normalizePath } from "../routes.js";
+import { readFastApi, usesFastApi } from "../fastapi.js";
+import { readBackend, type Endpoint, type SourceFile, type Unread } from "../backend.js";
+import { isTestFile } from "../languages.js";
+import { isSpec, MAX_SPEC_BYTES, maybeSpec, readSpec } from "../openapi.js";
+import { CODE_FILE, looksLikeServerCode, normalizePath, routeKey } from "../routes.js";
 import { shapeNode, type ShapeNode } from "../shapes.js";
 import { scanSource, type ApiCall, type FileScan, type Step } from "./frontend.js";
 
@@ -69,6 +72,10 @@ export interface Route {
   request: string | null;
   /** Why the response could not be read from the code. */
   why: string | null;
+  /** An OpenAPI file says so, not code. It also says which request fields are required. */
+  spec?: boolean;
+  /** The backend refuses a request without a required field before its code runs (FastAPI). */
+  typed?: boolean;
 }
 
 /** Something in the backend changehop could not read. `paths`: some route paths are unknown because of it. */
@@ -122,6 +129,8 @@ function under(file: string, dir: string | undefined): boolean {
 export interface SourceFiles {
   frontend: string[];
   backend: string[];
+  /** OpenAPI files: the backend's routes where its code cannot be read. */
+  specs: string[];
   skipped: NotChecked[];
   byLanes?: LaneSort | null;
   /** The text of files that were read to sort them, so they need not be read twice. */
@@ -162,6 +171,9 @@ export function sourceFiles(worktree: string, opts: CheckOptions = {}, source: F
   const backend: string[] = [];
   const skipped: NotChecked[] = [];
   const candidates: string[] = [];
+  const specs: string[] = [];
+  const python: string[] = [];
+  const pythonBackend: string[] = [];
   const texts = new Map<string, string>();
   const readKept = (file: string) => {
     const text = source.read(file);
@@ -169,6 +181,17 @@ export function sourceFiles(worktree: string, opts: CheckOptions = {}, source: F
     return text;
   };
   for (const file of [...listed].sort()) {
+    if (maybeSpec(file) && !isTestFile(file) && !isDataPath(file)) {
+      const size = source.size(file);
+      if (size !== null && size <= MAX_SPEC_BYTES && isSpec(readKept(file))) specs.push(file);
+      else texts.delete(file);
+      continue;
+    }
+    if (file.endsWith(".py") && !isTestFile(file) && !isDataPath(file) && under(file, opts.backend) && !(opts.frontend && !opts.backend && under(file, opts.frontend))) {
+      const size = source.size(file);
+      if (size !== null && size <= MAX_FILE_BYTES) python.push(file);
+      continue;
+    }
     if (!CODE_FILE.test(file) || TEST_FILE.test(file) || CONFIG_FILE.test(file) || isDataPath(file)) continue;
     if (!under(file, opts.frontend) && !under(file, opts.backend)) continue;
     const size = source.size(file);
@@ -182,6 +205,12 @@ export function sourceFiles(worktree: string, opts: CheckOptions = {}, source: F
     else if (looksLikeServerCode(readKept(file))) backend.push(file);
     else if (!opts.frontend) candidates.push(file);
   }
+  // Of Python, only what a FastAPI route needs: its own file, the ones that join routers, and the classes of its fields.
+  if (python.length) {
+    const all = python.map((file) => ({ file, text: readKept(file) }));
+    const read = new Set(all.some((f) => usesFastApi(f.text)) ? readFastApi(all).files : []);
+    for (const file of python) read.has(file) ? pythonBackend.push(file) : texts.delete(file);
+  }
   // A file next to (or below) server code is backend too: helpers, the store, the entry point.
   const serverDirs = opts.backend ? [] : [...new Set(backend.map((f) => (f.includes("/") ? f.slice(0, f.lastIndexOf("/")) : "")))];
   const serverDirSet = new Set(serverDirs.filter((d) => d !== ""));
@@ -193,9 +222,10 @@ export function sourceFiles(worktree: string, opts: CheckOptions = {}, source: F
     if (nextToServer(file)) backend.push(file);
     else frontend.push(file);
   }
+  backend.push(...pythonBackend);
   backend.sort();
-  if (!opts.frontend && !opts.backend && opts.lanes?.lanes.length) return sortByLanes(worktree, opts.lanes, { frontend, backend, skipped, texts });
-  return { frontend, backend, skipped, texts };
+  if (!opts.frontend && !opts.backend && opts.lanes?.lanes.length) return sortByLanes(worktree, opts.lanes, { frontend, backend, specs, skipped, texts });
+  return { frontend, backend, specs, skipped, texts };
 }
 
 /**
@@ -225,12 +255,14 @@ function sortByLanes(worktree: string, config: LanesConfig, found: SourceFiles):
   const frontendAgents = [...agents.keys()].filter((a) => !backendAgents.includes(a));
   if (!backendAgents.length || !frontendAgents.length) return { ...found, byLanes: { backend: [], frontend: [], unused: true } };
   const isBackend = (file: string) => {
+    if (file.endsWith(".py")) return true;
     const lane = laneOf(config, file);
     return lane ? backendAgents.includes(lane.agent) : found.backend.includes(file);
   };
   return {
     backend: all.filter(isBackend).sort(),
     frontend: all.filter((f) => !isBackend(f)).sort(),
+    specs: found.specs,
     skipped: found.skipped,
     ...(found.texts ? { texts: found.texts } : {}),
     byLanes: { backend: config.lanes.filter((l) => backendAgents.includes(l.agent)), frontend: config.lanes.filter((l) => frontendAgents.includes(l.agent)) },
@@ -267,15 +299,45 @@ export function unreadEffect(reason: string): BackendUnread["affects"] {
 }
 
 /** The backend's routes, with the shapes read from its code, and what could not be read. */
-export function backendRoutes(worktree: string, files: string[]): { routes: Route[]; unread: BackendUnread[] } {
-  return routesOf(files.map((file) => ({ file, text: readFileSync(join(worktree, file), "utf8") })));
+export function backendRoutes(worktree: string, files: string[], specs: string[] = []): { routes: Route[]; unread: BackendUnread[] } {
+  const read = (file: string) => ({ file, text: readFileSync(join(worktree, file), "utf8") });
+  return routesOf(files.map(read), specs.map(read));
 }
 
-export function routesOf(files: SourceFile[]): { routes: Route[]; unread: BackendUnread[] } {
+export function routesOf(files: SourceFile[], specs: SourceFile[] = []): { routes: Route[]; unread: BackendUnread[] } {
   const api = readBackend(files);
+  const routes = api.endpoints.map((e) => routeOf(e, false));
+  const unread: BackendUnread[] = api.unread.map((u) => ({ ...u, affects: unreadEffect(u.reason) }));
+  // The code is what answers. An OpenAPI file stands in where the code has no route changehop can read.
+  if (routes.length && !unread.some((u) => u.affects === "paths")) return { routes, unread };
+  const known = new Set(routes.map((r) => routeKey(r.method, r.path)));
+  for (const { file, text } of specs) {
+    const spec = readSpec(file, text);
+    if (spec.error) unread.push({ file, line: spec.error.line, reason: `changehop could not read this OpenAPI file (${spec.error.text})`, affects: "paths" });
+    for (const u of spec.unread) unread.push({ file, ...u, affects: "paths" });
+    for (const e of spec.endpoints) {
+      const key = routeKey(e.method, e.path);
+      if (known.has(key)) continue;
+      known.add(key);
+      routes.push(routeOf(e, true));
+    }
+  }
+  return { routes, unread };
+}
+
+/** The shapes are worked out when they are asked for: an OpenAPI file can have a thousand paths. */
+function routeOf(e: Endpoint, spec: boolean): Route {
   return {
-    routes: api.endpoints.map((e) => ({ method: e.method, path: e.path, segments: segmentsOf(e.path), file: e.file, line: e.line, response: e.response, request: e.request, why: e.why })),
-    unread: api.unread.map((u) => ({ ...u, affects: unreadEffect(u.reason) })),
+    method: e.method, path: e.path, segments: segmentsOf(e.path), file: e.file, line: e.line, spec, ...(e.typed ? { typed: true } : {}),
+    get response() {
+      return e.response;
+    },
+    get request() {
+      return e.request;
+    },
+    get why() {
+      return e.why;
+    },
   };
 }
 
@@ -308,8 +370,16 @@ export function approvedShapes(db: Db): ShapeVersion[] {
 /** Does a call's path fit a route's? Computed parts of the call match only route parameters, unless `loose`. */
 function fits(call: ApiCall, segs: string[], loose: boolean): boolean {
   const c = call.segments!;
+  // `/files/{path:path}` takes any number of words. A route that takes everything says nothing about a call.
+  if (segs.at(-1)?.startsWith("*")) {
+    const rest = segs.length - 1;
+    return rest > 0 && c.length > rest && !call.prefixUnknown && fits({ ...call, segments: c.slice(0, rest) }, segs.slice(0, rest), loose);
+  }
   if (call.prefixUnknown ? c.length > segs.length : c.length !== segs.length) return false;
   const offset = segs.length - c.length;
+  // When the beginning is not known, `/teams` would fit every route that ends with a parameter: its first word has to stand in the route.
+  const first = c.findIndex((s) => s !== ":");
+  if (call.prefixUnknown && first >= 0 && segs[first + offset] !== c[first]) return false;
   return c.every((s, i) => {
     const r = segs[i + offset]!;
     if (r === ":") return true;
@@ -318,7 +388,13 @@ function fits(call: ApiCall, segs: string[], loose: boolean): boolean {
   });
 }
 
-function matching<T extends { segments: string[] }>(call: ApiCall, items: T[]): T[] {
+function matching<T extends { segments: string[]; method?: string }>(call: ApiCall, items: T[]): T[] {
+  if (call.tail) {
+    const start = call.segments!.slice(0, -1);
+    const { tail, ...rest } = call;
+    const all = [[...start, tail], [...start, tail, ":"], [...start, ":"]].map((segments, i) => (i < 2 ? matching({ ...rest, segments }, items) : items.filter((r) => fits(rest, r.segments, false))));
+    return all.find((hits) => hits.some((r) => !call.method || !r.method || r.method === call.method || r.method === "ANY")) ?? all.find((hits) => hits.length) ?? [];
+  }
   const strict = items.filter((r) => fits(call, r.segments, false));
   return strict.length ? strict : items.filter((r) => fits(call, r.segments, true));
 }
@@ -394,6 +470,32 @@ function removalHint(versions: ShapeVersion[], prefix: Step[], field: string): s
   return "";
 }
 
+/**
+ * What `API_URL` in `${API_URL}/users` stands for, from all calls that begin
+ * with it: "api/v1" when most of them fit the routes only then. Null: they
+ * fit no route, so it is another server. A name that is not in the answer is not known.
+ */
+function basesOf(calls: ApiCall[], routes: Route[]): Map<string, string[] | null> {
+  const byBase = new Map<string, ApiCall[]>();
+  for (const c of calls) if (c.prefixUnknown && c.base && c.segments?.some((s) => s !== ":")) byBase.set(c.base, [...(byBase.get(c.base) ?? []), c]);
+  const byLast = new Map<string, Route[]>();
+  for (const r of routes) byLast.set(r.segments.at(-1) ?? "", [...(byLast.get(r.segments.at(-1) ?? "") ?? []), r]);
+  const out = new Map<string, string[] | null>();
+  for (const [base, all] of byBase) {
+    const votes = new Map<string, number>();
+    for (const c of all) {
+      const segs = c.segments!;
+      // A word that only fits a route's parameter proves nothing.
+      const hits = (byLast.get(segs.at(-1)!) ?? []).filter((r) => r.segments.length >= segs.length && (c.method === null || r.method === "ANY" || r.method === c.method) && segs.every((s, i) => r.segments[i + r.segments.length - segs.length] === s));
+      for (const p of new Set(hits.map((r) => r.segments.slice(0, r.segments.length - segs.length).join("/")))) if (!p.includes("*")) votes.set(p, (votes.get(p) ?? 0) + 1);
+    }
+    const [first, second] = [...votes].sort((a, b) => b[1] - a[1]);
+    if (first && first[1] >= 2 && first[1] >= all.length * 0.6 && first[1] > (second?.[1] ?? 0)) out.set(base, first[0].split("/").filter(Boolean));
+    else if (all.length >= 5 && (first?.[1] ?? 0) < all.length * 0.3) out.set(base, null);
+  }
+  return out;
+}
+
 // ------------------------------------------------------------------ the check
 
 export interface CheckInput {
@@ -402,6 +504,10 @@ export interface CheckInput {
   /** What the backend reader could not read. */
   unread?: BackendUnread[];
   shapes: ShapeVersion[];
+  /** Routes the backend had before: a call of one of them is meant for this backend. */
+  had?: Route[];
+  /** Other calls of the project that begin with the same words (`API_URL`): they show what those stand for. */
+  around?: ApiCall[];
   frontendFiles: string[];
   backendFiles: string[];
   skipped: NotChecked[];
@@ -417,6 +523,7 @@ export function checkContract(input: CheckInput): ContractReport {
   for (const u of unread) notChecked.push({ file: u.file, ...(u.line ? { line: u.line } : {}), reason: `${u.file}${u.line ? ` line ${u.line}` : ""}: ${u.reason}` });
   const firstSegments = new Set(routes.map((r) => r.segments[0]).filter((s) => s && s !== ":"));
   const offScope: string[] = [];
+  const bases = basesOf([...input.scans.flatMap((s) => s.scan.calls), ...(input.around ?? [])], [...routes, ...(input.had ?? [])]);
   /** Per endpoint: field reads and body fields that could be checked against neither the code nor an approved change. */
   const unverified = new Map<string, { n: number; why: string }>();
   let unknownMethod = 0;
@@ -439,12 +546,19 @@ export function checkContract(input: CheckInput): ContractReport {
   for (const { file, scan, lines } of input.scans) {
     for (const p of scan.problems) notChecked.push({ file: p.file, ...(p.line ? { line: p.line } : {}), reason: `${p.file}${p.line ? ` line ${p.line}` : ""}: ${p.reason}.` });
     const code = (line: number) => (lines[line - 1] ?? "").trim();
-    for (const call of scan.calls) {
-      if (call.external || !call.segments) continue;
+    for (const written of scan.calls) {
+      if (written.external || !written.segments) continue;
+      const base = written.prefixUnknown && written.base ? bases.get(written.base) : undefined;
+      if (base === null) {
+        offScope.push(`${shown(written.segments)} (${file} line ${written.line})`);
+        continue;
+      }
+      const call: ApiCall & { segments: string[] } = { ...written, segments: base ? [...base, ...written.segments] : written.segments, prefixUnknown: written.prefixUnknown && !base };
       const where = shown(call.segments);
       const method = call.method ?? "?";
       const routeHits = matching(call, routes);
-      const inScope = routeHits.length > 0 || firstSegments.has(call.segments[0]!) || pathsUnknown;
+      const meant = !routeHits.length && call.segments.some((s) => s !== ":") && matching(call, input.had ?? []).length > 0;
+      const inScope = meant || routeHits.length > 0 || firstSegments.has(call.segments[0]!) || pathsUnknown;
       if (!inScope) {
         offScope.push(`${where} (${file} line ${call.line})`);
         continue;
@@ -455,7 +569,7 @@ export function checkContract(input: CheckInput): ContractReport {
       let endpoint = `${method} ${where}`;
       let route: Route | undefined;
       if (routeHits.length === 0) {
-        if (pathsUnknown) {
+        if (pathsUnknown && !meant) {
           notChecked.push({ file, line: call.line, reason: `${file} line ${call.line}: could not verify ${method === "?" ? "" : `${method} `}${where}: no route changehop read has that path, but some routes could not be read (above).` });
           continue;
         }
@@ -503,14 +617,15 @@ export function checkContract(input: CheckInput): ContractReport {
       const sameEndpoint = versions.filter((v) => v.method === versions[0]?.method && normalizePath(v.path) === normalizePath(versions[0]!.path));
       const current = sameEndpoint[0];
       const codeShape = route?.response && route.response !== "none" ? route.response : null;
+      const teller = route?.spec ? route.file : "the backend code";
       const where3 = route ? `${route.file} line ${route.line}` : "";
       const fromCodeText = !route
         ? "no route changehop read matches it in the backend code"
         : route.response === "none"
-          ? "the backend code sends no body there"
+          ? `${teller} sends no body there`
           : codeShape
-            ? `the shape read from the backend code (${codeShape}) does not list those fields`
-            : `changehop could not read its response from the backend code (${route.why ?? "no reason given"})`;
+            ? `the shape read from ${teller} (${codeShape}) does not list those fields`
+            : `changehop could not read its response from ${teller} (${route.why ?? "no reason given"})`;
       const notReadable = () =>
         current ? `Its approved shape (${current.response}) does not list fields, and ${fromCodeText}.` : `${fromCodeText[0]!.toUpperCase()}${fromCodeText.slice(1)}, and no approved change describes it.`;
       let checkedSomething = false;
@@ -529,7 +644,7 @@ export function checkContract(input: CheckInput): ContractReport {
         if (!either) continue;
         const prefix = read.path.slice(0, either.at);
         const where2 = prefix.length && prefix.some((s) => s !== "[]") ? ` inside "${fieldText(prefix)}"` : read.path[0] === "[]" ? " of each item" : "";
-        const alsoCode = wrongApproved && wrongCode && wrongCode.kind === wrongApproved.kind && wrongCode.at === wrongApproved.at ? " The backend code does not send it either." : "";
+        const alsoCode = wrongApproved && wrongCode && wrongCode.kind === wrongApproved.kind && wrongCode.at === wrongApproved.at ? ` ${teller[0]!.toUpperCase()}${teller.slice(1)} does not ${route?.spec ? "list" : "send"} it either.` : "";
         if (either.kind === "not-a-list") {
           const what = `treats ${prefix.length ? `"${fieldText(prefix)}" from ` : ""}${named} as a list, but `;
           add({
@@ -538,7 +653,7 @@ export function checkContract(input: CheckInput): ContractReport {
             line: read.line,
             endpoint: named,
             field: fieldText(prefix) || "(the response)",
-            message: wrongApproved ? `${what}${current!.id} says it is a single object.${alsoCode}` : `${what}the backend code sends a single object (${where3}).`,
+            message: wrongApproved ? `${what}${current!.id} says it is a single object.${alsoCode}` : `${what}${teller} sends a single object (${where3}).`,
             code: code(read.line),
           });
           continue;
@@ -549,7 +664,7 @@ export function checkContract(input: CheckInput): ContractReport {
         const sends = (w: Walk | null) => (w && !w.ok && w.kind === "unknown-field" ? w.fields : []);
         const message = wrongApproved
           ? `reads "${field}"${where2} from ${named}, but the backend does not send it${removalHint(sameEndpoint, prefix, field)}. It sends: ${quoteList(sends(wrongApproved))} (as of ${current!.id}).${alsoCode}`
-          : `reads "${field}"${where2} from ${named}, but the backend code does not send it. It sends: ${quoteList(sends(wrongCode))} (${where3}).`;
+          : `reads "${field}"${where2} from ${named}, but ${teller} does not ${route?.spec ? "list" : "send"} it. It sends: ${quoteList(sends(wrongCode))} (${where3}).`;
         add({ kind: "unknown-field", file, line: read.line, endpoint: named, field: fieldText(read.path.slice(0, either.at + 1)), message, code: code(read.line) });
       }
       if (call.body) {
@@ -563,10 +678,13 @@ export function checkContract(input: CheckInput): ContractReport {
           const notApproved = approvedFields && !approvedFields.has(k);
           const notRead = codeFields && !codeFields.has(k);
           if (notApproved) {
-            add({ kind: "unknown-request-field", file, line: call.body.line, endpoint: named, field: k, message: `sends "${k}" to ${named}, which does not take it. It takes: ${quoteList([...approvedFields.keys()])} (as of ${current!.id}).${notRead ? " The backend code does not read it either." : ""}`, code: code(call.body.line) });
+            add({ kind: "unknown-request-field", file, line: call.body.line, endpoint: named, field: k, message: `sends "${k}" to ${named}, which does not take it. It takes: ${quoteList([...approvedFields.keys()])} (as of ${current!.id}).${notRead ? ` ${teller[0]!.toUpperCase()}${teller.slice(1)} does not ${route?.spec ? "list" : "read"} it either.` : ""}`, code: code(call.body.line) });
           } else if (notRead) {
-            add({ kind: "unknown-request-field", file, line: call.body.line, endpoint: named, field: k, message: `sends "${k}" to ${named}, but the backend code does not read it. It reads: ${quoteList([...codeFields.keys()])} (${where3}).`, code: code(call.body.line) });
+            add({ kind: "unknown-request-field", file, line: call.body.line, endpoint: named, field: k, message: `sends "${k}" to ${named}, but ${teller} does not ${route?.spec ? "list" : "read"} it. It ${route?.spec ? "takes" : "reads"}: ${quoteList([...codeFields.keys()])} (${where3}).`, code: code(call.body.line) });
           }
+        }
+        if (!approvedFields && codeFields && (route?.spec || route?.typed) && call.body.complete) {
+          for (const [k, f] of codeFields) if (!f.optional && !call.body.keys.includes(k)) add({ kind: "missing-request-field", file, line: call.body.line, endpoint: named, field: k, message: `does not send "${k}", which ${named} requires (${where3}).`, code: code(call.body.line) });
         }
         if (approvedFields && call.body.complete) {
           for (const [k, f] of approvedFields) {
@@ -587,7 +705,7 @@ export function checkContract(input: CheckInput): ContractReport {
     notChecked.unshift({
       reason:
         input.backendFiles.length === 0
-          ? "changehop found no backend files (code that uses express, fastify, hono or koa-router, or Next.js route files), so no paths or methods were checked. Use --backend <folder> to point at it."
+          ? "changehop found no backend files (code that uses express, fastify, hono or koa-router, Next.js route files, or Python with FastAPI), so no paths or methods were checked. Use --backend <folder> to point at it."
           : `changehop found no route definitions it can read in ${input.backendFiles.join(", ")}, so no paths or methods were checked.`,
     });
   }
@@ -614,7 +732,7 @@ export type Scanned = Omit<CheckInput, "shapes">;
 /** Read the worktree's files once; check against any set of shapes. */
 export function scanWorktree(worktree: string, opts: CheckOptions = {}): Scanned {
   const files = sourceFiles(worktree, opts);
-  const { routes, unread } = backendRoutes(worktree, files.backend);
+  const { routes, unread } = backendRoutes(worktree, files.backend, files.specs);
   const scans = files.frontend.map((file) => ({ file, scan: scanFile(worktree, file), lines: readFileSync(join(worktree, file), "utf8").split("\n") }));
   return { scans, routes, unread, frontendFiles: files.frontend, backendFiles: files.backend, skipped: files.skipped, byLanes: files.byLanes ?? null };
 }

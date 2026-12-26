@@ -45,15 +45,22 @@ export class Resolver {
   private configs = new Map<string, Paths | null>();
   private packages: Map<string, string> | null = null;
   private unsure = false;
-  private known = new Map<string, Resolved>();
+  private known = new Map<string, Map<string, Resolved>>();
+  private folders = new Map<string, Map<string, Resolved>>();
   private manifests = new Map<string, Set<string> | null>();
 
   constructor(private tree: Tree) {}
 
   js(from: string, source: string): Resolved {
-    const key = `${dirname(from)}\0${source}`;
-    let r = this.known.get(key);
-    if (!r) this.known.set(key, (r = this.find(from, source)));
+    let near = this.known.get(from);
+    if (!near) {
+      // Files of one folder see the same.
+      const folder = dirname(from);
+      this.known.set(from, (near = this.folders.get(folder) ?? new Map()));
+      this.folders.set(folder, near);
+    }
+    let r = near.get(source);
+    if (!r) near.set(source, (r = this.find(from, source)));
     return r;
   }
 
@@ -61,8 +68,8 @@ export class Resolver {
     const plain = source.replace(/[?#].*$/, "");
     if (/^\.{1,2}(\/|$)/.test(plain)) return { file: fileAt(this.tree, join(dirname(from), plain)), local: true };
     const config = this.config(dirname(from));
+    let ours = false;
     if (config) {
-      let ours = false;
       for (const [pattern, targets] of Object.entries(config.paths)) {
         const [head = "", tail] = pattern.split("*");
         if (tail === undefined ? plain !== pattern : !plain.startsWith(head) || !plain.endsWith(tail)) continue;
@@ -77,8 +84,18 @@ export class Resolver {
         const file = fileAt(this.tree, join(config.folder, config.baseUrl, plain));
         if (file) return { file, local: true };
       }
-      if (ours) return { file: null, local: true };
     }
+    // Nuxt and others write this path into a tsconfig that is not in git: `~/lib/x` from the top of the app.
+    if (/^[~@]\//.test(plain)) {
+      for (let d = dirname(from); ; d = dirname(d)) {
+        if (this.tree.has(join(d, "package.json"))) for (const top of [d, join(d, "app"), join(d, "src")]) {
+          const file = fileAt(this.tree, join(top, plain.slice(2)));
+          if (file) return { file, local: true };
+        }
+        if (d === ".") break;
+      }
+    }
+    if (ours) return { file: null, local: true };
     const name = packageName(plain);
     const folder = this.own().get(name);
     if (folder === undefined) return { file: null, local: false };

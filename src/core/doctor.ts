@@ -5,6 +5,8 @@ import { ADAPTERS, type AgentAdapter, type AgentSurface } from "../adapters/inde
 import { dryRun } from "../adapters/write.js";
 import { listAgents } from "./agents.js";
 import { fingerprint, macKey, pairingOf } from "./appkey.js";
+import { phoneState, readPhone } from "./phone.js";
+import { phoneProcess } from "./phoneprocess.js";
 import { openDatabase, SCHEMA_VERSION, type Db } from "./db.js";
 import { deliveryEnabled } from "./delivery.js";
 import { fixOn } from "./fix.js";
@@ -54,6 +56,24 @@ export interface DoctorOptions {
 }
 
 const INIT_FIX = "run `changehop init` in this folder, then restart that agent.";
+
+function phoneLines(db: Db, env: NodeJS.ProcessEnv): DoctorLine[] {
+  let phone: ReturnType<typeof readPhone>;
+  try {
+    phone = readPhone(env);
+  } catch (err) {
+    return [{ mark: "problem", text: `phone: ${(err as BridgeError).problem}`, fix: (err as BridgeError).next }];
+  }
+  const state = phoneState(db, env);
+  if (state === "mismatch") return [{ mark: "problem", text: "phone: the key stored in this project is not the one of your phone, so the phone can do nothing here", fix: "if you did not expect this, something wrote to changehop's files. Run `changehop phone unpair` in your terminal, then pair your phone again." }];
+  if (!phone) return [];
+  if (state === "elsewhere") return [{ mark: "info", text: "phone: paired, but not on for this project" }];
+  const lines: DoctorLine[] = [{ mark: "ok", text: `phone: paired since ${phone.pairedAt.slice(0, 10)}, at ${phone.address}; each yes needs its face or fingerprint check. Not yours? Run \`changehop phone unpair\`.` }];
+  if (!phoneProcess(env)) lines.push({ mark: "info", text: "phone: its page is not running now; `changehop phone` starts it" });
+  if (!phone.alerts) lines.push({ mark: "info", text: "phone: alerts are off; turn them on in the page" });
+  else if (phone.lastAlert?.ok === false) lines.push({ mark: "problem", text: `phone: the last alert was not sent: ${phone.lastAlert.error}`, fix: "try `changehop phone test`." });
+  return lines;
+}
 
 function exitCodeOf(sections: DoctorSection[]): 0 | 1 | 2 {
   const marks = sections.flatMap((s) => s.lines.map((l) => l.mark));
@@ -238,6 +258,7 @@ export function doctor(options: DoctorOptions): DoctorReport {
     } else if (pairing === "mismatch") {
       install.push({ mark: "problem", text: "Mac app: the key stored in this project is not the one paired on this Mac, so the app can approve nothing here", fix: "if you did not expect this, something wrote to changehop's files. Run `changehop app unpair` here in your terminal, then pair the app again." });
     } else if (pairing === "elsewhere") install.push({ mark: "info", text: "Mac app: paired, but not with this project" });
+    install.push(...phoneLines(db, env));
     const agents = listAgents(db);
     for (const agent of agents) {
       const adapter = ADAPTERS.find((a) => a.id === agent.id);

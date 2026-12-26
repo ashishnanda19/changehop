@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { BridgeError } from "../errors.js";
 import { readTree } from "../git.js";
+import { MAX_SPEC_BYTES, maybeSpec } from "../openapi.js";
 
 interface Blob {
   id: string;
@@ -16,7 +17,9 @@ interface Blob {
 }
 
 /** Larger than this is generated or data. */
-export const MAX_BYTES = 512 * 1024;
+export const MAX_BYTES = 1024 * 1024;
+
+export const limitOf = (file: string): number => (maybeSpec(file) ? MAX_SPEC_BYTES : MAX_BYTES);
 
 /** The files of one commit. */
 export class Tree {
@@ -38,7 +41,7 @@ export class Tree {
   /** The text, or null when it is not there, too large, not text or full of conflict marks. */
   text(file: string): string | null {
     const b = this.unknown.has(file) ? undefined : this.files.get(file);
-    return b && b.size <= MAX_BYTES ? this.repo.blob(b.id) : null;
+    return b && b.size <= limitOf(file) ? this.repo.blob(b.id) : null;
   }
 
   /** Read many files with one git process. */
@@ -46,7 +49,7 @@ export class Tree {
     const ids = [];
     for (const f of files) {
       const b = this.files.get(f);
-      if (b && b.size <= MAX_BYTES) ids.push(b.id);
+      if (b && b.size <= limitOf(f)) ids.push(b.id);
     }
     this.repo.load(ids);
   }
@@ -184,6 +187,12 @@ export class Repo {
     const tree = new Tree(id, files, this, unknown);
     this.trees.set(id, tree);
     return tree;
+  }
+
+  drop(which: (tree: Tree) => boolean): Tree[] {
+    const gone = [...this.trees].filter(([, tree]) => which(tree));
+    for (const [id] of gone) this.trees.delete(id);
+    return gone.map(([, tree]) => tree);
   }
 
   load(ids: string[]): void {

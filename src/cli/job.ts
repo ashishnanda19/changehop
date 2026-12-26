@@ -1,13 +1,13 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ADAPTERS } from "../adapters/index.js";
+import { ADAPTERS, agentIdFor, typedNameOf } from "../adapters/index.js";
 import { changehopThere, fetchJob, lacksPackages, lookAt, parseAway, rememberAway, sendCode, words } from "../core/away.js";
 import { listAgents } from "../core/agents.js";
 import { ALLOWABLE, OFF, type Allowed } from "../core/bounds.js";
 import { openDatabase, type Db } from "../core/db.js";
 import { BridgeError } from "../core/errors.js";
 import { adapterOf, cleanJob, createJob, leftovers, openSession, refuseSecondJob, runJob, type JobPlan, type PlannedStep } from "../core/jobrun.js";
-import { isRunning, JOB_MINUTES, JOB_MINUTES_MAX, JOB_STARTS_PER_HOUR, jobFolders, jobSteps, loadJob, resumeJob, sessionWaits, startJob, unfinishedJob, type Job, type JobStep } from "../core/jobs.js";
+import { allowStep, canAllow, isRunning, JOB_MINUTES, JOB_MINUTES_MAX, JOB_STARTS_PER_HOUR, jobFolders, jobSteps, loadJob, resumeJob, sessionWaits, startJob, unfinishedJob, type Job, type JobStep } from "../core/jobs.js";
 import { stopAutomatic } from "../core/auto.js";
 import { resolveLocation } from "../core/location.js";
 import { codeNow, commitOf } from "../core/next.js";
@@ -16,6 +16,7 @@ import { acceptTerms, DEFAULT_RUN_BUDGET_USD, DEFAULT_RUN_TIMEOUT_SEC, rememberP
 import { DEFAULT_TRIES } from "../core/tries.js";
 import { CHANGEHOP_VERSION } from "../core/version.js";
 import { ago, andList } from "../core/words.js";
+import { ensurePhone } from "../core/phoneprocess.js";
 import { requirePerson, type CommandIo } from "./commands.js";
 import { makeStyle, type Style } from "./format.js";
 
@@ -62,8 +63,8 @@ const able = (db: Db) => listAgents(db).filter((a) => adapterOf(a.id)?.wake || a
 export function parseStep(text: string, n: number, agents: string[]): PlannedStep {
   const m = text.match(/^\s*(\S+?)((?:\s+(?:in|after)\s+[^\s:]+(?:\s*,\s*[^\s:]+)*)*)\s*:\s*([\s\S]*\S)\s*$/);
   if (!m) throw new BridgeError(`changehop cannot read this step: "${text}".`, `Write it as ${STEP_FORM}. ${EXAMPLE}`);
-  const agentId = m[1]!;
-  if (!agents.includes(agentId)) throw new BridgeError(`"${agentId}" cannot do a step here.`, agents.length ? `Agents of this project that can: ${agents.join(", ")}.` : "Set up an agent first: `changehop init`.");
+  const agentId = agentIdFor(m[1]!);
+  if (!agents.includes(agentId)) throw new BridgeError(`"${m[1]}" cannot do a step here.`, agents.length ? `Agents of this project that can: ${agents.map(typedNameOf).join(", ")}.` : "Set up an agent first: `changehop init`.");
   const words = { in: null as string[] | null, after: null as string[] | null };
   for (const p of m[2]!.matchAll(/\b(in|after)\s+([^\s:]+(?:\s*,\s*[^\s:]+)*)/g)) words[p[1] as "in" | "after"] = list(p[2]!);
   return { agentId, task: m[3]!, folders: foldersOf(words.in ?? []), after: words.after ? afterOf(words.after, n) : n > 1 ? [n - 1] : [] };
@@ -189,6 +190,7 @@ export function formatJob(db: Db, job: Job, s: Style): string {
   part("Waits for you", steps.flatMap((x) => [
     ...x.questions.map((q) => `Step ${x.n} asks: ${q}`),
     ...(x.status === "question" && x.why && !x.questions.length ? [`Step ${x.n}: ${x.why}`] : []),
+    ...(canAllow(x) && job.status !== "stopped" ? [`Step ${x.n}: \`changehop job allow ${x.n}\` takes its work as it is, after checking it once more.`] : []),
     ...x.look.map((l) => `Step ${x.n}: ${l}`),
     ...(["question", "failed", "stopped"].includes(x.status) && x.branch ? [`Step ${x.n}: its work so far is on the branch ${x.branch}.`] : []),
   ]));
@@ -216,7 +218,7 @@ export async function job(io: CommandIo, args: string[], values: JobValues): Pro
   try {
     if (values.on !== undefined) return await jobAway(io, db, root, worktree, args, values);
     const [first, second, ...extra] = args;
-    if (extra.length || (second !== undefined && first !== "clean")) throw new BridgeError("Too many words for `changehop job`.", `Put the task in quotes. ${EXAMPLE}`);
+    if (extra.length || (second !== undefined && first !== "clean" && first !== "allow")) throw new BridgeError("Too many words for `changehop job`.", `Put the task in quotes. ${EXAMPLE}`);
     if (first === undefined || /^\d+$/.test(first)) {
       if (values.step) throw new BridgeError("The job has no task.", EXAMPLE);
       const found = loadJob(db, first === undefined ? undefined : Number(first));
@@ -241,6 +243,21 @@ export async function job(io: CommandIo, args: string[], values: JobValues): Pro
         io.out(`Job ${paused.seq} goes on where it was.\n`);
         sayOpen(io, db, paused.seq, s);
       }
+      return 0;
+    }
+    if (first === "allow") {
+      const last = loadJob(db);
+      const n = Number(second);
+      if (!last || !Number.isInteger(n)) throw new BridgeError("Say which step: `changehop job allow <step>`.", "`changehop job` shows which one waits.");
+      const step = jobSteps(db, last.seq).find((x) => x.n === n);
+      if (!step) throw new BridgeError(`Job ${last.seq} has no step ${n}.`, "`changehop job` shows its steps.");
+      if (!canAllow(step)) throw new BridgeError(`Step ${n} of job ${last.seq} does not wait for your permission.`, "`changehop job` shows what waits.");
+      requirePerson(io, "job allow", "take work your yes to the job did not cover");
+      io.out(`Step ${n}: ${step.task}\n${step.why ?? ""}\nChanged: ${step.files.join(", ")}\nSee it: git diff ${last.branch}...${step.branch}\n\nchangehop checks it once more together with the job's branch. Only if that is right does it go there, and the steps that waited for it start.\n`);
+      if (!yes(await io.ask("Allow this work? [y/N] "))) return io.out("Nothing was allowed.\n"), 0;
+      if (allowStep(db, last, n) && !process.env.CHANGEHOP_NO_BACKGROUND) startJob(root, last.seq, io.env);
+      io.out(`Allowed. Job ${last.seq} goes on.\n`);
+      sayOpen(io, db, last.seq, s);
       return 0;
     }
     if (first === "clean") {
@@ -308,14 +325,14 @@ export async function job(io: CommandIo, args: string[], values: JobValues): Pro
 async function jobAway(io: CommandIo, db: Db, root: string, worktree: string, args: string[], values: JobValues): Promise<number> {
   const a = parseAway(db, root, values.on!);
   const [first, second, ...extra] = args;
-  if (extra.length || (second !== undefined && first !== "clean" && first !== "fetch")) throw new BridgeError("Too many words for `changehop job`.", `Put the task in quotes. ${EXAMPLE}`);
+  if (extra.length || (second !== undefined && !["clean", "allow", "fetch"].includes(first!))) throw new BridgeError("Too many words for `changehop job`.", `Put the task in quotes. ${EXAMPLE}`);
   if (first === "fetch") {
     if (second !== undefined && !/^\d+$/.test(second)) throw new BridgeError("Say which job by its number.", `For example: changehop job --on ${a.host} fetch 1`);
     const got = fetchJob(a, io.env, root, second === undefined ? null : Number(second));
     io.out(`The job's branch is here as ${got.branch}. Nothing was merged.\nSee it: git diff HEAD...${got.branch}\nTo take it over: commit what is uncommitted in this folder, then \`git merge --no-edit ${got.branch}\`.\n`);
     return 0;
   }
-  if (first === undefined || /^\d+$/.test(first) || ["stop", "continue", "clean"].includes(first)) return changehopThere(a, io.env, [["job", ...args]]);
+  if (first === undefined || /^\d+$/.test(first) || ["stop", "continue", "clean", "allow"].includes(first)) return changehopThere(a, io.env, [["job", ...args]]);
 
   requirePerson(io, "job", "give agents a whole job");
   if (!values.step) throw new BridgeError("For another computer, give the steps in the command.", EXAMPLE);
@@ -382,6 +399,7 @@ export async function jobRun(io: CommandIo, args: string[]): Promise<void> {
   if (args.length !== 1 || !Number.isInteger(seq)) throw new BridgeError("Usage: changehop job-run <n>.", "changehop starts this itself after your yes to a job.");
   const { root, dbPath } = resolveLocation(io.cwd, io.env);
   const db = openDatabase(dbPath);
+  ensurePhone(io.env, root);
   try {
     await runJob(db, seq, { root, env: io.env, say: (line) => process.stderr.write(line) });
   } finally {

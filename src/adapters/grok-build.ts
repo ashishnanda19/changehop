@@ -36,15 +36,6 @@ ${GUIDANCE_BODY}
 `;
 }
 
-/** Terminal rule: every *.md in .grok/rules/ is loaded as a project rule (folder trust needed). */
-export function grokRule(): string {
-  return `${RULE_MARKER}
-# ${GUIDANCE_TITLE}
-
-${GUIDANCE_BODY}
-`;
-}
-
 const desktopHooks = (worktree: string) => join(worktree, ".cursor", "hooks.json");
 const terminalHooks = (worktree: string) => join(worktree, ".grok", "hooks", "changehop.json");
 
@@ -74,7 +65,19 @@ function setDesktopEntries(worktree: string, events: string[], event: HookEvent,
   });
 }
 
-/** The file an edit tool's input names. The docs do not say which field holds it, so the likely ones are tried. */
+const USAGE_LIMIT = /\b(rate|usage).?limit|\b429\b/i;
+
+/** The terminal's names, in hooks, for the tools that change files. 2.x offers its models others, but gives hooks these (seen). */
+const EDIT_TOOLS = "search_replace|write|Delete";
+
+/**
+ * What grok may use when changehop starts it: a list of what is allowed,
+ * since a command can also run through monitor, a subagent or a schedule.
+ * 2.x takes 1.x's names (seen); Delete is there from 2.x on.
+ */
+const RUN_TOOLS = "read_file,list_dir,grep,search_replace,write,Delete,todo_write,search_tool,use_tool";
+
+/** The file an edit tool's input names: file_path in the terminal (seen). The desktop app's docs do not say, so the likely ones are tried. */
 function editedFile(toolInput: unknown): string[] {
   const tool = (typeof toolInput === "object" && toolInput !== null ? toolInput : {}) as Record<string, unknown>;
   const path = str(tool.file_path) ?? str(tool.path) ?? str(tool.target_file);
@@ -91,21 +94,30 @@ const terminal: AgentSurface = {
   id: TERMINAL,
   displayName: "Grok Build's terminal (grok)",
   runsHooks: (env) => typeof env.GROK_HOOK_EVENT === "string" && env.GROK_HOOK_EVENT !== "",
+  // What follows was seen with the real grok 1.0.116 and 2.0.25 and a stand-in
+  // for the model (eval/agents, 2026-12-26), too.
   // Stop: {"decision": "block", "reason"} keeps it working, the reason fed
   // back as a user message. stopHookActive is true once a stop hook already
   // blocked this turn; a Stop with reason "shutdown" or "channel_closed" is
   // the session ending, not a turn.
   // StopFailure (input `error`: rate_limit, ...) and StopCancelled run
   // instead of Stop when a turn ends early; both are observation only, and
-  // GROK_HOOK_EVENT names the event (docs user-guide 10-hooks, checked 2026-12-24).
+  // GROK_HOOK_EVENT names the event: "stop_failure", "stop_cancelled" (seen;
+  // StopCancelled is not in the current list of events, but 2.0.25 runs it).
+  // A session that ends runs one more Stop, whatever ended the turn before.
   stopHook: {
     skip: (input) => input.stopHookActive === true || (typeof input.reason === "string" && input.reason !== "end_turn"),
     reply: (message) => JSON.stringify({ decision: "block", reason: message }),
+    closes: (input) => input.reason === "shutdown" || input.reason === "channel_closed",
     turn: (input, env) => {
       const session = str(input.sessionId);
-      if (env.GROK_HOOK_EVENT === "StopFailure") return { session, ended: "cut", why: str(input.error) ?? "an API error" };
-      if (env.GROK_HOOK_EVENT === "StopCancelled") return { session, ended: "cancelled" };
-      return { session, ended: "finished" };
+      const event = (env.GROK_HOOK_EVENT ?? "").replace(/_/g, "").toLowerCase();
+      if (event === "stopfailure") {
+        const detail = str(input.errorDetails);
+        return { session, ended: "cut", why: str(input.error) ?? "an API error", lastMessage: null, detail, limit: input.error === "rate_limit" || USAGE_LIMIT.test(detail ?? "") };
+      }
+      if (event === "stopcancelled") return { session, ended: "cancelled" };
+      return { session, ended: "finished", lastMessage: str(input.lastAssistantMessage), background: Array.isArray(input.backgroundTasks) && input.backgroundTasks.length > 0 };
     },
     cutoffs: "hook",
   },
@@ -116,8 +128,9 @@ const terminal: AgentSurface = {
     paths: (input) => editedFile(input.toolInput),
     reply: (reason) => (reason ? JSON.stringify({ decision: "deny", reason }) : ""),
   },
-  // Loaded by itself: .grok/rules/*.md, AGENTS.md and CLAUDE.md.
-  instructions: [".grok/rules/*.md", "AGENTS.md", "CLAUDE.md"],
+  // Loaded by itself: .grok/rules/*.md, the desktop app's .cursor/rules/*.mdc
+  // (unless the person turned that off), AGENTS.md and CLAUDE.md (seen).
+  instructions: [".cursor/rules/*.mdc", ".grok/rules/*.md", "AGENTS.md", "CLAUDE.md"],
   // Delivery: SessionStart's output is ignored and an allowing
   // UserPromptSubmit cannot add context, so the update arrives through
   // PostToolUse hookSpecificOutput.additionalContext, after the agent's first
@@ -127,10 +140,9 @@ const terminal: AgentSurface = {
     reply: (text) => (text ? JSON.stringify({ hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: text } }) : ""),
     startsAt: "first-tool-call",
   },
-  // Capture (after `changehop capture on`), UNTESTED: the prompt from
-  // UserPromptSubmit, edited paths from PostToolUse on search_replace. The
-  // docs give these fields for Claude-compatible hooks; grok's own names were
-  // not confirmed. An allowing prompt hook's output is discarded.
+  // Capture (after `changehop capture on`): the prompt from UserPromptSubmit,
+  // edited paths from PostToolUse (both seen). An allowing prompt hook's
+  // output is discarded.
   capture: {
     prompt: (input) => {
       const text = str(input.prompt);
@@ -172,18 +184,18 @@ export const grokBuild: AgentAdapter = {
         return { version: 1, ...config, hooks: { ...hooks, stop: [...kept, ours] } };
       }),
       // Guard: before an edit, so two agents do not change one file unnoticed (Phase 10).
-      setDesktopEntries(worktree, ["preToolUse"], "guard", { command: hookCommand(launch, "guard", ID, worktree), timeout: CAPTURE_HOOK_TIMEOUT, matcher: "Write" }),
+      setDesktopEntries(worktree, ["preToolUse"], "guard", { command: hookCommand(launch, "guard", ID, worktree), timeout: CAPTURE_HOOK_TIMEOUT, matcher: "Write|Delete" }),
       // Terminal MCP: [mcp_servers.changehop] in .grok/config.toml, the source
       // grok ranks first. Without it grok would take the "changehop" entry from
       // .cursor/mcp.json or Claude Code's .mcp.json. Repo-local servers need folder trust.
       upsertTomlMcpServer(join(worktree, ".grok", "config.toml"), "changehop", { ...launch, env }, worktree),
-      // Terminal rules: .grok/rules/*.md.
-      writeOwnedFile(join(worktree, ".grok", "rules", "changehop.md"), grokRule(), RULE_MARKER, worktree),
+      // Terminal rules: it reads .cursor/rules/, so the copy that older versions wrote for it cost the same tokens twice.
+      removeOwnedFile(join(worktree, ".grok", "rules", "changehop.md"), RULE_MARKER),
       // Terminal stop hook (timeout in seconds; grok's own default for Stop is 600).
       setTerminalGroups(worktree, ["Stop"], "stop", terminalGroup(ctx, "stop", STOP_HOOK_TIMEOUT)),
       // Terminal: a turn cut short (StopFailure) or cancelled (StopCancelled) is only recorded (Phase 9).
       setTerminalGroups(worktree, ["StopFailure", "StopCancelled"], "checkpoint", terminalGroup(ctx, "checkpoint", CAPTURE_HOOK_TIMEOUT)),
-      setTerminalGroups(worktree, ["PreToolUse"], "guard", terminalGroup(ctx, "guard", CAPTURE_HOOK_TIMEOUT, "search_replace")),
+      setTerminalGroups(worktree, ["PreToolUse"], "guard", terminalGroup(ctx, "guard", CAPTURE_HOOK_TIMEOUT, EDIT_TOOLS)),
     ];
   },
   remove: (worktree) =>
@@ -210,7 +222,7 @@ export const grokBuild: AgentAdapter = {
         setDesktopEntries(ctx.worktree, ["beforeSubmitPrompt"], "prompt", entry("prompt")),
         setDesktopEntries(ctx.worktree, ["afterFileEdit"], "edit", entry("edit")),
         setTerminalGroups(ctx.worktree, ["UserPromptSubmit"], "prompt", terminalGroup(ctx, "prompt", CAPTURE_HOOK_TIMEOUT)),
-        setTerminalGroups(ctx.worktree, ["PostToolUse"], "edit", terminalGroup(ctx, "edit", CAPTURE_HOOK_TIMEOUT, "search_replace")),
+        setTerminalGroups(ctx.worktree, ["PostToolUse"], "edit", terminalGroup(ctx, "edit", CAPTURE_HOOK_TIMEOUT, EDIT_TOOLS)),
       ];
     },
     remove: (worktree) => [
@@ -277,7 +289,11 @@ export const grokBuild: AgentAdapter = {
   // The terminal reads .cursor/skills/ and .claude/skills/ for compatibility.
   skills: { install: ".cursor/skills", reads: [".cursor/skills", ".agents/skills", ".claude/skills"] },
   hookHelp: "Restart Grok Build in this folder and start a new chat. If it still has not run, check that .cursor/hooks.json is valid JSON (`changehop init` rewrites it).",
-  // `changehop run`, UNTESTED with the real grok. Headless `grok -p` is
+  // Set in every shell of the terminal's agent (seen). GROK_AGENT is there too,
+  // but a person can set that one: it names the agent profile. The desktop
+  // app's shell is not known.
+  isAgentShell: (env) => env.GROK_SESSION_ID !== undefined,
+  // `changehop run`, UNTESTED with an account; seen with a stand-in for the model. Headless `grok -p` is
   // documented for scripts and CI with an API key (XAI_API_KEY, "CI and
   // headless"); the Acceptable Use Policy (2026-08-14) forbids unauthorized
   // automated access. A stored login wins over XAI_API_KEY (Auth Precedence),
@@ -303,8 +319,8 @@ export const grokBuild: AgentAdapter = {
       "json",
       "--always-approve",
       "--trust",
-      "--disallowed-tools",
-      "run_terminal_cmd,web_search,web_fetch",
+      "--tools",
+      RUN_TOOLS,
       "--max-turns",
       "40",
       "--no-auto-update",
@@ -312,21 +328,23 @@ export const grokBuild: AgentAdapter = {
     env: (ctx) => ({ GROK_HOME: ctx.scratchDir, GROK_DISABLE_AUTOUPDATER: "1" }),
     parse: (out) => {
       try {
-        const v = JSON.parse(out.stdout) as { text?: unknown; stopReason?: unknown; total_cost_usd?: unknown };
+        const v = JSON.parse(out.stdout) as { text?: unknown; message?: unknown; stopReason?: unknown; total_cost_usd?: unknown };
         return {
           ok: out.exitCode === 0 && v.stopReason === "end_turn",
-          summary: typeof v.text === "string" ? v.text : "",
+          summary: str(v.text) ?? str(v.message) ?? "",
           costUsd: typeof v.total_cost_usd === "number" ? v.total_cost_usd : null,
         };
       } catch {
         return { ok: false, summary: out.stdout.trim().slice(0, 500), costUsd: null };
       }
     },
+    // The error does not say when it is over.
+    limit: (_run, said) => (USAGE_LIMIT.test(said) ? { until: null } : null),
     costNote: () =>
       "Grok Build runs on your xAI API key: it is billed as API usage. grok has no spending cap flag, so a run is limited only by its 40 turns and the run's time limit.",
     termsNote:
       "Grok Build's docs describe headless `grok -p` for scripts and CI with an API key (XAI_API_KEY). The Acceptable Use Policy (effective 2026-08-14) forbids unauthorized automated access, so changehop runs it only with an API key and never with your login (checked 2026-12-24).",
-    powersNote: "Grok Build may edit files in the worktree without asking. It gets no shell and no web access in the run.",
+    powersNote: "Grok Build may edit files in the worktree without asking. In the run it gets no shell, no web access and no subagents.",
   },
   afterInstall: [
     'Desktop app: open this folder in Grok Build, open Customize in the sidebar and turn "changehop" on. In Agent chat, ask: "call the changehop ping tool" and click Run tool.',

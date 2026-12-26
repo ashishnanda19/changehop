@@ -1,7 +1,7 @@
 {
   "name": "changehop",
-  "version": "0.5.0",
-  "description": "Short, human-approved updates between the coding agents working on one repo (Claude Code, Grok Build, Antigravity, Codex), over MCP.",
+  "version": "0.6.0",
+  "description": "Give your AI agents a task and go rest: they hand the work to each other, check it and fix it. For Claude Code, Antigravity, Grok Build and Codex, over MCP.",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -34,10 +34,11 @@
   ],
   "scripts": {
     "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.json",
+    "build:web": "npm --prefix app/web ci --ignore-scripts --no-fund --no-audit && npm --prefix app/web run typecheck && npm --prefix app/web run build",
     "typecheck": "tsc -p tsconfig.check.json",
     "test": "npm run build && vitest run",
     "demo": "npm run build && node scripts/create-demo.js",
-    "prepack": "npm run build"
+    "prepack": "npm run build && npm run build:web"
   },
   "files": [
     "assets",
@@ -51,6 +52,7 @@
   "dependencies": {
     "@babel/parser": "^7.29.21",
     "@modelcontextprotocol/sdk": "^1.32.3",
+    "yaml": "^2.9.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {

@@ -65,22 +65,28 @@ function signature(fn: Node): Signature {
   return { min, max: params.some((p) => p.type === "RestElement") ? Infinity : params.length, line: lineOf(fn) };
 }
 
-export function readJs(file: string, source: string): JsFacts {
-  const facts: JsFacts = { error: null, imports: [], computed: 0, exports: new Map(), inside: new Map(), stars: [], open: false, signatures: new Map(), calls: [], members: [], declared: new Map(), used: new Map(), twice: [] };
-  let ast: Node;
+export type Parsed = { ast: Node; error: null } | { ast: null; error: { text: string; line: number } };
+
+export function parseJs(file: string, source: string): Parsed {
   try {
     const ts = /\.(m|c)?tsx?$/.test(file);
-    ast = parse(source, {
+    const ast = parse(source, {
       sourceType: "unambiguous",
       errorRecovery: true,
       allowReturnOutsideFunction: true,
       allowUndeclaredExports: true,
       plugins: ["decorators", ...(ts ? (["typescript"] as const) : (["flow"] as const)), ...(/\.(m|c)?ts$/.test(file) ? [] : (["jsx"] as const))],
     }) as unknown as Node;
+    return { ast, error: null };
   } catch (e) {
     const err = e as { message: string; loc?: { line: number } };
-    return { ...facts, error: { text: err.message.split("\n")[0]!.replace(/ \(\d+:\d+\)$/, ""), line: err.loc?.line ?? 1 }, open: true };
+    return { ast: null, error: { text: err.message.split("\n")[0]!.replace(/ \(\d+:\d+\)$/, ""), line: err.loc?.line ?? 1 } };
   }
+}
+
+export function readJs({ ast, error }: Parsed): JsFacts {
+  const facts: JsFacts = { error: null, imports: [], computed: 0, exports: new Map(), inside: new Map(), stars: [], open: false, signatures: new Map(), calls: [], members: [], declared: new Map(), used: new Map(), twice: [] };
+  if (!ast) return { ...facts, error, open: true };
   for (const e of (ast.errors ?? []) as Array<{ reasonCode?: string; message: string; loc?: { line: number } }>) {
     const name = e.message.match(/Identifier '([^']+)' has already been declared/)?.[1];
     if (name) facts.twice.push({ name, line: e.loc?.line ?? 0 });

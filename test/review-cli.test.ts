@@ -290,7 +290,7 @@ describe("changehop log", () => {
   it("explains bad filters", async () => {
     const { changehop } = setup();
     expect((await changehop(["log", "--status", "done"])).err).toContain("Use one of: pending, approved, rejected, superseded.");
-    expect((await changehop(["log", "--agent", "Grok Build"])).err).toContain("Use one of: claude-code, cursor, antigravity.");
+    expect((await changehop(["log", "--agent", "Grok Build"])).err).toContain("Use one of: claude-code, grok-build, antigravity.");
     expect((await changehop(["log", "--limit", "0"])).err).toContain("--limit must be a whole number above 0");
     expect((await changehop(["log", "--colour"])).err).toMatch(/Unknown option[\s\S]*changehop help/);
   });

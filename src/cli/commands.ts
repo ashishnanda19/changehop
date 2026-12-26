@@ -2,7 +2,7 @@ import { lastNotification, notifyCommand, notifyEnabled, sendNotification, setNo
 import { affected, chosenTargets, isSentTo, sendTo, storedTargets, type Target } from "../core/affects.js";
 import { contradictions } from "../core/contradictions.js";
 import { routeTo, whyItWaits } from "../core/handover.js";
-import { agentIdFor, inAdapterOrder, inAgentShell } from "../adapters/index.js";
+import { agentIdFor, inAdapterOrder, inAgentShell, typedNameOf } from "../adapters/index.js";
 import { listAgents } from "../core/agents.js";
 import {
   acksFor,
@@ -268,7 +268,7 @@ function agentArgs(db: Db, change: Change, typed: string, command: string): stri
   const agents = listAgents(db);
   return typed.split(",").map((x) => x.trim()).filter(Boolean).map((name) => {
     const agent = agents.find((a) => a.id === agentIdFor(name));
-    if (!agent) throw new BridgeError(`There is no agent "${name}" in this project.`, `Use one of: ${agents.filter((a) => a.id !== change.fromAgent).map((a) => a.id).join(", ")}.`);
+    if (!agent) throw new BridgeError(`There is no agent "${name}" in this project.`, `Use one of: ${agents.filter((a) => a.id !== change.fromAgent).map((a) => typedNameOf(a.id)).join(", ")}.`);
     if (agent.id === change.fromAgent) throw new BridgeError(`${change.id} is ${agent.displayName}'s own change, so there is nothing to send it.`, `Name another agent: \`${command}\`.`);
     return agent.id;
   });
@@ -401,8 +401,10 @@ export function log(io: CommandIo, options: LogOptions): void {
       throw new BridgeError(`Unknown status "${options.status}".`, `Use one of: ${STATUSES.join(", ")}.`);
     }
     const agents = listAgents(db);
-    if (options.agent && !agents.some((a) => a.id === options.agent)) {
-      throw new BridgeError(`Unknown agent "${options.agent}".`, `Use one of: ${agents.map((a) => a.id).join(", ")}.`);
+    const typed = options.agent;
+    if (typed) options = { ...options, agent: agentIdFor(typed) };
+    if (typed && !agents.some((a) => a.id === options.agent)) {
+      throw new BridgeError(`Unknown agent "${typed}".`, `Use one of: ${agents.map((a) => typedNameOf(a.id)).join(", ")}.`);
     }
     let limit: number | undefined;
     if (options.limit !== undefined) {
@@ -424,19 +426,23 @@ export interface DashboardOptions {
   port?: string | undefined;
 }
 
+/** --port, or 0 for a free one. */
+function portOf(options: DashboardOptions): number {
+  if (options.port === undefined) return 0;
+  const port = Number(options.port);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new BridgeError(`--port must be a number from 1 to 65535 (got "${options.port}").`, "Leave --port out to pick a free port.");
+  }
+  return port;
+}
+
 /**
  * Serve the dashboard on 127.0.0.1 until stopped. Only a person may start
  * it: it prints a one-time link, and whoever opens it can approve.
  */
 export async function dashboard(io: CommandIo, options: DashboardOptions): Promise<void> {
   requirePerson(io, "dashboard", "open the dashboard, because it can approve changes");
-  let port = 0;
-  if (options.port !== undefined) {
-    port = Number(options.port);
-    if (!Number.isInteger(port) || port < 1 || port > 65535) {
-      throw new BridgeError(`--port must be a number from 1 to 65535 (got "${options.port}").`, "Leave --port out to pick a free port.");
-    }
-  }
+  const port = portOf(options);
   const location = resolveLocation(io.cwd, io.env);
   const db = openDatabase(location.dbPath);
   const { startDashboard } = await import("../dashboard/server.js");
@@ -490,7 +496,7 @@ export function check(io: CommandIo, options: CheckCommandOptions): number {
     const lanes = loadLanes(location.root, inAdapterOrder(listAgents(db).map((a) => a.id))).config;
     const report = runCheck(db, location.worktree, { ...options, lanes });
     io.out(formatCheck(report, s));
-    const unread = coverageOf(db, unreadCodeFiles(location.worktree));
+    const unread = coverageOf(db, unreadCodeFiles(location.worktree).filter((f) => !report.backendFiles.includes(f)));
     if (unread) io.out(unreadLine(unread) + "\n");
     const changed = unpublished.items.some((i) => i.kind !== "unknown");
     const unsure = unpublished.error !== null || unpublished.items.some((i) => i.kind === "unknown") || (unread?.uncoveredFolders.length ?? 0) > 0;

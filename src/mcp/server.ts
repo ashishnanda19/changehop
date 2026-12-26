@@ -19,6 +19,7 @@ import { openRequests, reportInputSchema, reportWork } from "../core/work.js";
 import { contextInputSchema, getContext, handoffWaiting } from "../core/context.js";
 import { suggestInputSchema, suggestPast } from "../core/past.js";
 import { progressInputSchema, saveProgress } from "../core/memory.js";
+import { ensurePhone } from "../core/phoneprocess.js";
 
 /** Everything a tool needs: who is calling and where the shared data is. */
 export interface ToolContext {
@@ -99,7 +100,7 @@ export const TOOLS: ToolDef[] = [
       description:
         "Check that changehop is connected. Returns which agent you are, the repo root changehop sees, your checkout and branch, the shared database, and the other agents.",
       inputSchema: { type: "object", properties: {} },
-      annotations: { readOnlyHint: false, idempotentHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: false, idempotentHint: true, destructiveHint: false, openWorldHint: false },
     },
     run: (ctx) => pingText(ctx),
   },
@@ -138,7 +139,7 @@ export const TOOLS: ToolDef[] = [
         "Repeated changes to the same endpoints are merged into one update with an id like c1+c3; changes that were undone are skipped. " +
         "Call it before starting a task, and always before frontend work. For each update: update your code, then ack_update with the same id. Call get_details only for the reasons or full history.",
       inputSchema: { type: "object", properties: {} },
-      annotations: { readOnlyHint: false, idempotentHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: false, idempotentHint: true, destructiveHint: false, openWorldHint: false },
     },
     run: (ctx) =>
       (handoffWaiting(ctx.db, ctx.agent.id) ? "The person handed work to you: call get_context first.\n\n" : "") +
@@ -155,7 +156,7 @@ export const TOOLS: ToolDef[] = [
         "Call it at the start of a fresh chat (if the person handed work to you, the first call returns their handoff). " +
         "Ask for more with endpoint (e.g. \"POST /api/orders\": where it is, its shapes, who calls it), file (e.g. \"backend/store.js\"), or section (api, files, decisions, work, changes, past). Give task to put the matching routes and files first.",
       inputSchema: jsonSchema(contextInputSchema),
-      annotations: { readOnlyHint: false, idempotentHint: false, openWorldHint: false },
+      annotations: { readOnlyHint: false, idempotentHint: false, destructiveHint: false, openWorldHint: false },
     },
     run: (ctx, args) => getContext({ db: ctx.db, root: ctx.location.root, worktree: ctx.location.worktree, agentId: ctx.agent.id }, args),
   },
@@ -177,7 +178,7 @@ export const TOOLS: ToolDef[] = [
       description:
         "Mark an update as handled after your code matches it, using the id from get_updates (e.g. c3 or c1+c3). It then no longer appears in get_updates. Do not acknowledge an update you have not applied.",
       inputSchema: jsonSchema(idSchema),
-      annotations: { readOnlyHint: false, idempotentHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: false, idempotentHint: true, destructiveHint: false, openWorldHint: false },
     },
     run: (ctx, args) => formatAck(ackUpdate(ctx.db, ctx.agent.id, args.id)),
   },
@@ -271,6 +272,7 @@ export async function runStdioServer(cwd = process.cwd(), env: ServerEnv = proce
     // stdout belongs to the MCP protocol; diagnostics go to stderr.
     process.stderr.write(`[changehop] setup problem, every tool will report it:\n${setup.error}\n`);
   }
+  if (setup.ok) ensurePhone(env, setup.ctx.location.root);
   const server = createServer(setup);
   await server.connect(new StdioServerTransport());
   server.onclose = () => {
