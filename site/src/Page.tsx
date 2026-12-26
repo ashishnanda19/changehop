@@ -219,7 +219,7 @@ export function Page() {
           </VStack>
         </Part>
 
-        <Part id="install" title="Or take the Mac app." more={`Three hops to install. Version ${RELEASE.version} is early, free and open source.`}>
+        <Part id="install" title="Or take the Mac app." more={`Write the task, choose who does what, and follow it there. Version ${RELEASE.version} is early, free and open source.`}>
           <Steps all={STEPS} />
         </Part>
 

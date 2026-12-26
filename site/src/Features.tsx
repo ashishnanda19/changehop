@@ -380,7 +380,7 @@ const GROUPS: readonly Group[] = [
       [ToggleRight, "Manual or automatic", "Approve each change, or let the ordinary ones pass."],
       [Hand, "Risky work asks first", "Database, deleting, login, payments, secrets, new packages."],
       [Smartphone, "On your phone", "An alert, then your yes by face, fingerprint or passcode."],
-      [AppWindowMac, "In the menu bar", "A Mac app that asks for your fingerprint or password."],
+      [AppWindowMac, "A Mac app", "Start a whole job, follow it, approve by fingerprint."],
       [Monitor, "In your browser", "The same review on your own computer, also on Linux."],
       [Undo2, "Stop and undo", "End every run at once, take an automatic yes back."],
       [Puzzle, "Skills", "Suggested from sources you trust, added after your yes."],
