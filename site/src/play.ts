@@ -1,28 +1,37 @@
+import { type CSSProperties, useEffect, useRef, useState } from "react";
+
+export interface Clock {
+  /** One of several: only the one that is on plays, and it begins anew. The others show their end. */
+  isOn?: boolean;
+  isHeld?: boolean;
+  /** Somebody else says which beat it is, such as the page's scrolling. */
+  isByHand?: boolean;
+  onRound?: () => void;
+}
+
 /**
  * The clock of every workflow on the page: it counts beats while the drawing is on the screen and nobody has
  * paused the page. Without JavaScript, and for somebody who asked for less movement, `rest` is what is shown.
  */
-import { type CSSProperties, useEffect, useRef, useState } from "react";
-
-export function useBeats(seconds: readonly number[], rest: number) {
+export function useBeats(seconds: readonly number[], rest: number, { isOn = true, isHeld = false, isByHand = false, onRound }: Clock = {}) {
   const [beat, setBeat] = useState(rest);
   const [round, setRound] = useState(0);
-  const [isLive, setLive] = useState(false);
+  const [isSeen, setSeen] = useState(false);
+  const isLive = isSeen && isOn && !isHeld;
   const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const page = document.documentElement;
-    let isSeen = false;
-    const tell = () => setLive(isSeen && !page.classList.contains("is-paused"));
+    let isHere = false;
+    const tell = () => setSeen(isHere && !page.classList.contains("is-paused"));
     const watch = new MutationObserver(tell);
     watch.observe(page, { attributeFilter: ["class"] });
     const seen = new IntersectionObserver(([e]) => {
-      isSeen = e!.isIntersecting;
+      isHere = e!.isIntersecting;
       tell();
     }, { threshold: 0.2 });
     seen.observe(box.current!);
-    setBeat(0);
     return () => {
       watch.disconnect();
       seen.disconnect();
@@ -30,13 +39,21 @@ export function useBeats(seconds: readonly number[], rest: number) {
   }, []);
 
   useEffect(() => {
-    if (!isLive) return;
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) setBeat(isOn ? 0 : rest);
+  }, [isOn, rest]);
+
+  useEffect(() => {
+    if (!isLive || isByHand) return;
     const next = setTimeout(() => {
-      if (beat === seconds.length - 1) setRound((r) => r + 1);
+      if (beat === seconds.length - 1) {
+        setRound((r) => r + 1);
+        onRound?.();
+      }
       setBeat((beat + 1) % seconds.length);
     }, seconds[beat]! * 1000);
     return () => clearTimeout(next);
-  }, [isLive, beat, seconds]);
+    // `onRound` is new with every drawing; the beat decides.
+  }, [isLive, isByHand, beat, seconds]);
 
   return { beat, setBeat, round, box, stage: { "data-beat": beat, "data-live": isLive ? "" : undefined } };
 }

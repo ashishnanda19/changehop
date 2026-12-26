@@ -95,7 +95,7 @@ const sizes = [[320, 640], [390, 844], [768, 1024], [1280, 800], [1920, 1080]].m
   const seen = await page.evaluate(() => {
     const edge = document.documentElement.clientWidth;
     const shown = (e) => e.getClientRects().length && getComputedStyle(e).visibility !== "hidden" && getComputedStyle(e).position !== "absolute";
-    const over = [...document.querySelectorAll("main *, footer *, header *")].filter((e) => shown(e) && !e.closest("svg") && (e.getBoundingClientRect().right > edge + 1 || e.getBoundingClientRect().left < -1)).map((e) => e.className || e.tagName);
+    const over = [...document.querySelectorAll("main *, footer *, header *")].filter((e) => shown(e) && !e.closest("svg, .thing:not(:first-child)") && (e.getBoundingClientRect().right > edge + 1 || e.getBoundingClientRect().left < -1)).map((e) => e.className || e.tagName);
     // Words that are cut off, or lines of code that do not fit into their box.
     const cut = [...document.querySelectorAll("header *, main *")].filter((e) => shown(e) && ["ellipsis", "clip"].includes(getComputedStyle(e).textOverflow) && getComputedStyle(e).overflowX !== "visible" && e.children.length === 0 && e.textContent && !e.closest("pre")).filter((e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().width > e.getBoundingClientRect().width + 0.05 && e.getBoundingClientRect().width > 2; }).map((e) => e.textContent.slice(0, 40));
     const hero = document.querySelector(".hero").getBoundingClientRect();
@@ -133,6 +133,17 @@ const opening = (async () => {
   await page.waitForTimeout(1600);
   const covered = await page.evaluate(() => [".title-word > span", ".lead", ".hero-words .cta", ".worker .tile", ".gate-top b", ".flow-title"].filter((q) => { const e = document.querySelector(q); const r = e.getBoundingClientRect(); const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return !(e.contains(top) || top?.contains(e)) || top?.tagName === "CANVAS"; }));
   ok("the opening: nothing covers its words and its drawing", covered.length === 0, covered.join(", "));
+  const night = () => page.locator(".hush").evaluate((e) => [getComputedStyle(e).visibility, Number(e.style.getPropertyValue("--r") || 0)]);
+  const before = await night();
+  await page.mouse.move(640, 200);
+  await page.mouse.move(700, 240, { steps: 8 });
+  await page.waitForTimeout(500);
+  const around = await night();
+  ok("the opening: around the pointer it is night", before[0] === "hidden" && around[0] === "visible" && around[1] > 0.4, `${before} ${around}`);
+  const [moon, lead, title] = await page.evaluate(() => [".hush-moon", ".lead", ".hero h1"].map((q) => document.querySelector(q).getBoundingClientRect().toJSON()));
+  ok("the opening: the moon is behind no words", moon.right < lead.left && moon.left > title.left, `${moon.right} ${lead.left}`);
+  await page.waitForTimeout(3200);
+  ok("the opening: a pointer that rests lets the evening come back", (await night())[0] === "hidden");
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.getByRole("button", { name: "Copy the command" }).click();
   await page.locator(".hero .command-said", { hasText: "Copied" }).waitFor({ timeout: 1800 }).catch(() => {});
@@ -154,17 +165,34 @@ const opening = (async () => {
   await done();
 })();
 
-const how = Promise.all([[1280, 800], [390, 844]].flatMap((size) => [["decide", "deciding yourself", 16, "changehop compares"]].map((frame) => [...size, ...frame])).map(async ([width, height, id, title, things, second_]) => {
+const how = Promise.all([[1280, 800], [1200, 720], [390, 844]].flatMap((size) => [["decide", "deciding yourself", 16, "changehop compares"]].map((frame) => [...size, ...frame])).map(async ([width, height, id, title, things, second_]) => {
   const name = `${title} at ${width}`;
   const { page, done } = await open({ viewport: { width, height } }, name);
   const frame = page.locator(`#${id} .how`);
-  await frame.evaluate((e) => scrollTo({ top: e.getBoundingClientRect().top + scrollY - 72, behavior: "instant" }));
+  const isWide = width > 1152;
+  // On a wide screen the page's scrolling is the camera: `to` goes to a part of its way.
+  const to = (p) => page.locator(`#${id}`).evaluate((e, p) => scrollTo({ top: e.offsetTop + p * (e.offsetHeight - innerHeight), behavior: "instant" }), p);
+  if (isWide) await to(0);
+  else await frame.evaluate((e) => scrollTo({ top: e.getBoundingClientRect().top + scrollY - 72, behavior: "instant" }));
   await page.waitForTimeout(300);
   ok(`${name}: the frame fits on the screen`, await frame.evaluate((e) => e.getBoundingClientRect().bottom <= innerHeight));
   const visible = () => frame.locator(".how-scene").evaluateAll((all) => all.filter((e) => getComputedStyle(e).visibility === "visible").length);
   ok(`${name}: ${width > 1152 ? "all four stations are" : "one station is"} in it`, (await visible()) === (width > 1152 ? 4 : 1), String(await visible()));
   ok(`${name}: a window that waits is white and says so`, await frame.locator("li").last().evaluate((e) => getComputedStyle(e.querySelector(".window")).opacity === "1" && getComputedStyle(e.querySelector(".waits")).opacity === "1"));
   ok(`${name}: what has not happened yet is not shown`, await frame.locator("li").last().locator(":is(.arrives, .is-add)").evaluateAll((all) => all.every((e) => getComputedStyle(e).opacity === "0")));
+  if (isWide) {
+    for (const [n, at] of [0.24, 0.44, 0.63, 0.8].entries()) {
+      await to(at);
+      await page.waitForTimeout(1300);
+      const seen = await frame.evaluate((e) => {
+        const li = e.querySelector("li[data-now]");
+        const [r, w, hop] = [li.getBoundingClientRect(), li.querySelector(".window").getBoundingClientRect(), [...e.querySelectorAll(".hop:not([data-hidden]) .hop-air")].at(-1).getBoundingClientRect()];
+        return { beat: e.dataset.beat, large: +(w.width / li.querySelector(".window").offsetWidth).toFixed(2), middle: Math.round(w.left + w.width / 2 - innerWidth / 2), top: hop.top >= 56, foot: r.bottom <= innerHeight };
+      });
+      ok(`${name}: the camera is in window ${n + 1}, all of it on the screen`, seen.beat === String(n) && seen.large > 1.1 && Math.abs(seen.middle) < 40 && seen.top && seen.foot, JSON.stringify(seen));
+    }
+    await to(1);
+  }
   const arrived = await page.waitForFunction(([id, things]) => {
     const all = [...document.querySelectorAll(`#${id} .how :is(.arrives, .pops, .is-add, .wakes)`)];
     const isStill = all.every((e) => getComputedStyle(e).opacity === "1" && e.getAnimations().every((a) => a.playState === "finished"));
@@ -174,7 +202,7 @@ const how = Promise.all([[1280, 800], [390, 844]].flatMap((size) => [["decide", 
   const second = frame.getByRole("button", { name: second_ });
   await second.focus();
   await page.keyboard.press("Enter");
-  ok(`${name}: a station opens by keyboard`, (await frame.getAttribute("data-beat")) === "1");
+  ok(`${name}: a station opens by keyboard`, await page.waitForFunction((id) => document.querySelector(`#${id} .how`).dataset.beat === "1", id, { timeout: 4000 }).then(() => true, () => false));
   await done();
 }));
 
@@ -183,8 +211,9 @@ const night = Promise.all([[390, 844], [1280, 720], [1440, 900], [1920, 1080]].m
   const name = `the night at ${width}`;
   const { page, done } = await open({ viewport: { width, height } }, name);
   const probe = await browser.newPage();
+  // `p` is a part of the night; "after" is what comes behind it: on a wide screen the night turns into a laptop.
   const go = async (p) => {
-    await page.evaluate((p) => { const e = document.querySelector(".night"); scrollTo({ top: e.offsetTop + p * (e.offsetHeight - innerHeight), behavior: "instant" }); }, p);
+    await page.evaluate((p) => { const e = document.querySelector(".night"); const all = e.offsetHeight - innerHeight; scrollTo({ top: e.offsetTop + (p === "after" ? all : p * Math.min(all, 4.4 * innerHeight)), behavior: "instant" }); }, p);
     await page.waitForTimeout(1100);
   };
   const scene = page.locator(".night-scene");
@@ -213,7 +242,16 @@ const night = Promise.all([[390, 844], [1280, 720], [1440, 900], [1920, 1080]].m
       ok(`${name}: ${time}, ${at} can be read`, worst >= 4.5, worst.toFixed(2));
     }
   }
-  await go(1);
+  await go("after");
+  const mac = await scene.evaluate((e) => {
+    const [view, base, told, lid] = [".night-view", ".mac-base", ".night-told h3", ".mac-lid"].map((q) => e.querySelector(q).getBoundingClientRect());
+    return { part: +(view.width / innerWidth).toFixed(2), foot: base.height > 0 && base.bottom <= innerHeight, free: told.top >= 64 && told.bottom < lid.top, clock: e.querySelector(".night-clock").textContent, told: getComputedStyle(e.querySelector(".night-told")).opacity };
+  });
+  if (width > 1024) ok(`${name}: then it was on the display of a Mac, all of it on the screen`, mac.part < 0.62 && mac.foot && mac.free && mac.clock === "07:00" && mac.told === "1", JSON.stringify(mac));
+  else ok(`${name}: a phone keeps the whole screen, and the last words come after it`, mac.part === 1 && mac.told === "1", JSON.stringify(mac));
+  await scene.locator(".night-told h3").evaluate((e) => { e.style.color = "transparent"; });
+  const last = await reads(scene.locator(".night-told .more"), probe);
+  ok(`${name}: the words over the Mac can be read`, last >= 4.5, last.toFixed(2));
   ok(`${name}: Hop goes back when the page goes back`, await (async () => { await go(0.27 + 0.68 * 0.1); return (await scene.locator(".night-clock").textContent()) === "22:10"; })());
   await probe.close();
   await done();
@@ -261,7 +299,12 @@ const narrow = Promise.all([[320, 640], [390, 844], [820, 1100]].map(async ([wid
 const start = Promise.all([[1280, 900], [390, 844]].map(async ([width, height]) => {
   const name = `getting started at ${width}`;
   const { page, done } = await open({ viewport: { width, height } }, name);
+  // The computer has one clipboard for all these pages, so each keeps what it copied itself.
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.evaluate(() => {
+    const write = navigator.clipboard.writeText.bind(navigator.clipboard);
+    navigator.clipboard.writeText = (text) => write(text).then(() => void (window.copied = text));
+  });
   const box = page.locator(".start");
   await box.locator(".terminal").evaluate((e) => e.scrollIntoView({ block: "center", behavior: "instant" }));
   const played = await page.waitForFunction(() => document.querySelector(".start").dataset.beat === "1", null, { timeout: 15000 }).then(() => true, () => false);
@@ -279,7 +322,7 @@ const start = Promise.all([[1280, 900], [390, 844]].map(async ([width, height]) 
     }, n, { timeout: 7500 }).then(() => true, () => false);
     const over = await box.locator(".terminal").evaluate((e) => { const b = e.getBoundingClientRect(); return [...e.querySelectorAll(".screen > span > span")].filter((x) => { const r = x.getBoundingClientRect(); return r.right > b.right - 8 || r.bottom > b.bottom; }).map((x) => x.textContent); });
     await page.waitForTimeout(150);
-    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    const copied = await page.evaluate(() => window.copied ?? "");
     ok(`${name}: ${title}, typed to its end, inside the window, copied`, seen && over.length === 0 && copied.startsWith(command) && (n !== 3 || copied === command), `${seen} ${over.join(", ")} ${copied}`);
   }
   await done();
@@ -312,12 +355,35 @@ const features = Promise.all([[1280, 900], [390, 844]].flatMap((size) => [0, 3].
 const scenes = (async () => {
   const { page, done } = await open({ viewport: { width: 1280, height: 900 } }, "the small workflows");
   await page.locator(".things").evaluate((e) => e.scrollIntoView({ block: "center", behavior: "instant" }));
+  const now = () => page.locator(".dots-in [aria-current]").getAttribute("aria-label");
+  ok("the small workflows: the first card is on, and the next one is in sight", (await now()) === "It hands work over" && await page.locator(".thing").nth(1).evaluate((e) => { const r = e.getBoundingClientRect(); return r.left < innerWidth && r.right > innerWidth; }));
+  await page.locator(".dots-hold").focus();
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(400);
+  const first = page.locator(".thing").first().locator(".stage").locator("xpath=ancestor-or-self::*[@data-beat][1]");
+  const held = await first.getAttribute("data-beat");
+  await page.waitForTimeout(3500);
+  ok("the small workflows: pause holds the card, by keyboard", (await first.getAttribute("data-beat")) === held && (await page.locator(".dots-hold").getAttribute("aria-label")) === "Play");
+  await page.keyboard.press("Enter");
+  ok("the small workflows: the gallery goes on by itself", await page.waitForFunction(() => document.querySelector(".dots-in [aria-current]").ariaLabel === "It finds what breaks" && document.querySelector(".things").scrollLeft > 400, null, { timeout: 14000 }).then(() => true, () => false));
   await page.waitForFunction(() => document.querySelectorAll('.paper[data-is="broken"]').length === 2 && document.querySelectorAll('.paper[data-is="fine"]').length === 1, null, { timeout: 9000 });
   ok("the small workflows: two files break and one is fine", true);
+  await page.locator(".things").evaluate((e) => e.scrollTo({ left: 0, behavior: "instant" }));
+  await page.waitForTimeout(400);
+  ok("the small workflows: a swipe chooses the card too", (await now()) === "It hands work over");
   await page.waitForFunction(() => document.querySelector(".job[data-done]") && document.querySelector("[data-asleep]"), null, { timeout: 9000 });
   ok("the small workflows: one agent sleeps, the job goes on", true);
+  await page.locator(".dots-in button").last().focus();
+  await page.keyboard.press("Enter");
   await page.waitForFunction(() => document.querySelector(".known[data-on]"), null, { timeout: 9000 });
   ok("the small workflows: the new agent knows", true);
+  await page.locator(".numbers ul").evaluate((e) => e.scrollIntoView({ block: "center", behavior: "instant" }));
+  await page.waitForTimeout(2400);
+  const lit = () => page.locator(".numbers li").evaluateAll((all) => all.findIndex((e) => e.hasAttribute("data-lit")));
+  const light = await lit();
+  ok("the numbers: all six are there, and nothing covers them", await page.locator(".number").evaluateAll((all) => all.length === 6 && all.every((e) => getComputedStyle(e.firstElementChild).opacity === "1" && getComputedStyle(e, "::after").visibility === "hidden")));
+  await page.waitForTimeout(2300);
+  ok("the numbers: the light goes on", (await lit()) !== light);
   ok("the opening rests when it is far away", (await page.locator(".flow").getAttribute("data-live")) === null);
   await done();
 })();
@@ -414,10 +480,12 @@ const contrast = Promise.all([320, 390, 1280, 1920].map(async (width) => {
   const { page, done } = await open({ reducedMotion: "reduce", viewport: { width, height: 900 } }, `contrast ${width}`, resting);
   const probe = await browser.newPage();
   // On the narrowest phone the round corners of the names' white ground are more than a hundredth of the picture.
-  for (const at of ["h1", ".lead", ".hero .cta-quiet span:not(:has(*))", ".flow-title", ...(width > 320 ? [".who b"] : []), ".gate-top span", ".gate-line[data-part] b", ".command-for", ".command code", ".uses p", ".start-steps p", ".start-steps li > code", ".terminal-top > span:nth-child(2)", ...["run", "quiet", "good", "says", "head"].map((k) => `.start .screen[data-now] [data-kind=${k}] > span`), ".group li b + span", ".caption > span", ".agents b", ".part h2 .more .title-word > span", ".privacy p", ".steps p", ".mac-top b", ".is-from > span", ".setup-row > :last-child", ".questions summary", ".thing p", ".job-who", ".how-words p", ".foot nav a", ".known > span", ".tile-name", ".end h2", ".foot-version"]) {
+  for (const at of ["h1", ".lead", ".hero .cta-quiet span:not(:has(*))", ".flow-title", ...(width > 320 ? [".who b"] : []), ".gate-top span", ".gate-line[data-part] b", ".command-for", ".command code", ".uses p", ".start-steps p", ".start-steps li > code", ".terminal-top > span:nth-child(2)", ...["run", "quiet", "good", "says", "head"].map((k) => `.start .screen[data-now] [data-kind=${k}] > span`), ".group li b + span", ".caption > span", ".agents b", ".part h2 .more .title-word > span", ".privacy p", ".steps p", ".mac-top b", ".is-from > span", ".setup-row > :last-child", ".questions summary", ".thing p", ".numbers li p", ".numbers h2 .more", ".job-who", ".how-words p", ".foot nav a", ".known > span", ".tile-name", ".end h2", ".foot-version"]) {
     const words = page.locator(at).last();
     await words.scrollIntoViewIfNeeded();
-    await page.addStyleTag({ content: ".top { visibility: hidden }" });
+    // The line that is drawn under "Go rest." lies below its letters, but in the same box.
+    // White words that begin a line of quieter ones are in the same box too.
+    await page.addStyleTag({ content: ".top, .drawn svg { visibility: hidden } .numbers h2:has(.more), .numbers li b { color: transparent !important }" });
     const worst = await reads(words, probe);
     ok(`contrast ${width}: ${at}`, worst >= 4.5, worst.toFixed(2));
   }

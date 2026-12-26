@@ -16,14 +16,15 @@ import { Command } from "./Copy";
 import { RELEASE, REPO } from "./facts";
 import { Features } from "./Features";
 import { Flow } from "./Flow";
-import { HopBody } from "./Hop";
+import { End } from "./End";
 import { Decide } from "./How";
 import { Logo } from "./marks";
 import { Night } from "./Night";
+import { Numbers } from "./Numbers";
 import { PauseButton } from "./PauseButton";
 import { Say } from "./Say";
 import { Scenes } from "./Scenes";
-import { Land, Sky } from "./Sky";
+import { Hush, Land, Sky } from "./Sky";
 import { Start } from "./Start";
 import { Steps } from "./Steps";
 import { changehopTheme } from "./theme/changehop.js";
@@ -69,6 +70,7 @@ const TITLE = "Give your AI agents a task and go rest";
 const Hero = () => (
   <section className="hero" id="top">
     <Land id="day" />
+    <Hush />
     <span className="top-mark" aria-hidden="true" />
     <VStack className="wide hero-words">
       <Heading level={1} color="inherit">
@@ -85,16 +87,16 @@ const Hero = () => (
         <Command before="Linux or Mac" text={COMMAND} label="Copy the command" />
       </VStack>
     </VStack>
-    <VStack className="wide">
+    <VStack className="wide hero-flow">
       <Flow />
     </VStack>
   </section>
 );
 
 /** A heading in two sentences: what it is, and quieter what it means. */
-function Part({ id, title, more, children, className = "" }: { id?: string; title: string; more: string; children: ReactNode; className?: string }) {
-  return (
-    <section id={id} className={`wide part ${className}`}>
+function Part({ id, title, more, children, className = "", isPinned = false }: { id?: string; title: string; more: string; children: ReactNode; className?: string; isPinned?: boolean }) {
+  const inside = (
+    <>
       <VStack className="part-head" data-words="">
         <Heading level={2}>
           <Words text={title} />
@@ -104,6 +106,11 @@ function Part({ id, title, more, children, className = "" }: { id?: string; titl
         </Heading>
       </VStack>
       {children}
+    </>
+  );
+  return (
+    <section id={id} className={isPinned ? `track-long ${className}` : `wide part ${className}`}>
+      {isPinned ? <VStack className="wide part pin">{inside}</VStack> : inside}
     </section>
   );
 }
@@ -177,6 +184,8 @@ export function Page() {
 
         <Night />
 
+        <Numbers />
+
         <Part id="start" title="Get started." more="Four steps in your terminal, in any git project.">
           <Start />
         </Part>
@@ -189,7 +198,7 @@ export function Page() {
           <Uses />
         </Part>
 
-        <Part id="decide" title="Or decide each step." more="Without a job, nothing reaches another agent before your yes.">
+        <Part id="decide" title="Or decide each step." more="Without a job, nothing reaches another agent before your yes." isPinned>
           <Decide />
         </Part>
 
@@ -237,23 +246,13 @@ export function Page() {
           </VStack>
         </Part>
 
-        <section className="end">
-          <Land id="dawn">
-            <span className="peek">
-              <HopBody />
-            </span>
-          </Land>
-          <VStack className="wide">
-            <Heading level={2} color="inherit">
-              Let your agents work. Go rest.
-            </Heading>
-            <VStack className="buttons">
-              <DownloadButton />
-              <GitHubButton />
-            </VStack>
-            <Badges />
+        <End>
+          <VStack className="buttons">
+            <DownloadButton />
+            <GitHubButton />
           </VStack>
-        </section>
+          <Badges />
+        </End>
       </main>
 
       <footer className="foot">

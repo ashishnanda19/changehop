@@ -1,0 +1,715 @@
+/* How the page moves, after apple.com, appbrew.com and landonorris.com. The theme is page.css's: no new colour here.
+   Only transform, opacity and masks move. What needs room, a pointer or JavaScript asks for it first. */
+
+/* ---- The bar ---- */
+.top-links {
+  position: relative;
+}
+
+.top-links::after {
+  position: absolute;
+  bottom: -0.25rem;
+  left: 0;
+  width: 1px;
+  height: 2px;
+  content: "";
+  background: var(--hop-skin);
+  border-radius: 1px;
+  opacity: 0;
+  transform: translateX(var(--bx, 0)) scaleX(var(--bw, 0));
+  transform-origin: 0 50%;
+  transition:
+    transform 0.5s var(--ease),
+    opacity 0.3s;
+}
+
+.top-links[data-on]::after {
+  opacity: 1;
+}
+
+.top-links a[data-now] {
+  color: var(--white);
+}
+
+/* ---- The opening ---- */
+/* The night under the evening, seen through three circles that follow the pointer. */
+.hush {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+  background: linear-gradient(color-mix(in oklab, var(--blue-deep) 52%, var(--ink)), color-mix(in oklab, var(--blue-deep) 88%, var(--ink)) 78%);
+  mask-image:
+    radial-gradient(circle calc(var(--r, 0) * 17rem) at var(--x0, 0) var(--y0, 0), var(--ink) 30%, transparent),
+    radial-gradient(circle calc(var(--r, 0) * 14rem) at var(--x1, 0) var(--y1, 0), var(--ink) 24%, transparent),
+    radial-gradient(circle calc(var(--r, 0) * 11rem) at var(--x2, 0) var(--y2, 0), var(--ink) 18%, transparent);
+}
+
+.hush[data-on] {
+  visibility: visible;
+}
+
+.hush-stars {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.hush-stars path {
+  stroke: var(--white);
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.hush-moon {
+  position: absolute;
+  /* Between the title and the words beside it. */
+  top: 12%;
+  left: calc(50% + 4.5rem);
+  width: 5.5rem;
+  height: 5.5rem;
+  background: var(--peach);
+  border-radius: 50%;
+  mask-image: radial-gradient(circle at 68% 36%, transparent 0 47%, var(--ink) 49%);
+}
+
+@media (max-width: 72rem) {
+  .hush-moon {
+    display: none;
+  }
+}
+
+.hush .hill {
+  filter: brightness(0.78);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* changehop's card opens as a lid does. */
+  .flow .gate {
+    transform-origin: 50% 100%;
+    animation: lid 1.1s cubic-bezier(0.22, 1, 0.36, 1) 0.45s backwards;
+  }
+
+  [data-live] .gate[data-hit] {
+    animation:
+      lid 1.1s cubic-bezier(0.22, 1, 0.36, 1) 0.45s backwards,
+      give 0.45s var(--ease);
+  }
+
+  /* The opening steps back when the page moves on. */
+  @supports (animation-timeline: scroll()) {
+    :is(.hero-words, .hero-flow) {
+      animation: steps-back linear both;
+      animation-timeline: scroll(root);
+      animation-range: 12vh 80vh;
+    }
+
+    .hero-flow {
+      animation-range: 40vh 110vh;
+      --down-to: 3rem;
+      transform-origin: 50% 0;
+    }
+  }
+}
+
+@keyframes lid {
+  from {
+    opacity: 0;
+    transform: perspective(70rem) rotateX(-82deg);
+  }
+
+  30% {
+    opacity: 1;
+  }
+
+  to {
+    transform: perspective(70rem) rotateX(0);
+  }
+}
+
+@keyframes steps-back {
+  to {
+    opacity: 0.12;
+    scale: 0.92;
+    translate: 0 var(--down-to, 5rem);
+  }
+}
+
+/* ---- Meet Hop: one large card at a time ---- */
+.gallery {
+  gap: var(--space-lg);
+  margin-inline: calc(50% - 50vw);
+}
+
+.things {
+  --side: max(var(--edge), 50vw - var(--width) / 2);
+  position: relative;
+  display: flex;
+  gap: var(--space-lg);
+  max-width: none;
+  /* Room for the light around Hop: a list that scrolls sideways cuts off what stands over its edges. */
+  padding: 5rem var(--side) 2rem;
+  margin-block: -5rem -2rem;
+  overflow: auto hidden;
+  scroll-padding-inline: var(--side);
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.thing {
+  --land: 74%;
+  position: relative;
+  display: grid;
+  flex: none;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  align-items: center;
+  width: min(66rem, 100vw - 2 * var(--edge) - 5rem);
+  min-height: 31rem;
+  scroll-snap-align: start;
+  isolation: isolate;
+}
+
+/* It lies in the page's own blue, without an edge. */
+.thing::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  content: "";
+  background: radial-gradient(closest-side at 72% 50%, color-mix(in srgb, var(--glow) 20%, transparent), transparent);
+}
+
+.thing > .land {
+  z-index: -1;
+  mask-image: linear-gradient(to right, transparent, var(--ink) 16% 84%, transparent), linear-gradient(var(--ink) 58%, transparent 98%);
+  mask-composite: intersect;
+}
+
+.part .thing h3 {
+  font-size: clamp(1.75rem, 1.1rem + 1.9vw, 2.75rem);
+  line-height: 1.1;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+
+.thing-words {
+  gap: var(--space-sm);
+  padding: var(--space-xl);
+}
+
+.thing-words p {
+  color: color-mix(in oklab, var(--white) 88%, var(--glow));
+  max-width: 24rem;
+  font-size: 1.125rem;
+}
+
+.gallery .job-who {
+  color: var(--white);
+}
+
+.thing .scene {
+  width: min(100%, 34rem);
+  margin-inline: auto;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .things {
+    scroll-behavior: smooth;
+  }
+
+  .js .thing > * {
+    transition:
+      opacity 0.7s var(--ease),
+      transform 0.9s var(--ease);
+  }
+
+  .js .thing:not([data-now]) > :is(.thing-words, .scene) {
+    opacity: 0.28;
+  }
+
+  .js .thing:not([data-now]) > .thing-words {
+    transform: translateX(2.5rem);
+  }
+
+  .js .thing:not([data-now]) > .scene {
+    transform: scale(0.92);
+  }
+}
+
+/* The pill: a dot that opens, as large as a finger needs. */
+.dots {
+  display: flex;
+  flex-direction: row;
+  gap: var(--space-sm);
+  align-items: center;
+  justify-content: center;
+}
+
+.dots-in {
+  display: flex;
+  align-items: center;
+  height: 3rem;
+  padding-inline: var(--space-sm);
+}
+
+.dots-in,
+.dots-hold {
+  background: color-mix(in oklab, var(--blue-deep) 70%, var(--ink));
+  border-radius: 1.5rem;
+}
+
+.dots button {
+  display: grid;
+  place-items: center;
+  min-width: 1.75rem;
+  height: 3rem;
+  padding: 0;
+  color: var(--white);
+  cursor: pointer;
+  border: 0;
+}
+
+.dots-in button {
+  background: none;
+}
+
+.dots .dots-hold {
+  width: 3rem;
+}
+
+.dots-hold:active {
+  scale: 0.94;
+}
+
+.dot {
+  position: relative;
+  width: 0.5rem;
+  height: 0.5rem;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--white) 48%, transparent);
+  border-radius: 0.25rem;
+  transition: width 0.45s var(--ease);
+}
+
+.dots-in button:hover .dot {
+  background: color-mix(in srgb, var(--white) 72%, transparent);
+}
+
+.dots-in [aria-current] .dot {
+  width: 3rem;
+}
+
+.dot i {
+  position: absolute;
+  inset: 0;
+  background: var(--white);
+  border-radius: inherit;
+  transform-origin: 0 50%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dot i {
+    animation: fills var(--s) linear both paused;
+  }
+
+  .gallery:not([data-held]):has(.scene[data-live]) .dot i {
+    animation-play-state: running;
+  }
+
+  .js .gallery .dots-in {
+    clip-path: inset(0 calc(50% - 1.5rem) round 1.5rem);
+    transition: clip-path 0.7s var(--ease) 0.35s;
+  }
+
+  .js .gallery .dots-hold {
+    opacity: 0;
+    scale: 0.5;
+    transition:
+      opacity 0.3s 0.6s,
+      scale 0.5s var(--ease) 0.6s;
+  }
+
+  .js .gallery[data-in] .dots-in {
+    clip-path: inset(0 round 1.5rem);
+  }
+
+  .js .gallery[data-in] .dots-hold {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+@keyframes fills {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@media (max-width: 52rem) {
+  .thing {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 1fr auto;
+    width: min(26rem, 100vw - 2 * var(--edge) - 1.5rem);
+    min-height: 0;
+  }
+
+  .thing > .scene {
+    order: -1;
+  }
+
+  .thing-words {
+    padding: var(--space-md) var(--space-sm) var(--space-lg);
+  }
+}
+
+/* ---- The night ends on the display of a Mac ---- */
+.night-mac,
+.night-view {
+  position: relative;
+}
+
+:is(.mac-lid, .mac-base) {
+  display: none;
+}
+
+.night-told {
+  padding-block: var(--space-xl);
+}
+
+.night .night-told h3 {
+  max-width: 44rem;
+  margin-inline: auto;
+  font-size: clamp(1.75rem, 1.4rem + 1.4vw, 2.5rem);
+  line-height: 1.15;
+  letter-spacing: -0.035em;
+  text-align: center;
+  text-wrap: balance;
+}
+
+@media (min-width: 64.01rem) and (min-height: 40rem) and (min-aspect-ratio: 5/4) and (prefers-reduced-motion: no-preference) {
+  .js .night {
+    height: 720svh;
+  }
+
+  .js .night-mac {
+    --bezel: 1.5vw;
+    height: 100svh;
+    transform: translateY(calc(var(--back, 0) * 14svh)) scale(calc(1 - var(--back, 0) * 0.42));
+  }
+
+  .js .night-view {
+    height: 100%;
+    overflow: clip;
+    background: var(--blue-deep);
+    border-radius: calc(min(1, var(--back, 0) * 8) * 1.2vw);
+  }
+
+  .js .night-sky {
+    mask-image: linear-gradient(var(--ink) calc(82% + min(1, var(--back, 0) * 8) * 18%), transparent calc(100% + min(1, var(--back, 0) * 8) * 1%));
+  }
+
+  .js .mac-lid {
+    position: absolute;
+    inset: calc(-1 * var(--bezel)) calc(-1 * var(--bezel)) calc(-1.5 * var(--bezel));
+    display: block;
+    background: color-mix(in oklab, var(--ink) 94%, var(--blue-deep));
+    border-radius: 2.6vw 2.6vw 0.6vw 0.6vw;
+    box-shadow:
+      0 0 0 0.2vw color-mix(in oklab, var(--glow) 42%, var(--ink)),
+      0 0 16vw -1vw color-mix(in srgb, var(--glow) 62%, transparent);
+  }
+
+  .js .mac-base {
+    position: absolute;
+    top: calc(100% + 1.4 * var(--bezel));
+    left: -10vw;
+    display: block;
+    width: calc(100% + 20vw);
+    height: 2.7vw;
+    background:
+      linear-gradient(to right, transparent 43%, color-mix(in srgb, var(--ink) 34%, transparent) 43% 57%, transparent 57%) 0 0 / 100% 32% no-repeat,
+      linear-gradient(to right, color-mix(in srgb, var(--ink) 46%, transparent), transparent 4% 96%, color-mix(in srgb, var(--ink) 46%, transparent)),
+      linear-gradient(color-mix(in oklab, var(--glow) 70%, var(--white)), color-mix(in oklab, var(--glow) 52%, var(--blue-deep)) 34%, color-mix(in oklab, var(--blue-deep) 62%, var(--ink)));
+    border-radius: 0.3vw 0.3vw 2.4vw 2.4vw / 0.3vw 0.3vw 2vw 2vw;
+    box-shadow: 0 3vw 6vw -1vw color-mix(in srgb, var(--ink) 62%, transparent);
+  }
+
+  .js .night-told {
+    position: absolute;
+    inset: 6.75rem 0 auto;
+    padding-block: 0;
+    opacity: var(--told, 0);
+    transform: translateY(calc((1 - var(--told, 0)) * 1.5rem));
+  }
+}
+
+/* ---- Six numbers on a field of dots ---- */
+.numbers {
+  margin-top: var(--part);
+}
+
+.numbers-field {
+  --dots: radial-gradient(circle, currentcolor 1px, transparent 1.6px) 0 0 / 1.375rem 1.375rem;
+  position: relative;
+  padding-block: var(--space-3xl);
+}
+
+.numbers-field::before,
+.numbers-light {
+  position: absolute;
+  inset: 0;
+  content: "";
+  background: var(--dots);
+}
+
+.numbers-field::before {
+  mask-image: linear-gradient(transparent, var(--ink) 22% 78%, transparent);
+  color: color-mix(in srgb, var(--white) 15%, transparent);
+}
+
+.numbers-light {
+  color: color-mix(in oklab, var(--glow) 60%, var(--white));
+  mask: radial-gradient(closest-side, var(--ink), transparent) no-repeat;
+  mask-size: 34rem 34rem;
+  opacity: 0.8;
+  mask-position: calc(var(--lx, 50%) - 17rem) calc(var(--ly, 50%) - 17rem);
+  transition: mask-position 1.1s var(--ease);
+}
+
+[data-pointed] > .numbers-light {
+  transition-duration: 0.25s;
+}
+
+.numbers .wide {
+  position: relative;
+}
+
+.numbers h2 {
+  max-width: 44rem;
+  font-size: clamp(1.75rem, 1.4rem + 1.4vw, 2.5rem);
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+
+.numbers ul {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2xl) var(--space-xl);
+  margin-top: var(--space-2xl);
+}
+
+.number {
+  position: relative;
+  display: block;
+  width: max-content;
+  font: 500 clamp(4rem, 8vw, 7rem) / 0.95 var(--font-family-body);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.055em;
+  color: var(--white);
+}
+
+.numbers li p {
+  color: color-mix(in oklab, var(--white) 88%, var(--glow));
+  max-width: 17rem;
+  margin-top: var(--space-sm);
+  font-size: 1.0625rem;
+  line-height: 1.5;
+}
+
+.numbers li b {
+  color: var(--white);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* A block in Hop's yellow goes over the number, and leaves it there. */
+  .number::after {
+    position: absolute;
+    inset: 0 -0.06em 0 0;
+    content: "";
+    background: var(--hop-skin);
+    border-radius: 0.06em;
+    clip-path: inset(0 100% 0 0);
+  }
+
+  .js .numbers ul:not([data-in]) :is(.number > span, p) {
+    opacity: 0;
+  }
+
+  .js .numbers ul[data-in] .number::after {
+    animation: wipes 0.95s cubic-bezier(0.65, 0.05, 0, 1) calc(var(--i) * 0.09s) both;
+  }
+
+  .js .numbers ul[data-in] .number > span {
+    display: inline-block;
+    animation: uncovered 0.95s linear calc(var(--i) * 0.09s) both;
+  }
+
+  .js .numbers ul[data-in] p {
+    animation: rise 0.8s var(--ease) calc(0.45s + var(--i) * 0.09s) both;
+  }
+}
+
+@keyframes wipes {
+  45%,
+  52% {
+    clip-path: inset(0);
+  }
+
+  /* The end of the curve is slow: the last thin line goes before it. */
+  96% {
+    visibility: visible;
+  }
+
+  97%,
+  to {
+    visibility: hidden;
+    clip-path: inset(0 0 0 100%);
+  }
+}
+
+@keyframes uncovered {
+  0%,
+  47% {
+    opacity: 0;
+  }
+
+  48%,
+  to {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 52rem) {
+  .numbers-field {
+    padding-block: var(--space-2xl);
+  }
+
+  .numbers-light {
+    opacity: 0.4;
+  }
+
+  .numbers ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-xl) var(--space-lg);
+    margin-top: var(--space-xl);
+  }
+}
+
+/* ---- Deciding yourself: the page's scrolling is the camera ---- */
+@media (min-width: 72rem) and (min-height: 44rem) and (prefers-reduced-motion: no-preference) {
+  .js .track-long {
+    height: 520svh;
+    margin-top: var(--part);
+  }
+
+  .js .pin {
+    position: sticky;
+    top: 0;
+    box-sizing: border-box;
+    max-width: none;
+    height: 100svh;
+    padding-top: clamp(5rem, 11.5svh, 8.5rem);
+    padding-inline: max(var(--edge), 50% - var(--width) / 2);
+    overflow: clip;
+  }
+
+  .js .pin > .part-head {
+    max-width: 58rem;
+    margin-bottom: clamp(0.75rem, 6svh - 1.5rem, 2.5rem);
+    opacity: calc(1 - var(--near, 0) * 1.6);
+    transform: translateY(calc(var(--near, 0) * -4rem));
+  }
+
+  .js .pin .how {
+    padding-bottom: var(--space-md);
+  }
+
+  .js .pin .how-in {
+    transform-origin: 0 0;
+  }
+
+  /* The windows beside the one that is looked at step back. */
+  .js .pin .how li {
+    opacity: calc(1 - var(--near, 0) * 0.62);
+    transition: opacity 0.4s;
+  }
+
+  .js .pin .how li[data-now] {
+    opacity: 1;
+  }
+}
+
+/* ---- The end ---- */
+/* The hill in front of Hop has a crest that can be seen. */
+.end .hill[data-n="2"] {
+  --foot: color-mix(in oklab, var(--blue-deep) 96%, var(--ink));
+}
+
+.end .hill[data-n="3"] {
+  --top: color-mix(in oklab, var(--blue-deep) 62%, var(--ink));
+}
+
+.end-sun {
+  position: absolute;
+  right: max(var(--edge) - 6rem, 50% - var(--width) / 2 - 4rem);
+  bottom: 8%;
+  width: 30rem;
+  height: 30rem;
+  background: radial-gradient(closest-side, color-mix(in oklab, var(--peach) 80%, var(--white)), color-mix(in srgb, var(--peach) 58%, transparent) 26%, color-mix(in srgb, var(--glow) 34%, transparent) 58%, transparent);
+  opacity: 0.85;
+}
+
+.drawn {
+  position: relative;
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.drawn svg {
+  position: absolute;
+  inset: auto -0.1em -0.26em;
+  width: calc(100% + 0.2em);
+  height: 0.4em;
+  overflow: visible;
+}
+
+.drawn path {
+  fill: none;
+  stroke: var(--hop-skin);
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .js .end-sun {
+    opacity: calc(var(--rise, 0) * 0.85);
+    transform: translateY(calc((1 - var(--rise, 0)) * 16rem));
+  }
+
+  .js .end .peek .hop-body {
+    transform: translateY(calc((1 - var(--rise, 0)) * 60%));
+  }
+
+  .js .end .hill {
+    translate: 0 calc((1 - var(--rise, 0)) * var(--far) * 1.4rem);
+  }
+
+  .js .drawn path {
+    stroke-dashoffset: calc(1 - clamp(0, (var(--rise, 0) - 0.55) / 0.4, 1));
+  }
+}
+
+@media (max-width: 52rem) {
+  .end-sun {
+    right: -9rem;
+    bottom: 4%;
+    width: 24rem;
+    height: 24rem;
+  }
+}

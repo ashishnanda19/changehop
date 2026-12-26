@@ -17,15 +17,8 @@ export function startMoves(): void {
   const mark = document.querySelector(".top-mark");
   if (mark) new IntersectionObserver(([e]) => page.classList.toggle("is-down", !e!.isIntersecting)).observe(mark);
 
-  // A card turns a little towards the pointer, and light follows it there.
-  if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
-    for (const card of document.querySelectorAll<HTMLElement>(".thing"))
-      card.addEventListener("pointermove", (e) => {
-        if (e.pointerType !== "mouse" || page.classList.contains("is-paused")) return;
-        const r = card.getBoundingClientRect();
-        card.style.setProperty("--at-x", ((e.clientX - r.left) / r.width).toFixed(3));
-        card.style.setProperty("--at-y", ((e.clientY - r.top) / r.height).toFixed(3));
-      });
+  followBar();
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) openNight();
 
   // At the end of the page Hop blinks, and looks where the pointer is.
   const peek = document.querySelector<HTMLElement>(".peek");
@@ -47,4 +40,69 @@ export function startMoves(): void {
     },
     { passive: true },
   );
+}
+
+/** The bar's line stands under the part that is on the screen. */
+function followBar(): void {
+  const bar = document.querySelector<HTMLElement>(".top-links");
+  if (!bar) return;
+  const parts = [...bar.querySelectorAll<HTMLAnchorElement>("a")].map((a) => ({ a, part: document.querySelector(a.hash)?.closest("section") }));
+  let frame = 0;
+  const look = () => {
+    frame = 0;
+    const line = innerHeight * 0.4;
+    const now = parts.find(({ part }) => {
+      const r = part?.getBoundingClientRect();
+      return r && r.top <= line && r.bottom > line;
+    })?.a;
+    for (const { a } of parts) a.toggleAttribute("data-now", a === now);
+    bar.toggleAttribute("data-on", !!now);
+    if (!now) return;
+    bar.style.setProperty("--bx", `${now.offsetLeft}px`);
+    bar.style.setProperty("--bw", String(now.offsetWidth));
+  };
+  const ask = () => (frame ||= requestAnimationFrame(look));
+  addEventListener("scroll", ask, { passive: true });
+  addEventListener("resize", ask);
+  look();
+}
+
+/** Around the pointer the opening is already night. Three circles follow it, each a little later, and close again. */
+function openNight(): void {
+  const hero = document.querySelector<HTMLElement>(".hero");
+  const night = document.querySelector<HTMLElement>(".hush");
+  if (!hero || !night) return;
+  const lag = [0.2, 0.11, 0.065];
+  const circles = lag.map(() => ({ x: 0, y: 0, r: 0 }));
+  let [x, y, frame, last, isOn] = [0, 0, 0, 0, false];
+  const step = () => {
+    frame = 0;
+    // A pointer that rests lets the evening come back.
+    const goal = isOn && performance.now() - last < 1600 ? 1 : 0;
+    let moves = goal > 0;
+    circles.forEach((c, i) => {
+      c.x += (x - c.x) * lag[i]!;
+      c.y += (y - c.y) * lag[i]!;
+      c.r += (goal - c.r) * 0.07;
+      if (c.r > 0.004) moves = true;
+      night.style.setProperty(`--x${i}`, `${c.x.toFixed(1)}px`);
+      night.style.setProperty(`--y${i}`, `${c.y.toFixed(1)}px`);
+    });
+    night.style.setProperty("--r", moves ? circles[0]!.r.toFixed(3) : "0");
+    night.toggleAttribute("data-on", moves);
+    if (moves) frame = requestAnimationFrame(step);
+  };
+  hero.addEventListener(
+    "pointermove",
+    (e) => {
+      if (e.pointerType !== "mouse" || document.documentElement.classList.contains("is-paused")) return;
+      const r = hero.getBoundingClientRect();
+      [x, y, last] = [e.clientX - r.left, e.clientY - r.top, performance.now()];
+      if (!isOn || circles[0]!.r < 0.01) for (const c of circles) [c.x, c.y] = [x, y];
+      isOn = true;
+      frame ||= requestAnimationFrame(step);
+    },
+    { passive: true },
+  );
+  hero.addEventListener("pointerleave", () => (isOn = false));
 }

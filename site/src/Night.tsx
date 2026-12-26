@@ -1,6 +1,7 @@
 /**
  * How it works, as one night. The page's biggest word is a window onto it: its full stop opens until the evening
  * is the whole screen. Then the page's own scrolling is the clock, from the yes at 22:10 to the page at 07:00.
+ * On a wide screen the camera then goes back, and the whole night was on the display of a Mac.
  * Without JavaScript, or with less movement, it is a still night with its six moments in a list.
  */
 import { Heading } from "@astryxdesign/core/Heading";
@@ -12,7 +13,7 @@ import { Hop } from "./Hop";
 import { AgentMark } from "./marks";
 import { arc, at, type Place } from "./play";
 import { BOX, STOP, word } from "./rest";
-import { part, pinned, smooth, useScroll } from "./scroll";
+import { clamp, part, pinned, smooth, useScroll } from "./scroll";
 import { Hills } from "./Sky";
 
 const MOMENTS = [
@@ -29,6 +30,8 @@ const LAST = MOMENTS.length - 1;
 const OPEN = 0.24;
 const FROM = 0.27;
 const TO = 0.95;
+/** How long that way is, in screens. What the part has beyond it (page.css) is for the laptop. */
+const WAY = 4.4;
 
 const STATIONS: readonly { name: string; id?: string; Icon?: LucideIcon; from: number; done: number }[] = [
   { name: "Your task", Icon: Play, from: 0, done: 1 },
@@ -50,9 +53,14 @@ export function Night() {
   const scene = useRef<HTMLDivElement>(null);
   const [moment, setMoment] = useState(0);
 
-  useScroll(box, pinned, (p) => {
+  useScroll(box, pinned, (all) => {
     const it = scene.current!;
     const [w, h] = [it.clientWidth, it.clientHeight];
+    const share = clamp((WAY * h) / Math.max(1, box.current!.offsetHeight - h));
+    const p = Math.min(1, all / share);
+    const back = share > 0.99 ? 0 : part(all, share, share + (1 - share) * 0.72);
+    it.style.setProperty("--back", smooth(back).toFixed(4));
+    it.style.setProperty("--told", smooth(part(back, 0.5, 1)).toFixed(3));
     const open = part(p, 0.03, OPEN);
     if (open >= 1) it.style.clipPath = "none";
     else {
@@ -77,6 +85,9 @@ export function Night() {
     <section className="night" ref={box}>
       <span className="night-mark" id="how" />
       <VStack className="night-scene" ref={scene} data-live="" data-moment={moment}>
+        <VStack className="night-mac">
+        <span className="mac-lid" aria-hidden="true" />
+        <VStack className="night-view">
         <span className="night-sky" aria-hidden="true">
           <i className="is-dusk" />
           <i className="is-dark" />
@@ -158,6 +169,14 @@ export function Night() {
               <Hop place={PLACES[now.where]!} jump={moment} height={moment === LAST ? 96 : 52} tallHeight={26} seconds={0.6} mood={moment === LAST || moment === 0 ? "happy" : "calm"} carries={moment === LAST ? "approved" : "change"} />
             </VStack>
           </VStack>
+        </VStack>
+        </VStack>
+        <span className="mac-base" aria-hidden="true" />
+        </VStack>
+        <VStack className="wide night-told">
+          <Heading level={3}>
+            All of it ran on your Mac. <span className="more">Its lid was open, and you were asleep.</span>
+          </Heading>
         </VStack>
       </VStack>
     </section>

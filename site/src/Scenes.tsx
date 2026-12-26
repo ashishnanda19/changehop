@@ -1,13 +1,16 @@
-/** The three things changehop does, each as a small workflow with Hop. */
+/**
+ * The three things changehop does, one large card at a time. The gallery goes on when a card's workflow has ended;
+ * it is a plain list that scrolls sideways, so a finger, a trackpad and the keyboard move it too.
+ */
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { Check } from "lucide-react";
-import type { ReactNode } from "react";
+import { Check, Pause, Play } from "lucide-react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { Code } from "./Code";
 import { Hop } from "./Hop";
 import { AgentMark, FileMark, MemoryMark } from "./marks";
-import { arc, at, type Place, useBeats } from "./play";
+import { arc, at, type Clock, type Place, useBeats } from "./play";
 import { Land } from "./Sky";
 
 const spot = (x: number, y: number): Place => ({ wide: [x, y] });
@@ -26,8 +29,8 @@ const FILES = [
 ];
 const FIND = [0.9, 1.15, 1.15, 2.8, 0.4] as const;
 
-function Find() {
-  const { beat, box, stage } = useBeats(FIND, 3);
+function Find(clock: Clock) {
+  const { beat, box, stage } = useBeats(FIND, 3, clock);
   const i = Math.min(Math.max(beat - 1, 0), 2);
   return (
     <VStack className="scene" ref={box} {...stage} aria-hidden="true">
@@ -58,8 +61,8 @@ function Find() {
 const HAND = [2, 1.5, 1, 2.6, 0.4] as const;
 const [LEFT, RIGHT] = [spot(66, 104), spot(274, 104)];
 
-function Hand() {
-  const { beat, box, stage } = useBeats(HAND, 3);
+function Hand(clock: Clock) {
+  const { beat, box, stage } = useBeats(HAND, 3, clock);
   const isOver = beat >= 2;
   return (
     <VStack className="scene" ref={box} {...stage} aria-hidden="true">
@@ -96,8 +99,8 @@ const KNOW = [1.7, 1, 3.4, 0.4] as const;
 const KNOWN = ["What was built", "What was decided", "What is still open"];
 const [WALL, NEW] = [spot(66, 134), spot(274, 134)];
 
-function Know() {
-  const { beat, box, stage } = useBeats(KNOW, 2);
+function Know(clock: Clock) {
+  const { beat, box, stage } = useBeats(KNOW, 2, clock);
   const isOver = beat >= 1;
   return (
     <VStack className="scene" ref={box} {...stage} aria-hidden="true">
@@ -127,31 +130,71 @@ function Know() {
   );
 }
 
-const Thing = ({ title, text, children }: { title: string; text: string; children: ReactNode }) => (
-  <VStack className="thing" data-reveal="">
-    <VStack className="thing-world">
-      <Land id={title.split(" ")[1]!} />
-      {children}
-    </VStack>
-    <VStack className="thing-words">
-      <Heading level={3}>{title}</Heading>
-      <Text as="p" color="secondary">
-        {text}
-      </Text>
-    </VStack>
-  </VStack>
-);
+const THINGS = [
+  { title: "It hands work over", text: "One agent hits its limit. The next goes on from there.", Scene: Hand, beats: HAND },
+  { title: "It finds what breaks", text: "You see which files still expect the old API, before it goes wrong.", Scene: Find, beats: FIND },
+  { title: "It remembers", text: "A new agent starts with what the others already know.", Scene: Know, beats: KNOW },
+] as const;
 
-export const Scenes = () => (
-  <VStack className="things">
-    <Thing title="It hands work over" text="One agent hits its limit. The next goes on from there.">
-      <Hand />
-    </Thing>
-    <Thing title="It finds what breaks" text="You see which files still expect the old API, before it goes wrong.">
-      <Find />
-    </Thing>
-    <Thing title="It remembers" text="A new agent starts with what the others already know.">
-      <Know />
-    </Thing>
-  </VStack>
-);
+export function Scenes() {
+  const row = useRef<HTMLUListElement>(null);
+  const [now, setNow] = useState(0);
+  const [isHeld, setHeld] = useState(false);
+
+  const show = (i: number) => {
+    const [cards, all] = [row.current!.children, row.current!];
+    setNow(i);
+    all.scrollTo({ left: (cards[i] as HTMLElement).offsetLeft - (cards[0] as HTMLElement).offsetLeft });
+  };
+
+  // Moved by hand: the card that comes to rest is the one that plays.
+  useEffect(() => {
+    const all = row.current!;
+    let rest = 0;
+    const moved = () => {
+      clearTimeout(rest);
+      rest = window.setTimeout(() => {
+        const cards = [...all.children] as HTMLElement[];
+        const far = cards.map((c) => Math.abs(c.offsetLeft - cards[0]!.offsetLeft - all.scrollLeft));
+        const isEnd = all.scrollLeft + all.clientWidth >= all.scrollWidth - 4;
+        setNow(isEnd ? cards.length - 1 : far.indexOf(Math.min(...far)));
+      }, 120);
+    };
+    all.addEventListener("scroll", moved, { passive: true });
+    return () => {
+      clearTimeout(rest);
+      all.removeEventListener("scroll", moved);
+    };
+  }, []);
+
+  return (
+    <VStack className="gallery" data-words="" data-held={isHeld ? "" : undefined}>
+      <ul className="things" ref={row} aria-label="What Hop does">
+        {THINGS.map(({ title, text, Scene }, i) => (
+          <li key={title} className="thing" data-now={i === now ? "" : undefined}>
+            <Land id={title.split(" ")[1]!} />
+            <VStack className="thing-words">
+              <Heading level={3}>{title}</Heading>
+              <Text as="p" color="secondary">
+                {text}
+              </Text>
+            </VStack>
+            <Scene isOn={i === now} isHeld={isHeld} onRound={() => show((i + 1) % THINGS.length)} />
+          </li>
+        ))}
+      </ul>
+      <VStack className="dots needs-js">
+        <span className="dots-in">
+          {THINGS.map(({ title, beats }, i) => (
+            <button key={title} type="button" aria-label={title} aria-current={i === now ? "true" : undefined} onClick={() => show(i)}>
+              <span className="dot">{i === now && <i style={{ "--s": `${beats.reduce<number>((a, b) => a + b, 0)}s` } as CSSProperties} />}</span>
+            </button>
+          ))}
+        </span>
+        <button type="button" className="dots-hold" aria-label={isHeld ? "Play" : "Pause"} onClick={() => setHeld(!isHeld)}>
+          {isHeld ? <Play aria-hidden size={16} strokeWidth={2.25} /> : <Pause aria-hidden size={16} strokeWidth={2.25} />}
+        </button>
+      </VStack>
+    </VStack>
+  );
+}

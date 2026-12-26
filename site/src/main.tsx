@@ -4,6 +4,7 @@ import "@fontsource-variable/geist";
 import "@fontsource-variable/geist-mono";
 import "./theme/changehop.css";
 import "./page.css";
+import "./motion.css";
 import { createRoot, hydrateRoot } from "react-dom/client";
 import { startMoves } from "./moves";
 import { Page } from "./Page";
