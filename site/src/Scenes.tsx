@@ -1,12 +1,13 @@
 /**
- * The three things changehop does, one large card at a time. The gallery goes on when a card's workflow has ended;
- * it is a plain list that scrolls sideways, so a finger, a trackpad and the keyboard move it too.
+ * The three things changehop does, side by side, each as a small workflow with Hop. On a wide screen the page's
+ * scrolling is a camera (camera.ts): it goes into one after the other, and back to all three.
  */
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { Check, Pause, Play } from "lucide-react";
-import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { Check } from "lucide-react";
+import { useState } from "react";
+import { useCamera } from "./camera";
 import { Code } from "./Code";
 import { Hop } from "./Hop";
 import { AgentMark, FileMark, MemoryMark } from "./marks";
@@ -131,70 +132,34 @@ function Know(clock: Clock) {
 }
 
 const THINGS = [
-  { title: "It hands work over", text: "One agent hits its limit. The next goes on from there.", Scene: Hand, beats: HAND },
-  { title: "It finds what breaks", text: "You see which files still expect the old API, before it goes wrong.", Scene: Find, beats: FIND },
-  { title: "It remembers", text: "A new agent starts with what the others already know.", Scene: Know, beats: KNOW },
+  { title: "It hands work over", text: "One agent hits its limit. The next goes on from there.", Scene: Hand },
+  { title: "It finds what breaks", text: "You see which files still expect the old API, before it goes wrong.", Scene: Find },
+  { title: "It remembers", text: "A new agent starts with what the others already know.", Scene: Know },
 ] as const;
+/** When the camera has come to each of them, in parts of the whole way. */
+const STOPS = [0.22, 0.48, 0.74] as const;
+const ALL = -1;
 
 export function Scenes() {
-  const row = useRef<HTMLUListElement>(null);
-  const [now, setNow] = useState(0);
-  const [isHeld, setHeld] = useState(false);
-
-  const show = (i: number) => {
-    const [cards, all] = [row.current!.children, row.current!];
-    setNow(i);
-    all.scrollTo({ left: (cards[i] as HTMLElement).offsetLeft - (cards[0] as HTMLElement).offsetLeft });
-  };
-
-  // Moved by hand: the card that comes to rest is the one that plays.
-  useEffect(() => {
-    const all = row.current!;
-    let rest = 0;
-    const moved = () => {
-      clearTimeout(rest);
-      rest = window.setTimeout(() => {
-        const cards = [...all.children] as HTMLElement[];
-        const far = cards.map((c) => Math.abs(c.offsetLeft - cards[0]!.offsetLeft - all.scrollLeft));
-        const isEnd = all.scrollLeft + all.clientWidth >= all.scrollWidth - 4;
-        setNow(isEnd ? cards.length - 1 : far.indexOf(Math.min(...far)));
-      }, 120);
-    };
-    all.addEventListener("scroll", moved, { passive: true });
-    return () => {
-      clearTimeout(rest);
-      all.removeEventListener("scroll", moved);
-    };
-  }, []);
-
+  // From afar all three play. The one that the camera goes to begins anew, and the others wait.
+  const [now, setNow] = useState(ALL);
+  const { see } = useCamera(STOPS, (n, isAway) => setNow(isAway ? ALL : n));
   return (
-    <VStack className="gallery" data-words="" data-held={isHeld ? "" : undefined}>
-      <ul className="things" ref={row} aria-label="What Hop does">
-        {THINGS.map(({ title, text, Scene }, i) => (
-          <li key={title} className="thing" data-now={i === now ? "" : undefined}>
+    <ul className="things camera" ref={see}>
+      {THINGS.map(({ title, text, Scene }, i) => (
+        <li key={title} className="thing" data-now={i === now ? "" : undefined}>
+          <VStack className="thing-world">
             <Land id={title.split(" ")[1]!} />
-            <VStack className="thing-words">
-              <Heading level={3}>{title}</Heading>
-              <Text as="p" color="secondary">
-                {text}
-              </Text>
-            </VStack>
-            <Scene isOn={i === now} isHeld={isHeld} onRound={() => show((i + 1) % THINGS.length)} />
-          </li>
-        ))}
-      </ul>
-      <VStack className="dots needs-js">
-        <span className="dots-in">
-          {THINGS.map(({ title, beats }, i) => (
-            <button key={title} type="button" aria-label={title} aria-current={i === now ? "true" : undefined} onClick={() => show(i)}>
-              <span className="dot">{i === now && <i style={{ "--s": `${beats.reduce<number>((a, b) => a + b, 0)}s` } as CSSProperties} />}</span>
-            </button>
-          ))}
-        </span>
-        <button type="button" className="dots-hold" aria-label={isHeld ? "Play" : "Pause"} onClick={() => setHeld(!isHeld)}>
-          {isHeld ? <Play aria-hidden size={16} strokeWidth={2.25} /> : <Pause aria-hidden size={16} strokeWidth={2.25} />}
-        </button>
-      </VStack>
-    </VStack>
+            <Scene isOn={now === ALL || now === i} turn={now} />
+          </VStack>
+          <VStack className="thing-words">
+            <Heading level={3}>{title}</Heading>
+            <Text as="p" color="secondary">
+              {text}
+            </Text>
+          </VStack>
+        </li>
+      ))}
+    </ul>
   );
 }

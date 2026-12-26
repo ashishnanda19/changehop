@@ -20,11 +20,10 @@ import { End } from "./End";
 import { Decide } from "./How";
 import { Logo } from "./marks";
 import { Night } from "./Night";
-import { Numbers } from "./Numbers";
 import { PauseButton } from "./PauseButton";
 import { Say } from "./Say";
 import { Scenes } from "./Scenes";
-import { Hush, Land, Sky } from "./Sky";
+import { Land, Sky } from "./Sky";
 import { Start } from "./Start";
 import { Steps } from "./Steps";
 import { changehopTheme } from "./theme/changehop.js";
@@ -70,7 +69,6 @@ const TITLE = "Give your AI agents a task and go rest";
 const Hero = () => (
   <section className="hero" id="top">
     <Land id="day" />
-    <Hush />
     <span className="top-mark" aria-hidden="true" />
     <VStack className="wide hero-words">
       <Heading level={1} color="inherit">
@@ -178,13 +176,11 @@ export function Page() {
         <Say />
         <Agents />
 
-        <Part id="does" title="Meet Hop." more="It carries work, changes and decisions between your agents.">
+        <Part id="does" title="Meet Hop." more="It carries work, changes and decisions between your agents." isPinned>
           <Scenes />
         </Part>
 
         <Night />
-
-        <Numbers />
 
         <Part id="start" title="Get started." more="Four steps in your terminal, in any git project.">
           <Start />

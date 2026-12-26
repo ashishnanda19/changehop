@@ -3,21 +3,21 @@ import { type CSSProperties, useEffect, useRef, useState } from "react";
 export interface Clock {
   /** One of several: only the one that is on plays, and it begins anew. The others show their end. */
   isOn?: boolean;
-  isHeld?: boolean;
+  /** When this changes, the one that is on begins anew. */
+  turn?: number;
   /** Somebody else says which beat it is, such as the page's scrolling. */
   isByHand?: boolean;
-  onRound?: () => void;
 }
 
 /**
  * The clock of every workflow on the page: it counts beats while the drawing is on the screen and nobody has
  * paused the page. Without JavaScript, and for somebody who asked for less movement, `rest` is what is shown.
  */
-export function useBeats(seconds: readonly number[], rest: number, { isOn = true, isHeld = false, isByHand = false, onRound }: Clock = {}) {
+export function useBeats(seconds: readonly number[], rest: number, { isOn = true, turn = 0, isByHand = false }: Clock = {}) {
   const [beat, setBeat] = useState(rest);
   const [round, setRound] = useState(0);
   const [isSeen, setSeen] = useState(false);
-  const isLive = isSeen && isOn && !isHeld;
+  const isLive = isSeen && isOn;
   const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -40,19 +40,15 @@ export function useBeats(seconds: readonly number[], rest: number, { isOn = true
 
   useEffect(() => {
     if (!matchMedia("(prefers-reduced-motion: reduce)").matches) setBeat(isOn ? 0 : rest);
-  }, [isOn, rest]);
+  }, [isOn, turn, rest]);
 
   useEffect(() => {
     if (!isLive || isByHand) return;
     const next = setTimeout(() => {
-      if (beat === seconds.length - 1) {
-        setRound((r) => r + 1);
-        onRound?.();
-      }
+      if (beat === seconds.length - 1) setRound((r) => r + 1);
       setBeat((beat + 1) % seconds.length);
     }, seconds[beat]! * 1000);
     return () => clearTimeout(next);
-    // `onRound` is new with every drawing; the beat decides.
   }, [isLive, isByHand, beat, seconds]);
 
   return { beat, setBeat, round, box, stage: { "data-beat": beat, "data-live": isLive ? "" : undefined } };

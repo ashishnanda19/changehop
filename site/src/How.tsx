@@ -7,12 +7,12 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { ArrowRight, Braces, Check, Clock, Database, Eye, Fingerprint, FlaskConical, LayoutPanelTop, LoaderCircle, Mail, Package, RotateCcw, TriangleAlert, Webhook } from "lucide-react";
-import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useRef } from "react";
+import { useCamera } from "./camera";
 import { Code } from "./Code";
 import { Hop } from "./Hop";
 import { AgentMark, FileMark, Logo } from "./marks";
 import { after, arc, type Place, useBeats } from "./play";
-import { part, pinned, smooth, useScroll } from "./scroll";
 import { Land } from "./Sky";
 
 
@@ -179,54 +179,16 @@ const END = 3;
 /** The middle of each station's upper edge, in the frame's own unit (page.css). */
 const PLACES: Place[] = [0, 1, 2, 3].map((i) => ({ wide: [128.5 + 281 * i, 104], tall: [270, 84] }));
 
-/** Where there is room for the camera. The same words are in motion.css. */
-const ROOM = "(min-width: 72rem) and (min-height: 44rem) and (prefers-reduced-motion: no-preference)";
 /** When the camera has come to each window, in parts of the whole way. */
 const STOPS = [0.2, 0.4, 0.58, 0.76] as const;
-const [IN, OUT] = [0.06, 0.86] as const;
 
 function Stations({ steps, beats }: { steps: readonly Step[]; beats: readonly number[] }) {
-  const [hasRoom, setRoom] = useState(false);
+  // The clock needs to know whether there is a camera, and the camera sets the clock.
+  const clock = useRef<(n: number) => void>(() => {});
+  const { hasRoom, go, see } = useCamera(STOPS, (n) => clock.current(n));
   const { beat, setBeat, box, stage } = useBeats(beats, END, { isByHand: hasRoom });
-  const track = useRef<HTMLElement>(null);
-  const view = useRef<HTMLDivElement>(null);
-  const isWide = useRef(false);
-
-  useEffect(() => {
-    const room = matchMedia(ROOM);
-    const tell = () => {
-      isWide.current = room.matches;
-      setRoom(room.matches);
-      if (!room.matches) view.current!.style.transform = "";
-    };
-    tell();
-    room.addEventListener("change", tell);
-    return () => room.removeEventListener("change", tell);
-  }, []);
-
-  useScroll(track, pinned, (p) => {
-    if (!isWide.current) return;
-    const it = view.current!;
-    const pin = it.closest<HTMLElement>(".pin")!;
-    // Where the drawing would be without a camera.
-    let [left, top] = [0, 0];
-    for (let e: HTMLElement | null = it; e && e !== pin; e = e.offsetParent as HTMLElement | null) [left, top] = [left + e.offsetLeft, top + e.offsetTop];
-    const [w, h, bar] = [pin.clientWidth, pin.clientHeight, 64];
-    const near = smooth(part(p, IN, STOPS[0])) * (1 - smooth(part(p, OUT, 0.98)));
-    const at = STOPS.slice(1).reduce((sum, stop) => sum + smooth(part(p, stop - 0.09, stop)), 0);
-    const scale = 1 + (Math.min(1.75, (h - bar - 48) / it.offsetHeight) - 1) * near;
-    const [x, y] = [((128.5 + 281 * at) / 1100) * it.offsetWidth, it.offsetHeight / 2];
-    const to = (from: number, middle: number) => from + (middle - from) * near;
-    it.style.transform = near ? `translate(${(to(left + x, w / 2) - left - x * scale).toFixed(1)}px, ${(to(top + y, bar + (h - bar) / 2) - top - y * scale).toFixed(1)}px) scale(${scale.toFixed(4)})` : "";
-    pin.style.setProperty("--near", near.toFixed(3));
-    setBeat(p < STOPS[0] - 0.05 ? 0 : Math.round(at));
-  });
-
-  const choose = (n: number) => {
-    if (!isWide.current) return setBeat(n);
-    const it = track.current!;
-    scrollTo({ top: it.getBoundingClientRect().top + scrollY + (STOPS[n]! + 0.03) * (it.offsetHeight - innerHeight) });
-  };
+  clock.current = setBeat;
+  const choose = (n: number) => void (go(n) || setBeat(n));
 
   // In the last beat the frame is empty for a moment, and it begins again.
   const step = beat > END ? -1 : beat;
@@ -234,14 +196,11 @@ function Stations({ steps, beats }: { steps: readonly Step[]; beats: readonly nu
   return (
     <VStack
       className="how"
-      ref={(e: HTMLDivElement | null) => {
-        box.current = e;
-        track.current = e?.closest("section") ?? null;
-      }}
+      ref={box}
       {...stage}
     >
       <Land id="evening" />
-      <VStack className="how-in" ref={view}>
+      <VStack className="how-in camera" ref={see}>
         <VStack className="stage" aria-hidden="true">
           <svg aria-hidden="true" className="ways" viewBox="0 0 1100 104">
             {PLACES.slice(1).map((to, n) => (

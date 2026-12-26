@@ -32,58 +32,6 @@
 }
 
 /* ---- The opening ---- */
-/* The night under the evening, seen through three circles that follow the pointer. */
-.hush {
-  position: absolute;
-  inset: 0;
-  visibility: hidden;
-  pointer-events: none;
-  background: linear-gradient(color-mix(in oklab, var(--blue-deep) 52%, var(--ink)), color-mix(in oklab, var(--blue-deep) 88%, var(--ink)) 78%);
-  mask-image:
-    radial-gradient(circle calc(var(--r, 0) * 17rem) at var(--x0, 0) var(--y0, 0), var(--ink) 30%, transparent),
-    radial-gradient(circle calc(var(--r, 0) * 14rem) at var(--x1, 0) var(--y1, 0), var(--ink) 24%, transparent),
-    radial-gradient(circle calc(var(--r, 0) * 11rem) at var(--x2, 0) var(--y2, 0), var(--ink) 18%, transparent);
-}
-
-.hush[data-on] {
-  visibility: visible;
-}
-
-.hush-stars {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-
-.hush-stars path {
-  stroke: var(--white);
-  stroke-linecap: round;
-  vector-effect: non-scaling-stroke;
-}
-
-.hush-moon {
-  position: absolute;
-  /* Between the title and the words beside it. */
-  top: 12%;
-  left: calc(50% + 4.5rem);
-  width: 5.5rem;
-  height: 5.5rem;
-  background: var(--peach);
-  border-radius: 50%;
-  mask-image: radial-gradient(circle at 68% 36%, transparent 0 47%, var(--ink) 49%);
-}
-
-@media (max-width: 72rem) {
-  .hush-moon {
-    display: none;
-  }
-}
-
-.hush .hill {
-  filter: brightness(0.78);
-}
-
 @media (prefers-reduced-motion: no-preference) {
   /* changehop's card opens as a lid does. */
   .flow .gate {
@@ -136,230 +84,19 @@
   }
 }
 
-/* ---- Meet Hop: one large card at a time ---- */
-.gallery {
-  gap: var(--space-lg);
-  margin-inline: calc(50% - 50vw);
-}
-
-.things {
-  --side: max(var(--edge), 50vw - var(--width) / 2);
-  position: relative;
-  display: flex;
-  gap: var(--space-lg);
-  max-width: none;
-  /* Room for the light around Hop: a list that scrolls sideways cuts off what stands over its edges. */
-  padding: 5rem var(--side) 2rem;
-  margin-block: -5rem -2rem;
-  overflow: auto hidden;
-  scroll-padding-inline: var(--side);
-  scroll-snap-type: x mandatory;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
-}
-
-.thing {
-  --land: 74%;
-  position: relative;
-  display: grid;
-  flex: none;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
-  align-items: center;
-  width: min(66rem, 100vw - 2 * var(--edge) - 5rem);
-  min-height: 31rem;
-  scroll-snap-align: start;
-  isolation: isolate;
-}
-
-/* It lies in the page's own blue, without an edge. */
-.thing::before {
-  position: absolute;
-  z-index: -1;
-  inset: 0;
-  content: "";
-  background: radial-gradient(closest-side at 72% 50%, color-mix(in srgb, var(--glow) 20%, transparent), transparent);
-}
-
-.thing > .land {
-  z-index: -1;
-  mask-image: linear-gradient(to right, transparent, var(--ink) 16% 84%, transparent), linear-gradient(var(--ink) 58%, transparent 98%);
-  mask-composite: intersect;
-}
-
-.part .thing h3 {
-  font-size: clamp(1.75rem, 1.1rem + 1.9vw, 2.75rem);
-  line-height: 1.1;
-  letter-spacing: -0.035em;
-  text-wrap: balance;
-}
-
-.thing-words {
-  gap: var(--space-sm);
-  padding: var(--space-xl);
+/* ---- Meet Hop: three things side by side ---- */
+.thing .job-who {
+  color: var(--white);
 }
 
 .thing-words p {
   color: color-mix(in oklab, var(--white) 88%, var(--glow));
-  max-width: 24rem;
-  font-size: 1.125rem;
 }
 
-.gallery .job-who {
-  color: var(--white);
-}
-
-.thing .scene {
-  width: min(100%, 34rem);
-  margin-inline: auto;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .things {
-    scroll-behavior: smooth;
-  }
-
-  .js .thing > * {
-    transition:
-      opacity 0.7s var(--ease),
-      transform 0.9s var(--ease);
-  }
-
-  .js .thing:not([data-now]) > :is(.thing-words, .scene) {
-    opacity: 0.28;
-  }
-
-  .js .thing:not([data-now]) > .thing-words {
-    transform: translateX(2.5rem);
-  }
-
-  .js .thing:not([data-now]) > .scene {
-    transform: scale(0.92);
-  }
-}
-
-/* The pill: a dot that opens, as large as a finger needs. */
-.dots {
-  display: flex;
-  flex-direction: row;
-  gap: var(--space-sm);
-  align-items: center;
-  justify-content: center;
-}
-
-.dots-in {
-  display: flex;
-  align-items: center;
-  height: 3rem;
-  padding-inline: var(--space-sm);
-}
-
-.dots-in,
-.dots-hold {
-  background: color-mix(in oklab, var(--blue-deep) 70%, var(--ink));
-  border-radius: 1.5rem;
-}
-
-.dots button {
-  display: grid;
-  place-items: center;
-  min-width: 1.75rem;
-  height: 3rem;
-  padding: 0;
-  color: var(--white);
-  cursor: pointer;
-  border: 0;
-}
-
-.dots-in button {
-  background: none;
-}
-
-.dots .dots-hold {
-  width: 3rem;
-}
-
-.dots-hold:active {
-  scale: 0.94;
-}
-
-.dot {
-  position: relative;
-  width: 0.5rem;
-  height: 0.5rem;
-  overflow: hidden;
-  background: color-mix(in srgb, var(--white) 48%, transparent);
-  border-radius: 0.25rem;
-  transition: width 0.45s var(--ease);
-}
-
-.dots-in button:hover .dot {
-  background: color-mix(in srgb, var(--white) 72%, transparent);
-}
-
-.dots-in [aria-current] .dot {
-  width: 3rem;
-}
-
-.dot i {
-  position: absolute;
-  inset: 0;
-  background: var(--white);
-  border-radius: inherit;
-  transform-origin: 0 50%;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .dot i {
-    animation: fills var(--s) linear both paused;
-  }
-
-  .gallery:not([data-held]):has(.scene[data-live]) .dot i {
-    animation-play-state: running;
-  }
-
-  .js .gallery .dots-in {
-    clip-path: inset(0 calc(50% - 1.5rem) round 1.5rem);
-    transition: clip-path 0.7s var(--ease) 0.35s;
-  }
-
-  .js .gallery .dots-hold {
-    opacity: 0;
-    scale: 0.5;
-    transition:
-      opacity 0.3s 0.6s,
-      scale 0.5s var(--ease) 0.6s;
-  }
-
-  .js .gallery[data-in] .dots-in {
-    clip-path: inset(0 round 1.5rem);
-  }
-
-  .js .gallery[data-in] .dots-hold {
-    opacity: 1;
-    scale: 1;
-  }
-}
-
-@keyframes fills {
-  from {
-    transform: scaleX(0);
-  }
-}
-
-@media (max-width: 52rem) {
-  .thing {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: 1fr auto;
-    width: min(26rem, 100vw - 2 * var(--edge) - 1.5rem);
-    min-height: 0;
-  }
-
-  .thing > .scene {
-    order: -1;
-  }
-
-  .thing-words {
-    padding: var(--space-md) var(--space-sm) var(--space-lg);
+@media (min-width: 52.01rem) {
+  .part .thing h3 {
+    font-size: 1.25rem;
+    letter-spacing: -0.02em;
   }
 }
 
@@ -444,165 +181,15 @@
   }
 }
 
-/* ---- Six numbers on a field of dots ---- */
-.numbers {
-  margin-top: var(--part);
-}
-
-.numbers-field {
-  --dots: radial-gradient(circle, currentcolor 1px, transparent 1.6px) 0 0 / 1.375rem 1.375rem;
-  position: relative;
-  padding-block: var(--space-3xl);
-}
-
-.numbers-field::before,
-.numbers-light {
-  position: absolute;
-  inset: 0;
-  content: "";
-  background: var(--dots);
-}
-
-.numbers-field::before {
-  mask-image: linear-gradient(transparent, var(--ink) 22% 78%, transparent);
-  color: color-mix(in srgb, var(--white) 15%, transparent);
-}
-
-.numbers-light {
-  color: color-mix(in oklab, var(--glow) 60%, var(--white));
-  mask: radial-gradient(closest-side, var(--ink), transparent) no-repeat;
-  mask-size: 34rem 34rem;
-  opacity: 0.8;
-  mask-position: calc(var(--lx, 50%) - 17rem) calc(var(--ly, 50%) - 17rem);
-  transition: mask-position 1.1s var(--ease);
-}
-
-[data-pointed] > .numbers-light {
-  transition-duration: 0.25s;
-}
-
-.numbers .wide {
-  position: relative;
-}
-
-.numbers h2 {
-  max-width: 44rem;
-  font-size: clamp(1.75rem, 1.4rem + 1.4vw, 2.5rem);
-  font-weight: 500;
-  line-height: 1.15;
-  letter-spacing: -0.035em;
-  text-wrap: balance;
-}
-
-.numbers ul {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-2xl) var(--space-xl);
-  margin-top: var(--space-2xl);
-}
-
-.number {
-  position: relative;
-  display: block;
-  width: max-content;
-  font: 500 clamp(4rem, 8vw, 7rem) / 0.95 var(--font-family-body);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.055em;
-  color: var(--white);
-}
-
-.numbers li p {
-  color: color-mix(in oklab, var(--white) 88%, var(--glow));
-  max-width: 17rem;
-  margin-top: var(--space-sm);
-  font-size: 1.0625rem;
-  line-height: 1.5;
-}
-
-.numbers li b {
-  color: var(--white);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  /* A block in Hop's yellow goes over the number, and leaves it there. */
-  .number::after {
-    position: absolute;
-    inset: 0 -0.06em 0 0;
-    content: "";
-    background: var(--hop-skin);
-    border-radius: 0.06em;
-    clip-path: inset(0 100% 0 0);
-  }
-
-  .js .numbers ul:not([data-in]) :is(.number > span, p) {
-    opacity: 0;
-  }
-
-  .js .numbers ul[data-in] .number::after {
-    animation: wipes 0.95s cubic-bezier(0.65, 0.05, 0, 1) calc(var(--i) * 0.09s) both;
-  }
-
-  .js .numbers ul[data-in] .number > span {
-    display: inline-block;
-    animation: uncovered 0.95s linear calc(var(--i) * 0.09s) both;
-  }
-
-  .js .numbers ul[data-in] p {
-    animation: rise 0.8s var(--ease) calc(0.45s + var(--i) * 0.09s) both;
-  }
-}
-
-@keyframes wipes {
-  45%,
-  52% {
-    clip-path: inset(0);
-  }
-
-  /* The end of the curve is slow: the last thin line goes before it. */
-  96% {
-    visibility: visible;
-  }
-
-  97%,
-  to {
-    visibility: hidden;
-    clip-path: inset(0 0 0 100%);
-  }
-}
-
-@keyframes uncovered {
-  0%,
-  47% {
-    opacity: 0;
-  }
-
-  48%,
-  to {
-    opacity: 1;
-  }
-}
-
-@media (max-width: 52rem) {
-  .numbers-field {
-    padding-block: var(--space-2xl);
-  }
-
-  .numbers-light {
-    opacity: 0.4;
-  }
-
-  .numbers ul {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-xl) var(--space-lg);
-    margin-top: var(--space-xl);
-  }
-}
-
-/* ---- Deciding yourself: the page's scrolling is the camera ---- */
+/* ---- The page's scrolling is the camera (camera.ts) ---- */
 @media (min-width: 72rem) and (min-height: 44rem) and (prefers-reduced-motion: no-preference) {
   .js .track-long {
     height: 520svh;
     margin-top: var(--part);
+  }
+
+  .js #does.track-long {
+    height: 440svh;
   }
 
   .js .pin {
@@ -616,6 +203,11 @@
     overflow: clip;
   }
 
+  /* These are lower than the four windows, so they begin lower. */
+  .js #does .pin {
+    padding-top: clamp(5rem, 15svh, 11rem);
+  }
+
   .js .pin > .part-head {
     max-width: 58rem;
     margin-bottom: clamp(0.75rem, 6svh - 1.5rem, 2.5rem);
@@ -627,17 +219,17 @@
     padding-bottom: var(--space-md);
   }
 
-  .js .pin .how-in {
+  .js .pin .camera {
     transform-origin: 0 0;
   }
 
-  /* The windows beside the one that is looked at step back. */
-  .js .pin .how li {
+  /* What stands beside the one that is looked at step back. */
+  .js .pin .camera li {
     opacity: calc(1 - var(--near, 0) * 0.62);
     transition: opacity 0.4s;
   }
 
-  .js .pin .how li[data-now] {
+  .js .pin .camera li[data-now] {
     opacity: 1;
   }
 }
