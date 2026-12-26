@@ -154,7 +154,7 @@ const opening = (async () => {
   await done();
 })();
 
-const how = Promise.all([[1280, 800], [390, 844]].flatMap((size) => [["how", "how it works", 22, "The agents take turns"], ["decide", "deciding yourself", 16, "changehop compares"]].map((frame) => [...size, ...frame])).map(async ([width, height, id, title, things, second_]) => {
+const how = Promise.all([[1280, 800], [390, 844]].flatMap((size) => [["decide", "deciding yourself", 16, "changehop compares"]].map((frame) => [...size, ...frame])).map(async ([width, height, id, title, things, second_]) => {
   const name = `${title} at ${width}`;
   const { page, done } = await open({ viewport: { width, height } }, name);
   const frame = page.locator(`#${id} .how`);
@@ -175,6 +175,85 @@ const how = Promise.all([[1280, 800], [390, 844]].flatMap((size) => [["how", "ho
   await second.focus();
   await page.keyboard.press("Enter");
   ok(`${name}: a station opens by keyboard`, (await frame.getAttribute("data-beat")) === "1");
+  await done();
+}));
+
+// How it works, as one night: the word opens, the clock follows the page, and every moment can be read in its own light.
+const night = Promise.all([[390, 844], [1280, 720], [1440, 900], [1920, 1080]].map(async ([width, height]) => {
+  const name = `the night at ${width}`;
+  const { page, done } = await open({ viewport: { width, height } }, name);
+  const probe = await browser.newPage();
+  const go = async (p) => {
+    await page.evaluate((p) => { const e = document.querySelector(".night"); scrollTo({ top: e.offsetTop + p * (e.offsetHeight - innerHeight), behavior: "instant" }); }, p);
+    await page.waitForTimeout(1100);
+  };
+  const scene = page.locator(".night-scene");
+  await go(0);
+  ok(`${name}: it begins as a word, as wide as the page`, await scene.evaluate((e) => getComputedStyle(e).clipPath.startsWith("path") && getComputedStyle(e.querySelector(".night-in")).opacity === "0"));
+  const times = ["22:10", "22:14", "22:52", "23:20", "23:31", "07:00"];
+  for (const [i, time] of times.entries()) {
+    await go(0.27 + 0.68 * ((i + 0.6) / 6));
+    const said = await scene.evaluate((e) => {
+      const li = [...e.querySelectorAll("li")].filter((x) => getComputedStyle(x).visibility === "visible");
+      const hop = e.querySelector(".hop-air").getBoundingClientRect();
+      const under = e.querySelector(".stop[data-now]").getBoundingClientRect();
+      const words = li[0].getBoundingClientRect();
+      const box = (q) => e.querySelector(q).getBoundingClientRect();
+      return { clock: e.querySelector(".night-clock").textContent, open: getComputedStyle(e).clipPath, moments: li.length, stands: Math.abs(hop.bottom - under.top) < 8 && hop.left < under.right && hop.right > under.left, free: words.bottom <= hop.top + 1 || words.right < hop.left, below: box("h2").bottom <= box(".night-clock").top + 4, inside: [...e.querySelectorAll(".stop b, .night-you, li[data-now] *")].every((x) => { const r = x.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; }) };
+    });
+    ok(`${name}: ${time}, with Hop on the right tile and everything on the screen`, said.clock === time && said.open === "none" && said.moments === 1 && said.stands && said.free && said.below && said.inside, JSON.stringify(said));
+    await page.addStyleTag({ content: ".top { visibility: hidden }" });
+    for (const at of ["h2 .more", ".night li[data-now] h3", ".night li[data-now] p", ".stop[data-now] b"]) {
+      if (at === "h2 .more" && width < 832) continue;
+      const words = scene.locator(at.replace(".night ", ""));
+      // The heading's first words lie in the same box, in white.
+      if (at === "h2 .more") await scene.locator("h2").evaluate((e) => { e.style.color = "transparent"; });
+      const worst = await reads(words, probe);
+      await words.evaluate((e) => e.style.removeProperty("color"));
+      ok(`${name}: ${time}, ${at} can be read`, worst >= 4.5, worst.toFixed(2));
+    }
+  }
+  await go(1);
+  ok(`${name}: Hop goes back when the page goes back`, await (async () => { await go(0.27 + 0.68 * 0.1); return (await scene.locator(".night-clock").textContent()) === "22:10"; })());
+  await probe.close();
+  await done();
+}));
+
+// The sentences that light up, the agents around theirs, and the cards that lie on each other.
+const scrolled = (async () => {
+  const { page, done } = await open({ viewport: { width: 1440, height: 900 } }, "scrolling along");
+  const to = async (q, at) => { await page.locator(q).evaluate((e, at) => scrollTo({ top: e.getBoundingClientRect().top + scrollY - innerHeight * at, behavior: "instant" }), at); await page.waitForTimeout(1100); };
+  const lit = () => page.locator("[data-word]").evaluateAll((all) => all.filter((e) => e.style.getPropertyValue("--read") === "1.00").length);
+  await to(".say-in", 0.7);
+  const [some, all] = [await lit(), await page.locator("[data-word]").count()];
+  ok("why: some words are lit, and Hop stands on one of them", some > 0 && some < all && await page.evaluate(() => { const h = document.querySelector(".say-hop > span").getBoundingClientRect(); return [...document.querySelectorAll("[data-word]")].some((w) => { const r = w.getBoundingClientRect(); return Math.abs(h.left + h.width / 2 - r.left - r.width / 2) < 3 && h.bottom > r.top && h.bottom < r.top + r.height / 2; }); }), `${some} of ${all}`);
+  await to(".say-in", 0.1);
+  ok("why: at the end every word is lit", (await lit()) === all, String(await lit()));
+  for (const at of [0.35, 0, -0.35]) {
+    await to("#agents", at);
+    const over = await page.evaluate(() => { const box = (e) => e.getBoundingClientRect(); const all = [document.querySelector(".agents h2"), ...document.querySelectorAll(".agents .floats")]; return all.flatMap((a, i) => all.slice(i + 1).filter((b) => { const [p, q] = [box(a), box(b)]; return p.left < q.right && q.left < p.right && p.top < q.bottom && q.top < p.bottom; }).map((b) => `${a.textContent} / ${b.textContent}`)); });
+    ok(`the agents: nothing lies on something else, at ${at}`, over.length === 0, over.join(" | "));
+  }
+  await page.locator(".groups").evaluate((e) => scrollTo({ top: e.getBoundingClientRect().top + scrollY - 200, behavior: "instant" }));
+  await page.waitForTimeout(900);
+  for (const [n, title] of [[3, "Proof, not promises"], [5, "You stay in charge"], [0, "Whole jobs, without you"]]) {
+    await page.locator(".stack-names button").nth(n).click();
+    const there = await page.waitForFunction((n) => document.querySelectorAll(".stack-names button")[n].getAttribute("aria-current") === "true", n, { timeout: 6000 }).then(() => true, () => false);
+    await page.waitForTimeout(900);
+    const [top, hop] = await page.evaluate((n) => { const r = document.querySelectorAll(".group")[n].getBoundingClientRect(); const b = document.querySelectorAll(".stack-names button")[n].getBoundingClientRect(); const h = document.querySelector(".stack-names .hop-air").getBoundingClientRect(); return [document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest(".group")?.querySelector("h3").textContent, Math.abs(h.left + h.width / 2 - b.left - b.width / 2) < 3 && Math.abs(h.bottom - b.top) < 5]; }, n);
+    ok(`the cards: "${title}" comes up, with Hop on its name`, there && top === title && hop, `${there} ${top} ${hop}`);
+  }
+  await done();
+})();
+
+const narrow = Promise.all([[320, 640], [390, 844], [820, 1100]].map(async ([width, height]) => {
+  const { page, done } = await open({ viewport: { width, height }, reducedMotion: "reduce" }, `the agents at ${width}`, resting);
+  const over = await page.evaluate(() => {
+    const box = (q) => document.querySelector(q).getBoundingClientRect();
+    const rows = [...document.querySelectorAll(".agents li")].map((e) => e.getBoundingClientRect());
+    return rows.some((r) => r.left < 0 || r.right > innerWidth || r.top < box(".agents h2").bottom || r.bottom > box("#agents").bottom + 1 || r.bottom > box("#does h2").top) || box("#agents h2").top < box(".say-in").bottom;
+  });
+  ok(`the agents at ${width}: a list below their sentence`, !over);
   await done();
 }));
 
@@ -288,7 +367,7 @@ const rest = (async () => {
 
 const plain = (async () => {
   const { page, done } = await open({ javaScriptEnabled: false, viewport: { width: 1280, height: 800 } }, "without JavaScript", resting);
-  ok("without JavaScript: the words, three workflows and the download", (await page.getByRole("heading").count()) >= 14 && (await page.locator(".thing:visible").count()) === 3 && (await page.locator("a[href$='.dmg']").count()) === 4 && (await page.locator(".how-scene:visible").count()) === 8 && (await page.locator(".start .screen:visible").count()) === 1);
+  ok("without JavaScript: the words, three workflows and the download", (await page.getByRole("heading").count()) >= 14 && (await page.locator(".thing:visible").count()) === 3 && (await page.locator("a[href$='.dmg']").count()) === 4 && (await page.locator(".how-scene:visible").count()) === 4 && (await page.locator(".night li:visible").count()) === 6 && (await page.locator(".stack-bar:visible").count()) === 0 && (await page.locator(".start .screen:visible").count()) === 1);
   ok("without JavaScript: nothing stays hidden, and the workflow shows its end", await page.evaluate(() => [...document.querySelectorAll("[data-reveal]")].every((e) => getComputedStyle(e).opacity === "1") && document.querySelectorAll(".worker[data-knows]").length === 4 && document.querySelectorAll(".gate[data-done]").length === 1));
   await done();
 })();
@@ -300,39 +379,44 @@ const still = (async () => {
   await done();
 })();
 
+/** The colour of these words against what is really behind them, at its worst place. */
+async function reads(words, probe) {
+  const ink = await words.evaluate((e) => {
+    const g = document.createElement("canvas").getContext("2d");
+    g.fillStyle = getComputedStyle(e).color;
+    g.fillRect(0, 0, 1, 1);
+    e.style.setProperty("color", "transparent", "important");
+    return [...g.getImageData(0, 0, 1, 1).data];
+  });
+  return probe.evaluate(async ([png, ink]) => {
+    const light = (c) => c.map((v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+    const image = new Image();
+    image.src = `data:image/png;base64,${png}`;
+    await image.decode();
+    const g = Object.assign(document.createElement("canvas"), { width: image.width, height: image.height }).getContext("2d");
+    g.drawImage(image, 0, 0);
+    const { data } = g.getImageData(0, 0, image.width, image.height);
+    const all = [];
+    for (let i = 0; i < data.length; i += 16) {
+      const back = [data[i], data[i + 1], data[i + 2]];
+      const [a, b] = [light(back), light(back.map((v, k) => (ink[k] * ink[3] + v * (255 - ink[3])) / 255))];
+      all.push((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05));
+    }
+    // A star behind one letter does not make a line hard to read: the worst hundredth is left out.
+    return all.sort((a, b) => a - b)[Math.floor(all.length / 100)];
+  }, [(await words.screenshot()).toString("base64"), ink]);
+}
+
 // Words over colour: their colour against the pixels really behind them, 4.5 to 1 or more.
 const contrast = Promise.all([320, 390, 1280, 1920].map(async (width) => {
   const { page, done } = await open({ reducedMotion: "reduce", viewport: { width, height: 900 } }, `contrast ${width}`, resting);
   const probe = await browser.newPage();
   // On the narrowest phone the round corners of the names' white ground are more than a hundredth of the picture.
-  for (const at of ["h1", ".lead", ".hero .cta-quiet span:not(:has(*))", ".flow-title", ...(width > 320 ? [".who b"] : []), ".gate-top span", ".gate-line[data-part] b", ...(width > 1152 ? [".reader-end[data-tone=bad]"] : []), ".command-for", ".command code", ".uses p", ".start-steps p", ".start-steps li > code", ".terminal-top > span:nth-child(2)", ...["run", "quiet", "good", "says", "head"].map((k) => `.start .screen[data-now] [data-kind=${k}] > span`), ".group li b + span", ".caption > span", ".agents .quiet", ".part h2 .more .title-word > span", ".privacy p", ".steps p", ".mac-top b", ".is-from > span", ".setup-row > :last-child", ".questions summary", ".thing p", ".job-who", ".how-words p", ".foot nav a", ".known > span", ".tile-name", ".end h2", ".foot-version"]) {
+  for (const at of ["h1", ".lead", ".hero .cta-quiet span:not(:has(*))", ".flow-title", ...(width > 320 ? [".who b"] : []), ".gate-top span", ".gate-line[data-part] b", ".command-for", ".command code", ".uses p", ".start-steps p", ".start-steps li > code", ".terminal-top > span:nth-child(2)", ...["run", "quiet", "good", "says", "head"].map((k) => `.start .screen[data-now] [data-kind=${k}] > span`), ".group li b + span", ".caption > span", ".agents .quiet", ".part h2 .more .title-word > span", ".privacy p", ".steps p", ".mac-top b", ".is-from > span", ".setup-row > :last-child", ".questions summary", ".thing p", ".job-who", ".how-words p", ".foot nav a", ".known > span", ".tile-name", ".end h2", ".foot-version"]) {
     const words = page.locator(at).last();
     await words.scrollIntoViewIfNeeded();
     await page.addStyleTag({ content: ".top { visibility: hidden }" });
-    const ink = await words.evaluate((e) => {
-      const g = document.createElement("canvas").getContext("2d");
-      g.fillStyle = getComputedStyle(e).color;
-      g.fillRect(0, 0, 1, 1);
-      e.style.setProperty("color", "transparent", "important");
-      return [...g.getImageData(0, 0, 1, 1).data];
-    });
-    const worst = await probe.evaluate(async ([png, ink]) => {
-      const light = (c) => c.map((v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
-      const image = new Image();
-      image.src = `data:image/png;base64,${png}`;
-      await image.decode();
-      const g = Object.assign(document.createElement("canvas"), { width: image.width, height: image.height }).getContext("2d");
-      g.drawImage(image, 0, 0);
-      const { data } = g.getImageData(0, 0, image.width, image.height);
-      const all = [];
-      for (let i = 0; i < data.length; i += 16) {
-        const back = [data[i], data[i + 1], data[i + 2]];
-        const [a, b] = [light(back), light(back.map((v, k) => (ink[k] * ink[3] + v * (255 - ink[3])) / 255))];
-        all.push((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05));
-      }
-      // A star behind one letter does not make a line hard to read: the worst hundredth is left out.
-      return all.sort((a, b) => a - b)[Math.floor(all.length / 100)];
-    }, [(await words.screenshot()).toString("base64"), ink]);
+    const worst = await reads(words, probe);
     ok(`contrast ${width}: ${at}`, worst >= 4.5, worst.toFixed(2));
   }
   await probe.close();
@@ -352,7 +436,7 @@ const links = (async () => {
   }));
 })();
 
-await Promise.all([...sizes, opening, how, start, features, scenes, install, rest, plain, still, contrast, links]);
+await Promise.all([...sizes, opening, how, night, scrolled, narrow, start, features, scenes, install, rest, plain, still, contrast, links]);
 await browser.close();
 await server.close();
 console.log(failed ? `${failed} failed` : "All good");

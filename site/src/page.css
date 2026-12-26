@@ -1371,34 +1371,121 @@ html:not(.js) .top {
   }
 }
 
-/* ---- The agents ---- */
-.agents ul {
+/* ---- Why: three sentences, read by scrolling ---- */
+.say {
+  padding-top: var(--part);
+}
+
+.say-in {
+  position: relative;
+  gap: 0;
+  max-width: 54rem;
+  margin-inline: auto;
+}
+
+.say p {
+  font: 500 clamp(1.5rem, 1.1rem + 1.7vw, 2.5rem) / 1.72 var(--font-family-body);
+  letter-spacing: -0.03em;
+  text-wrap: pretty;
+}
+
+.say p + p {
+  margin-top: 0.35em;
+}
+
+/* Words that are still to come are quiet, and never too quiet to read. */
+.js [data-word] {
+  color: color-mix(in srgb, var(--white) calc(58% + var(--read, 1) * 42%), var(--blue));
+}
+
+.say-hop {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  opacity: 0;
+  transition: transform 0.34s linear;
+}
+
+.say-hop[data-on] {
+  opacity: 1;
+}
+
+.say-hop > span {
+  position: absolute;
+  bottom: -0.5rem;
+  left: -1.125rem;
+  width: 2.25rem;
+  transform-origin: 50% 100%;
+}
+
+.say-hop svg {
+  display: block;
+}
+
+/* ---- The agents: around one sentence, near and far ---- */
+.agents {
+  position: relative;
+  box-sizing: border-box;
   display: grid;
-  grid-template-columns: repeat(5, auto);
-  gap: var(--space-lg);
-  justify-content: space-between;
+  place-items: center;
+  height: clamp(42rem, 104svh, 58rem);
+  margin-top: calc(var(--part) * 0.4);
 }
 
-.js .agents li[data-reveal] {
-  transition-delay: calc(var(--i) * 0.08s);
+.agents-words {
+  z-index: 1;
+  max-width: 35rem;
+  text-align: center;
 }
 
-.agents .agent-mark {
-  transition: transform 0.4s var(--spring);
+.agents h2 {
+  font-size: clamp(1.75rem, 1.4rem + 1.4vw, 2.5rem);
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
 }
 
-.agents li:hover .agent-mark {
-  transform: translateY(-4px) rotate(-4deg);
+.agents > :not(.agents-words) {
+  position: absolute;
+  inset: 0;
 }
 
-.agents li {
+/* The nearer, the larger, and the further it goes when the page moves. */
+.agents :is(li, .passed > span) {
+  --go: calc(0.94 + var(--p, 0) * var(--near) * 0.22);
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) translate(calc(var(--fx) * var(--go) * min(1vw, 0.78rem)), calc(var(--fy) * var(--go) * 0.9svh + var(--p, 0) * var(--near) * -4rem));
+}
+
+.floats {
   display: flex;
+  animation: floats calc(7s + var(--i) * 0.9s) ease-in-out calc(var(--i) * -2.3s) infinite alternate;
+}
+
+@keyframes floats {
+  from {
+    transform: translateY(-0.4rem) rotate(-1.2deg);
+  }
+
+  to {
+    transform: translateY(0.5rem) rotate(1.4deg);
+  }
+}
+
+.agents li .floats {
+  flex-direction: column;
   gap: var(--space-sm);
   align-items: center;
   font: 400 0.875rem / 1.3 var(--font-family-body);
+  text-align: center;
+  white-space: nowrap;
 }
 
-.agents li > span > * {
+.agents li .floats > span > * {
   display: block;
 }
 
@@ -1407,8 +1494,389 @@ html:not(.js) .top {
 }
 
 .agents .agent-mark {
-  width: 2.25rem;
-  height: 2.25rem;
+  width: calc(6.5rem * var(--near));
+  height: calc(6.5rem * var(--near));
+  filter: drop-shadow(0 1.25rem 1.5rem color-mix(in srgb, var(--ink) 42%, transparent));
+  transition: transform 0.4s var(--spring);
+}
+
+.agents li:hover .agent-mark {
+  transform: translateY(-4px) rotate(-4deg);
+}
+
+/* What they pass on is further away, so it is smaller and less sharp. */
+.passed .floats {
+  gap: var(--space-xs);
+  align-items: center;
+  padding: 0.5rem 0.75rem;
+  font: 450 0.8125rem / 1.25 var(--font-family-body);
+  color: var(--white);
+  white-space: nowrap;
+  background: color-mix(in oklab, var(--blue) 80%, var(--white));
+  border-radius: var(--round);
+}
+
+.passed > span {
+  filter: blur(calc((0.5 - var(--near)) * 5px));
+}
+
+/* ---- How it works, as one night ---- */
+.night {
+  position: relative;
+  margin-top: var(--part);
+}
+
+.night-mark {
+  position: absolute;
+  top: 0;
+}
+
+.night-scene {
+  --in: 1;
+  --night: 0.5;
+  --dark: 1;
+  --dawn: 0;
+  position: relative;
+  min-height: 100svh;
+  overflow: clip;
+  color: var(--white);
+}
+
+.night-sky,
+.night-sky > * {
+  position: absolute;
+  inset: 0;
+}
+
+/* Where words stand the evening is blue enough for them. Its colours are low, and to the right. */
+.is-dusk {
+  background:
+    radial-gradient(var(--spread, 62% 52%) at 88% 76%, var(--hop-skin), color-mix(in oklab, var(--hop-pink) 88%, var(--hop-skin)) 24%, color-mix(in oklab, var(--hop-pink) 52%, var(--blue)) 52%, transparent 86%),
+    linear-gradient(var(--night-top), var(--blue-deep) 56%, color-mix(in oklab, var(--blue) 84%, var(--hop-pink)) 90%);
+}
+
+.night-scene {
+  --night-top: color-mix(in oklab, var(--blue-deep) 74%, var(--ink));
+}
+
+.is-dark {
+  background: linear-gradient(color-mix(in oklab, var(--blue-deep) 24%, var(--ink)), color-mix(in oklab, var(--blue-deep) 82%, var(--ink)) 80%);
+  opacity: var(--dark);
+}
+
+.is-dawn {
+  background:
+    radial-gradient(var(--spread, 58% 58%) at 88% 78%, color-mix(in oklab, var(--peach) 88%, var(--white)), color-mix(in oklab, var(--peach) 58%, var(--glow)) 28%, color-mix(in oklab, var(--glow) 60%, var(--blue)) 56%, transparent 88%),
+    linear-gradient(var(--blue-deep), var(--blue) 80%);
+  opacity: var(--dawn);
+}
+
+.stars {
+  width: 100%;
+  height: 100%;
+  opacity: var(--dark);
+}
+
+.stars path {
+  stroke: var(--white);
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+@media (max-width: 52rem) {
+  .stars [data-middle] {
+    display: none;
+  }
+}
+
+/* The moon goes over the sky once, in the time that the night takes. */
+.night-sky > :is(.moon, .sun) {
+  inset: 0 auto auto 0;
+  width: 4.5rem;
+  height: 4.5rem;
+  border-radius: 50%;
+}
+
+.moon {
+  background: radial-gradient(circle at 66% 38%, var(--night-top) 0 46%, transparent 48%), var(--peach);
+  mask-image: radial-gradient(circle at 66% 36%, transparent 0 47%, var(--ink) 49%);
+  opacity: var(--dark);
+  transform: translate(calc(52vw + var(--night) * 34vw), calc(34svh - 26svh * (1 - (var(--night) * 2 - 1) * (var(--night) * 2 - 1))));
+}
+
+.sun {
+  background: var(--white);
+  box-shadow: 0 0 5rem 2.5rem color-mix(in srgb, var(--hop-skin) 60%, transparent);
+  opacity: var(--dawn);
+  transform: translate(calc(84vw - 2.25rem), calc(76svh - var(--dawn) * 28svh));
+}
+
+.night-sky > .land {
+  inset: auto 0 0;
+  height: 48%;
+}
+
+.night-sky .hill {
+  filter: brightness(calc(1 - var(--dark) * 0.32));
+}
+
+/* The night ends in the page's own sky, without an edge. */
+.night-sky {
+  mask-image: linear-gradient(var(--ink) 82%, transparent);
+}
+
+/* While the word is still a word, the evening is bright from side to side, so that every letter can be read. */
+.is-low {
+  background: linear-gradient(color-mix(in oklab, var(--glow) 72%, var(--hop-pink)) 22%, var(--hop-pink) 46%, var(--hop-skin) 66%, var(--peach));
+  opacity: calc(1 - var(--in));
+}
+
+.night-in {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  min-height: 100svh;
+  padding-block: 7rem 4.5rem;
+}
+
+.night h2 {
+  max-width: 34rem;
+  font-size: clamp(1.75rem, 1.4rem + 1.4vw, 2.5rem);
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+
+.night-now {
+  align-self: center;
+  gap: 0;
+}
+
+.night-clock {
+  display: none;
+  font: 500 clamp(4.5rem, 10.5vw, 9rem) / 0.95 var(--font-family-body);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.055em;
+}
+
+.night ol {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
+  gap: var(--space-lg) var(--space-xl);
+  margin-block: var(--space-xl);
+}
+
+.night h3 {
+  font-size: clamp(1.25rem, 1rem + 0.8vw, 1.625rem);
+  font-weight: 500;
+  line-height: 1.3;
+  letter-spacing: -0.025em;
+}
+
+.night li > * {
+  width: fit-content;
+}
+
+.night ol p {
+  max-width: 32rem;
+  margin-top: 0.375rem;
+  font-size: 1.125rem;
+  line-height: 1.5;
+}
+
+.night time {
+  font-variant-numeric: tabular-nums;
+}
+
+.night-way {
+  container-type: inline-size;
+}
+
+.night .stage {
+  --across: 1180;
+  --down: 210;
+  --hop: 58;
+}
+
+.night .ways {
+  --way: color-mix(in srgb, var(--white) 34%, transparent);
+}
+
+.night .ways [data-on] {
+  stroke: var(--white);
+}
+
+.night .ways.is-tall {
+  display: none;
+}
+
+.stop {
+  --size: 76;
+  position: absolute;
+  top: calc(var(--y) * var(--u));
+  left: calc(var(--x) * var(--u));
+  display: grid;
+  justify-items: center;
+  transform: translateX(-50%);
+}
+
+.stop > :is(.agent-mark, .stop-tile) {
+  width: calc(var(--size) * var(--u));
+  height: calc(var(--size) * var(--u));
+  border-radius: 26%;
+  box-shadow: 0 0.75rem 1.5rem -0.75rem color-mix(in srgb, var(--ink) 60%, transparent);
+  transition: background-color 0.4s;
+}
+
+.stop-tile {
+  display: grid;
+  place-items: center;
+  color: var(--blue);
+  background: var(--tile-back, var(--white));
+}
+
+.stop-tile svg {
+  width: 42%;
+  height: 42%;
+}
+
+/* Whose turn has not come sleeps, and is still white. */
+.js .stop:not([data-on]) {
+  --tile-back: color-mix(in oklab, var(--glow) 78%, var(--blue));
+}
+
+.stop .agent-back {
+  fill: var(--tile-back, var(--white));
+  transition: fill 0.4s;
+}
+
+.js .stop:not([data-on]) :is(.agent-mark image, .stop-tile svg) {
+  opacity: 0.6;
+}
+
+.stop[data-now] > :is(.agent-mark, .stop-tile) {
+  box-shadow: 0 0 3.5rem 0.75rem color-mix(in srgb, var(--hop-skin) 46%, transparent);
+}
+
+.stop b {
+  margin-top: 0.625rem;
+  font: 500 0.9375rem / 1.3 var(--font-family-body);
+  white-space: nowrap;
+}
+
+.stop-says {
+  position: absolute;
+  top: -0.375rem;
+  right: 50%;
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-right: calc(var(--size) * var(--u) / -2 - 0.375rem);
+  color: var(--white);
+  background: var(--add);
+  border-radius: 50%;
+  animation: pop 0.45s var(--spring) backwards;
+}
+
+.stop-says[data-tone="bad"] {
+  background: var(--cut);
+}
+
+.night-you {
+  position: absolute;
+  top: calc((var(--y) + 76) * var(--u) + 2.5rem);
+  left: calc(var(--x) * var(--u));
+  padding: 0.375rem 0.75rem;
+  font: 600 0.8125rem / 1 var(--font-family-body);
+  color: var(--ink);
+  background: var(--hop-skin);
+  border-radius: 1rem;
+  transform: translateX(-50%);
+  transition: rotate 0.4s var(--ease);
+}
+
+.night-you[data-asleep] {
+  rotate: -5deg;
+}
+
+.night-you .zzz {
+  top: 45%;
+  left: 108%;
+  color: var(--white);
+}
+
+.night-you:not([data-asleep]) .zzz {
+  display: none;
+}
+
+/* The page's own scrolling is the clock. */
+@media (prefers-reduced-motion: no-preference) {
+  .js .night {
+    height: 540svh;
+  }
+
+  /* Where "How it works" leads: past the word, to the evening. */
+  .js .night-mark {
+    top: 124svh;
+    scroll-margin-top: 0;
+  }
+
+  .js .night-scene {
+    position: sticky;
+    top: 0;
+    height: 100svh;
+    min-height: 0;
+  }
+
+  .js .night-in {
+    height: 100svh;
+    min-height: 0;
+    opacity: var(--in);
+  }
+
+  .js .night-clock {
+    display: block;
+  }
+
+  .js .night-clock > span {
+    display: inline-block;
+    animation: turns 0.45s var(--ease) backwards;
+  }
+
+  .js .night ol {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    margin-block: var(--space-md) 0;
+  }
+
+  .js .night li {
+    grid-area: 1 / 1;
+    visibility: hidden;
+    opacity: 0;
+    transform: translateY(0.75rem);
+    transition: visibility 0s 0.2s, opacity 0.2s, transform 0.2s;
+  }
+
+  .js .night li[data-now] {
+    visibility: visible;
+    opacity: 1;
+    transform: none;
+    transition: opacity 0.45s var(--ease) 0.12s, transform 0.45s var(--ease) 0.12s;
+  }
+
+  .js .night time {
+    display: none;
+  }
+}
+
+@keyframes turns {
+  from {
+    opacity: 0;
+    transform: translateY(0.18em);
+  }
 }
 
 /* ---- The parts ---- */
@@ -2059,6 +2527,123 @@ code {
 
 .group li b + span {
   color: var(--color-text-secondary);
+}
+
+/* On a wide screen the groups lie on each other, each a piece of the same evening. */
+.stack {
+  gap: 0;
+}
+
+.stack-bar {
+  display: none;
+}
+
+@media (min-width: 64.01rem) and (min-height: 46rem) and (prefers-reduced-motion: no-preference) {
+  .js .stack {
+    --card: 33rem;
+    display: grid;
+  }
+
+  .js .stack > * {
+    grid-area: 1 / 1;
+    min-width: 0;
+  }
+
+  /* It is as long as a card below the names, so that both leave the screen together. */
+  .js .stack-bar {
+    position: sticky;
+    z-index: 5;
+    top: 6.5rem;
+    display: block;
+    align-self: start;
+    height: calc(4rem + var(--card) + 1.75rem);
+    pointer-events: none;
+  }
+
+  .stack-names {
+    position: relative;
+    display: flex;
+    gap: var(--space-2xs);
+    width: max-content;
+    padding: 0.25rem;
+    margin-inline: auto;
+    pointer-events: auto;
+    background: color-mix(in oklab, var(--blue-deep) 70%, var(--ink));
+    border-radius: 0.875rem;
+  }
+
+  .stack-bar button {
+    min-height: 2.5rem;
+    padding-inline: 1.125rem;
+    font: 500 0.9375rem / 1 var(--font-family-body);
+    color: var(--color-text-secondary);
+    cursor: pointer;
+    background: none;
+    border: 0;
+    border-radius: 0.625rem;
+    transition:
+      color 0.2s,
+      background-color 0.2s;
+  }
+
+  .stack-bar button:hover {
+    color: var(--white);
+  }
+
+  .stack-bar button[aria-current] {
+    color: var(--ink);
+    background: var(--white);
+  }
+
+  .stack-bar .stage {
+    --u: 1px;
+    --hop: 30;
+    position: absolute;
+    inset: 0 auto auto 0;
+    height: 0;
+  }
+
+  .js .groups {
+    gap: 24svh;
+    padding-top: 4rem;
+  }
+
+  .js .group {
+    position: sticky;
+    top: calc(10.5rem + var(--n) * 0.35rem);
+    box-sizing: border-box;
+    height: var(--card);
+    overflow: clip;
+    background: linear-gradient(160deg, color-mix(in oklab, var(--blue) 92%, var(--white)), var(--blue-deep) 78%);
+    border-radius: 1.5rem;
+    box-shadow: 0 -1rem 2.5rem -1.5rem color-mix(in srgb, var(--ink) 40%, transparent);
+    scale: calc(1 - var(--hidden, 0) * 0.05);
+    transform-origin: 50% 0;
+  }
+
+  /* A card has to hide the one below it from the moment it comes. */
+  .js .group[data-reveal] {
+    opacity: 1;
+    transform: none;
+  }
+
+  .js .group .scene {
+    margin-inline: var(--space-md);
+  }
+
+  .js .group > .group-words {
+    align-self: center;
+    padding: var(--space-lg) var(--space-xl);
+  }
+
+  .js .group ul {
+    gap: var(--space-md) var(--space-lg);
+    margin-top: var(--space-md);
+  }
+
+  .js .group .command {
+    margin-top: var(--space-md);
+  }
 }
 
 /* The features come in one after the other when their group is seen. */
@@ -3810,9 +4395,6 @@ code {
     gap: var(--space-lg);
   }
 
-  .agents ul {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
 
   .group:nth-child(n) {
     grid-template-columns: minmax(0, 1fr);
@@ -3930,6 +4512,143 @@ code {
 
   .foot-brand {
     grid-column: 1 / -1;
+  }
+}
+
+/* ---- The new parts on a narrow screen ---- */
+@media (max-width: 64rem) {
+  .agents {
+    display: block;
+    place-items: normal;
+    height: auto;
+    padding-top: var(--part);
+    margin-top: 0;
+  }
+
+  .agents-words {
+    max-width: 34rem;
+    text-align: start;
+  }
+
+  .agents.agents > ul {
+    position: static;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+    gap: var(--space-lg);
+    margin-top: var(--space-xl);
+  }
+
+  .agents.agents > ul > li {
+    position: static;
+    transform: none;
+  }
+
+  .agents li .floats {
+    flex-direction: row;
+    text-align: start;
+    animation: none;
+  }
+
+  .agents .agent-mark {
+    width: 3rem;
+    height: 3rem;
+    filter: none;
+  }
+
+  .agents.agents > .passed {
+    display: none;
+  }
+}
+
+/* A low screen: the clock makes room for the sentence. */
+@media (min-width: 52.01rem) and (max-height: 50rem) {
+  .night-in {
+    padding-block: 5.75rem 2.5rem;
+  }
+
+  .night h2 {
+    max-width: 48rem;
+  }
+
+  .night-clock {
+    font-size: clamp(3.5rem, 15svh, 7rem);
+  }
+}
+
+@media (max-width: 52rem) {
+  .say p {
+    line-height: 1.95;
+  }
+
+  .say-hop > span {
+    bottom: -0.625rem;
+    left: -0.75rem;
+    width: 1.5rem;
+  }
+
+  .sun {
+    box-shadow: 0 0 2.5rem 0.75rem color-mix(in srgb, var(--hop-skin) 50%, transparent);
+    transform: translate(calc(80vw - 2.25rem), calc(68svh - var(--dawn) * 11svh));
+  }
+
+  .night-scene {
+    --spread: 74% 18%;
+  }
+
+  .night-in {
+    padding-block: 5.5rem 3.5rem;
+  }
+
+  .night h2 .more {
+    display: none;
+  }
+
+  .night .stage {
+    --across: 340;
+    --down: 150;
+    --hop: 34;
+  }
+
+  .night .stage > * {
+    --x: var(--tx);
+    --y: var(--ty);
+  }
+
+  .night .hop {
+    --h: var(--th);
+  }
+
+  .night .ways.is-wide {
+    display: none;
+  }
+
+  .night .ways.is-tall {
+    display: block;
+    height: calc(130 * var(--u));
+  }
+
+  .stop {
+    --size: 44;
+  }
+
+  .stop b {
+    max-width: 4rem;
+    font-size: 0.75rem;
+    text-align: center;
+    white-space: normal;
+  }
+
+  .stop-says {
+    width: 1.125rem;
+    height: 1.125rem;
+  }
+
+  .night-you {
+    top: calc((var(--y) + 44) * var(--u) + 3rem);
+  }
+
+  .moon {
+    transform: translate(calc(56vw + var(--night) * 22vw), calc(30svh - 14svh * (1 - (var(--night) * 2 - 1) * (var(--night) * 2 - 1))));
   }
 }
 
@@ -4085,10 +4804,6 @@ code {
     gap: var(--space-xs);
   }
 
-  .agents ul {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-lg);
-  }
 
   .group-words {
     padding: var(--space-lg);

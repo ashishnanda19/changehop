@@ -7,12 +7,13 @@ import {
   Laptop, ListPlus, MessagesSquare, Monitor, Play, Puzzle, Radar, ReceiptText, RefreshCw, Scale, ScanFace, Send, ShieldCheck, ShieldQuestion, SlidersHorizontal, Smartphone, Split, Stethoscope, Terminal, Timer, ToggleRight,
   TriangleAlert, Undo2, Users, Zap,
 } from "lucide-react";
-import type { CSSProperties, ReactNode } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
 import { Code } from "./Code";
 import { Command } from "./Copy";
 import { Hop } from "./Hop";
 import { AgentMark, FileMark, Logo } from "./marks";
 import { arc, at, type Place, useBeats } from "./play";
+import { clamp, passing, useScroll } from "./scroll";
 import { Land } from "./Sky";
 
 const spot = (x: number, y: number): Place => ({ wide: [x, y] });
@@ -389,35 +390,92 @@ const GROUPS: readonly Group[] = [
   },
 ];
 
-export const Features = () => (
-  <VStack className="groups">
-    {GROUPS.map(({ title, text, Drawing, command, all }, n) => (
-      <VStack key={title} className="group" data-reveal="">
-        <VStack className="thing-world">
-          <Land id={`group-${n}`} />
-          <Drawing />
-        </VStack>
-        <VStack className="group-words">
-          <Heading level={3}>{title}</Heading>
-          <Text as="p" color="secondary">
-            {text}
-          </Text>
-          <ul>
-            {all.map(([Icon, name, what], i) => (
-              <li key={name} style={{ "--i": i } as CSSProperties}>
-                <span className="feature-icon">
-                  <Icon aria-hidden size={18} strokeWidth={1.75} />
-                </span>
-                <span>
-                  <b>{name}</b>
-                  <span>{what}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
-          <Command before="Try it" text={command} />
-        </VStack>
+/** The groups' short names, in the bar above them. */
+const NAMES = ["Jobs", "Memory", "Changes", "Proof", "Branches", "Control"];
+
+/**
+ * On a wide screen the groups lie on each other like cards: each comes up over the one before. The bar above them
+ * says which it is, and Hop stands on its name. On a phone they simply follow each other.
+ */
+export function Features() {
+  const box = useRef<HTMLDivElement>(null);
+  const bar = useRef<HTMLElement>(null);
+  const [now, setNow] = useState(0);
+  const [places, setPlaces] = useState<Place[]>(() => NAMES.map((_, i) => spot(60 + 110 * i, 0)));
+
+  useEffect(() => {
+    const measure = () => setPlaces([...bar.current!.querySelectorAll<HTMLElement>("button")].map((b) => spot(b.offsetLeft + b.offsetWidth / 2, b.offsetTop)));
+    const sized = new ResizeObserver(measure);
+    sized.observe(bar.current!);
+    return () => sized.disconnect();
+  }, []);
+
+  useScroll(box, passing, () => {
+    const cards = [...box.current!.querySelectorAll<HTMLElement>(".group")];
+    const tops = cards.map((c) => c.getBoundingClientRect().top);
+    let current = 0;
+    cards.forEach((c, i) => {
+      const next = tops[i + 1];
+      // How much of this card the next one hides: it goes back as far.
+      const hidden = next === undefined ? 0 : clamp(1 - (next - tops[i]!) / c.offsetHeight);
+      c.style.setProperty("--hidden", hidden.toFixed(3));
+      if (hidden > 0.55) current = i + 1;
+    });
+    setNow(current);
+  });
+
+  const show = (i: number) => {
+    const card = box.current!.querySelector<HTMLElement>(".group")!;
+    const own = getComputedStyle(box.current!);
+    const gap = Number.parseFloat(own.rowGap) || 0;
+    const top = box.current!.getBoundingClientRect().top + scrollY + Number.parseFloat(own.paddingTop) + i * (card.offsetHeight + gap);
+    scrollTo({ top: top - Number.parseFloat(getComputedStyle(card).top) - i * 5.6 + 1 });
+  };
+
+  return (
+    <VStack className="stack">
+      <nav className="stack-bar needs-js" aria-label="Features" >
+        <span className="stack-names" ref={bar}>
+          {NAMES.map((name, i) => (
+            <button key={name} type="button" aria-current={i === now ? "true" : undefined} onClick={() => show(i)}>
+              {name}
+            </button>
+          ))}
+          <VStack className="stage" aria-hidden="true" data-live="">
+            <Hop place={places[now]!} jump={now} height={26} seconds={0.45} mood="happy" />
+          </VStack>
+        </span>
+      </nav>
+      <VStack className="groups" ref={box}>
+        {GROUPS.map(({ title, text, Drawing, command, all }, n) => (
+          <VStack key={title} className="group" data-reveal="" style={{ "--n": n } as CSSProperties}>
+            <VStack className="thing-world">
+              <Land id={`group-${n}`} />
+              <Drawing />
+            </VStack>
+            <VStack className="group-words">
+              <Heading level={3}>{title}</Heading>
+              <Text as="p" color="secondary">
+                {text}
+              </Text>
+              <ul>
+                {all.map(([Icon, name, what], i) => (
+                  <li key={name} style={{ "--i": i } as CSSProperties}>
+                    <span className="feature-icon">
+                      <Icon aria-hidden size={18} strokeWidth={1.75} />
+                    </span>
+                    <span>
+                      <b>{name}</b>
+                      <span>{what}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <Command before="Try it" text={command} />
+            </VStack>
+          </VStack>
+        ))}
       </VStack>
-    ))}
-  </VStack>
-);
+    </VStack>
+  );
+}

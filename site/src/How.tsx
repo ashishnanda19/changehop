@@ -1,7 +1,6 @@
 /**
  * How it works, in one frame: four stations side by side. Hop jumps from one to the next, and a station plays when
- * Hop lands on it. On a narrow screen the frame shows one station at a time. There are two such frames: a whole job
- * after one yes, and one change that waits for your yes.
+ * Hop lands on it. On a narrow screen the frame shows one station at a time. It shows one change that waits for your yes.
  */
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
@@ -164,114 +163,7 @@ const Line = ({ Icon, name, d, tone, children }: { Icon: typeof Webhook; name: R
   </span>
 );
 
-const Gives = () => (
-  <Station
-    top={
-      <>
-        <Logo />
-        Customers see their orders
-      </>
-    }
-  >
-    <VStack className="readers">
-      <Line Icon={Webhook} name="Orders API" d={0.5}>
-        <AgentMark id="claude-code" />
-      </Line>
-      <Line Icon={LayoutPanelTop} name="Orders page" d={0.9}>
-        <AgentMark id="codex" />
-      </Line>
-      <Line Icon={Mail} name="Order emails" d={1.3}>
-        <AgentMark id="cursor" />
-      </Line>
-      <Line Icon={Clock} name="Time limit" d={1.5}>
-        2 hours
-      </Line>
-    </VStack>
-    <Call said="You said yes" d={1.7} />
-  </Station>
-);
-
-const Builds = () => (
-  <Station
-    top={
-      <>
-        <FileMark name="orders.ts" />
-        api/orders.ts
-      </>
-    }
-    side={<AgentMark id="claude-code" />}
-  >
-    <Lines d={0.6} all={[["same", 0, "const api = Router();"], ["same", 0, "api.use(signedIn);"], ["add", 0, 'api.get("/orders",'], ["add", 1, "(req, res) => res.json("], ["add", 2, "ordersOf(req.user)));"], ["same", 0, "export default api;"]]} />
-    <Call said="Handed to Codex" d={1.9} />
-  </Station>
-);
-
-const Tests = () => (
-  <Station
-    top={
-      <>
-        <Logo />
-        Your tests
-      </>
-    }
-  >
-    <VStack className="readers">
-      <span className="scan" />
-      <Line Icon={Package} name={<code>npm run build</code>} d={1.1} tone="good">
-        Passed
-      </Line>
-      <Line Icon={Braces} name={<code>npm run typecheck</code>} d={1.4} tone="good">
-        Passed
-      </Line>
-      <Line Icon={FlaskConical} name={<code>npm test</code>} d={1.7} tone="bad">
-        1 failed
-      </Line>
-      <span className="reader is-error arrives" style={after(2)}>
-        <code>orders page: expected 3, got 0</code>
-      </span>
-    </VStack>
-    <span className="found arrives" style={after(2.5)}>
-      <RotateCcw size={16} strokeWidth={2} />
-      Back to Codex
-    </span>
-  </Station>
-);
-
-const Reads = () => (
-  <Station
-    top={
-      <>
-        <Logo />
-        What was done
-      </>
-    }
-  >
-    <VStack className="readers">
-      <Line Icon={Webhook} name="Orders API" d={0.6} tone="good">
-        Checked
-      </Line>
-      <Line Icon={LayoutPanelTop} name="Orders page" d={1} tone="good">
-        Fixed once
-      </Line>
-      <Line Icon={Mail} name="Order emails" d={1.2} tone="good">
-        Checked
-      </Line>
-      <Line Icon={Eye} name="How it looks" d={1.4}>
-        For you
-      </Line>
-    </VStack>
-    <Call said={<>Branch <code>changehop/job1</code></>} d={1.9} />
-  </Station>
-);
-
 type Step = { title: string; text: string; Scene: () => ReactNode };
-
-const JOB: readonly Step[] = [
-  { title: "You give a task", text: "Who does what, and how long it may take. Then you say yes once.", Scene: Gives },
-  { title: "The agents take turns", text: "Each one gets what the others built and decided, on one branch.", Scene: Builds },
-  { title: "Your tests check it", text: "changehop runs your own commands. What fails goes back with the real error.", Scene: Tests },
-  { title: "You read one page", text: "What was done, what was checked, and what is left for you.", Scene: Reads },
-];
 
 const CHANGE: readonly Step[] = [
   { title: "The agent reports", text: "It changes something and says so in a few lines.", Scene: Reports },
@@ -280,7 +172,6 @@ const CHANGE: readonly Step[] = [
   { title: "The next agent goes on", text: "It gets the short version and adapts its own work.", Scene: Fixes },
 ];
 
-const JOB_BEATS = [3.1, 3, 3.6, 4.8, 0.45] as const;
 const CHANGE_BEATS = [2.9, 3.3, 3, 4.8, 0.45] as const;
 const END = 3;
 /** The middle of each station's upper edge, in the frame's own unit (page.css). */
@@ -293,7 +184,7 @@ function Stations({ steps, beats }: { steps: readonly Step[]; beats: readonly nu
   const i = Math.max(step, 0);
   return (
     <VStack className="how" ref={box} {...stage}>
-      <Land id={steps === JOB ? "noon" : "evening"} />
+      <Land id="evening" />
       <VStack className="how-in">
         <VStack className="stage" aria-hidden="true">
           <svg aria-hidden="true" className="ways" viewBox="0 0 1100 104">
@@ -328,5 +219,4 @@ function Stations({ steps, beats }: { steps: readonly Step[]; beats: readonly nu
   );
 }
 
-export const Job = () => <Stations steps={JOB} beats={JOB_BEATS} />;
 export const Decide = () => <Stations steps={CHANGE} beats={CHANGE_BEATS} />;

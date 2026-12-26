@@ -11,14 +11,17 @@ import type { CSSProperties, ReactNode } from "react";
 import builtbyindies from "./badges/builtbyindies.svg";
 import macappDirectory from "./badges/macapp-directory.svg";
 import macbase from "./badges/macbase.svg";
+import { Agents } from "./Agents";
 import { Command } from "./Copy";
-import { AGENTS, RELEASE, REPO } from "./facts";
+import { RELEASE, REPO } from "./facts";
 import { Features } from "./Features";
 import { Flow } from "./Flow";
 import { HopBody } from "./Hop";
-import { Decide, Job } from "./How";
-import { AgentMark, Logo } from "./marks";
+import { Decide } from "./How";
+import { Logo } from "./marks";
+import { Night } from "./Night";
 import { PauseButton } from "./PauseButton";
+import { Say } from "./Say";
 import { Scenes } from "./Scenes";
 import { Land, Sky } from "./Sky";
 import { Start } from "./Start";
@@ -165,27 +168,14 @@ export function Page() {
       <main>
         <Hero />
 
-        <Part id="agents" className="agents" title="Bring your own agents." more="changehop is a command line tool and a Mac app that connects them in one project.">
-          <ul aria-label="Agents, and when each hears about a change">
-            {AGENTS.map((a, i) => (
-              <li key={a.id} data-reveal="" style={{ "--i": i } as CSSProperties}>
-                <AgentMark id={a.id} />
-                <span>
-                  <b>{a.name}</b>
-                  <span className="quiet">{a.hears}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
-        </Part>
+        <Say />
+        <Agents />
 
-        <Part id="does" title="Meet Hop." more="Your agents can’t see each other. Hop carries work, changes and decisions between them.">
+        <Part id="does" title="Meet Hop." more="It carries work, changes and decisions between your agents.">
           <Scenes />
         </Part>
 
-        <Part id="how" title="How it works." more="You start a job and read the result. The agents do the middle.">
-          <Job />
-        </Part>
+        <Night />
 
         <Part id="start" title="Get started." more="Four steps in your terminal, in any git project.">
           <Start />

@@ -138,6 +138,8 @@ export function startSky(canvas: HTMLCanvasElement): () => void {
   /** Nothing moves by itself, but the light still belongs to what is on the screen. */
   const drawOnce = () => {
     look();
+    // The wave that a yes sends out would stand still as a spot.
+    wave = 0;
     Object.assign(now, { sun: goal.sun, rest: goal.rest });
     Object.assign(sunAt, { x: sunAt.x - off.x, y: sunAt.y - off.y, r: sunAt.r - off.r });
     Object.assign(off, { x: 0, y: 0, r: 0 });
