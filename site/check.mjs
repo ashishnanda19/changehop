@@ -12,13 +12,16 @@ const ok = (what, yes, more = "") => {
   console.log(`${yes ? "ok  " : "FAIL"} ${what}${yes || !more ? "" : `: ${more}`}`);
 };
 
-// Four pages at a time: with all of them at once the computer is so busy that moments are missed.
-let free = 4;
-const waiting = [];
-const enter = () => (free > 0 ? void free-- : new Promise((go) => waiting.push(go)));
-const leave = () => (waiting.length ? waiting.shift()() : free++);
+// Five pages at a time: with all of them at once the computer is so busy that moments are missed.
+const gate = (free) => {
+  const waiting = [];
+  return { enter: () => (free > 0 ? void free-- : new Promise((go) => waiting.push(go))), leave: () => (waiting.length ? waiting.shift()() : free++) };
+};
+const moving = gate(5);
+// Pages where nothing moves cannot miss a moment, so they need not wait for the others.
+const resting = gate(2);
 
-async function open(options, name) {
+async function open(options, name, { enter, leave } = moving) {
   await enter();
   const context = await browser.newContext(options);
   const page = await context.newPage();
@@ -88,7 +91,7 @@ const workflow = (width, height) => (async () => {
 await Promise.all([workflow(1440, 900), workflow(390, 1000)]);
 
 const sizes = [[320, 640], [390, 844], [768, 1024], [1280, 800], [1920, 1080]].map(async ([width, height]) => {
-  const { page, done } = await open({ viewport: { width, height }, reducedMotion: "reduce" }, `${width}`);
+  const { page, done } = await open({ viewport: { width, height }, reducedMotion: "reduce" }, `${width}`, resting);
   const seen = await page.evaluate(() => {
     const edge = document.documentElement.clientWidth;
     const shown = (e) => e.getClientRects().length && getComputedStyle(e).visibility !== "hidden" && getComputedStyle(e).position !== "absolute";
@@ -203,12 +206,12 @@ const start = Promise.all([[1280, 900], [390, 844]].map(async ([width, height]) 
 
 // Each of the six drawings plays to its end, and every feature is there to read.
 const ENDS = [4, 5, 3, 5, 3, 3];
-const features = Promise.all([[1280, 900], [390, 844]].map(async ([width, height]) => {
-  const name = `the features at ${width}`;
+const features = Promise.all([[1280, 900], [390, 844]].flatMap((size) => [0, 3].map((from) => [...size, from])).map(async ([width, height, from]) => {
+  const name = `the features at ${width}, from ${from + 1}`;
   const { page, done } = await open({ viewport: { width, height } }, name);
   const groups = page.locator(".group");
   ok(`${name}: six groups, forty features`, (await groups.count()) === 6 && (await groups.locator("li").count()) === 40, `${await groups.count()} ${await groups.locator("li").count()}`);
-  for (const [n, end] of ENDS.entries()) {
+  for (const [n, end] of [...ENDS.entries()].slice(from, from + 3)) {
     const drawing = groups.nth(n).locator(".scene");
     await drawing.evaluate((e) => e.scrollIntoView({ block: "center", behavior: "instant" }));
     const ended = await page.waitForFunction(([n, end]) => document.querySelectorAll(".group .scene")[n].dataset.beat === String(end), [n, end], { timeout: 12000 }).then(() => true, () => false);
@@ -219,7 +222,7 @@ const features = Promise.all([[1280, 900], [390, 844]].map(async ([width, height
   }
   const bare = await page.locator(":is(.window-code, .paper-lines) > span, .story-line").evaluateAll((all) => all.filter((e) => !e.textContent.trim()).length);
   ok(`${name}: no bars in place of words, and a light around Hop in each drawing`, bare === 0 && (await groups.locator(".glow").evaluateAll((all) => all.filter((e) => getComputedStyle(e).display === "block").length)) === 6, String(bare));
-  ok(`${name}: every feature can be read`, await groups.locator("li").evaluateAll((all) => all.every((e) => getComputedStyle(e).opacity === "1")));
+  ok(`${name}: every feature can be read`, await groups.evaluateAll((all, from) => all.slice(from, from + 3).flatMap((g) => [...g.querySelectorAll("li")]).every((e) => getComputedStyle(e).opacity === "1"), from));
   const commands = groups.locator(".command");
   ok(`${name}: every group has a command to begin with, on one line`, (await commands.count()) === 6 && (await commands.locator("code").evaluateAll((all) => all.every((e) => e.getClientRects().length === 1 || e.getBoundingClientRect().height < 30))));
   await done();
@@ -284,14 +287,14 @@ const rest = (async () => {
 })();
 
 const plain = (async () => {
-  const { page, done } = await open({ javaScriptEnabled: false, viewport: { width: 1280, height: 800 } }, "without JavaScript");
+  const { page, done } = await open({ javaScriptEnabled: false, viewport: { width: 1280, height: 800 } }, "without JavaScript", resting);
   ok("without JavaScript: the words, three workflows and the download", (await page.getByRole("heading").count()) >= 14 && (await page.locator(".thing:visible").count()) === 3 && (await page.locator("a[href$='.dmg']").count()) === 4 && (await page.locator(".how-scene:visible").count()) === 8 && (await page.locator(".start .screen:visible").count()) === 1);
   ok("without JavaScript: nothing stays hidden, and the workflow shows its end", await page.evaluate(() => [...document.querySelectorAll("[data-reveal]")].every((e) => getComputedStyle(e).opacity === "1") && document.querySelectorAll(".worker[data-knows]").length === 4 && document.querySelectorAll(".gate[data-done]").length === 1));
   await done();
 })();
 
 const still = (async () => {
-  const { page, done } = await open({ reducedMotion: "reduce", viewport: { width: 1280, height: 800 } }, "reduced motion");
+  const { page, done } = await open({ reducedMotion: "reduce", viewport: { width: 1280, height: 800 } }, "reduced motion", resting);
   const seen = await page.evaluate(() => [document.getAnimations().filter((a) => a instanceof CSSAnimation || a instanceof CSSTransition).length, [...document.querySelectorAll("[data-reveal]")].filter((e) => getComputedStyle(e).opacity !== "1").length]);
   ok("reduced motion: nothing moves and nothing is hidden", seen[0] === 0 && seen[1] === 0, seen.join(" "));
   await done();
@@ -299,7 +302,7 @@ const still = (async () => {
 
 // Words over colour: their colour against the pixels really behind them, 4.5 to 1 or more.
 const contrast = Promise.all([320, 390, 1280, 1920].map(async (width) => {
-  const { page, done } = await open({ reducedMotion: "reduce", viewport: { width, height: 900 } }, `contrast ${width}`);
+  const { page, done } = await open({ reducedMotion: "reduce", viewport: { width, height: 900 } }, `contrast ${width}`, resting);
   const probe = await browser.newPage();
   // On the narrowest phone the round corners of the names' white ground are more than a hundredth of the picture.
   for (const at of ["h1", ".lead", ".hero .cta-quiet span:not(:has(*))", ".flow-title", ...(width > 320 ? [".who b"] : []), ".gate-top span", ".gate-line[data-part] b", ...(width > 1152 ? [".reader-end[data-tone=bad]"] : []), ".command-for", ".command code", ".uses p", ".start-steps p", ".start-steps li > code", ".terminal-top > span:nth-child(2)", ...["run", "quiet", "good", "says", "head"].map((k) => `.start .screen[data-now] [data-kind=${k}] > span`), ".group li b + span", ".caption > span", ".agents .quiet", ".part h2 .more .title-word > span", ".privacy p", ".steps p", ".mac-top b", ".is-from > span", ".setup-row > :last-child", ".questions summary", ".thing p", ".job-who", ".how-words p", ".foot nav a", ".known > span", ".tile-name", ".end h2", ".foot-version"]) {

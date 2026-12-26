@@ -32,6 +32,8 @@
     0 0.75rem 1.5rem -0.5rem color-mix(in srgb, var(--ink) 34%, transparent), 0 2rem 3rem -1.5rem color-mix(in srgb, var(--ink) 48%, transparent);
   --glow: color-mix(in oklab, var(--blue) 45%, var(--white));
   --night: color-mix(in oklab, var(--blue-deep) 62%, var(--ink));
+  /* A card is a thin veil of the page's own blue, so the sky goes on behind it. */
+  --card: color-mix(in srgb, var(--blue-deep) 30%, transparent);
   color-scheme: dark;
 }
 
@@ -347,6 +349,15 @@ html:not(.js) .top {
 .hill[data-n="3"] {
   --top: color-mix(in oklab, var(--blue-deep) 90%, var(--ink));
   --foot: var(--ground);
+}
+
+/* Inside a card the hills stay blue to the ground: a dark foot would cut the card out of the page. */
+.part .hill[data-n="2"] {
+  --foot: color-mix(in oklab, var(--blue-deep) 94%, var(--ink));
+}
+
+.part .hill[data-n="3"] {
+  --foot: color-mix(in oklab, var(--blue-deep) 86%, var(--ink));
 }
 
 .hill-top {
@@ -1473,7 +1484,7 @@ html:not(.js) .top {
 .thing {
   position: relative;
   overflow: clip;
-  background: color-mix(in srgb, var(--night) 55%, transparent);
+  background: var(--card);
   border: 1px solid var(--line);
   border-radius: 1.25rem;
 }
@@ -1496,11 +1507,12 @@ html:not(.js) .top {
 .thing-world {
   position: relative;
   overflow: clip;
-  background: linear-gradient(transparent, color-mix(in srgb, var(--blue) 45%, transparent));
+  background: linear-gradient(transparent, color-mix(in srgb, var(--blue) 45%, transparent) 60%, transparent);
 }
 
 .thing-world > .land {
   --land: 62%;
+  mask-image: linear-gradient(var(--ink) 55%, transparent);
 }
 
 .thing-words {
@@ -1798,7 +1810,7 @@ code {
   align-items: center;
   padding: var(--space-lg) var(--space-xl) var(--space-xl) var(--space-lg);
   overflow: clip;
-  background: color-mix(in srgb, var(--night) 55%, transparent);
+  background: var(--card);
   border: 1px solid var(--line);
   border-radius: 1.25rem;
 }
@@ -1839,6 +1851,10 @@ code {
   inset: 0;
   content: "";
   border-radius: inherit;
+}
+
+.start-steps li:is([data-now], :hover) p {
+  color: var(--white);
 }
 
 .start-steps [data-now] .step-n {
@@ -1991,7 +2007,7 @@ code {
   display: grid;
   grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
   overflow: clip;
-  background: color-mix(in srgb, var(--night) 55%, transparent);
+  background: var(--card);
   border: 1px solid var(--line);
   border-radius: 1.25rem;
 }
