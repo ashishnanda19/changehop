@@ -6,7 +6,7 @@
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { Check, Clock, Database, Eye, Fingerprint, FlaskConical, LayoutPanelTop, LoaderCircle, Package, RotateCcw, TriangleAlert, Webhook } from "lucide-react";
+import { Check, Database, Eye, Fingerprint, FlaskConical, LayoutPanelTop, LoaderCircle, Mail, Package, RotateCcw, TriangleAlert, Webhook } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 import { Hop } from "./Hop";
 import { AgentMark, FileMark, Logo } from "./marks";
@@ -57,7 +57,7 @@ const Reports = () => (
         Backend
       </>
     }
-    side={<AgentMark id="claude-code" />}
+    side={<AgentMark id="cursor" />}
   >
     <Lines d={0.6} all={[["same", 0, 46], ["same", 1, 58], ["cut", 1, 40], ["add", 1, 66], ["add", 1, 48], ["same", 0, 22]]} />
     <Call said="Change reported" d={1.9} />
@@ -117,7 +117,7 @@ const Approves = () => (
       </span>
     </VStack>
     <span className="waiting">
-      {["antigravity", "cursor", "codex"].map((id, i) => (
+      {["claude-code", "antigravity", "codex"].map((id, i) => (
         <span key={id} className="wakes" style={after(2.4 + i * 0.12)}>
           <AgentMark id={id} />
         </span>
@@ -166,10 +166,10 @@ const Gives = () => (
         <AgentMark id="claude-code" />
       </Line>
       <Line Icon={LayoutPanelTop} name="Orders page" d={0.9}>
-        <AgentMark id="antigravity" />
+        <AgentMark id="codex" />
       </Line>
-      <Line Icon={Clock} name="Time limit" d={1.3}>
-        2 hours
+      <Line Icon={Mail} name="Order emails" d={1.3}>
+        <AgentMark id="cursor" />
       </Line>
     </VStack>
     <Call said="You said yes" d={1.7} />
@@ -187,7 +187,7 @@ const Builds = () => (
     side={<AgentMark id="claude-code" />}
   >
     <Lines d={0.6} all={[["same", 0, 46], ["same", 1, 58], ["add", 1, 66], ["add", 2, 40], ["add", 1, 48], ["same", 0, 22]]} />
-    <Call said="Handed to Antigravity" d={1.9} />
+    <Call said="Handed to Codex" d={1.9} />
   </Station>
 );
 
@@ -214,7 +214,7 @@ const Tests = () => (
     </VStack>
     <span className="found arrives" style={after(2.5)}>
       <RotateCcw size={16} strokeWidth={2} />
-      Back to Antigravity
+      Back to Codex
     </span>
   </Station>
 );

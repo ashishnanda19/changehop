@@ -109,7 +109,7 @@ function Know() {
           <span className="tile-name">Memory</span>
         </span>
         <span className="tile" style={at(NEW)} data-busy={beat === 2 ? "" : undefined}>
-          <AgentMark id="antigravity" />
+          <AgentMark id="codex" />
           <span className="tile-name">New here</span>
           <span className="asks" data-gone={beat > 0 ? "" : undefined}>
             ?

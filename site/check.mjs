@@ -41,6 +41,16 @@ const stands = (page, on) => page.evaluate((on) => {
   const under = box(document.querySelector(on));
   return Math.abs(hop.bottom - under.top) < 8 && hop.left > under.left - 30 && hop.right < under.right + 30;
 }, on);
+/** Is all of this true at one moment of beat `n`? Asked inside the page, because a beat can be shorter than a few questions. */
+const during = (page, n, want) => page.waitForFunction(([n, want]) => {
+  const flow = document.querySelector(".flow");
+  if (flow.dataset.beat !== String(n)) return false;
+  const box = (e) => e.getBoundingClientRect();
+  const [hop, under] = [box([...flow.querySelectorAll(".hop:not([data-hidden]) .hop-air")].at(-1)), box(flow.querySelector(want.on))];
+  const stands = Math.abs(hop.bottom - under.top) < 8 && hop.left > under.left - 30 && hop.right < under.right + 30;
+  const says = [...flow.querySelectorAll(".gate-says")].map((e) => e.innerText).join(" | ");
+  return stands && says === want.says && flow.querySelectorAll(".worker[data-knows]").length === want.done && !!flow.querySelector(".gate[data-yes]") && !!flow.querySelector(".rests[data-asleep]");
+}, [n, want], { timeout: 12000 }).then(() => true, () => false);
 const workflow = (width, height) => (async () => {
   const name = `the workflow at ${width}`;
   const { page, done } = await open({ viewport: { width, height } }, name);
@@ -50,16 +60,18 @@ const workflow = (width, height) => (async () => {
   const done_ = () => page.locator(".worker[data-knows]").count();
   const says = () => page.locator(".gate-says").allInnerTexts().then((all) => all.join(" | "));
   const start = [await beat(page), await page.locator(".gate[data-yes]").count(), await stands(page, ".gate"), await says()];
-  ok(`${name}: begins with the plan, nobody has said yes`, start.join(" ") === "0 0 true Claude Code | Antigravity", start.join(" "));
-  await until(page, 3);
-  ok(`${name}: after your yes the first agent builds, and you sleep`, (await page.locator(".gate[data-yes]").count()) === 1 && (await stands(page, ".worker .tile")) && (await page.locator(".rests[data-asleep]").count()) === 1);
-  await until(page, 5);
-  ok(`${name}: Hop is back on changehop's card, and one part is checked`, (await stands(page, ".gate")) && (await done_()) === 1 && (await says()) === "Tests pass | Antigravity");
-  await until(page, 9);
-  ok(`${name}: a test fails, so nothing is done`, (await says()) === "Tests pass | 1 test fails" && (await done_()) === 1 && (await page.locator(".gate[data-done]").count()) === 0);
-  await until(page, 14);
+  ok(`${name}: begins with the plan, nobody has said yes`, start.join(" ") === "0 0 true Claude Code | Codex | Cursor | Antigravity", start.join(" "));
+  ok(`${name}: after your yes the first agent builds, and you sleep`, await during(page, 3, { on: ".worker .tile", says: "Building | Codex | Cursor | Antigravity", done: 0 }));
+  ok(`${name}: Hop is back on changehop's card, and one part is checked`, await during(page, 5, { on: ".gate", says: "Tests pass | Codex | Cursor | Antigravity", done: 1 }));
+  // The card gives in when Hop lands on it. It must not come in anew afterwards.
+  await until(page, 6);
+  await page.waitForTimeout(150);
+  ok(`${name}: the card stays where it is`, await page.locator(".gate").evaluate((e) => getComputedStyle(e).opacity === "1" && getComputedStyle(e).scale === "none"));
+  await until(page, 13);
+  ok(`${name}: a test fails, so it is not done`, (await says()) === "Tests pass | Tests pass | 1 test fails | Antigravity" && (await done_()) === 2 && (await page.locator(".gate[data-done]").count()) === 0);
+  await until(page, 22);
   await page.waitForTimeout(700);
-  ok(`${name}: it is done, and you are back`, (await says()) === "Tests pass | Tests pass" && (await done_()) === 2 && (await stands(page, ".gate")) && (await page.locator(".you[data-here]").count()) === 1);
+  ok(`${name}: it is done, and you are back`, (await says()) === "Tests pass | Tests pass | Tests pass | Tests pass" && (await done_()) === 4 && (await stands(page, ".gate")) && (await page.locator(".you[data-here]").count()) === 1);
   await page.getByRole("button", { name: "Pause animations" }).evaluate((e) => e.click());
   await page.waitForTimeout(300);
   const at = await beat(page);
@@ -68,7 +80,7 @@ const workflow = (width, height) => (async () => {
   const third = page.locator(".flow-steps button").nth(2);
   await third.focus();
   await page.keyboard.press("Enter");
-  ok(`${name}: a step opens by keyboard, also when paused`, (await beat(page)) === 8 && (await third.getAttribute("aria-current")) === "step");
+  ok(`${name}: a step opens by keyboard, also when paused`, (await beat(page)) === 12 && (await third.getAttribute("aria-current")) === "step");
   await done();
 })();
 
@@ -162,6 +174,25 @@ const how = Promise.all([[1280, 800], [390, 844]].flatMap((size) => [["how", "ho
   await done();
 }));
 
+// Each of the six drawings plays to its end, and every feature is there to read.
+const ENDS = [4, 5, 3, 5, 3, 3];
+const features = Promise.all([[1280, 900], [390, 844]].map(async ([width, height]) => {
+  const name = `the features at ${width}`;
+  const { page, done } = await open({ viewport: { width, height } }, name);
+  const groups = page.locator(".group");
+  ok(`${name}: six groups, forty features`, (await groups.count()) === 6 && (await groups.locator("li").count()) === 40, `${await groups.count()} ${await groups.locator("li").count()}`);
+  for (const [n, end] of ENDS.entries()) {
+    const drawing = groups.nth(n).locator(".scene");
+    await drawing.evaluate((e) => e.scrollIntoView({ block: "center", behavior: "instant" }));
+    const ended = await page.waitForFunction(([n, end]) => document.querySelectorAll(".group .scene")[n].dataset.beat === String(end), [n, end], { timeout: 12000 }).then(() => true, () => false);
+    await page.waitForTimeout(1400);
+    const over = await drawing.evaluate((e) => { const b = e.getBoundingClientRect(); return [...e.querySelectorAll(".panel, .source, .verdict, .phone, .tile, .paper, .caption")].filter((x) => { const r = x.getBoundingClientRect(); return r.left < b.left || r.right > b.right || r.top < b.top || r.bottom > b.bottom; }).map((x) => x.className); });
+    ok(`${name}: drawing ${n + 1} plays to its end, inside its frame`, ended && over.length === 0, `${ended} ${over.join(", ")}`);
+  }
+  ok(`${name}: every feature can be read`, await groups.locator("li").evaluateAll((all) => all.every((e) => getComputedStyle(e).opacity === "1")));
+  await done();
+}));
+
 const scenes = (async () => {
   const { page, done } = await open({ viewport: { width: 1280, height: 900 } }, "the small workflows");
   await page.locator(".things").evaluate((e) => e.scrollIntoView({ block: "center", behavior: "instant" }));
@@ -223,7 +254,7 @@ const rest = (async () => {
 const plain = (async () => {
   const { page, done } = await open({ javaScriptEnabled: false, viewport: { width: 1280, height: 800 } }, "without JavaScript");
   ok("without JavaScript: the words, three workflows and the download", (await page.getByRole("heading").count()) >= 14 && (await page.locator(".thing:visible").count()) === 3 && (await page.locator("a[href$='.dmg']").count()) === 4 && (await page.locator(".how-scene:visible").count()) === 8);
-  ok("without JavaScript: nothing stays hidden, and the workflow shows its end", await page.evaluate(() => [...document.querySelectorAll("[data-reveal]")].every((e) => getComputedStyle(e).opacity === "1") && document.querySelectorAll(".worker[data-knows]").length === 2 && document.querySelectorAll(".gate[data-done]").length === 1));
+  ok("without JavaScript: nothing stays hidden, and the workflow shows its end", await page.evaluate(() => [...document.querySelectorAll("[data-reveal]")].every((e) => getComputedStyle(e).opacity === "1") && document.querySelectorAll(".worker[data-knows]").length === 4 && document.querySelectorAll(".gate[data-done]").length === 1));
   await done();
 })();
 
@@ -239,7 +270,7 @@ const contrast = Promise.all([320, 390, 1280, 1920].map(async (width) => {
   const { page, done } = await open({ reducedMotion: "reduce", viewport: { width, height: 900 } }, `contrast ${width}`);
   const probe = await browser.newPage();
   // On the narrowest phone the round corners of the names' white ground are more than a hundredth of the picture.
-  for (const at of ["h1", ".lead", ".hero .cta-quiet span:not(:has(*))", ".flow-title", ...(width > 320 ? [".who b"] : []), ".gate-top span", ".gate-line[data-part] b", ...(width > 1152 ? [".reader-end[data-tone=bad]"] : []), ".command-for", ".command code", ".uses p", ".agents .quiet", ".part h2 .more .title-word > span", ".privacy p", ".steps p", ".mac-top b", ".is-from > span", ".setup-row > :last-child", ".questions summary", ".thing p", ".job-who", ".how-words p", ".foot nav a", ".known > span", ".tile-name", ".end h2", ".foot-version"]) {
+  for (const at of ["h1", ".lead", ".hero .cta-quiet span:not(:has(*))", ".flow-title", ...(width > 320 ? [".who b"] : []), ".gate-top span", ".gate-line[data-part] b", ...(width > 1152 ? [".reader-end[data-tone=bad]"] : []), ".command-for", ".command code", ".uses p", ".group li b + span", ".caption > span", ".agents .quiet", ".part h2 .more .title-word > span", ".privacy p", ".steps p", ".mac-top b", ".is-from > span", ".setup-row > :last-child", ".questions summary", ".thing p", ".job-who", ".how-words p", ".foot nav a", ".known > span", ".tile-name", ".end h2", ".foot-version"]) {
     const words = page.locator(at).last();
     await words.scrollIntoViewIfNeeded();
     await page.addStyleTag({ content: ".top { visibility: hidden }" });
@@ -286,7 +317,7 @@ const links = (async () => {
   }));
 })();
 
-await Promise.all([...sizes, opening, how, scenes, install, rest, plain, still, contrast, links]);
+await Promise.all([...sizes, opening, how, features, scenes, install, rest, plain, still, contrast, links]);
 await browser.close();
 await server.close();
 console.log(failed ? `${failed} failed` : "All good");

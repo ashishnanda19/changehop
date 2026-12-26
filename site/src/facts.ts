@@ -26,7 +26,7 @@ export interface Agent {
 export const AGENTS: Agent[] = [
   { id: "claude-code", name: "Claude Code", hears: "Told at your next prompt", tested: true },
   { id: "antigravity", name: "Antigravity", hears: "Told before its next step", tested: true },
-  { id: "cursor", name: "Cursor", hears: "Told after its next tool call", tested: false },
+  { id: "cursor", name: "Cursor (Grok Build)", hears: "Told after its next tool call", tested: false },
   { id: "codex", name: "Codex", hears: "Told at your next prompt", tested: false },
-  { id: "other", name: "Any other MCP agent", hears: "Told when it asks", tested: false },
+  { id: "other", name: "Any other MCP agent", hears: "Joins with one command", tested: false },
 ];

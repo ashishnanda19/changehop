@@ -31,7 +31,7 @@
 }
 
 /* The page is blue. These are white, and light-dark() in the theme gives them their own words and lines. */
-:is(.gate, .window, .mac, .paper, .known, .chip, .command-said) {
+:is(.gate, .window, .mac, .paper, .known, .chip, .command-said, .panel, .source, .verdict, .phone-in) {
   color: var(--color-text-primary);
   color-scheme: light;
 }
@@ -952,7 +952,7 @@ html:not(.js) .top {
 /* ---- The opening's workflow ---- */
 .flow {
   gap: var(--space-lg);
-  margin-top: var(--space-xl);
+  margin-top: var(--space-xs);
   animation: rise 0.9s var(--ease) 0.2s backwards;
 }
 
@@ -975,12 +975,12 @@ html:not(.js) .top {
 }
 
 .worker .tile {
-  --size: 112;
+  --size: 100;
 }
 
 .who {
   position: absolute;
-  top: calc((var(--y) + 126) * var(--u));
+  top: calc((var(--y) + 114) * var(--u));
   left: calc(var(--x) * var(--u));
   display: grid;
   gap: 0.375rem;
@@ -1070,7 +1070,10 @@ html:not(.js) .top {
 
 /* The card gives in when Hop lands on it with something to check. */
 [data-live] .gate[data-hit] {
-  animation: give 0.45s var(--ease);
+  /* With its entrance beside it: without that name here, the entrance would play again afterwards. */
+  animation:
+    appear 0.7s var(--spring) 0.35s backwards,
+    give 0.45s var(--ease);
 }
 
 @keyframes give {
@@ -1142,7 +1145,7 @@ html:not(.js) .top {
 /* You, while the agents work: below the card, asleep. */
 .rests {
   position: absolute;
-  top: calc(100% + 2.25rem);
+  top: calc(100% + 1rem);
   left: 50%;
   padding: 0.4375rem 0.875rem;
   font: 600 0.8125rem / 1 var(--font-family-body);
@@ -1165,6 +1168,8 @@ html:not(.js) .top {
 }
 
 .rests .zzz {
+  top: 45%;
+  left: 108%;
   color: var(--white);
 }
 
@@ -1264,8 +1269,6 @@ html:not(.js) .top {
   grid-template-columns: repeat(5, auto);
   gap: var(--space-lg);
   justify-content: space-between;
-  padding-block: var(--space-xl);
-  border-bottom: 1px solid var(--line);
 }
 
 .js .agents li[data-reveal] {
@@ -1685,6 +1688,527 @@ html:not(.js) .top {
 
 [data-live] .known[data-on] > :nth-child(3) svg {
   animation-delay: 0.8s;
+}
+
+/* ---- Everything it does: six drawings, and beside each what belongs to it ---- */
+.groups {
+  gap: var(--space-lg);
+}
+
+.group {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  overflow: clip;
+  background: color-mix(in srgb, var(--night) 55%, transparent);
+  border: 1px solid var(--line);
+  border-radius: 1.25rem;
+}
+
+.group:nth-child(even) {
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+}
+
+.group:nth-child(even) > .thing-world {
+  order: 1;
+}
+
+.group > .thing-world {
+  display: grid;
+  align-items: center;
+}
+
+.group-words {
+  gap: var(--space-2xs);
+  padding: var(--space-xl);
+}
+
+.part .group h3 {
+  font-size: clamp(1.25rem, 1rem + 0.8vw, 1.625rem);
+  letter-spacing: -0.025em;
+}
+
+.group ul {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-lg);
+  margin-top: var(--space-lg);
+}
+
+.group li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-sm);
+  font: 400 0.9375rem / 1.45 var(--font-family-body);
+}
+
+.group li > svg {
+  margin-top: 0.1875rem;
+}
+
+.group li > span > * {
+  display: block;
+}
+
+.group li b + span {
+  color: var(--color-text-secondary);
+}
+
+/* The features come in one after the other when their group is seen. */
+.js .group:not([data-in]) li {
+  opacity: 0;
+  transform: translateY(0.5rem);
+}
+
+.js .group[data-in] li {
+  transition:
+    opacity 0.5s var(--ease) calc(0.15s + var(--i) * 0.07s),
+    transform 0.5s var(--ease) calc(0.15s + var(--i) * 0.07s);
+}
+
+.tile.is-small {
+  --size: 64;
+}
+
+.caption {
+  position: absolute;
+  inset: auto 0 0;
+  font: 500 0.875rem / 1.25rem var(--font-family-body);
+  color: var(--white);
+  text-align: center;
+}
+
+.caption > span {
+  display: block;
+}
+
+[data-live] :is(.caption > span, .clock > span, .panel-says) {
+  animation: says 0.35s var(--ease) backwards;
+}
+
+/* A small white window. */
+.panel {
+  position: absolute;
+  top: calc(var(--y) * var(--u));
+  left: calc((var(--x) - var(--w) / 2) * var(--u));
+  display: block;
+  width: calc(var(--w) * var(--u));
+  font: 450 calc(13 * var(--u)) / 1.4 var(--font-family-body);
+  background: var(--white);
+  border-radius: calc(12 * var(--u));
+  box-shadow: 0 1.25rem 2rem -1rem color-mix(in srgb, var(--ink) 55%, transparent);
+}
+
+.panel-top,
+.panel-row {
+  display: flex;
+  gap: calc(9 * var(--u));
+  align-items: center;
+  justify-content: space-between;
+  padding: calc(8 * var(--u)) calc(12 * var(--u));
+}
+
+.panel-row {
+  border-top: 1px solid var(--line);
+}
+
+.panel .agent-mark {
+  width: calc(24 * var(--u));
+  height: calc(24 * var(--u));
+}
+
+.clock {
+  overflow: clip;
+  font: 500 calc(12.5 * var(--u)) / 1.4 var(--mono);
+}
+
+.clock > span {
+  display: block;
+}
+
+.panel-says[data-tone="good"] {
+  color: var(--add);
+}
+
+.panel-says[data-tone="bad"] {
+  color: var(--cut);
+}
+
+.bar {
+  flex: 1;
+  height: calc(7 * var(--u));
+  overflow: clip;
+  background: var(--line);
+  border-radius: 1rem;
+}
+
+.bar i {
+  display: block;
+  height: 100%;
+  background: var(--blue);
+  border-radius: 1rem;
+  transform-origin: 0 50%;
+}
+
+[data-live] .bar i {
+  transition:
+    transform 1.4s ease-in-out,
+    background-color 0.3s;
+}
+
+[data-live][data-beat="0"] .bar i {
+  transition: none;
+}
+
+.bar[data-waits] i {
+  background: var(--clay);
+}
+
+.bar[data-full] i {
+  background: var(--add);
+}
+
+.bar + .panel-says {
+  width: 3em;
+  text-align: end;
+}
+
+/* Where the story comes from, and its lines, which are written when Hop brings them. */
+.source {
+  position: absolute;
+  top: calc(var(--y) * var(--u));
+  left: calc(8 * var(--u));
+  display: flex;
+  gap: calc(6 * var(--u));
+  align-items: center;
+  padding: calc(6 * var(--u)) calc(10 * var(--u));
+  font: 500 calc(12.5 * var(--u)) / 1.4 var(--font-family-body);
+  white-space: nowrap;
+  background: var(--white);
+  border-radius: calc(8 * var(--u));
+  transition: opacity 0.4s;
+}
+
+.source svg,
+.verdict svg {
+  flex: none;
+  width: calc(14 * var(--u));
+  height: calc(14 * var(--u));
+}
+
+.source svg {
+  color: var(--blue);
+}
+
+.source[data-read] {
+  opacity: 0.6;
+}
+
+.story-line {
+  display: grid;
+  grid-template-columns: 5.2em minmax(0, 1fr);
+}
+
+.story-line b {
+  opacity: 0.35;
+  transition: opacity 0.3s 0.4s;
+}
+
+.story-line[data-on] b {
+  opacity: 1;
+}
+
+.words {
+  display: grid;
+  gap: calc(5 * var(--u));
+}
+
+.words i {
+  height: calc(5 * var(--u));
+  background: color-mix(in srgb, var(--blue) 45%, var(--white));
+  border-radius: 1rem;
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+}
+
+.words i + i {
+  width: 60%;
+}
+
+.story-line[data-on] .words i {
+  transform: none;
+}
+
+[data-live] .story-line[data-on] .words i {
+  transition: transform 0.5s var(--ease) 0.45s;
+}
+
+[data-live] .story-line[data-on] .words i + i {
+  transition-delay: 0.65s;
+}
+
+/* Who is writing in the file now: the line has that agent's colour. */
+.paper .is-typed {
+  width: 66%;
+  background: var(--blue);
+  transform-origin: 0 50%;
+}
+
+.paper[data-by="two"] .is-typed {
+  background: var(--clay);
+}
+
+.paper[data-is="fine"]:not([data-by]) .is-typed {
+  background: var(--add);
+}
+
+[data-live] .paper[data-by] .is-typed {
+  animation: type 1.1s ease-in-out infinite alternate;
+}
+
+@keyframes type {
+  from {
+    transform: scaleX(0.15);
+  }
+}
+
+/* A strip of paper with a torn edge. */
+.is-receipt {
+  padding-bottom: calc(10 * var(--u));
+  border-radius: calc(8 * var(--u)) calc(8 * var(--u)) 0 0;
+  mask: conic-gradient(from -45deg at bottom, transparent, var(--ink) 1deg 89deg, transparent 90deg) 50% / calc(14 * var(--u)) 100%;
+}
+
+.is-receipt .panel-row {
+  padding-block: calc(5.5 * var(--u));
+  border-top-style: dashed;
+}
+
+.prints > :is(b) {
+  transition: scale 0.35s var(--spring) 0.1s;
+}
+
+.prints:not([data-on]) {
+  opacity: 0;
+}
+
+[data-live] .prints[data-on] {
+  animation: open 0.35s var(--ease) backwards;
+}
+
+/* Two lines become one. */
+.branches {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.branches path {
+  fill: none;
+  stroke: var(--white);
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0.45;
+}
+
+.branches .is-after {
+  stroke-dashoffset: 1;
+  opacity: 0;
+}
+
+.branches[data-on] path {
+  stroke-dashoffset: 0;
+  opacity: 1;
+}
+
+[data-live] .branches[data-on] path {
+  transition: stroke-dashoffset 0.7s ease-in-out;
+}
+
+[data-live] .branches[data-on] .is-after {
+  transition: stroke-dashoffset 0.5s ease-out 0.65s;
+}
+
+.node {
+  position: absolute;
+  top: calc((var(--y) - 7) * var(--u));
+  left: calc((var(--x) - 11) * var(--u));
+  width: calc(22 * var(--u));
+  height: calc(22 * var(--u));
+  background: var(--white);
+  border-radius: 50%;
+  scale: 0;
+}
+
+.node[data-is] {
+  scale: 1;
+  transition:
+    scale 0.4s var(--spring) 0.55s,
+    background-color 0.3s;
+}
+
+.node[data-is="fine"] {
+  background: var(--add);
+  box-shadow: 0 0 0 calc(4 * var(--u)) var(--white);
+}
+
+.node[data-is="broken"] {
+  background: var(--cut);
+  box-shadow: 0 0 0 calc(4 * var(--u)) var(--white);
+}
+
+.verdict {
+  position: absolute;
+  top: calc(var(--y) * var(--u));
+  left: calc(var(--x) * var(--u));
+  display: flex;
+  gap: calc(5 * var(--u));
+  align-items: center;
+  padding: calc(5 * var(--u)) calc(9 * var(--u));
+  font: 500 calc(12.5 * var(--u)) / 1.4 var(--font-family-body);
+  white-space: nowrap;
+  background: var(--white);
+  border-radius: calc(7 * var(--u));
+  opacity: 0;
+  transform: translateX(-50%) translateY(0.5rem);
+}
+
+.verdict svg {
+  color: var(--add);
+}
+
+.verdict.is-bad,
+.verdict.is-bad svg {
+  color: var(--cut);
+}
+
+.verdict[data-on] {
+  opacity: 1;
+  transform: translateX(-50%);
+  transition:
+    opacity 0.3s 0.8s,
+    transform 0.4s var(--ease) 0.8s;
+}
+
+/* The phone, and the face that says yes. */
+.phone {
+  position: absolute;
+  top: calc(var(--y) * var(--u));
+  left: calc((var(--x) - 52) * var(--u));
+  box-sizing: border-box;
+  width: calc(104 * var(--u));
+  height: calc(188 * var(--u));
+  padding: calc(5 * var(--u));
+  background: var(--ink);
+  border-radius: calc(20 * var(--u));
+  box-shadow:
+    0 0 0 1px var(--line-strong),
+    0 1.25rem 2rem -1rem color-mix(in srgb, var(--ink) 70%, transparent);
+}
+
+.phone-in {
+  box-sizing: border-box;
+  display: grid;
+  gap: calc(8 * var(--u));
+  align-content: center;
+  justify-items: center;
+  height: 100%;
+  font: 500 calc(12.5 * var(--u)) / 1.3 var(--font-family-body);
+  background: var(--white);
+  border-radius: calc(15 * var(--u));
+  opacity: 0.35;
+  transition: opacity 0.3s 0.4s;
+}
+
+.phone[data-lit] .phone-in {
+  opacity: 1;
+}
+
+[data-live] .phone[data-lit] {
+  animation: buzz 0.5s linear 0.55s;
+}
+
+@keyframes buzz {
+  20%,
+  60% {
+    transform: rotate(-2.5deg);
+  }
+
+  40%,
+  80% {
+    transform: rotate(2.5deg);
+  }
+}
+
+.face {
+  display: grid;
+  color: var(--line-strong);
+}
+
+.face svg {
+  grid-area: 1 / 1;
+  width: calc(46 * var(--u));
+  height: calc(46 * var(--u));
+}
+
+.face-ink {
+  color: var(--blue);
+  clip-path: inset(0 0 100%);
+}
+
+.face[data-on] .face-ink {
+  clip-path: inset(0);
+}
+
+[data-live] .face[data-on] .face-ink {
+  transition: clip-path 1.2s ease-in-out 0.2s;
+}
+
+.phone-yes {
+  padding: calc(5 * var(--u)) calc(12 * var(--u));
+  color: var(--white);
+  background: var(--blue);
+  border-radius: calc(8 * var(--u));
+}
+
+.phone-yes[data-on] {
+  background: var(--add);
+}
+
+.crew {
+  display: flex;
+  justify-content: space-between;
+  padding: calc(12 * var(--u));
+  border-top: 1px solid var(--line);
+}
+
+.panel .crew .agent-mark {
+  width: calc(32 * var(--u));
+  height: calc(32 * var(--u));
+  filter: grayscale(1);
+  opacity: 0.45;
+}
+
+.panel .crew[data-on] .agent-mark {
+  filter: none;
+  opacity: 1;
+}
+
+[data-live] .crew[data-on] .agent-mark {
+  animation: wake 0.45s var(--spring) 0.6s backwards;
+}
+
+[data-live] .crew[data-on] .agent-mark:nth-child(2) {
+  animation-delay: 0.72s;
+}
+
+[data-live] .crew[data-on] .agent-mark:nth-child(3) {
+  animation-delay: 0.84s;
+}
+
+[data-live] .crew[data-on] .agent-mark:nth-child(4) {
+  animation-delay: 0.96s;
 }
 
 /* ---- How it works: one frame, four stations ---- */
@@ -2873,7 +3397,7 @@ html:not(.js) .top {
     animation: none !important;
   }
 
-  .js [data-reveal] {
+  .js :is([data-reveal], .group li) {
     opacity: 1 !important;
     transform: none !important;
   }
@@ -2891,7 +3415,7 @@ html:not(.js) .top {
 
   .flow {
     gap: var(--space-sm);
-    margin-top: var(--space-sm);
+    margin-top: calc(-1 * var(--space-lg));
   }
 }
 
@@ -2911,8 +3435,23 @@ html:not(.js) .top {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
+  .group:nth-child(n) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .group:nth-child(even) > .thing-world {
+    order: 0;
+  }
+
+  .group .scene {
+    width: 100%;
+    max-width: 26rem;
+    margin-inline: auto;
+  }
+
   /* The workflow goes down the page instead of across. */
   .flow {
+    margin-top: var(--space-xl);
     width: 100%;
     max-width: 26rem;
     margin-inline: auto;
@@ -2920,7 +3459,7 @@ html:not(.js) .top {
 
   .flow .stage {
     --across: 350;
-    --down: 610;
+    --down: 640;
     --hop: 48;
   }
 
@@ -2943,17 +3482,17 @@ html:not(.js) .top {
   }
 
   .worker .tile {
-    --size: 84;
+    --size: 62;
   }
 
   /* The card says who does what. The names stand close to the light behind it, so each has its own ground. */
   .who {
-    top: calc((var(--y) + 98) * var(--u));
+    top: calc((var(--y) + 70) * var(--u));
   }
 
   .who b {
-    padding: var(--space-2xs) var(--space-xs);
-    font: 500 0.875rem / 1.25rem var(--font-family-body);
+    padding: 0.125rem 0.375rem;
+    font: 500 0.75rem / 1.125rem var(--font-family-body);
     color: var(--ink);
     background: var(--white);
     border-radius: var(--round-sm);
@@ -3161,6 +3700,15 @@ html:not(.js) .top {
   .agents ul {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--space-lg);
+  }
+
+  .group-words {
+    padding: var(--space-lg);
+  }
+
+  .group ul {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-md);
   }
 
   .command :is(.command-for, code) {

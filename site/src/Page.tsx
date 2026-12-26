@@ -12,6 +12,7 @@ import builtbyindies from "./badges/builtbyindies.svg";
 import macappDirectory from "./badges/macapp-directory.svg";
 import macbase from "./badges/macbase.svg";
 import { AGENTS, RELEASE, REPO } from "./facts";
+import { Features } from "./Features";
 import { Flow } from "./Flow";
 import { HopBody } from "./Hop";
 import { Decide, Job } from "./How";
@@ -38,6 +39,7 @@ const Top = () => (
       <nav aria-label="Main" className="top-links">
         <a href="#does">What it does</a>
         <a href="#how">How it works</a>
+        <a href="#features">Features</a>
         <a href="#privacy">Privacy</a>
         <a href="#install">Install</a>
         <a href="#questions">Questions</a>
@@ -92,7 +94,7 @@ const Hero = () => (
       </Heading>
       <VStack>
         <Text as="p" color="inherit" className="lead">
-          They hand the work to each other, check it and fix it, until it is done or they need you.
+          Use any coding agents you like. They hand the work to each other, check it and fix it, until it is done or they need you.
         </Text>
         <VStack className="buttons">
           <DownloadButton />
@@ -143,13 +145,16 @@ const QUESTIONS = [
   ["Can an agent approve its own change?", "Not in the app: it asks for your fingerprint or your Mac password. If you turn on automatic mode, changes that follow your rules pass without you, and Stop all ends it."],
   ["Does changehop send my code anywhere?", "No. It has no server and no tracking. Your agents send what they read to their own companies, and that includes the updates they get from changehop."],
   ["What does my Mac need?", `${RELEASE.macos} or later, Node ${RELEASE.node} or later, and git. It was tested on macOS 27 with Apple silicon. The app checks for them and helps you install what is missing. Your coding agents have to be installed and signed in already.`],
-  ["Which agents were tried?", "Claude Code and Antigravity, with real changes in the real apps. Cursor, which is now called Grok Build, Codex and other MCP agents have not been tried with a real project yet. Their setup follows their makers’ documentation."],
+  ["Which agents does it work with?", "Claude Code, Codex, Cursor, which is now called Grok Build, and Antigravity each have a setup of their own and can do steps of a job. Any other agent that speaks MCP joins with one command: it shares what it changes and asks for what is new, but changehop cannot start it. Claude Code and Antigravity have done real work with changehop. Cursor, Codex and other MCP agents have not been tried with a real project yet."],
+  ["Do I need an API key?", "Not for Claude Code, Codex or Antigravity: they use the plan you are signed in with. Claude Code takes its steps in a window that you leave open. To start Cursor by itself, changehop needs your xAI API key."],
+  ["How do I get rid of it?", "One command takes it out of a project, another out of every project and off your computer: changehop remove and changehop uninstall. Your own files and settings stay as they were."],
+  ["What comes next?", "Numbers. The same tasks with one agent, with several, and with changehop, and how often its checks are right on real open-source projects. They will be published, also if they are bad."],
   ["Why does macOS block the app?", "Apple checks apps whose makers pay for a developer account, and changehop has none yet. You press Open Anyway once for each version. The code is open, and this is the download’s SHA-256:"],
   ["Does it work on Linux or Windows?", "Windows is not supported. On Linux you get the same rules in the terminal, without the app:"],
 ] as const;
 
 const LINKS = [
-  { title: "Product", links: [["What it does", "#does"], ["How it works", "#how"], ["What it is for", "#uses"], ["Deciding yourself", "#decide"], ["Install", "#install"], ["Download", RELEASE.dmg]] },
+  { title: "Product", links: [["What it does", "#does"], ["How it works", "#how"], ["All features", "#features"], ["What it is for", "#uses"], ["Deciding yourself", "#decide"], ["Install", "#install"], ["Download", RELEASE.dmg]] },
   { title: "Learn", links: [["Quickstart", `${REPO}/blob/main/docs/QUICKSTART.md`], ["Troubleshooting", `${REPO}/blob/main/docs/TROUBLESHOOTING.md`], ["Privacy", `${REPO}/blob/main/docs/PRIVACY.md`], ["Security", `${REPO}/blob/main/SECURITY.md`]] },
   { title: "Project", links: [["GitHub", REPO], ["npm", "https://www.npmjs.com/package/changehop"], ["Report a problem", `${REPO}/issues`], ["MIT license", `${REPO}/blob/main/LICENSE`]] },
 ] as const;
@@ -181,8 +186,8 @@ export function Page() {
       <main>
         <Hero />
 
-        <section className="wide agents" id="agents" aria-label="Agents, and when each hears about a change">
-          <ul>
+        <Part id="agents" className="agents" title="Bring your own agents." more="Two of them, or all at once, on the same project.">
+          <ul aria-label="Agents, and when each hears about a change">
             {AGENTS.map((a, i) => (
               <li key={a.id} data-reveal="" style={{ "--i": i } as CSSProperties}>
                 <AgentMark id={a.id} />
@@ -193,7 +198,7 @@ export function Page() {
               </li>
             ))}
           </ul>
-        </section>
+        </Part>
 
         <Part id="does" title="Meet Hop." more="Hop carries what one agent knows to the next.">
           <Scenes />
@@ -201,6 +206,10 @@ export function Page() {
 
         <Part id="how" title="How it works." more="You start it and read the result. The agents do the middle.">
           <Job />
+        </Part>
+
+        <Part id="features" title="Everything it does." more="For one agent or many, on any git project.">
+          <Features />
         </Part>
 
         <Part id="uses" title="What you can use it for." more="Any project where more than one agent works.">
