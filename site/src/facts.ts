@@ -1,13 +1,13 @@
 /** What the page says about the download and the agents, in one place. test/site.test.ts checks it. */
 
-const VERSION = "0.5.0";
+const VERSION = "0.6.0";
 export const REPO = "https://github.com/ashishnanda19/changehop";
 
 export const RELEASE = {
   version: VERSION,
   dmg: `${REPO}/releases/download/v${VERSION}/changehop-${VERSION}.dmg`,
-  bytes: 3_140_463,
-  sha256: "7807ca82bf9efc1471327ab2bbfdda61db9460646cd22373dc45da370e3808bf",
+  bytes: 3_140_448,
+  sha256: "3ae7870e6e5b3e78ea4d3e72c4f9b367c433d364c01badca8d7585dfe3511f9b",
   macos: "macOS 14",
   node: "22.13",
 };

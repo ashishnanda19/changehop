@@ -139,7 +139,7 @@ const STEPS = [
 const QUESTIONS = [
   ["What happens when they get stuck?", "Each agent has four tries for its part, and the whole job has a time limit. If that is not enough, changehop keeps what works and tells you what is missing. New packages, changes to the database, login, payments and deleting data are off unless you allow them before you start."],
   ["Do they merge or publish anything?", "No. The result waits on a branch of its own until you have looked at it. changehop merges and pushes nothing."],
-  ["Does my computer have to stay on?", "Yes, with its lid open. The Mac stays awake while a job runs."],
+  ["Does my computer have to stay on?", "Yes, with its lid open. The Mac stays awake while a job runs. Your yes can come from your phone too, over your own Tailscale network. That part is new and has not been tried on a real phone yet."],
   ["Can an agent approve its own change?", "Not in the app: it asks for your fingerprint or your Mac password. If you turn on automatic mode, changes that follow your rules pass without you, and Stop all ends it."],
   ["Does changehop send my code anywhere?", "No. It has no server and no tracking. Your agents send what they read to their own companies, and that includes the updates they get from changehop."],
   ["What does my Mac need?", `${RELEASE.macos} or later, Node ${RELEASE.node} or later, and git. It was tested on macOS 27 with Apple silicon. The app checks for them and helps you install what is missing. Your coding agents have to be installed and signed in already.`],

@@ -2,7 +2,7 @@
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { ArrowLeftRight, Layers, ListChecks, MessagesSquare, Scale, Share2 } from "lucide-react";
+import { ArrowLeftRight, GitPullRequest, Layers, ListChecks, MessagesSquare, Scale } from "lucide-react";
 import { Hop } from "./Hop";
 import { type Place, useBeats } from "./play";
 
@@ -12,7 +12,7 @@ const USES = [
   { Icon: MessagesSquare, title: "Explain things once", text: "Your decisions, and why, stay with the project." },
   { Icon: Scale, title: "Settle disagreements", text: "Two agents contradict each other? You choose." },
   { Icon: ListChecks, title: "See what got done", text: "What you asked for, beside what the agent did." },
-  { Icon: Share2, title: "Share more than APIs", text: "Database changes, types, packages, settings." },
+  { Icon: GitPullRequest, title: "Check pull requests", text: "On GitHub, before one breaks another." },
 ] as const;
 const BEATS = USES.map(() => 2.1);
 /** Hop's feet on each line: the lines are 88 high, and 112 on a phone (page.css). */
