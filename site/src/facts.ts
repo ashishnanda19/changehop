@@ -17,16 +17,14 @@ export const megabytes = (bytes: number) => `${Math.round(bytes / 1_000_000)} MB
 export interface Agent {
   id: string;
   name: string;
-  /** When an approved change reaches it, as its adapter in src/adapters sets it up. */
-  hears: string;
   /** Tried with real changes in the real app. The page's questions say which are not. */
   tested: boolean;
 }
 
 export const AGENTS: Agent[] = [
-  { id: "claude-code", name: "Claude Code", hears: "Told at your next prompt", tested: true },
-  { id: "antigravity", name: "Antigravity", hears: "Told before its next step", tested: true },
-  { id: "cursor", name: "Cursor (Grok Build)", hears: "Told after its next tool call", tested: false },
-  { id: "codex", name: "Codex", hears: "Told at your next prompt", tested: false },
-  { id: "other", name: "Any other MCP agent", hears: "Joins with one command", tested: false },
+  { id: "claude-code", name: "Claude Code", tested: true },
+  { id: "antigravity", name: "Antigravity", tested: true },
+  { id: "cursor", name: "Cursor (Grok Build)", tested: false },
+  { id: "codex", name: "Codex", tested: false },
+  { id: "other", name: "Any other MCP agent", tested: false },
 ];

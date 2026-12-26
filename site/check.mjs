@@ -272,10 +272,12 @@ const start = Promise.all([[1280, 900], [390, 844]].map(async ([width, height]) 
     const seen = await page.waitForFunction((n) => {
       const all = [...document.querySelectorAll(".start .screen")].filter((e) => getComputedStyle(e).visibility === "visible");
       const lines = [...document.querySelectorAll(".start .screen")[n].children];
-      return document.querySelector(".start").dataset.beat === String(n) && all.length === 1 && lines.every((e) => getComputedStyle(e).opacity === "1" && e.getAnimations().every((a) => a.playState === "finished"));
+      const isThere = document.querySelector(".start").dataset.beat === String(n) && all.length === 1 && lines.every((e) => getComputedStyle(e).opacity === "1" && e.getAnimations().every((a) => a.playState === "finished"));
+      // Copied in the same moment, because the terminal goes on to the next step by itself.
+      if (isThere) document.querySelector(".start [aria-label='Copy this step’s command']").click();
+      return isThere;
     }, n, { timeout: 7500 }).then(() => true, () => false);
     const over = await box.locator(".terminal").evaluate((e) => { const b = e.getBoundingClientRect(); return [...e.querySelectorAll(".screen > span > span")].filter((x) => { const r = x.getBoundingClientRect(); return r.right > b.right - 8 || r.bottom > b.bottom; }).map((x) => x.textContent); });
-    await box.getByRole("button", { name: "Copy this step’s command" }).evaluate((e) => e.click());
     await page.waitForTimeout(150);
     const copied = await page.evaluate(() => navigator.clipboard.readText());
     ok(`${name}: ${title}, typed to its end, inside the window, copied`, seen && over.length === 0 && copied.startsWith(command) && (n !== 3 || copied === command), `${seen} ${over.join(", ")} ${copied}`);
@@ -412,7 +414,7 @@ const contrast = Promise.all([320, 390, 1280, 1920].map(async (width) => {
   const { page, done } = await open({ reducedMotion: "reduce", viewport: { width, height: 900 } }, `contrast ${width}`, resting);
   const probe = await browser.newPage();
   // On the narrowest phone the round corners of the names' white ground are more than a hundredth of the picture.
-  for (const at of ["h1", ".lead", ".hero .cta-quiet span:not(:has(*))", ".flow-title", ...(width > 320 ? [".who b"] : []), ".gate-top span", ".gate-line[data-part] b", ".command-for", ".command code", ".uses p", ".start-steps p", ".start-steps li > code", ".terminal-top > span:nth-child(2)", ...["run", "quiet", "good", "says", "head"].map((k) => `.start .screen[data-now] [data-kind=${k}] > span`), ".group li b + span", ".caption > span", ".agents .quiet", ".part h2 .more .title-word > span", ".privacy p", ".steps p", ".mac-top b", ".is-from > span", ".setup-row > :last-child", ".questions summary", ".thing p", ".job-who", ".how-words p", ".foot nav a", ".known > span", ".tile-name", ".end h2", ".foot-version"]) {
+  for (const at of ["h1", ".lead", ".hero .cta-quiet span:not(:has(*))", ".flow-title", ...(width > 320 ? [".who b"] : []), ".gate-top span", ".gate-line[data-part] b", ".command-for", ".command code", ".uses p", ".start-steps p", ".start-steps li > code", ".terminal-top > span:nth-child(2)", ...["run", "quiet", "good", "says", "head"].map((k) => `.start .screen[data-now] [data-kind=${k}] > span`), ".group li b + span", ".caption > span", ".agents b", ".part h2 .more .title-word > span", ".privacy p", ".steps p", ".mac-top b", ".is-from > span", ".setup-row > :last-child", ".questions summary", ".thing p", ".job-who", ".how-words p", ".foot nav a", ".known > span", ".tile-name", ".end h2", ".foot-version"]) {
     const words = page.locator(at).last();
     await words.scrollIntoViewIfNeeded();
     await page.addStyleTag({ content: ".top { visibility: hidden }" });
