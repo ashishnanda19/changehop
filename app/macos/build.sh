@@ -4,7 +4,8 @@
 #                            so run `npm run build` in the repository first
 #        ./build.sh debug    the same in build/debug/, as a debug build
 #        ./build.sh package  build/changehop-<version>.dmg, to give to others: Apple silicon and Intel,
-#                            and it finds or installs changehop by itself
+#                            and it finds or installs changehop by itself. It writes the image's checksum into
+#                            package.json, for the app's update button: run it before `npm pack`
 set -e
 cd "$(dirname "$0")"
 kind=${1:-release}
@@ -45,4 +46,14 @@ ln -sfn /Applications build/package/Applications
 rm -f "$dmg"
 hdiutil create -quiet -volname "changehop $version" -srcfolder build/package -format UDZO "$dmg"
 echo "Built $PWD/$dmg ($(lipo -archs "$app/Contents/MacOS/changehop"))"
-shasum -a 256 "$dmg" | awk '{ print "sha256 " $1 }'
+sha256=$(shasum -a 256 "$dmg" | awk '{ print $1 }')
+echo "sha256 $sha256"
+# npm hands this on, and the app compares what it downloads with it.
+node -e '
+const { readFileSync, writeFileSync } = require("node:fs");
+const [file, version, sha256, bytes] = process.argv.slice(1);
+const pkg = JSON.parse(readFileSync(file, "utf8"));
+pkg.macApp = { version, sha256, bytes: Number(bytes) };
+writeFileSync(file, JSON.stringify(pkg, null, 2) + "\n");
+' "$repo/package.json" "$version" "$sha256" "$(stat -f %z "$dmg")"
+echo "Written into package.json. Publish this very image."

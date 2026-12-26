@@ -1,9 +1,9 @@
 #!/bin/sh
 # One-command install on a clean machine, then ping through all three agents' configs,
 # the quickstart's other commands, then one-command uninstall. It uses only <work dir>: its own HOME and npm prefix.
-#   scripts/clean-machine.sh <full path to changehop-0.7.1.tgz, or changehop> <full path to scripts/ping-configs.mjs> <new work dir>
+#   scripts/clean-machine.sh <full path to changehop-0.8.0.tgz, or changehop> <full path to scripts/ping-configs.mjs> <new work dir>
 # Linux, in Docker:
-#   npm pack && docker run --rm -v "$PWD":/src:ro node:22 /src/scripts/clean-machine.sh /src/changehop-0.7.1.tgz /src/scripts/ping-configs.mjs /tmp/w
+#   npm pack && docker run --rm -v "$PWD":/src:ro node:22 /src/scripts/clean-machine.sh /src/changehop-0.8.0.tgz /src/scripts/ping-configs.mjs /tmp/w
 set -e
 TGZ="$1"; PING="$2"; W="$3"
 export HOME="$W/home" npm_config_prefix="$W/prefix" npm_config_cache="$W/npm-cache"

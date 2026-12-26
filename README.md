@@ -46,6 +46,8 @@ npm install -g changehop
 3. Go to **System Settings > Privacy & Security**, press **Open Anyway** and confirm. [What Apple says about this](https://support.apple.com/en-us/102445)
 4. Follow the steps in the app. It sets up your first project too.
 
+When there is a new version, press **Update** in the app.
+
 ## Use it
 
 **1. Set up your project.** In its folder, which has to be a git repository:

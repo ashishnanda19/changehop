@@ -211,8 +211,10 @@ struct SoftButton: ButtonStyle {
     enum Kind { case plain, main, danger }
     var kind = Kind.plain
     var height: CGFloat = 32
+    /// As wide as its place.
+    var wide = false
 
-    func makeBody(configuration: Configuration) -> some View { Face(configuration: configuration, kind: kind, height: height) }
+    func makeBody(configuration: Configuration) -> some View { Face(configuration: configuration, kind: kind, height: height, wide: wide) }
 
     private struct Face: View {
         @Environment(\.palette) private var palette
@@ -223,6 +225,7 @@ struct SoftButton: ButtonStyle {
         let configuration: Configuration
         let kind: Kind
         let height: CGFloat
+        let wide: Bool
 
         private var colors: (back: Color, front: Color) {
             switch (kind, onSky) {
@@ -240,7 +243,8 @@ struct SoftButton: ButtonStyle {
             configuration.label
                 .font(.system(size: height < 30 ? 12 : 13, weight: .medium))
                 .lineLimit(1)
-                .fixedSize()
+                .fixedSize(horizontal: !wide, vertical: true)
+                .frame(maxWidth: wide ? .infinity : nil)
                 .foregroundStyle(colors.front)
                 .padding(.horizontal, height < 30 ? 10 : 14)
                 .frame(minWidth: height, minHeight: height)

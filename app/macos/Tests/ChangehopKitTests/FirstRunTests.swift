@@ -13,6 +13,7 @@ import Testing
     func choose(node: String) async throws { throw Trouble(problem: "That is not Node.", next: "Choose another file.") }
     func startGitInstaller() throws { gitAsked += 1 }
     func installCore() async throws { try install() }
+    func updateCore(to version: String) async throws {}
 }
 
 /// The first run (step 13e): what is missing, and a real download by a stand-in for npm.

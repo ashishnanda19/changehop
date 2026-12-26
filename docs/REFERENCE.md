@@ -8,7 +8,7 @@ It supports **Claude Code**, **Grok Build** (formerly Cursor; see [Grok Build](#
 
 > **New here?** Start with the **[Quickstart](QUICKSTART.md)** (about five minutes). Something wrong? See [Troubleshooting](TROUBLESHOOTING.md). Also: [what changehop stores](PRIVACY.md) and [what it does not protect against](../SECURITY.md). This page is the full reference.
 
-> **Status:** version 0.7.1, [on npm](https://www.npmjs.com/package/changehop). Agents publish API changes, and you review them with `changehop pending` or `changehop dashboard`. Only the ones you approve reach the other agents, merged so that only the final shape arrives. Optionally, changehop starts the other agent for you, or runs in [automatic mode](#manual-and-automatic-modes). See [PROGRESS.md](../PROGRESS.md).
+> **Status:** version 0.8.0, [on npm](https://www.npmjs.com/package/changehop). Agents publish API changes, and you review them with `changehop pending` or `changehop dashboard`. Only the ones you approve reach the other agents, merged so that only the final shape arrives. Optionally, changehop starts the other agent for you, or runs in [automatic mode](#manual-and-automatic-modes). See [PROGRESS.md](../PROGRESS.md).
 >
 > **changehop was called bridge.** A project set up by bridge keeps working as it is: see [Renamed from bridge](#renamed-from-bridge).
 >
@@ -30,7 +30,7 @@ npm install -g changehop
 
 That puts `changehop` on your PATH. Then run `changehop init` once in each repository you want it in (see [Use it in your own project](#use-it-in-your-own-project)), and restart your agents.
 
-> **From a clone instead:** run `npm ci && npm pack`, then install the packed file the same way: `npm install -g ./changehop-0.7.1.tgz`.
+> **From a clone instead:** run `npm ci && npm pack`, then install the packed file the same way: `npm install -g ./changehop-0.8.0.tgz`.
 
 **From a clone, for development:**
 
@@ -90,7 +90,7 @@ claude               # approve the "changehop" server when asked
 In the session, say: **call the changehop ping tool**. Expected reply:
 
 ```
-pong: changehop 0.7.1 is connected.
+pong: changehop 0.8.0 is connected.
 You are: claude-code (Claude Code)
 Repo root: /Users/you/changehop-demo
 ...
@@ -1154,7 +1154,7 @@ changehop as an app, with a window and a place in your menu bar. For macOS 14 or
 
 1. Download `changehop-<version>.dmg` from the [releases page](https://github.com/ashishnanda19/changehop/releases), open it, and drag changehop to Applications.
 2. Open changehop. **macOS says that it cannot check the app, and does not open it.** That is expected: Apple checks only apps from a paid developer account, and changehop has none. Close that message.
-3. Within an hour, open **System Settings > Privacy & Security**, scroll down to **Security**, press **Open Anyway**, and confirm with your password. You do this once for each version. [Apple's page about it](https://support.apple.com/en-us/102445) also says what the risk is: do it only for a file you got from the releases page above.
+3. Within an hour, open **System Settings > Privacy & Security**, scroll down to **Security**, press **Open Anyway**, and confirm with your password. You do this once for each version you install by hand. [Apple's page about it](https://support.apple.com/en-us/102445) also says what the risk is: do it only for a file you got from the releases page above.
 4. The app shows five steps: Node, git, changehop, your first project, and Touch ID. It ticks what your Mac has already and helps with the rest. It downloads nothing before you press the button.
 
 Your agents must be installed and signed in already.
@@ -1185,6 +1185,8 @@ Your agents must be installed and signed in already.
 The app takes the PATH of your terminal, so that it finds your agents, and nothing else from it. If automatic mode needs an API key from your terminal, turn it on there with `changehop mode automatic`.
 
 **Which changehop it uses.** Yours, if you installed 0.3.0 or later with npm. Otherwise it downloads its own copy into `~/Library/Application Support/changehop/core`, and your agents use that one too in the projects you add. changehop 0.3.0 upgrades the database of each project it opens, and an older changehop can no longer open that project. So if you have an older one, update it with `npm install -g changehop@latest`, press **Repair** in Settings > Setup for each project, and restart your agents.
+
+**Update it.** When there is a new version, **Update to …** appears at the bottom left. Press it: the app downloads the new version, compares it with the checksum published on npm, takes the old one's place and opens again. Its own copy of changehop is updated too; a changehop you installed with npm stays as it is. If anything is wrong, the old app stays. It does not update while your agents work. In Settings > General you can check by hand or turn looking for new versions off. If macOS does not let the app replace itself, it opens the new version's disk image, and you drag it to Applications. Versions up to 0.7.1 have no such button: install the next one by hand once.
 
 **Remove it.** In Settings > Projects, remove each project. Turn off **Open at login** in Settings > General and quit the app. Then delete changehop from Applications, and the folder `~/Library/Application Support/changehop`.
 
@@ -1234,8 +1236,8 @@ app/macos/build.sh        # app/macos/build/changehop.app, which uses this repos
 app/macos/demo.sh         # opens it on a made-up project in ~/changehop-mac-demo
 app/macos/demo.sh pending # any changehop command, in that project
 app/macos/test.sh         # the app's tests, against the real core
-app/macos/build.sh package # the disk image for others: Apple silicon and Intel
-npm pack && CHANGEHOP_TEST_PACKAGE="$PWD/changehop-0.7.1.tgz" app/macos/test.sh --filter CleanMacTests # from an empty home folder to a handoff
+app/macos/build.sh package # the disk image for others: Apple silicon and Intel. Before npm pack: it writes its checksum into package.json
+npm pack && CHANGEHOP_TEST_PACKAGE="$PWD/changehop-0.8.0.tgz" app/macos/test.sh --filter CleanMacTests # from an empty home folder to a handoff
 ```
 
 ### The clean-machine check
@@ -1244,9 +1246,9 @@ This script packs changehop and installs it with one command, into an empty HOME
 
 ```sh
 npm pack
-scripts/clean-machine.sh "$PWD/changehop-0.7.1.tgz" "$PWD/scripts/ping-configs.mjs" "$(mktemp -d)/w"
+scripts/clean-machine.sh "$PWD/changehop-0.8.0.tgz" "$PWD/scripts/ping-configs.mjs" "$(mktemp -d)/w"
 # Linux, in Docker:
-docker run --rm -v "$PWD":/src:ro node:22 /src/scripts/clean-machine.sh /src/changehop-0.7.1.tgz /src/scripts/ping-configs.mjs /tmp/w
+docker run --rm -v "$PWD":/src:ro node:22 /src/scripts/clean-machine.sh /src/changehop-0.8.0.tgz /src/scripts/ping-configs.mjs /tmp/w
 ```
 
 ### Layout

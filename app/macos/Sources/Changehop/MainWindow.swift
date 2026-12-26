@@ -84,7 +84,7 @@ private struct Sidebar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            projectMenu
+            projectMenu.disabled(isWaiting)
             VStack(spacing: 2) {
                 item(.home, "Home", "house")
                 item(.changes, "Changes", "arrow.left.arrow.right", store.summary?.waiting ?? 0)
@@ -92,17 +92,22 @@ private struct Sidebar: View {
                 item(.memory, "Memory", "book.closed")
                 item(.handoff, "Hand off", "arrow.turn.up.right")
             }
+            .disabled(isWaiting)
             Spacer()
+            // Also when changehop does not run: a newer version may be what helps.
+            UpdateButton(store: store, wide: true).environment(\.colorScheme, .dark).padding(.horizontal, 6)
             VStack(spacing: 2) {
                 if let mode = store.summary?.mode { modeItem(mode) }
                 item(.settings, "Settings", "gearshape")
             }
+            .disabled(isWaiting)
         }
-        // Until changehop runs, there is only one page.
-        .disabled(store.phase != .ready)
         // The window's own buttons sit above.
         .padding(EdgeInsets(top: 54, leading: 12, bottom: 16, trailing: 4))
     }
+
+    /// Until changehop runs, there is only one page.
+    private var isWaiting: Bool { store.phase != .ready }
 
     private var projectMenu: some View {
         Menu {

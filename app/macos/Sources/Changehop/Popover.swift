@@ -52,6 +52,7 @@ struct Popover: View {
                 Spacer(minLength: 0)
             }
             middle
+            UpdateButton(store: store, wide: true, kind: .plain)
             if let said = store.said { Text(said: said).font(.system(size: 12)).foregroundStyle(palette.ink2).fixedSize(horizontal: false, vertical: true) }
             HStack(spacing: 8) {
                 Button("Quit") { NSApp.terminate(nil) }.buttonStyle(SoftButton())

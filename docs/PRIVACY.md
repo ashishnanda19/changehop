@@ -48,6 +48,7 @@ changehop never reads, copies or stores an agent's login.
 - `changehop github`, only inside your own GitHub Actions, and only after you committed the file that `changehop github add` writes: it gets your pull requests from GitHub and writes its comment there, with the token GitHub gives that run. The comment shows the lines of code that break. Who can see the pull request can see the comment.
 - `changehop skills fetch`: downloads the skill sources you added, with git.
 - `changehop uninstall`: runs `npm uninstall`.
+- **The Mac app looks for a new version** when it opens and every six hours. It asks npm for changehop's newest version and, if there is one, GitHub whether its file is there. It sends nothing about you or your projects; as with any request, both see your internet address. Turn it off in **Settings > General**. **Update** downloads the new version from GitHub, and changehop from npm if the app uses its own copy, only when you press it.
 - **The Mac app,** only when you press the button: **Install changehop** downloads changehop from npm, **Download Node** opens nodejs.org in your browser, and **Install git** opens Apple's own installer.
 
 ### With your phone (`changehop phone on`)

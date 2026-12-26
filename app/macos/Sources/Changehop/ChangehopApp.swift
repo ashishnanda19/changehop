@@ -19,6 +19,9 @@ struct ChangehopApp: App {
                 Button("New Job\u{2026}") { Task { await store.startDrafting() } }.keyboardShortcut("n").disabled(!store.canStartJob)
                 Button("Add Project\u{2026}") { Task { await addProject(to: store) } }.keyboardShortcut("o").disabled(store.phase != .ready)
             }
+            CommandGroup(after: .appInfo) {
+                if store.canUpdate { Button("Check for Updates\u{2026}") { Task { await store.lookForUpdate(asked: true) } }.disabled(store.isLookingForUpdate) }
+            }
             CommandGroup(replacing: .appSettings) {
                 Button("Settings\u{2026}") { Task { await store.show(.settings) } }.keyboardShortcut(",")
             }
@@ -80,14 +83,30 @@ final class Delegate: NSObject, NSApplicationDelegate {
         #if DEBUG
         if let missing = environment["CHANGEHOP_APP_TEST_MISSING"] { machine = LesserMac(mac, without: missing) }
         #endif
-        store = Store(signer: signer, notices: notifier, machine: machine) { try mac.start() }
+        // A program built in the repository is not replaced by a release.
+        var updates: (any Updates)?
+        if info("ChangehopDevelopmentCore") == nil, let id = Bundle.main.bundleIdentifier, let version = info("CFBundleShortVersionString") { updates = AppUpdater(app: Bundle.main.bundleURL, id: id, version: version) }
+        #if DEBUG
+        // npm and GitHub in a folder.
+        if let shelf = environment["CHANGEHOP_APP_TEST_SHELF"].map({ URL(fileURLWithPath: $0) }), let id = Bundle.main.bundleIdentifier, let version = info("CFBundleShortVersionString") {
+            updates = AppUpdater(app: Bundle.main.bundleURL, id: id, version: version, feed: shelf.appending(path: "latest")) { shelf.appending(path: "changehop-\($0).dmg") }
+        }
+        #endif
+        store = Store(signer: signer, notices: notifier, machine: machine, updates: updates) { try mac.start() }
         super.init()
         notifier.open = { [store] place in Task { await store.open(place) } }
+        store.openImage = { NSWorkspace.shared.open($0) }
     }
 
     func applicationWillFinishLaunching(_ notification: Notification) { notifier.start() }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        Task {
+            while !Task.isCancelled {
+                await store.lookForUpdate()
+                try? await Task.sleep(for: .seconds(6 * 3600))
+            }
+        }
         Task {
             await store.open()
             #if DEBUG
@@ -129,6 +148,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
             case "touch": await store.startAdding(ProcessInfo.processInfo.environment["CHANGEHOP_APP_TEST_FOLDER"] ?? "/"); await store.add(); store.adding = nil
             case "remove": if let path = store.projectPath { await store.startRemoving(path) }
             case "passphrase": await store.show(.settings); await store.askPassphrase()
+            case "update": await store.lookForUpdate(); await replaceApp(store)
             default: break
             }
             if ProcessInfo.processInfo.environment["CHANGEHOP_APP_TEST_PAGE"] == "hidden" { NSApp.hide(nil) }
@@ -182,6 +202,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
 
     func choose(node: String) async throws { try await mac.choose(node: node) }
     func startGitInstaller() throws { parts["git"] = nil }
+    func updateCore(to version: String) async throws { try await mac.updateCore(to: version) }
     func installCore() async throws {
         try await Task.sleep(for: .seconds(4))
         throw Trouble(problem: "npm does not have changehop 0.3.0.", next: "It may not be published yet. Try again later. Nothing was changed.")

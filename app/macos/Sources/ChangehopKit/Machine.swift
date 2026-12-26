@@ -11,6 +11,8 @@ public protocol Machine: AnyObject {
     func startGitInstaller() throws
     /// Download changehop for this app only.
     func installCore() async throws
+    /// The app's own copy of changehop, for a new version of the app. The person's own is left alone.
+    func updateCore(to version: String) async throws
 }
 
 @MainActor
@@ -71,10 +73,20 @@ public final class ThisMac: Machine {
     }
 
     public func installCore() async throws {
+        try await install(wanted, for: look(fresh: false))
+    }
+
+    public func updateCore(to version: String) async throws {
         let now = await look(fresh: false)
+        // Without any copy, the new app asks for it, as on the first day.
+        guard let program = now.place?.program.path, program.hasPrefix(Locator.ownFolder(home).path + "/") else { return }
+        try await install(version, for: now)
+    }
+
+    private func install(_ version: String, for now: Found) async throws {
         guard now.node.isOk, let node = node else { throw Trouble(problem: "Node has to be there first.", next: "Install Node, then try again.") }
         let environment = ShellPath.environment(environment, with: shell ?? [], node: node)
-        try await CoreInstaller(folder: Locator.ownFolder(home), version: wanted, package: package).run(node: node, environment: environment)
+        try await CoreInstaller(folder: Locator.ownFolder(home), version: version, package: package).run(node: node, environment: environment)
     }
 
     private var node: URL? {

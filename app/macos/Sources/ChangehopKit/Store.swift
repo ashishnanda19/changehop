@@ -93,7 +93,13 @@ public final class Store {
 
     var core: (any Core)?
     let notices: (any Notices)?
-    private let machine: (any Machine)?
+    let machine: (any Machine)?
+    let updates: (any Updates)?
+    public internal(set) var update = Update.none
+    public internal(set) var isLookingForUpdate = false
+    var looksNow = true
+    /// Shows a disk image in Finder.
+    public var openImage: ((URL) -> Void)?
     private var isLooking = false
     private let start: @MainActor () async throws -> any Core
     let signer: any Signer
@@ -102,12 +108,14 @@ public final class Store {
     private var refreshAgain = false
     private var refreshed: [CheckedContinuation<Void, Never>] = []
 
-    public init(signer: any Signer, defaults: UserDefaults = .standard, notices: (any Notices)? = nil, machine: (any Machine)? = nil, start: @escaping @MainActor () async throws -> any Core) {
+    public init(signer: any Signer, defaults: UserDefaults = .standard, notices: (any Notices)? = nil, machine: (any Machine)? = nil, updates: (any Updates)? = nil, start: @escaping @MainActor () async throws -> any Core) {
         self.signer = signer
         self.defaults = defaults
         self.notices = notices
         self.machine = machine
+        self.updates = updates
         self.start = start
+        looksNow = defaults.object(forKey: Self.looksKey) as? Bool ?? true
     }
 
     public var project: Wire.Project? { projects.first { $0.path == projectPath } }
@@ -146,6 +154,7 @@ public final class Store {
             hello = try await core.call("hello", ["protocol": Wire.version])
             try await load()
             phase = .ready
+            sayUpdated()
             await checkNotices()
             if let place = openLater { await open(place) }
         } catch {

@@ -105,6 +105,12 @@ private struct GeneralPart: View {
                 }
             }
             row("Appearance") { Segments(selection: dark, options: [(false, "Light"), (true, "Dark")]) { dark = $0 } }
+            if store.canUpdate {
+                row("Version \(store.version ?? "")") {
+                    if store.update == .none { Button("Check now") { Task { await store.lookForUpdate(asked: true) } }.buttonStyle(SoftButton(height: 28)).disabled(store.isLookingForUpdate) } else { UpdateButton(store: store) }
+                }
+                row("Look for new versions", "Asks npm. Nothing about you is sent.") { toggle("Look for new versions", store.looksForUpdates) { store.looksForUpdates = $0 } }
+            }
         }
     }
 

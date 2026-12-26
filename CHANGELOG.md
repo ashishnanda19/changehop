@@ -2,6 +2,14 @@
 
 What changed for you in each version, newest first. Dates are in UTC.
 
+## 0.8.0 (2026-12-26)
+
+The Mac app updates itself. Your projects' data stays as it is. You install this version by hand one last time; the next one takes one press.
+
+- **Update button:** when there is a new version, **Update** appears at the bottom left. Press it: the app downloads the new version, checks it, takes the old one's place and opens again. Settings has **Check now**.
+- **Safe to press:** the download must match the checksum published on npm. If anything is wrong, the old app stays. It does not update while your agents work.
+- **The app asks npm for a new version** when it opens and every six hours. Nothing about you or your projects is sent, and you can turn it off in Settings.
+
 ## 0.7.1 (2026-12-26)
 
 The Mac app shows less, so you can decide faster. Your projects' data stays as it is. If you installed changehop with npm, run `npm install -g changehop@latest`, so that the app gets the shorter texts from it.
