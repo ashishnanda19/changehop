@@ -2,6 +2,15 @@
 
 What changed for you in each version, newest first. Dates are in UTC.
 
+## 0.7.0 (2026-12-26)
+
+The Mac app is new. Your projects' data stays as it is. The app needs changehop 0.7.0 for jobs: if you installed it with npm, run `npm install -g changehop@latest`.
+
+- **Start a whole job from the Mac app:** press **New job** (⌘N), write the task and choose who does which step. You see the plan, its limits and the commands it will run, then one Touch ID starts it. Before, this needed the terminal.
+- **Follow the job on Home:** each step with its agent, what it waits for, and what was checked at the end. **Allow** and **Continue** are buttons.
+- **A simpler app** that looks like the website, in light and dark. Home shows your job, what needs you and what your agents are doing. Changes, Requests, Memory and Hand off have a list on the left and the details on the right. Mode, setup and projects moved into Settings.
+- **Shorter, plainer words** in the app, `changehop status` and the notifications.
+
 ## 0.6.0 (2026-12-26)
 
 This version upgrades the data of each project it opens. Version 0.5.0 and older cannot open that project afterwards.

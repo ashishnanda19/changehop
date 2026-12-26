@@ -93,7 +93,7 @@ export function needsYou(db: Db, root: string, now = Date.now()): Need[] {
 
   for (const w of findUnpublishedAll(db, root)) {
     if (w.error) add("unpublished", `changehop could not check the branch ${w.branch} for backend changes nobody published.`, sentence(w.error));
-    else if (w.items.length) add("unpublished", `The backend changed on the branch ${w.branch} and no agent published it (${w.items.length} ${w.items.length === 1 ? "difference" : "differences"}).`, "Other agents do not know about it.");
+    else if (w.items.length) add("unpublished", `The backend changed on the branch ${w.branch} and no agent said so (${w.items.length} ${w.items.length === 1 ? "difference" : "differences"}).`, "Other agents do not know about it.");
   }
 
   const failed = db.prepare("SELECT agent_id, event, worktree FROM hook_runs WHERE last_outcome = 'failed' AND ran_in = '' ORDER BY agent_id, event").all() as Array<{ agent_id: string; event: string; worktree: string }>;

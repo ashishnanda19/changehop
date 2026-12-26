@@ -678,7 +678,7 @@ describe("Phase 10 on the dashboard", () => {
     const { get } = await browser();
     const seen = text((await get("/agents")).body);
     expect(seen).toMatch(/What each agent is doing.*Claude Code Now .*Unfinished .*Blocked c1 \(breaking\) waits for you: the project is in manual mode/);
-    expect(seen).toMatch(/Grok Build Now changehop has seen nothing from it yet/);
+    expect(seen).toMatch(/Grok Build Now not seen here yet/);
   });
 });
 

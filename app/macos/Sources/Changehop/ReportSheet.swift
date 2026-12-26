@@ -10,9 +10,9 @@ struct ReportSheet: View {
         if let r = store.report {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(spacing: 13) {
-                    AgentMark(id: r.agent.id, name: r.agent.name, size: 42)
+                    AgentMark(id: r.agent.id, name: r.agent.name, size: 38)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(title(r)).font(.system(size: 19, weight: .bold)).accessibilityAddTraits(.isHeader)
+                        Text(title(r)).font(.system(size: 18, weight: .semibold)).accessibilityAddTraits(.isHeader)
                         Text("\(r.id) · started \(Moment.ago(r.startedAt))").foregroundStyle(palette.ink2)
                     }
                     Spacer(minLength: 0)
@@ -23,24 +23,24 @@ struct ReportSheet: View {
                     row("Branch", r.branch + (r.cleaned ? " (removed)" : ""), first: true)
                     row(r.isRunning ? "Running for" : "Time", Moment.length(from: r.startedAt, to: r.finishedAt))
                     row("Files changed", r.files.map { $0.isEmpty ? "None" : $0.joined(separator: "\n") } ?? (r.isRunning ? "Known when it finishes" : r.filesNote ?? "Unknown"))
-                    row("Your commands", r.isRunning ? "Run when it finishes" : ([r.checksNote] + (r.checks ?? []).map { "\($0.ok ? "Passed" : "Failed"): \($0.command)" }).joined(separator: "\n"))
+                    row("Tests", r.isRunning ? "Run when it finishes" : ([r.checksNote] + (r.checks ?? []).map { "\($0.ok ? "Passed" : "Failed"): \($0.command)" }).joined(separator: "\n"))
                     if let cost = r.costUsd { row("Cost", cost.formatted(.currency(code: "USD"))) }
                     if let note = r.commitNote { row("Commit", note) }
                     if let note = r.mergedNote { row("Merged", note) }
                 }
-                .card(radius: 14)
+                .well()
                 .textSelection(.enabled)
                 HStack(spacing: 10) {
-                    Button("Open \(r.change)") { Task { await store.show(change: r.change) } }.buttonStyle(SoftButton(height: 36))
+                    Button("Open \(r.change)") { Task { await store.show(change: r.change) } }.buttonStyle(SoftButton(height: 32))
                     Spacer()
                     if r.isRunning, r.mode == .manual { Text("Started in a terminal: stop it there.").font(.system(size: 12)).foregroundStyle(palette.ink2) }
-                    if r.isRunning, r.mode == .automatic { Button("Stop all runs") { Task { await store.stopAll() } }.buttonStyle(SoftButton(kind: .danger, height: 36)).disabled(store.isStopping) }
-                    Button("Close") { Task { await store.show(run: nil) } }.buttonStyle(SoftButton(kind: .main, height: 36)).keyboardShortcut(.cancelAction)
+                    if r.isRunning, r.mode == .automatic { Button("Stop all runs") { Task { await store.stopAll() } }.buttonStyle(SoftButton(kind: .danger, height: 32)).disabled(store.isStopping) }
+                    Button("Close") { Task { await store.show(run: nil) } }.buttonStyle(SoftButton(kind: .main, height: 32)).keyboardShortcut(.cancelAction)
                 }
             }
             .padding(22)
             .frame(width: 520)
-            .background(palette.sheet)
+            .background(palette.paper)
         }
     }
 
@@ -51,7 +51,7 @@ struct ReportSheet: View {
 
     private func row(_ name: String, _ value: String, first: Bool = false) -> some View {
         VStack(spacing: 0) {
-            if !first { Rectangle().fill(palette.line).frame(height: 1) }
+            if !first { Line().padding(.horizontal, 15) }
             HStack(alignment: .firstTextBaseline, spacing: 14) {
                 Text(name).foregroundStyle(palette.ink2).frame(width: 112, alignment: .leading)
                 Text(said: value).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)

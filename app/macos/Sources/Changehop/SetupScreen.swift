@@ -1,10 +1,9 @@
 import ChangehopKit
 import SwiftUI
 
-/// What `changehop doctor` says, and the commands changehop may run.
-struct SetupScreen: View {
+/// The Setup tab of Settings: what `changehop doctor` says, and the commands changehop may run.
+struct SetupPart: View {
     @Environment(\.palette) private var palette
-    @Environment(\.accessibilityReduceMotion) private var still
     let store: Store
     @State private var open: Set<String> = []
     @State private var command = ""
@@ -15,65 +14,39 @@ struct SetupScreen: View {
     private func count(_ mark: Wire.Setup.Mark) -> Int { checked.filter { $0.mark == mark }.count }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 28) {
-            health.frame(width: 240).padding(.top, 22)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
-                    if !sections.isEmpty {
-                        VStack(spacing: 0) {
-                            ForEach(Array(sections.enumerated()), id: \.element.id) { i, s in
-                                if i > 0 { Rectangle().fill(palette.line).frame(height: 1) }
-                                row(s).rises(i)
-                            }
-                        }
-                        .card()
-                    }
-                    commands
+        VStack(alignment: .leading, spacing: 18) {
+            VStack(spacing: 0) {
+                health
+                ForEach(sections) { s in
+                    Line().padding(.horizontal, 16)
+                    row(s)
                 }
-                .padding(.trailing, 28)
-                .padding(.bottom, 28)
             }
+            .pane()
+            commands
         }
-        .padding(.leading, 28)
     }
 
-    // MARK: The ring
-
     private var headline: String {
-        if store.isChecking { return "Checking your setup" }
+        if store.isChecking { return "Checking\u{2026}" }
         if store.setup == nil { return "Not checked" }
         if count(.problem) > 0 { return things(count(.problem), "part needs fixing", "parts need fixing") }
         return count(.unknown) > 0 ? "Nothing is broken" : "Everything is ready"
     }
 
     private var health: some View {
-        VStack(spacing: 15) {
-            ZStack {
-                Circle().stroke(palette.track, lineWidth: 13)
-                Circle().trim(from: 0, to: checked.isEmpty ? 0 : Double(count(.ok)) / Double(checked.count))
-                    .stroke(count(.problem) > 0 ? Color(hex: 0xFFB547) : Palette.mint, style: StrokeStyle(lineWidth: 13, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                    .animation(still ? nil : .easeOut(duration: 0.7), value: count(.ok))
-                if store.isChecking {
-                    ProgressView().controlSize(.small)
-                } else {
-                    VStack(spacing: 2) {
-                        Text(store.setup == nil ? "–" : "\(count(.ok))").font(.system(size: 46, weight: .bold)).tracking(-1.5)
-                        Text("of \(checked.count) checked and fine").font(.system(size: 12)).foregroundStyle(palette.ink2)
-                    }
-                }
+        HStack(spacing: 11) {
+            if store.isChecking { ProgressView().controlSize(.small).frame(width: 20) } else { icon(store.setup == nil ? .unknown : count(.problem) > 0 ? .problem : .ok) }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(headline).font(.system(size: 15, weight: .semibold)).accessibilityAddTraits(.isHeader)
+                if !store.isChecking, count(.unknown) > 0 { Text("\(things(count(.unknown), "part is", "parts are")) checked once you use the agent.").font(.system(size: 12)).foregroundStyle(palette.ink2) }
             }
-            .frame(width: 176, height: 176)
-            .accessibilityElement(children: .combine)
-            Text(headline).font(.system(size: 19, weight: .bold)).accessibilityAddTraits(.isHeader)
-            if !store.isChecking, count(.problem) == 0, count(.unknown) > 0 { Text(things(count(.unknown), "part waits for its first use in an agent.", "parts wait for their first use in an agent.")).foregroundStyle(palette.ink2).multilineTextAlignment(.center) }
-            HStack(spacing: 8) {
-                Button("Check again") { Task { await store.check() } }.buttonStyle(SoftButton(kind: sections.contains(where: \.canRepair) ? .plain : .main))
-                Button("Repair setup") { Task { await store.repair() } }.buttonStyle(SoftButton(kind: sections.contains(where: \.canRepair) ? .main : .plain)).help("Writes changehop's own entries in your agents' settings again")
-            }
-            .disabled(store.isChecking)
-            Text(said: "The same checks as `changehop doctor`").font(.system(size: 12)).foregroundStyle(palette.ink3)
+            Spacer(minLength: 0)
+            Button("Check again") { Task { await store.check() } }.buttonStyle(SoftButton())
+            Button("Repair") { Task { await store.repair() } }.buttonStyle(SoftButton(kind: sections.contains(where: \.canRepair) ? .main : .plain)).help("Writes changehop's own entries in your agents' settings again")
         }
+        .disabled(store.isChecking)
+        .padding(16)
     }
 
     // MARK: The checks
@@ -82,7 +55,7 @@ struct SetupScreen: View {
         let (name, color, say) = switch mark {
         case .ok: ("checkmark.circle.fill", palette.green, "Fine")
         case .problem: ("exclamationmark.triangle.fill", palette.red, "Needs fixing")
-        case .unknown: ("clock", palette.amber, "Not known yet")
+        case .unknown: ("clock", palette.ink3, "Not known yet")
         case .info: ("info.circle", palette.ink3, "Good to know")
         }
         return Image(systemName: name).font(.system(size: 15, weight: .medium)).foregroundStyle(color).frame(width: 20).accessibilityLabel(say)
@@ -96,8 +69,8 @@ struct SetupScreen: View {
                     HStack(spacing: 12) {
                         icon(s.mark)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(s.title).fontWeight(.semibold)
-                            if !isOpen, let line = s.headline { Text(said: s.mark == .ok ? "\(things(s.lines.filter { $0.mark == .ok }.count, "check is", "checks are")) fine" : sentence(line.text)).font(.system(size: 12)).foregroundStyle(palette.ink2).lineLimit(2) }
+                            Text(s.title).fontWeight(.medium)
+                            if !isOpen, let line = s.headline { Text(said: s.mark == .ok ? "Ready" : s.mark == .unknown ? "Not used here yet" : sentence(line.text)).font(.system(size: 12)).foregroundStyle(palette.ink2).lineLimit(2) }
                         }
                         Spacer(minLength: 0)
                         Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(palette.ink3).rotationEffect(.degrees(isOpen ? 90 : 0)).accessibilityHidden(true)
@@ -135,10 +108,10 @@ struct SetupScreen: View {
 
     private var commands: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionLabel("Your commands")
+            SectionLabel("Your test commands")
             VStack(alignment: .leading, spacing: 14) {
                 let set = store.commands?.commands ?? []
-                Text(set.isEmpty ? "Give changehop your test command, and it checks an agent’s work when the agent says it is done. Automatic mode needs one." : "changehop runs these to check an agent’s work, when the agent says it is done and when you press Run now.").foregroundStyle(palette.ink2)
+                Text(set.isEmpty ? "Add the command that tests your code. It runs when an agent says it is done." : "They run when an agent says it is done, and when you press Run now.").foregroundStyle(palette.ink2)
                 ForEach(set, id: \.self) { c in
                     HStack(spacing: 10) {
                         Tag(c.label, .gray)
@@ -155,8 +128,8 @@ struct SetupScreen: View {
                         Button(store.isTesting ? "Running\u{2026}" : "Run now") { Task { await store.runTests() } }.buttonStyle(SoftButton()).disabled(store.isTesting)
                         if store.isTesting { ProgressView().controlSize(.small) }
                         if let t = store.tested {
-                            Text(t.text).fontWeight(.semibold).foregroundStyle(t.exitCode == 0 ? palette.green : t.exitCode == 1 ? palette.red : palette.amber)
-                            if t.exitCode != 0 { Text(said: "`changehop verify` in a terminal shows what they print.").foregroundStyle(palette.ink2) }
+                            Text(t.text).fontWeight(.medium).foregroundStyle(t.exitCode == 0 ? palette.green : t.exitCode == 1 ? palette.red : palette.amber)
+                            if t.exitCode != 0 { Text(said: "`\(store.command("verify"))` shows what they print.").foregroundStyle(palette.ink2) }
                         } else if let last = store.commands?.lastRun {
                             Text("Last run on this code: \(last.ok ? "passed" : "failed"), \(Moment.ago(last.finishedAt)).").foregroundStyle(palette.ink2)
                         }
@@ -174,10 +147,8 @@ struct SetupScreen: View {
                         }
                     }
                     HStack(spacing: 10) {
-                        TextField(set.contains { $0.kind == "test" && $0.folder.isEmpty } ? "Another test command for the whole project" : "A test command, for example npm test", text: $command)
-                            .textFieldStyle(.plain).font(.system(size: 12.5, design: .monospaced)).padding(.horizontal, 12).frame(height: 34)
-                            .background(palette.field, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(palette.line))
+                        TextField(set.contains { $0.kind == "test" && $0.folder.isEmpty } ? "Another test command" : "npm test", text: $command)
+                            .font(.system(size: 12.5, design: .monospaced)).modifier(Field.Box())
                             .accessibilityLabel("Test command")
                             .onSubmit(use)
                         Button("Use\u{2026}", action: use).buttonStyle(SoftButton()).disabled(store.isAsking || command.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -186,7 +157,7 @@ struct SetupScreen: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)
-            .card()
+            .pane()
         }
     }
 

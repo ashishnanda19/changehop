@@ -104,8 +104,8 @@ export const RULES: ReadonlyArray<{ id: RuleId; text: string }> = [
   { id: "schema", text: "it changes the database schema: a schema item, or a migration, .sql or .prisma file" },
   { id: "sensitive", text: "it touches authentication, payments or secrets: words like auth, login, session, token, password, role, payment, billing, checkout, secret, credential or API key, or any environment variable" },
   { id: "dependencies", text: "it changes dependencies: a dependency item, or a manifest or lockfile (package.json, requirements.txt, go.mod, Cargo.toml...)" },
-  { id: "unverified", text: "it cannot be verified: a warning from changehop's check against git, code changehop cannot read that no command covers, no test command, no git commit, or no receiving agent changehop can start" },
-  { id: "from-a-run", text: "it was published from a run changehop started, so agents cannot keep waking each other" },
+  { id: "unverified", text: "changehop cannot check it: a warning from changehop's check against git, code changehop cannot read that no command covers, no test command, no git commit, or no receiving agent changehop can start" },
+  { id: "from-a-run", text: "it comes from an agent changehop started itself, so that agents cannot keep waking each other" },
   { id: "limit", text: `there were ${AUTO_RUNS_PER_HOUR} automatic runs in the past hour` },
   { id: "passphrase", text: "an approval passphrase is set, so only you can approve" },
 ];

@@ -40,7 +40,7 @@ export function routeTo(db: Db, agentId: string, env: Env, opts: { id?: string; 
   const it = opts.id ?? "a change";
   const adapter = ADAPTERS.find((a) => a.id === agentId);
   const hooks = Boolean(adapter?.deliver) && deliveryEnabled(db);
-  const next = hooks ? `its hook hands ${it} over the next time you use it` : `it gets ${it} when it calls get_updates`;
+  const next = hooks ? `it gets ${it} the next time you use it` : `it gets ${it} when it calls get_updates`;
   const ready = readyNow(db, agentId, env);
   if (!adapter || !ready) return { how: "waits", text: `changehop cannot start it (it was connected by hand); ${next}.` };
   if (!ready.ok) return { how: "waits", text: `changehop cannot start it (${ready.short}); ${next}.` };

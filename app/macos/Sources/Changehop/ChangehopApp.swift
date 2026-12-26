@@ -13,26 +13,27 @@ struct ChangehopApp: App {
             MainWindow(store: store).themed()
         }
         .windowStyle(.hiddenTitleBar)
-        .defaultSize(width: 1200, height: 790)
+        .defaultSize(width: 1120, height: 760)
         .commands {
             CommandGroup(replacing: .newItem) {
+                Button("New Job\u{2026}") { Task { await store.startDrafting() } }.keyboardShortcut("n").disabled(!store.canStartJob)
                 Button("Add Project\u{2026}") { Task { await addProject(to: store) } }.keyboardShortcut("o").disabled(store.phase != .ready)
             }
             CommandGroup(replacing: .appSettings) {
                 Button("Settings\u{2026}") { Task { await store.show(.settings) } }.keyboardShortcut(",")
             }
             CommandGroup(replacing: .textEditing) {
-                Button("Search the Story") { Task { await store.searchMemory() } }.keyboardShortcut("f").disabled(store.phase != .ready)
+                Button("Search Memory") { Task { await store.searchMemory() } }.keyboardShortcut("f").disabled(store.phase != .ready)
             }
             CommandGroup(before: .sidebar) {
                 Button("Home") { Task { await store.show(.home) } }.keyboardShortcut("1")
                 Button("Changes") { Task { await store.show(.changes) } }.keyboardShortcut("2")
-                Button("Handoff") { Task { await store.show(.handoff) } }.keyboardShortcut("3")
-                Button("Asked and Done") { Task { await store.show(.asked) } }.keyboardShortcut("4")
-                Button("Story") { Task { await store.show(.memory) } }.keyboardShortcut("5")
-                Button("Mode") { Task { await store.show(.mode) } }.keyboardShortcut("6")
-                Button("Projects") { Task { await store.show(.projects) } }
+                Button("Requests") { Task { await store.show(.asked) } }.keyboardShortcut("3")
+                Button("Memory") { Task { await store.show(.memory) } }.keyboardShortcut("4")
+                Button("Hand Off") { Task { await store.show(.handoff) } }.keyboardShortcut("5")
+                Button("Mode") { Task { await store.show(.mode) } }
                 Button("Setup") { Task { await store.show(.setup) } }
+                Button("Projects") { Task { await store.show(.projects) } }
                 Divider()
                 Button("Previous") { Task { await store.step(-1) } }.keyboardShortcut("[").disabled(!store.canStep(-1))
                 Button("Next") { Task { await store.step(1) } }.keyboardShortcut("]").disabled(!store.canStep(1))
@@ -46,7 +47,7 @@ struct ChangehopApp: App {
                 Button("Approve\u{2026}") { Task { await store.askApprove() } }.keyboardShortcut(.return).disabled(!store.canDecide)
                 Button("Reject\u{2026}") { Task { await store.askReject(note: store.rejectNote) } }.keyboardShortcut(.delete).disabled(!store.canDecide)
                 Divider()
-                Button("Stop All Runs") { Task { await store.stopAll() } }.keyboardShortcut(".")
+                Button("Stop All") { Task { await store.stopAll() } }.keyboardShortcut(".")
             }
         }
         MenuBarExtra {
@@ -99,6 +100,14 @@ final class Delegate: NSObject, NSApplicationDelegate {
             if ProcessInfo.processInfo.environment["CHANGEHOP_APP_TEST_PAGE"] == "history" { await store.show(.changes); await store.show(list: .history) }
             switch ProcessInfo.processInfo.environment["CHANGEHOP_APP_TEST_PAGE"] {
             case "mode": await store.show(.mode)
+            case "allow": if let step = store.job?.list.first(where: { $0.allow != nil }) { await store.askAllow(step) }
+            case "newjob", "plan":
+                await store.startDrafting()
+                store.drafting?.draft.task = "Customers can cancel an order"
+                store.drafting?.draft.steps[0].task = "Add POST /api/orders/:id/cancel with a test"
+                if let able = store.drafting?.able.map(\.id) { store.drafting?.draft.add(able) }
+                store.drafting?.draft.steps[1].task = "Add a Cancel button to each order"
+                if ProcessInfo.processInfo.environment["CHANGEHOP_APP_TEST_PAGE"] == "plan" { await store.reviewDraft() }
             case "handoff": await store.show(.handoff)
             case "ask": await store.show(.changes); await store.askApprove()
             case "reject": await store.show(.changes); store.rejectNote = "Keep name: the phone app reads it."; await store.askReject(note: store.rejectNote); await store.confirm()
@@ -121,13 +130,14 @@ final class Delegate: NSObject, NSApplicationDelegate {
             default: break
             }
             if ProcessInfo.processInfo.environment["CHANGEHOP_APP_TEST_PAGE"] == "hidden" { NSApp.hide(nil) }
-            if let page = ProcessInfo.processInfo.environment["CHANGEHOP_APP_TEST_PAGE"], ["popover", "report", "add", "addnew", "added", "remove", "passphrase", "limits"].contains(page) {
+            if let page = ProcessInfo.processInfo.environment["CHANGEHOP_APP_TEST_PAGE"], ["popover", "report", "add", "addnew", "added", "remove", "passphrase", "limits", "allow", "newjob", "plan"].contains(page) {
                 // In a window of its own: a script cannot open the menu bar's popover, or picture a sheet on another desktop.
                 let view = switch page {
                 case "popover": AnyView(Popover(store: store).themed())
                 case "report": AnyView(ReportSheet(store: store).themed())
                 case "remove": AnyView(RemoveSheet(store: store).themed())
-                case "passphrase": AnyView(AskSheet(store: store).themed())
+                case "newjob": AnyView(NewJobSheet(store: store).themed())
+                case "passphrase", "allow", "plan": AnyView(AskSheet(store: store).themed())
                 case "limits": AnyView(LimitsSheet().themed())
                 default: AnyView(AddSheet(store: store).themed())
                 }

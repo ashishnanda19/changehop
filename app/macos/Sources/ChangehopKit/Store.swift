@@ -25,6 +25,10 @@ public final class Store {
     public private(set) var code: Wire.Code?
     public private(set) var mode: Wire.ModeView?
     public private(set) var runs: [Wire.Run] = []
+    /// The latest job; nil while locked too.
+    public private(set) var job: Wire.Job?
+    /// The person's own changehop is older than this app and has no answer about jobs.
+    public private(set) var cannotShowJobs = false
     public private(set) var report: Wire.Report?
     public private(set) var brief: Wire.Brief?
     public internal(set) var requests: Wire.Requests?
@@ -47,6 +51,9 @@ public final class Store {
     public var adding: Adding?
     /// The Remove project sheet.
     public var removing: Removing?
+    /// The New job sheet.
+    public var drafting: Drafting?
+    var lastDraft: JobDraft?
     /// Where a clicked notification leads, until the window shows it. The app opens its window when this grows.
     public internal(set) var opened = 0
     /// ⌘F: the search field takes the keyboard, then this is over.
@@ -106,7 +113,7 @@ public final class Store {
     public var failedEverywhere: Int { projects.reduce(0) { $0 + ($1.failed ?? 0) } }
     public var isAutomatic: Bool { projects.contains { $0.mode == .automatic } }
     /// Whether Stop has something to end, in any project.
-    public var canStop: Bool { isAutomatic || projects.contains { ($0.running ?? 0) > 0 } }
+    public var canStop: Bool { isAutomatic || job?.isGoing == true || projects.contains { ($0.running ?? 0) > 0 } }
     public var isLocked: Bool { summary?.locked ?? true }
     public var needsPairing: Bool { project?.pairing != .here }
 
@@ -212,6 +219,7 @@ public final class Store {
         changeId = nil
         mode = nil
         runs = []
+        job = nil
         report = nil
         brief = nil
         ask = nil
@@ -231,6 +239,8 @@ public final class Store {
         tested = nil
         settings = nil
         removing = nil
+        drafting = nil
+        lastDraft = nil
     }
 
     public func close() {
@@ -281,6 +291,11 @@ public final class Store {
         let summary: Wire.Summary = try await core.call("summary", project: path)
         let changes: Wire.Changes? = summary.locked ? nil : try await core.call("changes", project: path)
         let runs: Wire.Runs = try await core.call("runs", project: path)
+        var jobs: Wire.Jobs?
+        var older = false
+        if !summary.locked {
+            do { jobs = try await core.call("job", project: path) } catch let trouble as Trouble where trouble.problem.hasPrefix("changehop does not know the call") { older = true }
+        }
         let settings: Wire.Settings? = page == .settings ? try await core.call("settings", project: path) : settings
         let commands: Wire.Commands? = page == .setup ? try await core.call("commands", project: path) : commands
         let mode: Wire.ModeView? = page == .mode ? try await core.call("mode", project: path) : mode
@@ -289,6 +304,8 @@ public final class Store {
         self.summary = summary
         self.changes = changes
         self.runs = runs.runs
+        job = jobs?.job
+        cannotShowJobs = older
         self.mode = mode
         self.settings = settings
         self.commands = commands
@@ -310,8 +327,7 @@ public final class Store {
     }
 
     private func loadChange() async throws {
-        // History opens as a list.
-        if changeId == nil, list == .waiting { changeId = cards.first?.id }
+        if changeId == nil { changeId = cards.first?.id }
         guard let core, let path = projectPath, let id = changeId else {
             change = nil
             return
@@ -426,7 +442,7 @@ public final class Store {
 
     public func show(list: List) async {
         self.list = list
-        await show(change: list == .waiting ? cards.first?.id : nil)
+        await show(change: cards.first?.id)
     }
 
     public func show(change id: String?) async {

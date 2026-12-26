@@ -3,16 +3,17 @@ import { join } from "node:path";
 import { ADAPTERS, agentIdFor, typedNameOf } from "../adapters/index.js";
 import { changehopThere, fetchJob, lacksPackages, lookAt, parseAway, rememberAway, sendCode, words } from "../core/away.js";
 import { listAgents } from "../core/agents.js";
-import { ALLOWABLE, OFF, type Allowed } from "../core/bounds.js";
+import { ALLOWABLE, type Allowed } from "../core/bounds.js";
 import { openDatabase, type Db } from "../core/db.js";
 import { BridgeError } from "../core/errors.js";
+import { acceptPrograms, ableAgents, checkCount, checkTask, foldersOf, JOB_TRIES_MAX, programsFor, showPlan } from "../core/jobplan.js";
 import { adapterOf, cleanJob, createJob, leftovers, openSession, refuseSecondJob, runJob, type JobPlan, type PlannedStep } from "../core/jobrun.js";
-import { allowStep, canAllow, isRunning, JOB_MINUTES, JOB_MINUTES_MAX, JOB_STARTS_PER_HOUR, jobFolders, jobSteps, loadJob, resumeJob, sessionWaits, startJob, unfinishedJob, type Job, type JobStep } from "../core/jobs.js";
+import { allowedText, allowStep, canAllow, isRunning, JOB_MINUTES, JOB_MINUTES_MAX, JOB_STARTS_PER_HOUR, jobFolders, jobSteps, loadJob, resumeJob, sessionWaits, startJob, unfinishedJob, type Job, type JobStep } from "../core/jobs.js";
 import { stopAutomatic } from "../core/auto.js";
 import { resolveLocation } from "../core/location.js";
 import { codeNow, commitOf } from "../core/next.js";
 import { commandLabel, listCommands, resultText } from "../core/projectcmds.js";
-import { acceptTerms, DEFAULT_RUN_BUDGET_USD, DEFAULT_RUN_TIMEOUT_SEC, rememberProgram, runnerReady, termsAccepted } from "../core/runs.js";
+import { runnerReady } from "../core/runs.js";
 import { DEFAULT_TRIES } from "../core/tries.js";
 import { CHANGEHOP_VERSION } from "../core/version.js";
 import { ago, andList } from "../core/words.js";
@@ -42,23 +43,12 @@ function whole(name: string, value: string | undefined, max: number, usual: numb
   return n;
 }
 
-function foldersOf(names: string[]): string[] {
-  return names.map((f) => {
-    const folder = f.replace(/^\.\//, "").replace(/\/+$/, "");
-    if (!folder || folder.startsWith("/") || folder.split("/").includes("..")) throw new BridgeError(`"${f}" is not a folder of this project.`, "Give folders as they are written from the top of the project, such as web or src/api.");
-    return folder;
-  });
-}
-
 function afterOf(names: string[], n: number): number[] {
   const steps = names.map(Number);
   const wrong = steps.find((x) => !Number.isInteger(x) || x < 0 || x >= n);
   if (wrong !== undefined) throw new BridgeError(`Step ${n} cannot come after step ${Number.isNaN(wrong) ? names[0] : wrong}: only after one before it, or 0 for at once.`, STEP_FORM);
   return [...new Set(steps.filter((x) => x > 0))];
 }
-
-/** Agents of this project that can take part in a job. */
-const able = (db: Db) => listAgents(db).filter((a) => adapterOf(a.id)?.wake || adapterOf(a.id)?.runner);
 
 export function parseStep(text: string, n: number, agents: string[]): PlannedStep {
   const m = text.match(/^\s*(\S+?)((?:\s+(?:in|after)\s+[^\s:]+(?:\s*,\s*[^\s:]+)*)*)\s*:\s*([\s\S]*\S)\s*$/);
@@ -71,7 +61,7 @@ export function parseStep(text: string, n: number, agents: string[]): PlannedSte
 }
 
 async function askSteps(io: CommandIo, db: Db): Promise<PlannedStep[]> {
-  const agents = able(db);
+  const agents = ableAgents(db);
   if (!agents.length) throw new BridgeError("No agent of this project can do a step of a job.", "Set one up with `changehop init`.");
   const cannot = new Map(agents.flatMap((a) => {
     const ready = adapterOf(a.id).wake ? null : runnerReady(adapterOf(a.id), io.env, db);
@@ -91,37 +81,14 @@ async function askSteps(io: CommandIo, db: Db): Promise<PlannedStep[]> {
   }
 }
 
-const when = (s: PlannedStep) => (s.after.length ? `after step${s.after.length > 1 ? "s" : ""} ${andList(s.after.map(String))}` : "starts at once");
-const where = (s: { folders: string[] }) => (s.folders.length ? `, only in ${andList(s.folders.map((f) => `${f}/`))}` : "");
-
 function formatPlan(db: Db, plan: JobPlan, s: Style): string {
-  const names = new Map(listAgents(db).map((a) => [a.id, a.displayName]));
-  const commands = listCommands(db);
-  const ids = [...new Set(plan.steps.map((x) => x.agentId))];
+  const p = showPlan(db, plan);
   const lines = [s.bold(`The job: ${plan.task}`), ""];
   const part = (title: string, text: string[]) => lines.push(s.bold(title), ...text.map((t) => `  ${t}`), "");
-  part("Steps", plan.steps.flatMap((x, i) => [`${i + 1}. ${names.get(x.agentId)}, ${when(x)}${where(x)}`, `   ${x.task}`]));
-  part("How it goes", [
-    "On a branch of its own, from the code as it is in this folder now, uncommitted work included. Your folder and branches stay as they are.",
-    commands.length ? `After each try changehop runs ${andList(commands.map((c) => `${commandLabel(c)} (${c.command})`))}. If something fails, the agent gets it back.` : `${s.red("!")} You have set no commands, so nothing will show whether the work runs. \`changehop commands detect\` suggests some.`,
-    "What an agent did goes to the next agent without asking you again. That is what your yes is for.",
-    "Nothing is merged or pushed.",
-    ...(process.platform === "darwin" ? ["This Mac stays awake until the job ends. Closing the lid still puts it to sleep, unless it has power and an external screen."] : []),
-    "If the computer sleeps, or an agent reaches its usage limit, the job pauses and goes on where it was. After a restart you let it go on with `changehop job continue`.",
-  ]);
-  part("Limits", [
-    `The whole job: at most ${plan.minutes} minutes. Each step: at most ${plan.tries === 1 ? "1 try" : `${plan.tries} tries`}, ${DEFAULT_RUN_TIMEOUT_SEC / 60} minutes each.`,
-    `At most ${plan.perHour} starts in an hour, all agents together.`,
-    ...(plan.allow.length ? [`You allow for this job: ${plan.allow.map((k) => OFF[k]).join(", ")}.`] : []),
-    ...(plan.allow.length < ALLOWABLE.length ? [`Off for this job: ${ALLOWABLE.filter((k) => !plan.allow.includes(k)).map((k) => OFF[k]).join(", ")}. A step that needs it does the rest and leaves you a question.`] : []),
-  ]);
-  part("What it uses", ids.flatMap((id) => {
-    const a = adapterOf(id);
-    const most = plan.steps.filter((x) => x.agentId === id).length * plan.tries;
-    if (a.wake) return [`${a.displayName}: your own session, which you open once in the job's folder. It uses your plan like messages you type, at most ${most} of them.`];
-    const r = a.runner!;
-    return [`${a.displayName}: changehop starts it, at most ${most} times. ${r.costNote({ budgetUsd: DEFAULT_RUN_BUDGET_USD })}`, `  ${r.powersNote}`, ...(termsAccepted(db, id) ? [] : [`  ${r.termsNote}`]), ...(r.untested ? [`  Untested: changehop has not started a real ${a.displayName} yet.`] : [])];
-  }));
+  part("Steps", p.steps.flatMap((x) => [`${x.n}. ${x.name}, ${x.when}${x.where ? `, ${x.where}` : ""}`, `   ${x.task}`]));
+  part("How it goes", [p.how[0]!, p.checks ?? `${s.red("!")} You have set no commands, so nothing will show whether the work runs. \`changehop commands detect\` suggests some.`, ...p.how.slice(1)]);
+  part("Limits", p.limits);
+  part("What it uses", p.uses.flatMap((u) => [`${u.name}: ${u.text}`, ...u.more.map((m) => `  ${m}`)]));
   return lines.join("\n");
 }
 
@@ -256,8 +223,8 @@ export async function job(io: CommandIo, args: string[], values: JobValues): Pro
       io.out(`Step ${n}: ${step.task}\n${step.why ?? ""}\nChanged: ${step.files.join(", ")}\nSee it: git diff ${last.branch}...${step.branch}\n\nchangehop checks it once more together with the job's branch. Only if that is right does it go there, and the steps that waited for it start.\n`);
       if (!yes(await io.ask("Allow this work? [y/N] "))) return io.out("Nothing was allowed.\n"), 0;
       if (allowStep(db, last, n) && !process.env.CHANGEHOP_NO_BACKGROUND) startJob(root, last.seq, io.env);
-      io.out(`Allowed. Job ${last.seq} goes on.\n`);
-      sayOpen(io, db, last.seq, s);
+      io.out(`${allowedText(last, "the command line")}\n`);
+      if (last.status !== "paused") sayOpen(io, db, last.seq, s);
       return 0;
     }
     if (first === "clean") {
@@ -280,27 +247,17 @@ export async function job(io: CommandIo, args: string[], values: JobValues): Pro
     const allow = list(values.allow ?? "");
     const unknown = allow.find((k) => !(ALLOWABLE as string[]).includes(k));
     if (unknown) throw new BridgeError(`"${unknown}" is nothing --allow knows.`, `It takes, separated by commas: ${ALLOWABLE.join(", ")}.`);
-    const task = first.trim();
-    if (!task || task.length > 4000) throw new BridgeError("The task needs 1 to 4000 characters.", "Put details in a file of the project and name it in the task.");
-    const limits = { minutes: whole("minutes", values.minutes, JOB_MINUTES_MAX, JOB_MINUTES), tries: whole("tries", values.tries, 10, DEFAULT_TRIES), perHour: whole("per-hour", values["per-hour"], 60, JOB_STARTS_PER_HOUR) };
-    const ids = able(db).map((a) => a.id);
+    const task = checkTask(first);
+    const limits = { minutes: whole("minutes", values.minutes, JOB_MINUTES_MAX, JOB_MINUTES), tries: whole("tries", values.tries, JOB_TRIES_MAX, DEFAULT_TRIES), perHour: whole("per-hour", values["per-hour"], 60, JOB_STARTS_PER_HOUR) };
+    const ids = ableAgents(db).map((a) => a.id);
     const steps = values.step ? values.step.map((t, i) => parseStep(t, i + 1, ids)) : await askSteps(io, db);
     if (!steps.length) return io.out("A job needs at least one step. Nothing was started.\n"), 0;
-    if (steps.length > 12) throw new BridgeError("A job has at most 12 steps.", "Give the rest as a second job.");
-    const programs = new Map<string, string>();
-    for (const id of new Set(steps.map((x) => x.agentId))) {
-      if (adapterOf(id).wake) continue;
-      const ready = runnerReady(adapterOf(id), io.env, db);
-      if (!ready.ok) throw new BridgeError(ready.why, ready.fix);
-      programs.set(id, ready.program);
-    }
+    checkCount(steps);
+    const programs = programsFor(db, steps, io.env);
     const plan: JobPlan = { root, worktree, task, steps, ...limits, allow: allow as Allowed[] };
     io.out(`${formatPlan(db, plan, s)}\n`);
     if (!yes(await io.ask("Start this job? You are not asked again until it ends. [y/N] "))) return io.out("Nothing was started.\n"), 0;
-    for (const [id, program] of programs) {
-      acceptTerms(db, id);
-      rememberProgram(db, id, program);
-    }
+    acceptPrograms(db, programs);
     const made = createJob(db, plan, io.env);
     if (!process.env.CHANGEHOP_NO_BACKGROUND) startJob(root, made.seq, io.env);
     const folders = jobFolders(db, made.seq);
@@ -336,7 +293,7 @@ async function jobAway(io: CommandIo, db: Db, root: string, worktree: string, ar
 
   requirePerson(io, "job", "give agents a whole job");
   if (!values.step) throw new BridgeError("For another computer, give the steps in the command.", EXAMPLE);
-  const ids = able(db).map((x) => x.id);
+  const ids = ableAgents(db).map((x) => x.id);
   const agents = [...new Set(values.step.map((t, i) => parseStep(t, i + 1, ids).agentId))];
   const programs = new Map(agents.map((id) => [adapterOf(id).wake?.program ?? adapterOf(id).runner!.program, adapterOf(id).displayName]));
   io.out(`Looking at ${a.host} ...\n`);

@@ -12,22 +12,19 @@ struct Unlocker: View {
 
     var body: some View {
         if store.project?.pairing == .mismatch {
-            TroubleNote(trouble: Trouble(problem: "The app key stored in this project is not the one paired on this Mac.", next: "If you did not expect this, something wrote to changehop's files. Run `changehop app unpair` in this project in your terminal, then pair the app again.")).frame(maxWidth: 560)
+            TroubleNote(trouble: Trouble(problem: "This project knows another app key than this Mac's.", next: "If you did not expect that, something wrote to changehop's files. Run `\(store.command("app unpair"))` in the project, then turn on Touch ID again.")).frame(maxWidth: 560)
         } else {
             VStack(alignment: large ? .center : .leading, spacing: 10) {
                 if wantsPassphrase {
                     SecureField("Approval passphrase", text: $passphrase)
-                        .textFieldStyle(.plain)
-                        .padding(.horizontal, 14)
-                        .frame(width: 280, height: 38)
-                        .background(palette.field, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(palette.line))
+                        .modifier(Field.Box())
+                        .frame(width: 260)
                         .onSubmit(go)
                 }
                 Button(action: go) {
-                    Label(store.isProving ? "Waiting for you\u{2026}" : store.needsPairing ? "Turn on Touch ID here" : "Unlock with Touch ID", systemImage: "touchid")
+                    Label(store.isProving ? "Waiting for you\u{2026}" : store.needsPairing ? "Turn on" : "Unlock", systemImage: "touchid")
                 }
-                .buttonStyle(SoftButton(kind: .main, height: large ? 44 : 36))
+                .buttonStyle(SoftButton(kind: .main, height: large ? 36 : 32))
                 .fixedSize()
                 .keyboardShortcut(.defaultAction)
                 .disabled(store.isProving || (wantsPassphrase && passphrase.isEmpty))
@@ -43,16 +40,11 @@ struct Unlocker: View {
 }
 
 enum LockText {
-    @MainActor static func title(_ store: Store) -> String {
-        let n = store.summary?.waiting ?? 0
-        return n == 0 ? "Nothing is waiting" : things(n, "change is waiting", "changes are waiting")
-    }
-
     @MainActor static func why(_ store: Store) -> String {
         if store.project?.pairing == .mismatch { return "The app cannot show or approve anything in this project now." }
         return store.needsPairing
-            ? "The first time in a project, the app needs your fingerprint or Mac password. It then keeps a key in this Mac's Secure Enclave, and only you can use it."
-            : "Unlock once to read them. This keeps agents from reading changes through the app."
+            ? "Needed once in each project, so that only you can approve."
+            : "Unlock once, so that no agent reads along through the app."
     }
 }
 
@@ -61,32 +53,34 @@ struct UnlockCard: View {
     let store: Store
 
     var body: some View {
-        HStack(spacing: 18) {
-            Image(systemName: "lock.fill").font(.system(size: 20)).foregroundStyle(palette.brandText).frame(width: 46, height: 46).background(palette.brandTint, in: .circle).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Contents are hidden").font(.system(size: 14.5, weight: .semibold))
+        HStack(spacing: 14) {
+            Image(systemName: "touchid").font(.system(size: 26, weight: .light)).foregroundStyle(palette.brandText).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(store.needsPairing ? "Turn on Touch ID" : "Locked").font(.system(size: 15, weight: .semibold))
                 Text(LockText.why(store)).foregroundStyle(palette.ink2).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
             Unlocker(store: store)
         }
         .padding(18)
-        .card()
+        .pane()
     }
 }
 
+/// In place of a screen's window until the person has shown that they are there.
 struct LockedView: View {
     @Environment(\.palette) private var palette
     let store: Store
 
     var body: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "touchid").font(.system(size: 54, weight: .light)).foregroundStyle(palette.red).frame(width: 112, height: 112).background(palette.redTint, in: .circle).accessibilityHidden(true)
-            Text(LockText.title(store)).font(.system(size: 28, weight: .bold)).tracking(-0.5)
-            Text(LockText.why(store)).foregroundStyle(palette.ink2).multilineTextAlignment(.center).frame(width: 380)
+        VStack(spacing: 12) {
+            Image(systemName: "touchid").font(.system(size: 46, weight: .light)).foregroundStyle(palette.brandText).accessibilityHidden(true)
+            Text(store.needsPairing ? "Turn on Touch ID" : "Locked").font(.system(size: 19, weight: .semibold))
+            Text(LockText.why(store)).foregroundStyle(palette.ink2).multilineTextAlignment(.center).frame(width: 360)
             Unlocker(store: store, large: true).padding(.top, 4)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(28)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .pane()
     }
 }

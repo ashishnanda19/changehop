@@ -18,11 +18,7 @@ struct AskSheet: View {
 
     private func secret(_ name: String, _ text: Binding<String>) -> some View {
         SecureField(name, text: text)
-            .textFieldStyle(.plain)
-            .padding(.horizontal, 14)
-            .frame(height: 38)
-            .background(palette.field, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(palette.line))
+            .modifier(Field.Box())
     }
 
     var body: some View {
@@ -30,21 +26,20 @@ struct AskSheet: View {
             VStack(spacing: 14) {
                 let color = ask.isHard ? palette.red : palette.brandText
                 Image(systemName: "touchid")
-                    .font(.system(size: 38, weight: .light))
+                    .font(.system(size: 40, weight: .light))
                     .foregroundStyle(color)
                     .symbolEffect(.pulse, isActive: store.isProving)
-                    .frame(width: 78, height: 78)
-                    .background(ask.isHard ? palette.redTint : palette.brandTint, in: .circle)
                     .accessibilityHidden(true)
-                Text(ask.title).font(.system(size: 22, weight: .bold)).tracking(-0.3).accessibilityAddTraits(.isHeader)
+                Text(ask.title).font(.system(size: 18, weight: .semibold)).accessibilityAddTraits(.isHeader)
                 Text(said: ask.say).foregroundStyle(palette.ink2).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 if ask.kind == .approve, let n = store.change?.breaks?.count, n > 0 {
                     note("changehop found \(things(n, "line of code", "lines of code")) that would break.", palette.red, palette.redTint)
                 }
                 if !ask.reveals.isEmpty {
-                    note("The brief also names \(ask.reveals.map(\.id).joined(separator: ", ")), which you have not approved.", palette.amber, palette.amberTint)
+                    note("It also names \(ask.reveals.map(\.id).joined(separator: ", ")), which you have not approved.", palette.amber, palette.amberTint)
                 }
                 if let plan = ask.plan { PlanDetails(plan: plan) }
+                if let job = ask.job { JobPlanDetails(plan: job) }
                 if ask.needsPassphrase {
                     secret(ask.wantsNew ? "The passphrase you have now" : "Approval passphrase", $passphrase)
                 }
@@ -55,26 +50,26 @@ struct AskSheet: View {
                 }
                 if let trouble = ask.trouble { TroubleNote(trouble: trouble) }
                 HStack(spacing: 10) {
-                    Button { store.cancelAsk() } label: { Text("Cancel").frame(maxWidth: .infinity) }
-                        .buttonStyle(SoftButton(height: 40))
+                    Button { store.cancelAsk() } label: { Text(ask.kind == .job ? "Back" : "Cancel").frame(maxWidth: .infinity) }
+                        .buttonStyle(SoftButton(height: 34))
                         .keyboardShortcut(.cancelAction)
                         .disabled(store.isProving)
-                    Button(action: go) { Text(store.isProving ? "Waiting for you\u{2026}" : "Confirm").frame(maxWidth: .infinity) }
-                        .buttonStyle(SoftButton(kind: ask.isHard ? .danger : .main, height: 40))
+                    Button(action: go) { Text(store.isProving ? "Waiting for you\u{2026}" : ask.kind == .job ? "Start" : "Confirm").frame(maxWidth: .infinity) }
+                        .buttonStyle(SoftButton(kind: ask.isHard ? .danger : .main, height: 34))
                         .keyboardShortcut(.defaultAction)
                         .disabled(!canConfirm)
                 }
                 .padding(.top, 4)
-                Text("macOS asks for your fingerprint or Mac password next.").font(.system(size: 12)).foregroundStyle(palette.ink3)
+                Text("Touch ID or your Mac password comes next.").font(.system(size: 12)).foregroundStyle(palette.ink3)
             }
             .padding(24)
-            .frame(width: ask.plan == nil ? 400 : 520)
-            .background(palette.sheet)
+            .frame(width: ask.job != nil ? 600 : ask.plan == nil ? 400 : 520)
+            .background(palette.paper)
         }
     }
 
     private func note(_ text: String, _ color: Color, _ back: Color) -> some View {
-        Text(text).fontWeight(.medium).foregroundStyle(color).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true).padding(12).background(back, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        Text(text).fontWeight(.medium).foregroundStyle(color).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true).padding(12).background(back, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 
     private func go() {
@@ -96,14 +91,14 @@ private struct PlanDetails: View {
                     HStack(alignment: .top, spacing: 11) {
                         AgentMark(id: a.id, name: a.name, size: 30)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(a.canStart ? a.name : "\(a.name): changehop cannot start it").fontWeight(.semibold)
+                            Text(a.canStart ? a.name : "\(a.name): changehop cannot start it").fontWeight(.medium)
                             Text(said: a.note ?? a.why ?? "").font(.system(size: 12)).foregroundStyle(palette.ink2)
                         }
                     }
                 }
-                Divider()
+                Line()
                 VStack(alignment: .leading, spacing: 5) {
-                    SectionLabel("Runs after each agent, to check its work")
+                    SectionLabel("Checks each agent's work")
                     ForEach(plan.tests, id: \.self) { Text($0.command).font(.system(size: 12.5, design: .monospaced)) }
                 }
                 VStack(alignment: .leading, spacing: 5) {
@@ -118,6 +113,6 @@ private struct PlanDetails: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .frame(maxHeight: 330)
-        .card(radius: 14)
+        .well()
     }
 }

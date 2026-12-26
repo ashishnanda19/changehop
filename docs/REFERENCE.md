@@ -8,7 +8,7 @@ It supports **Claude Code**, **Grok Build** (formerly Cursor; see [Grok Build](#
 
 > **New here?** Start with the **[Quickstart](QUICKSTART.md)** (about five minutes). Something wrong? See [Troubleshooting](TROUBLESHOOTING.md). Also: [what changehop stores](PRIVACY.md) and [what it does not protect against](../SECURITY.md). This page is the full reference.
 
-> **Status:** version 0.6.0, [on npm](https://www.npmjs.com/package/changehop). Agents publish API changes, and you review them with `changehop pending` or `changehop dashboard`. Only the ones you approve reach the other agents, merged so that only the final shape arrives. Optionally, changehop starts the other agent for you, or runs in [automatic mode](#manual-and-automatic-modes). See [PROGRESS.md](../PROGRESS.md).
+> **Status:** version 0.7.0, [on npm](https://www.npmjs.com/package/changehop). Agents publish API changes, and you review them with `changehop pending` or `changehop dashboard`. Only the ones you approve reach the other agents, merged so that only the final shape arrives. Optionally, changehop starts the other agent for you, or runs in [automatic mode](#manual-and-automatic-modes). See [PROGRESS.md](../PROGRESS.md).
 >
 > **changehop was called bridge.** A project set up by bridge keeps working as it is: see [Renamed from bridge](#renamed-from-bridge).
 >
@@ -30,7 +30,7 @@ npm install -g changehop
 
 That puts `changehop` on your PATH. Then run `changehop init` once in each repository you want it in (see [Use it in your own project](#use-it-in-your-own-project)), and restart your agents.
 
-> **From a clone instead:** run `npm ci && npm pack`, then install the packed file the same way: `npm install -g ./changehop-0.6.0.tgz`.
+> **From a clone instead:** run `npm ci && npm pack`, then install the packed file the same way: `npm install -g ./changehop-0.7.0.tgz`.
 
 **From a clone, for development:**
 
@@ -90,7 +90,7 @@ claude               # approve the "changehop" server when asked
 In the session, say: **call the changehop ping tool**. Expected reply:
 
 ```
-pong: changehop 0.6.0 is connected.
+pong: changehop 0.7.0 is connected.
 You are: claude-code (Claude Code)
 Repo root: /Users/you/changehop-demo
 ...
@@ -340,7 +340,7 @@ changehop request add --agent cursor "Show the nickname on the profile"   # if n
 
 ## The receipt
 
-When an agent says it is done, changehop makes a short receipt by itself, in the background. The agent does not wait for it. You get a notification when there is something to look at; `changehop receipt` shows the newest one, and the Mac app shows it in "Asked and done".
+When an agent says it is done, changehop makes a short receipt by itself, in the background. The agent does not wait for it. You get a notification when there is something to look at; `changehop receipt` shows the newest one, and the Mac app shows it under **Requests**.
 
 ```
 You asked
@@ -596,7 +596,7 @@ changehop handoff cursor --from claude-code --task "Add a Pay button to each ord
 - The search never opens `.env` or key files.
 - It is a text search, so code that builds a name out of pieces (`"/api/" + kind`) is not found.
 
-**How each agent gets it.** When you approve, and in `changehop status`, changehop says for each agent whether it starts the agent, whether you can start it, or why it cannot be started. In that last case the agent's hook hands the change over the next time you use it. In automatic mode you also get a notification naming the agent to open.
+**How each agent gets it.** When you approve, and in `changehop status`, changehop says for each agent whether it starts the agent, whether you can start it, or why it cannot be started. In that last case the agent gets the change the next time you use it. In automatic mode you also get a notification naming the agent to open.
 
 **Two changes that contradict each other become a question to you.** For example, two agents describe `GET /api/users/:id` with different fields. Neither is approved, in either mode, until you choose:
 
@@ -1148,9 +1148,7 @@ changehop never stores secrets on purpose: published changes are checked for key
 
 ### The Mac app
 
-changehop in your menu bar, for macOS 14 or later. No terminal needed.
-
-> **New in 0.3.0.** If the releases page has no `changehop-<version>.dmg` yet, [build the app yourself](#build-the-mac-app). It is tested on macOS 27 with Apple silicon only.
+changehop as an app, with a window and a place in your menu bar. For macOS 14 or later; tested on macOS 27 with Apple silicon only.
 
 **Install it:**
 
@@ -1161,9 +1159,11 @@ changehop in your menu bar, for macOS 14 or later. No terminal needed.
 
 Your agents must be installed and signed in already.
 
-It shows what waits, what each agent is doing, and each change field by field, with what could break. In it you can:
+**Home** shows your job, what needs you, and what each agent is doing. In the app you can:
 
-- **Approve or reject** a change, with a note for the agent, and choose which agents get it. Nothing is sent before you confirm with your fingerprint or Mac password.
+- **Start a job.** Press **New job**, write the task, and choose who does which step. You see the plan with what each agent uses and the limits, then one Touch ID starts the whole job. It is the same job as with `changehop job`.
+- **Follow it.** Each step shows its agent and how far it is. When a step waits for your permission, copy the command that shows its work, then press **Allow**. **Continue** lets a paused job go on. If Claude Code takes part, copy the line that opens it, paste it into a terminal and leave it open.
+- **Approve or reject** a change. You see which fields it adds and removes, and what could break. You can add a note for the agent and choose which agents get it. Nothing is sent before you confirm with your fingerprint or Mac password.
 - **Hand off** to another agent. You see the brief exactly as it is sent.
 - **Change the mode,** see what changehop did by itself, and undo an automatic approval.
 - **Stop all** automatic runs in every project and go back to manual. This works while the app is locked. A run you started in a terminal is stopped there.
@@ -1176,21 +1176,21 @@ It shows what waits, what each agent is doing, and each change field by field, w
 
 | Keys | What they do |
 | ---- | ------------ |
-| ⌘1 to ⌘6 | Home, Changes, Handoff, Asked and done, Story, Mode |
+| ⌘1 to ⌘5 | Home, Changes, Requests, Memory, Hand off |
 | ⌘[, ⌘] | Previous and next change, request or note |
-| ⌘F, ⌘O, ⌘, | Search the story, add a project, Settings |
+| ⌘N, ⌘F, ⌘O, ⌘, | New job, search memory, add a project, Settings |
 | ⌘↩, ⌘⌫ | Approve or reject the change on screen (you still confirm) |
 | ⌘. | Stop all |
 
 The app takes the PATH of your terminal, so that it finds your agents, and nothing else from it. If automatic mode needs an API key from your terminal, turn it on there with `changehop mode automatic`.
 
-**Which changehop it uses.** Yours, if you installed 0.3.0 or later with npm. Otherwise it downloads its own copy into `~/Library/Application Support/changehop/core`, and your agents use that one too in the projects you add. changehop 0.3.0 upgrades the database of each project it opens, and an older changehop can no longer open that project. So if you have an older one, update it with `npm install -g changehop@latest`, press **Fix** in Setup for each project, and restart your agents.
+**Which changehop it uses.** Yours, if you installed 0.3.0 or later with npm. Otherwise it downloads its own copy into `~/Library/Application Support/changehop/core`, and your agents use that one too in the projects you add. changehop 0.3.0 upgrades the database of each project it opens, and an older changehop can no longer open that project. So if you have an older one, update it with `npm install -g changehop@latest`, press **Repair** in Settings > Setup for each project, and restart your agents.
 
-**Remove it.** In Projects, remove each project. Turn off **Open at login** in Settings and quit the app. Then delete changehop from Applications, and the folder `~/Library/Application Support/changehop`.
+**Remove it.** In Settings > Projects, remove each project. Turn off **Open at login** in Settings > General and quit the app. Then delete changehop from Applications, and the folder `~/Library/Application Support/changehop`.
 
 The app talks to changehop through `changehop app serve`, which it starts itself. It opens no network port.
 
-**How approving works.** The app makes a key in your Mac's Secure Enclave. The key cannot be copied, and each use needs your fingerprint or your Mac password. You pair the app with a project once; changehop keeps only the public key, in the project's database and in `~/.config/changehop/app-key.json`. To approve, reject, hand off, turn on automatic mode, correct or delete memory, or remove a project, changehop sends the app a one-time challenge about exactly that action, and does nothing without the right signature. If the change is different from what you looked at, it refuses.
+**How approving works.** The app makes a key in your Mac's Secure Enclave. The key cannot be copied, and each use needs your fingerprint or your Mac password. You pair the app with a project once; changehop keeps only the public key, in the project's database and in `~/.config/changehop/app-key.json`. To start a job, approve, reject, hand off, turn on automatic mode, correct or delete memory, or remove a project, changehop sends the app a one-time challenge about exactly that action, and does nothing without the right signature. If the change is different from what you looked at, it refuses.
 
 **What is shown.** Until you unlock the app, it gets only counts, such as how many changes wait. That also holds for any other program that starts `changehop app serve`. Stop and switching to manual never need a signature.
 
@@ -1235,7 +1235,7 @@ app/macos/demo.sh         # opens it on a made-up project in ~/changehop-mac-dem
 app/macos/demo.sh pending # any changehop command, in that project
 app/macos/test.sh         # the app's tests, against the real core
 app/macos/build.sh package # the disk image for others: Apple silicon and Intel
-npm pack && CHANGEHOP_TEST_PACKAGE="$PWD/changehop-0.6.0.tgz" app/macos/test.sh --filter CleanMacTests # from an empty home folder to a handoff
+npm pack && CHANGEHOP_TEST_PACKAGE="$PWD/changehop-0.7.0.tgz" app/macos/test.sh --filter CleanMacTests # from an empty home folder to a handoff
 ```
 
 ### The clean-machine check
@@ -1244,9 +1244,9 @@ This script packs changehop and installs it with one command, into an empty HOME
 
 ```sh
 npm pack
-scripts/clean-machine.sh "$PWD/changehop-0.6.0.tgz" "$PWD/scripts/ping-configs.mjs" "$(mktemp -d)/w"
+scripts/clean-machine.sh "$PWD/changehop-0.7.0.tgz" "$PWD/scripts/ping-configs.mjs" "$(mktemp -d)/w"
 # Linux, in Docker:
-docker run --rm -v "$PWD":/src:ro node:22 /src/scripts/clean-machine.sh /src/changehop-0.6.0.tgz /src/scripts/ping-configs.mjs /tmp/w
+docker run --rm -v "$PWD":/src:ro node:22 /src/scripts/clean-machine.sh /src/changehop-0.7.0.tgz /src/scripts/ping-configs.mjs /tmp/w
 ```
 
 ### Layout

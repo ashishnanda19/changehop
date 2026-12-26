@@ -93,7 +93,7 @@ describe("done when: an approved change reaches all three agents, each tracked s
 
     const approved = await changehop(repo, ["approve", "c1"]);
     expect(approved.out).toContain("Approved c1. Grok Build and Antigravity will get it; changehop tracks each of them separately.");
-    expect(approved.out).toMatch(/Antigravity: changehop cannot start it \(.*\); its hook hands c1 over the next time you use it\./);
+    expect(approved.out).toMatch(/Antigravity: changehop cannot start it \(.*\); it gets c1 the next time you use it\./);
 
     expect((await cursor("get_updates")).text).toContain("fullName");
     expect((await antigravity("get_updates")).text).toContain("fullName");

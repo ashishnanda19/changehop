@@ -172,7 +172,7 @@ export async function runJob(db: Db, seq: number, { root, env, say = () => {}, t
   awake("work");
   // A restart asks every process to end first. Nothing may be written down as failed because of that.
   const leave = () => {
-    pauseJob(db, seq, "changehop's process was asked to end: the computer was restarted, or you ended it.");
+    pauseJob(db, seq, "changehop was closed before the job was done, for example by a restart.");
     for (const r of db.prepare("SELECT pid FROM agent_runs WHERE status = 'running' AND owner_pid = ? AND pid IS NOT NULL").all(process.pid) as Array<{ pid: number }>) {
       try {
         process.kill(-r.pid, "SIGKILL");

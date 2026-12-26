@@ -34,7 +34,7 @@ describe("changehop status", () => {
     expect(part("Antigravity")).toMatch(/Unfinished:[\s\S]*Dark theme[\s\S]*Pick the colours/);
     expect(part("Antigravity")).toMatch(/Blocked:[\s\S]*Blue or green\?/);
     expect(part("Antigravity")).toMatch(/c2 \(breaking\) waits for you: the project is in manual mode/);
-    expect(part("Grok Build")).toMatch(/Now:\s+changehop has seen nothing from it yet/);
+    expect(part("Grok Build")).toMatch(/Now:\s+not seen here yet/);
     // How each agent gets a change.
     expect(part("Claude Code")).toMatch(/Gets changes:\s+you can start it on its own branch/);
     expect(part("Antigravity")).toMatch(/Gets changes:.*cannot start it/);

@@ -1,6 +1,6 @@
 {
   "name": "changehop",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Give your AI agents a task and go rest: they hand the work to each other, check it and fix it. For Claude Code, Antigravity, Grok Build and Codex, over MCP.",
   "license": "MIT",
   "repository": {

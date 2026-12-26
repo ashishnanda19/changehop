@@ -99,7 +99,7 @@ export function agentStatus(db: Db, env: Readonly<Record<string, string | undefi
     else if (on) now = `${on}, asked ${ago(current!.createdAt)}`;
     else if (last) now = `nothing changehop can see: ${turnText(last)}`;
     else if (agent.lastSeenAt) now = `changehop cannot tell: it last called changehop ${ago(agent.lastSeenAt)}, and its hooks have not run yet`;
-    else now = "changehop has seen nothing from it yet";
+    else now = "not seen here yet";
 
     const unfinished: string[] = [];
     if (last?.ended === "cut") unfinished.push(`${turnText(last)}: ask it to continue`);

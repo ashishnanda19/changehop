@@ -253,6 +253,114 @@ import Testing
         #expect(store.agentsToHandTo.isEmpty)
     }
 
+    /// Home shows the job; a yes to a step's work is signed and is about that work only.
+    @Test func showsTheJobAndAllowsAStepThatWaits() async throws {
+        let desk = try Desk()
+        let shop = try desk.project("shop", "job")
+        let store = desk.store()
+        await store.open()
+        #expect(store.job == nil, "Hidden until the person unlocks")
+        await store.unlock()
+        let job = try #require(store.job, "\(String(describing: store.trouble))")
+        // Nothing runs it, and the core says so.
+        #expect(job.status == .paused && job.why?.isEmpty == false)
+        #expect(job.done == 1 && job.steps == 3 && job.asks == 1 && store.canStop)
+        #expect(job.list.map(\.status) == [.done, .running, .question])
+        await store.askAllow(job.list[1])
+        #expect(store.ask == nil, "A step that waits for nothing cannot be allowed")
+        await store.askAllow(job.list[2])
+        #expect(store.ask?.say.contains("step 3") == true && store.ask?.isHard == false)
+        await store.confirm()
+        #expect(store.ask == nil && store.said?.contains("still paused") == true, "\(String(describing: store.ask?.trouble))")
+        #expect(try desk.script(#"console.log(db.prepare("SELECT allowed_at IS NOT NULL AS y FROM job_steps WHERE n = 3").get().y)"#, in: shop) == "1\n")
+        await store.continueJob()
+        #expect(store.job?.status == .running, "\(String(describing: store.trouble))")
+        await store.continueJob()
+        #expect(store.trouble?.problem.contains("No job is paused") == true)
+        await store.stopAll()
+        #expect(store.job?.status == .stopped && !store.canStop)
+        store.close()
+    }
+
+    /// A whole job without a terminal: the form, the plan, one yes.
+    @Test func startsAJobFromTheApp() async throws {
+        let desk = try Desk()
+        let shop = try desk.project("shop")
+        // Stands in for Antigravity's program; nothing runs it (CHANGEHOP_NO_BACKGROUND).
+        let bin = desk.root.appending(path: "bin")
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        try "#!/bin/sh\nexit 0\n".write(to: bin.appending(path: "agy"), atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: bin.appending(path: "agy").path)
+        let store = desk.store()
+        await store.open()
+        #expect(!store.canStartJob, "Not while locked")
+        await store.unlock()
+        #expect(store.canStartJob)
+        await store.startDrafting()
+        let form = try #require(store.drafting?.form, "\(String(describing: store.drafting?.trouble))")
+        #expect(store.drafting?.able.contains { $0.id == "antigravity" } == true && form.folders.contains("backend"))
+        #expect(store.drafting?.draft.steps.count == 1 && store.drafting?.draft.isReady == false)
+        store.drafting?.draft.task = "Customers can cancel an order"
+        store.drafting?.draft.steps[0].agent = "antigravity"
+        #expect(store.drafting?.draft.isReady == true, "With one step the task says it already")
+        // Closing the sheet loses nothing.
+        store.stopDrafting()
+        #expect(store.drafting == nil)
+        await store.startDrafting()
+        #expect(store.drafting?.draft.task == "Customers can cancel an order")
+        store.drafting?.draft.steps[0].folders = ["../else"]
+        await store.reviewDraft()
+        #expect(store.ask == nil && store.trouble == nil && store.drafting?.trouble?.problem.contains("not a folder") == true, "Said on the sheet, not behind it")
+        store.drafting?.draft.steps[0].folders = ["backend"]
+        await store.reviewDraft()
+        let plan = try #require(store.ask?.job, "\(String(describing: store.drafting?.trouble))")
+        #expect(plan.steps.map(\.task) == ["Customers can cancel an order"] && plan.steps[0].where == "only in backend/")
+        // Back to the form, then again.
+        store.cancelAsk()
+        #expect(store.drafting != nil && store.job == nil)
+        await store.reviewDraft()
+        await store.confirm()
+        #expect(store.ask == nil && store.drafting == nil && store.page == .home, "\(String(describing: store.ask?.trouble))")
+        #expect(store.job?.task == "Customers can cancel an order" && store.said?.contains("has begun") == true && !store.canStartJob)
+        #expect(try desk.script(#"console.log(db.prepare("SELECT folders FROM job_steps").get().folders)"#, in: shop) == "[\"backend\"]\n")
+        store.close()
+    }
+
+    @Test func removingAStepKeepsTheOrder() {
+        var draft = JobDraft(minutes: 60, tries: 2)
+        for _ in 0..<4 { draft.add(["a", "b"]) }
+        #expect(draft.steps.map(\.agent) == ["a", "b", "a", "b"])
+        #expect(draft.steps.map(\.after) == [[], [1], [2], [3]])
+        draft.steps[3].after = [1, 3]
+        draft.remove(draft.steps[1].id)
+        #expect(draft.steps.map(\.after) == [[], [1], [1, 2]])
+    }
+
+    /// The person's own changehop may be older than the app: everything else still has to work.
+    @Test func worksWithAChangehopThatCannotShowTheJob() async throws {
+        final class Older: Core {
+            var onChanged: ((String) -> Void)?
+            var onEnded: ((Trouble) -> Void)?
+            func stop() {}
+            func send(_ call: String, project: String?, params: [String: any Sendable]) async throws -> Data {
+                switch call {
+                case "hello": Data(#"{"core":"0.6.0","program":"p","node":"n","unlocked":true,"paired":null}"#.utf8)
+                case "projects": Data(#"{"projects":[{"path":"/p","name":"p","found":true,"problem":null,"mode":"manual","waiting":1,"running":0,"failed":0,"branch":"main","agents":[],"pairing":"here","passphrase":false}]}"#.utf8)
+                case "summary": Data(#"{"mode":"manual","waiting":0,"running":0,"failed":0,"locked":false}"#.utf8)
+                case "changes": Data(#"{"waiting":[],"history":[],"notApplied":[]}"#.utf8)
+                case "runs": Data(#"{"runs":[]}"#.utf8)
+                // The words of 0.3.0 to 0.6.0.
+                default: throw Trouble(problem: "changehop does not know the call \"\(call)\".", next: "Update changehop to the newest version.")
+                }
+            }
+        }
+        let store = Store(signer: MemorySigner(), defaults: try Desk().defaults) { Older() }
+        await store.open()
+        #expect(store.trouble == nil && store.changes != nil, "\(String(describing: store.trouble))")
+        #expect(store.job == nil && store.cannotShowJobs, "Home must not say that there is no job")
+        store.close()
+    }
+
     /// The sentence the person read must still be true when they confirm.
     @Test func signsNothingWhenTheMeaningChanged() async throws {
         final class Shifty: Core {
@@ -268,6 +376,7 @@ import Testing
                 case "summary": return Data(#"{"mode":"manual","waiting":0,"running":0,"failed":0,"locked":false}"#.utf8)
                 case "changes": return Data(#"{"waiting":[],"history":[],"notApplied":[]}"#.utf8)
                 case "runs": return Data(#"{"runs":[]}"#.utf8)
+                case "job": return Data(#"{"job":null}"#.utf8)
                 case "brief": return Data(#"{"to":{"id":"cursor","name":"Grok Build"},"from":null,"task":null,"text":"t","size":"1","reveals":[],"seen":"s"}"#.utf8)
                 case "begin":
                     begun += 1

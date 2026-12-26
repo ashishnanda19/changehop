@@ -43,7 +43,7 @@ import { andList, ago } from "../core/words.js";
 import { setReceipts } from "../core/receipt.js";
 import { captureEnabled, recordRequest } from "../core/work.js";
 import * as model from "../dashboard/model.js";
-import { continueJob, PHONE_ACTIONS, PHONE_CALLS, PHONE_ONLY_ACTIONS, PHONE_READS } from "./phone.js";
+import { continueJob, MAC_ACTIONS, MAC_READS, PHONE_ACTIONS, PHONE_CALLS, PHONE_ONLY_ACTIONS, PHONE_READS } from "./phone.js";
 import { phoneState } from "../core/phone.js";
 import { ACTIONS, type BriefShown, type Prepared } from "./actions.js";
 import { agentChoices, brief, counts, optionalText, projectName, projectView, READS, text, type Params, type ProjectRow, type Scope } from "./reads.js";
@@ -197,7 +197,7 @@ export class AppSession {
     if (this.opts.phone) this.needUnlocked(at);
     const scope = this.scope(at);
     // Own names only: `toString` is not a call.
-    const reads = this.opts.phone ? { ...READS, ...PHONE_READS } : READS;
+    const reads = this.opts.phone ? { ...READS, ...PHONE_READS } : { ...READS, ...MAC_READS };
     const read = Object.hasOwn(reads, name) ? reads[name] : undefined;
     if (read) {
       if (!read.locked) this.needUnlocked(at);
@@ -211,7 +211,6 @@ export class AppSession {
         return { wasAutomatic: r.wasAutomatic, runs: r.runs.map((x) => ({ id: x.id, branch: x.branch })), mode: getMode(at.db) };
       }
       case "job.continue":
-        if (!this.opts.phone) break;
         return continueJob(scope);
       case "mode.manual":
         if (getMode(at.db) !== "manual") setMode(at.db, "manual", "Switched to manual mode.");
@@ -502,7 +501,7 @@ export class AppSession {
       if (!key) throw this.opts.phone ? new BridgeError("No phone is paired with this computer.", "Run `changehop phone on` in a project's folder on the computer.") : new BridgeError("No app is paired with changehop on this Mac yet.", "Turn on approvals for a project first.");
       signer = key;
     } else {
-      const actions = this.opts.phone ? { ...ACTIONS, ...PHONE_ONLY_ACTIONS } : ACTIONS;
+      const actions = this.opts.phone ? { ...ACTIONS, ...PHONE_ONLY_ACTIONS } : { ...ACTIONS, ...MAC_ACTIONS };
       const prepare = Object.hasOwn(actions, action) ? actions[action] : undefined;
       if (!prepare) throw new BridgeError(`changehop does not know the action "${action.slice(0, 60)}".`, "Update changehop to the newest version.");
       const at = this.project(project);

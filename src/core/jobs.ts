@@ -126,7 +126,7 @@ const toFolder = (r: Row): JobFolder => ({ jobSeq: r.job_seq as number, agentId:
 function noticeDeadJobs(db: Db): void {
   const r = db.prepare("SELECT seq, owner_pid, coalesce(beat_at, created_at) AS at FROM jobs WHERE status = 'running' AND paused_at IS NULL").get() as { seq: number; owner_pid: number | null; at: string } | undefined;
   if (!r || (r.owner_pid === null ? Date.now() - Date.parse(r.at) < STARTS_WITHIN_MS : alive(r.owner_pid, `job-run ${r.seq}`))) return;
-  pauseJob(db, r.seq, "changehop's process ended before the job did: the computer was restarted, or the process was closed.", r.owner_pid);
+  pauseJob(db, r.seq, "changehop was closed before the job was done, for example by a restart.", r.owner_pid);
 }
 
 /** Nothing works on it from now on; what is there stays as it is. `owner`: only while it has this process. */
@@ -204,6 +204,10 @@ export function allowStep(db: Db, job: Job, n: number): boolean {
     return over;
   });
 }
+
+/** What to say after `allowStep`. A paused job does not go on by a yes to one step. */
+export const allowedText = (job: Job, on: "the command line" | "a page"): string =>
+  job.status === "paused" ? `Allowed. Job ${job.seq} is still paused: ${on === "a page" ? "Continue" : "`changehop job continue`"} lets it go on.` : `Allowed. Job ${job.seq} goes on.`;
 
 /** `changehop stop`: the process that runs the job sees this and starts nothing more. */
 export function stopJob(db: Db, why: string): Job | null {

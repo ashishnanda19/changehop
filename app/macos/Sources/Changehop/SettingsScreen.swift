@@ -4,7 +4,35 @@ import ServiceManagement
 import SwiftUI
 import UserNotifications
 
+/// Four tabs: General, Mode, Setup and Projects.
 struct SettingsScreen: View {
+    let store: Store
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            ScreenHead(title: "Settings") {
+                if store.page == .projects { Button { Task { await addProject(to: store) } } label: { Label("Add a project", systemImage: "plus") }.buttonStyle(SoftButton()) }
+                Segments(selection: store.page, options: [(.settings, "General"), (.mode, "Mode"), (.setup, "Setup"), (.projects, "Projects")]) { page in Task { await store.show(page) } }
+            }
+            ScrollView {
+                Group {
+                    switch store.page {
+                    case .projects: ProjectsPart(store: store)
+                    case .mode where store.project != nil: ModePart(store: store)
+                    case .setup where store.project != nil: SetupPart(store: store)
+                    case .settings: GeneralPart(store: store)
+                    default: ProjectsPart(store: store)
+                    }
+                }
+                .padding(.bottom, 26)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollClipDisabled()
+        }
+    }
+}
+
+private struct GeneralPart: View {
     @Environment(\.palette) private var palette
     @AppStorage(Appearance.key) private var dark = false
     let store: Store
@@ -13,21 +41,18 @@ struct SettingsScreen: View {
     @State private var limits = false
 
     var body: some View {
-        ScrollView {
-            HStack(alignment: .top, spacing: 22) {
-                VStack(alignment: .leading, spacing: 20) {
-                    general
-                    notifications
-                    privacy
-                }
-                .frame(maxWidth: .infinity)
-                VStack(alignment: .leading, spacing: 20) {
-                    approval
-                    keyboard
-                }
-                .frame(maxWidth: .infinity)
+        HStack(alignment: .top, spacing: 18) {
+            VStack(alignment: .leading, spacing: 18) {
+                general
+                notifications
             }
-            .padding(EdgeInsets(top: 0, leading: 28, bottom: 28, trailing: 28))
+            .frame(maxWidth: .infinity)
+            VStack(alignment: .leading, spacing: 18) {
+                approval
+                privacy
+                keyboard
+            }
+            .frame(maxWidth: .infinity)
         }
         .sheet(isPresented: $limits) { LimitsSheet().themed() }
         .task { await look() }
@@ -44,16 +69,16 @@ struct SettingsScreen: View {
     private func group(_ title: String, @ViewBuilder _ rows: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 9) {
             SectionLabel(title)
-            VStack(spacing: 0, content: rows).card()
+            VStack(spacing: 0, content: rows).pane()
         }
     }
 
     private func row(_ title: String, _ note: String? = nil, first: Bool = false, @ViewBuilder _ end: () -> some View) -> some View {
         VStack(spacing: 0) {
-            if !first { Rectangle().fill(palette.line).frame(height: 1) }
+            if !first { Line().padding(.horizontal, 16) }
             HStack(spacing: 14) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).fontWeight(.semibold)
+                    Text(title).fontWeight(.medium)
                     if let note { Text(note).font(.system(size: 12)).foregroundStyle(palette.ink2).fixedSize(horizontal: false, vertical: true) }
                 }
                 Spacer(minLength: 0)
@@ -69,7 +94,7 @@ struct SettingsScreen: View {
 
     private var general: some View {
         group("This app") {
-            row("Open at login", atLogin == .requiresApproval ? "macOS wants your OK in System Settings > General > Login Items." : nil, first: true) {
+            row("Open at login", atLogin == .requiresApproval ? "Allow it in System Settings > General > Login Items." : nil, first: true) {
                 if atLogin == .requiresApproval { Button("Open") { SMAppService.openSystemSettingsLoginItems() }.buttonStyle(SoftButton(height: 28)) }
                 toggle("Open at login", atLogin == .enabled || atLogin == .requiresApproval) { on in
                     do {
@@ -90,11 +115,11 @@ struct SettingsScreen: View {
         group("Notifications\(hereTitle)") {
             switch allowed {
             case .denied?:
-                row("macOS does not let changehop show them", "changehop shows them itself, under the name Script Editor. A click on those opens nothing.", first: true) {
+                row("macOS blocks them", "changehop shows them as Script Editor instead. A click on those opens nothing.", first: true) {
                     Button("Open System Settings") { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")!) }.buttonStyle(SoftButton(height: 28))
                 }
             case .notDetermined?:
-                row("macOS has not asked you yet", "Until you allow it, changehop shows them itself.", first: true) {
+                row("Not allowed in macOS yet", nil, first: true) {
                     Button("Allow\u{2026}") { Task { await store.askForNotices(); await look() } }.buttonStyle(SoftButton(height: 28))
                 }
             default: EmptyView()
@@ -102,11 +127,11 @@ struct SettingsScreen: View {
             let first = allowed != .denied && allowed != .notDetermined
             if let s = store.settings {
                 row("A change is waiting", first: first) { toggle("A change is waiting", s.notifications.waiting) { on in Task { await store.set(notify: "waiting", on: on) } } }
-                row("A run finished", "When one fails or needs you, changehop always tells you.") { toggle("A run finished", s.notifications.runs) { on in Task { await store.set(notify: "runs", on: on) } } }
+                row("A run finished", "You are always told when one fails or needs you.") { toggle("A run finished", s.notifications.runs) { on in Task { await store.set(notify: "runs", on: on) } } }
                 if let on = s.notifications.receipts {
-                    row("An agent says it is done, and something is wrong", "A command of yours failed, or a file changed that nothing you asked points to.") { toggle("An agent says it is done, and something is wrong", on) { on in Task { await store.set(notify: "receipts", on: on) } } }
+                    row("Something is wrong with finished work", "A test failed, or a file changed that you did not ask for.") { toggle("Something is wrong with finished work", on) { on in Task { await store.set(notify: "receipts", on: on) } } }
                 }
-                row("An update is not picked up", "After one hour, while this app is open.") { toggle("An update is not picked up", s.notifications.late) { on in Task { await store.set(notify: "late", on: on) } } }
+                row("An agent does not pick up an update", "After one hour, while this app is open.") { toggle("An agent does not pick up an update", s.notifications.late) { on in Task { await store.set(notify: "late", on: on) } } }
             } else {
                 row("Add or open a project to choose", first: first) { EmptyView() }
             }
@@ -118,11 +143,11 @@ struct SettingsScreen: View {
     @ViewBuilder private var privacy: some View {
         if let s = store.settings {
             group("Privacy\(hereTitle)") {
-                row("Save what I ask my agents", "Needed for Asked and done. It stays on this Mac, and secrets are taken out.", first: true) {
+                row("Save what I ask my agents", "For Requests. It stays on this Mac, and secrets are taken out.", first: true) {
                     toggle("Save what I ask my agents", s.capture) { on in Task { await store.set(capture: on) } }
                 }
                 if let on = s.receipts {
-                    row("Check when an agent says it is done", "changehop compares the files and runs the commands you allowed in Setup.") { toggle("Check when an agent says it is done", on) { on in Task { await store.set(receipts: on) } } }
+                    row("Check finished work", "Compares files with git and runs your test commands.") { toggle("Check finished work", on) { on in Task { await store.set(receipts: on) } } }
                 }
             }
             .disabled(store.isLocked)
@@ -131,19 +156,19 @@ struct SettingsScreen: View {
 
     private var approval: some View {
         group("Approval\(hereTitle)") {
-            row("Touch ID or Mac password", "Each time you approve, reject, hand off, change the story or go automatic.", first: true) { Tag(store.needsPairing ? "Not turned on here" : "On", store.needsPairing ? .gray : .green) }
+            row("Touch ID or Mac password", "Asked for each approval and anything else that reaches an agent.", first: true) { Tag(store.needsPairing ? "Off here" : "On", store.needsPairing ? .gray : .green) }
             if let s = store.settings {
-                row("Approval passphrase", s.passphrase ? "Set. An approval counts only with it. Automatic mode cannot be on." : "Optional. With one, editing changehop's database is not enough to forge an approval.") {
+                row("Approval passphrase", s.passphrase ? "On. Automatic mode cannot be on with it." : "Optional. Approvals then need it too, so no program can fake one in the database.") {
                     if s.passphrase { Button("Turn off\u{2026}") { Task { await store.askPassphraseOff() } }.buttonStyle(SoftButton(height: 28)) }
                     Button(s.passphrase ? "Change\u{2026}" : "Set\u{2026}") { Task { await store.askPassphrase() } }.buttonStyle(SoftButton(height: 28))
                 }
                 .disabled(store.isLocked || store.isAsking)
             }
-            row("What approval cannot protect against") { Button("Read") { limits = true }.buttonStyle(SoftButton(height: 28)) }
+            row("What approval cannot stop") { Button("Read") { limits = true }.buttonStyle(SoftButton(height: 28)) }
         }
     }
 
-    private static let keys = [("Home, Changes, Handoff", "⌘1  ⌘2  ⌘3"), ("Asked, Story, Mode", "⌘4  ⌘5  ⌘6"), ("Previous and next", "⌘[  ⌘]"), ("Approve", "⌘↩"), ("Reject", "⌘⌫"), ("Search the story", "⌘F"), ("Add a project", "⌘O"), ("Stop all runs", "⌘."), ("Settings", "⌘,")]
+    private static let keys = [("Home, Changes, Requests", "⌘1  ⌘2  ⌘3"), ("Memory, Hand off", "⌘4  ⌘5"), ("Previous, next", "⌘[  ⌘]"), ("Approve, reject", "⌘↩  ⌘⌫"), ("New job", "⌘N"), ("Search memory", "⌘F"), ("Add a project", "⌘O"), ("Stop all", "⌘.")]
 
     private var keyboard: some View {
         group("Keyboard") {
@@ -169,11 +194,11 @@ struct LimitsSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("What approval cannot protect against").font(.system(size: 21, weight: .bold)).accessibilityAddTraits(.isHeader)
+            Text("What approval cannot protect against").font(.system(size: 19, weight: .semibold)).accessibilityAddTraits(.isHeader)
             Text("Approval guards against mistakes and over-eager agents. It is not a wall against a program that wants to harm you.").foregroundStyle(palette.ink2)
             ForEach(Self.limits, id: \.0) { title, text in
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(title).fontWeight(.semibold)
+                    Text(title).fontWeight(.medium)
                     Text(text).foregroundStyle(palette.ink2)
                 }
             }
@@ -186,6 +211,6 @@ struct LimitsSheet: View {
         .textSelection(.enabled)
         .padding(24)
         .frame(width: 520)
-        .background(palette.sheet)
+        .background(palette.paper)
     }
 }

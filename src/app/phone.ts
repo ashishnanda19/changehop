@@ -9,8 +9,8 @@ import { ADAPTERS } from "../adapters/index.js";
 import { howItRuns } from "../cli/next.js";
 import { startInBackground } from "../core/background.js";
 import { BridgeError } from "../core/errors.js";
-import { adapterOf } from "../core/jobrun.js";
-import { allowStep, canAllow, jobFolders, jobSteps, loadJob, resumeJob, sessionWaits, startJob, type Job } from "../core/jobs.js";
+import { adapterOf, openSession } from "../core/jobrun.js";
+import { allowedText, allowStep, canAllow, jobFolders, jobSteps, loadJob, resumeJob, sessionWaits, startJob, type Job } from "../core/jobs.js";
 import { codeNow, planStep } from "../core/next.js";
 import { commandLabel, resultText } from "../core/projectcmds.js";
 import { inShort, listReceipts, receiptNow } from "../core/receipt.js";
@@ -20,6 +20,7 @@ import { openStep, sayYes, workingHere, type Step } from "../core/steps.js";
 import { runProblem } from "../core/status.js";
 import * as model from "../dashboard/model.js";
 import type { Prepared } from "./actions.js";
+import { JOB_ACTIONS, JOB_READS } from "./newjob.js";
 import type { Params, Read, Scope } from "./reads.js";
 
 /** The calls of serve.ts and reads.ts the phone may make, once it is unlocked. */
@@ -86,9 +87,32 @@ const allowSeen = (job: Job, n: number) => {
   return (steps: ReturnType<typeof jobSteps>) => hashOf([job.seq, x(steps.find((s) => s.n === n))]);
 };
 
-function jobView(s: Scope) {
+function phoneJob(s: Scope) {
   const job = loadJob(s.db);
   if (!job) throw new BridgeError("There is no job in this project.", "Start one on the computer with `changehop job`.");
+  return jobView(s, job);
+}
+
+/** The latest job for the Mac app's Home. */
+function macJob(s: Scope) {
+  const job = loadJob(s.db);
+  return { job: job ? { ...jobView(s, job, true), windows: windowsToOpen(s, job) } : null };
+}
+
+/** Agents whose own session the job still needs and does not have, with the line that opens it. */
+function windowsToOpen(s: Scope, job: Job) {
+  if (job.status !== "running" && job.status !== "paused") return [];
+  const steps = jobSteps(s.db, job.seq);
+  return jobFolders(s.db, job.seq)
+    .filter((f) => steps.some((x) => x.agentId === f.agentId && (x.status === "waiting" || (x.status === "running" && !hasItsTurn(s, job, x.n)))) && !steps.some((x) => x.agentId === f.agentId && x.status === "running" && hasItsTurn(s, job, x.n)) && !sessionWaits(s.db, f))
+    .map((f) => ({ agent: { id: f.agentId, name: nameIn(s)(f.agentId) }, command: openSession(f) }));
+}
+
+/** The agent's session has taken what this step gave it, and works. */
+const hasItsTurn = (s: Scope, job: Job, n: number) => s.db.prepare("SELECT 1 FROM job_turns WHERE job_seq = ? AND n = ? AND taken_at IS NULL").get(job.seq, n) === undefined;
+
+/** `here`: the person sits at this computer, where a closed window has a line of its own (windowsToOpen). */
+function jobView(s: Scope, job: Job, here = false) {
   const names = nameIn(s);
   const steps = jobSteps(s.db, job.seq);
   const f = job.final;
@@ -101,7 +125,8 @@ function jobView(s: Scope) {
     finishedAt: job.finishedAt,
     list: steps.map((x) => {
       const folder = job.status === "running" && x.status === "running" ? folders.find((w) => w.agentId === x.agentId) : undefined;
-      const taken = folder && s.db.prepare("SELECT 1 FROM job_turns WHERE job_seq = ? AND n = ? AND taken_at IS NULL").get(job.seq, x.n) === undefined;
+      const closed = !here && folder && !hasItsTurn(s, job, x.n) && !sessionWaits(s.db, folder);
+      const name = adapterOf(x.agentId).displayName;
       return {
         n: x.n,
         agent: { id: x.agentId, name: names(x.agentId) },
@@ -114,9 +139,10 @@ function jobView(s: Scope) {
         notes: [
           ...(x.why ? [x.why] : []),
           ...(x.status === "running" && x.waitsWhy ? [`${x.waitsWhy}.`] : []),
-          ...(folder && !taken && !sessionWaits(s.db, folder) ? [`It waits for ${adapterOf(x.agentId).displayName}'s window on your computer, which is not open. \`changehop job\` there shows how to open it.`] : []),
+          ...(closed ? [`It waits for ${name}'s window on your computer, which is not open. \`changehop job\` there shows how to open it.`] : []),
           ...x.look,
         ],
+        ...(here ? { see: canAllow(x) ? `git diff ${job.branch}...${x.branch}` : null } : {}),
         allow: job.status !== "stopped" && canAllow(x) ? allowSeen(job, x.n)(steps) : null,
       };
     }),
@@ -153,7 +179,7 @@ function home(s: Scope) {
 export const PHONE_READS: Readonly<Record<string, Read>> = {
   "phone.home": { locked: false, run: home },
   "phone.next": { locked: false, run: nextView },
-  "phone.job": { locked: false, run: jobView },
+  "phone.job": { locked: false, run: phoneJob },
 };
 
 const CHANGED = "Look at it again, then decide. Nothing was done.";
@@ -198,12 +224,15 @@ function allow(s: Scope, p: Params): Prepared {
     },
     run: () => {
       if (allowStep(s.db, job, n) && !process.env.CHANGEHOP_NO_BACKGROUND) startJob(s.root, job.seq, s.env);
-      return { text: `Allowed. Job ${job.seq} goes on.` };
+      return { text: allowedText(job, "a page") };
     },
   };
 }
 
 export const PHONE_ONLY_ACTIONS: Readonly<Record<string, (s: Scope, p: Params) => Prepared>> = { "next.start": startNext, "job.allow": allow };
+/** What only the Mac app has besides the common reads and actions (SPEC.md, "The Mac app, simpler and like the website"). */
+export const MAC_READS: Readonly<Record<string, Read>> = { job: { locked: false, run: macJob }, ...JOB_READS };
+export const MAC_ACTIONS: Readonly<Record<string, (s: Scope, p: Params) => Prepared>> = { "job.allow": allow, ...JOB_ACTIONS };
 
 /** Let a paused job go on: as on the command line, that needs no new yes. */
 export function continueJob(s: Scope): { text: string } {

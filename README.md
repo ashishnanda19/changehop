@@ -67,6 +67,8 @@ changehop job "Customers can see their orders" \
   --step "antigravity: Build the orders page"
 ```
 
+In the Mac app, press **New job** instead: it is the same job, without typing commands.
+
 You see the plan and its limits before you say yes. changehop starts Antigravity itself. For Claude Code it prints a line that you run in a second window and leave open. Leave the computer on, with its lid open. The result is on a branch of its own: nothing is merged or pushed. `changehop job` shows how far it is, and at the end what was checked and what was not.
 
 **4. Say yes from your phone,** if you like. Without this, changehop notifies you on the computer.
@@ -94,7 +96,7 @@ npx changehop fit
 npx changehop github add
 ```
 
-You can also see and approve changes in the Mac app, or in your browser with `changehop dashboard`.
+The Mac app does steps 1, 3 and 5 too. You can also see and approve changes in your browser with `changehop dashboard`.
 
 **Something not working?** `changehop doctor` checks everything and says how to fix it.
 

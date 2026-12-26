@@ -17,7 +17,9 @@ import Testing
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defaults = UserDefaults(suiteName: root.lastPathComponent)!
         environment = [
-            "PATH": "\(Self.node.deletingLastPathComponent().path):/usr/bin:/bin", "HOME": root.path, "CHANGEHOP_NOTIFY_COMMAND": "true",
+            "PATH": "\(root.path)/bin:\(Self.node.deletingLastPathComponent().path):/usr/bin:/bin", "HOME": root.path, "CHANGEHOP_NOTIFY_COMMAND": "true",
+            // No test may start a real agent.
+            "CHANGEHOP_NO_BACKGROUND": "1",
             "CHANGEHOP_KEYS_DIR": root.appending(path: "keys").path, "CHANGEHOP_STATE_DIR": root.appending(path: "state").path,
         ]
     }
@@ -171,8 +173,7 @@ import Testing
         await store.step(1)
         #expect(store.change?.id == "c4" && store.code == nil)
         await store.show(list: .history)
-        #expect(store.change == nil && store.cards.map(\.id) == ["c2", "c1"])
-        await store.show(change: "c2")
+        #expect(store.cards.map(\.id) == ["c2", "c1"])
         #expect(store.change?.id == "c2" && store.change?.rejectReason == "Keep the order the shop sends.")
         store.close()
     }

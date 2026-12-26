@@ -23,7 +23,7 @@ describe("a restart", () => {
     writeFile(join(folder, "half.txt"), "half\n");
     await p.kill();
     const paused = await page(s);
-    expect(paused).toMatch(/Job 1 is paused[\s\S]*computer was restarted[\s\S]*changehop job continue/);
+    expect(paused).toMatch(/Job 1 is paused[\s\S]*changehop was closed before the job was done[\s\S]*changehop job continue/);
     expect((await changehop(s, ["status"])).out).toMatch(/Job 1 is paused/);
     expect((await changehop(s, ["job", "x", "--step", "antigravity: a"], ["y"])).out).toMatch(/Job 1 is paused/);
     // A check that was cut off leaves a temporary folder of a process that is gone.

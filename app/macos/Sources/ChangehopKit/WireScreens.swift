@@ -235,6 +235,110 @@ extension Wire {
         public let seen: String
     }
 
+    /// The latest job of a project: one task that agents do in turns, after one yes.
+    public struct Job: Decodable, Identifiable, Sendable {
+        public enum Status: String, Decodable, Sendable { case running, paused, done, incomplete, stopped }
+        public struct Step: Decodable, Identifiable, Sendable {
+            public enum Status: String, Decodable, Sendable { case waiting, running, done, question, failed, skipped, stopped }
+            public var id: Int { n }
+            public let n: Int
+            public let agent: Agent
+            public let task: String
+            public let status: Status
+            public let says: String?
+            public let files: [String]
+            public let questions: [String]
+            /// Why it waits or failed, and what to look at.
+            public let notes: [String]
+            /// The command that shows its work, when it waits for a yes.
+            public let see: String?
+            /// What a yes to its work is about; nil when it does not wait for one.
+            public let allow: String?
+        }
+        /// An agent whose own session the job needs and does not have.
+        public struct Window: Decodable, Identifiable, Sendable {
+            public var id: String { agent.id }
+            public let agent: Agent
+            /// The line that opens it.
+            public let command: String
+        }
+        /// What was checked when it ended.
+        public struct Checked: Decodable, Sendable {
+            public struct Command: Decodable, Hashable, Sendable {
+                public let text: String
+                /// nil when it could not run.
+                public let ok: Bool?
+            }
+            public let commands: [Command]
+            public let contract: [String]
+            public let notAll: Bool
+        }
+        public var id: Int { seq }
+        public let seq: Int
+        public let status: Status
+        public let task: String
+        public let why: String?
+        public let branch: String
+        public let startedAt: String
+        public let finishedAt: String?
+        public let done: Int
+        public let steps: Int
+        public let asks: Int
+        public let list: [Step]
+        public let windows: [Window]
+        public let checked: Checked?
+        /// It can still be stopped.
+        public var isGoing: Bool { status == .running || status == .paused }
+    }
+
+    struct Jobs: Decodable, Sendable { let job: Job? }
+
+    /// What the New job sheet offers.
+    public struct JobForm: Decodable, Sendable {
+        public struct Agent: Decodable, Identifiable, Sendable {
+            public let id: String
+            public let name: String
+            /// Why it cannot do a step now.
+            public let why: String?
+        }
+        public struct Allowable: Decodable, Identifiable, Sendable {
+            public let id: String
+            public let text: String
+        }
+        public let agents: [Agent]
+        public let folders: [String]
+        public let minutes: Int
+        public let tries: Int
+        public let maxSteps: Int
+        public let allowable: [Allowable]
+    }
+
+    /// Everything one yes to a job covers.
+    public struct JobPlan: Decodable, Sendable {
+        public struct Step: Decodable, Identifiable, Sendable {
+            public var id: Int { n }
+            public let n: Int
+            public let agent: Agent
+            public let when: String
+            public let `where`: String?
+            public let task: String
+        }
+        public struct Use: Decodable, Identifiable, Sendable {
+            public let id: String
+            public let name: String
+            public let text: String
+            public let more: [String]
+        }
+        public let task: String
+        public let steps: [Step]
+        public let how: [String]
+        /// What checks the work; nil when nothing does.
+        public let checks: String?
+        public let limits: [String]
+        public let uses: [Use]
+        public let seen: String
+    }
+
     struct Path: Decodable, Sendable { let path: String }
     struct Reference: Decodable, Sendable { let ref: String }
     struct Id: Decodable, Sendable { let id: String }

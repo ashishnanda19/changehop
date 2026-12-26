@@ -25,6 +25,11 @@ public struct Removing: Sendable {
 private func clean(_ text: String) -> String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
 extension Store {
+    /// A command for the person's terminal. With the app's own copy there is no `changehop` there, but npm is.
+    public func command(_ words: String) -> String {
+        "\(hello?.program.contains("/Library/Application Support/changehop/") == true ? "npx changehop" : "changehop") \(words)"
+    }
+
     /// Ask the core, and say what went wrong if it did. Nil then.
     private func ask<T: Decodable & Sendable>(_ call: String, _ params: [String: any Sendable] = [:]) async -> T? {
         guard let core, let path = projectPath else { return nil }

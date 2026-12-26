@@ -37,23 +37,24 @@ struct FirstRunScreen: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 22) {
-                VStack(spacing: 10) {
-                    LogoMark().frame(width: 84, height: 84)
-                    Text("Set up changehop").font(.system(size: 28, weight: .bold)).tracking(-0.8).accessibilityAddTraits(.isHeader)
-                    Text("It carries changes between your coding agents, and nothing passes without your yes.").foregroundStyle(palette.ink2).multilineTextAlignment(.center)
+                VStack(spacing: 8) {
+                    LogoMark().frame(width: 76, height: 76)
+                        .background(RadialGradient(colors: [Color(hex: 0xFFD2B0, 0.5), Color(hex: 0x8FA2FF, 0.3), .clear], center: .center, startRadius: 4, endRadius: 110).frame(width: 230, height: 230))
+                    Text("Set up changehop").font(.system(size: 26, weight: .medium)).tracking(-0.5).accessibilityAddTraits(.isHeader)
+                    Text("Your coding agents share their work through it. You say yes first.").font(.system(size: 14)).foregroundStyle(Sky.ink2).multilineTextAlignment(.center)
                 }
                 VStack(spacing: 0) {
                     ForEach(Step.allCases, id: \.self) { step in
-                        if step != .node { Divider().overlay(palette.line).padding(.leading, 58) }
+                        if step != .node { Line().padding(.leading, 60) }
                         row(step)
                     }
                 }
-                .card()
-                .frame(maxWidth: 640)
-                .animation(still ? nil : .spring(duration: 0.4, bounce: 0.15), value: current)
+                .pane()
+                .frame(maxWidth: 600)
+                .animation(still ? nil : .easeOut(duration: 0.2), value: current)
             }
             .frame(maxWidth: .infinity)
-            .padding(EdgeInsets(top: 0, leading: 28, bottom: 28, trailing: 28))
+            .padding(.bottom, 28)
         }
         .scrollBounceBehavior(.basedOnSize)
         .task {
@@ -70,7 +71,7 @@ struct FirstRunScreen: View {
         let ok = done(step), now = step == current
         return HStack(alignment: now ? .top : .center, spacing: 14) {
             ZStack {
-                Circle().fill(ok ? palette.greenTint : now ? palette.brand : palette.track)
+                Circle().fill(ok ? palette.greenTint : now ? palette.brand : palette.over)
                 if ok {
                     Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)).foregroundStyle(palette.green).transition(still ? .identity : .scale.combined(with: .opacity))
                 } else {
@@ -88,7 +89,7 @@ struct FirstRunScreen: View {
             .accessibilityLabel("Step \(step.rawValue + 1) of \(Step.allCases.count), \(title(step)), \(ok ? "done" : now ? "now" : "later")")
             Spacer(minLength: 0)
         }
-        .padding(EdgeInsets(top: 14, leading: 14, bottom: 14, trailing: 18))
+        .padding(EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 18))
     }
 
     private func title(_ step: Step) -> String {
@@ -108,14 +109,14 @@ struct FirstRunScreen: View {
         }
         switch (step, part(step)) {
         case (_, .broken(let trouble)?): return "\(trouble.problem) \(trouble.next)"
-        case (.node, .old(let old)?): return "This Mac has Node \(old), and changehop needs 22.13 or later. Download the newest installer for macOS and open it."
-        case (.node, _): return "The free program changehop runs on. Download the installer for macOS from nodejs.org and open it. This window notices when it is done."
-        case (.git, _): return "changehop compares your code with it. Apple’s command line tools bring it, and Apple’s own window asks you before it downloads them."
-        case (.changehop, .old(let old)?) where Locator.isUsable(old): return "This app needs changehop \(version). The app’s own copy is \(old)."
-        case (.changehop, .old(let old)?): return "You have changehop \(old), which is too old for this app. Update it in a terminal with `npm install -g changehop@latest`, or let the app download its own copy."
-        case (.changehop, _): return "The app downloads changehop \(version) from npm. The copy is for this app only, in your Library folder."
-        case (.project, _): return "Choose its folder and the agents you use there. changehop shows every file it will add or edit before it writes one."
-        case (.touch, _): return "Your fingerprint or Mac password shows that it is you who approves, and not an agent. The app keeps its key in this Mac’s Secure Enclave."
+        case (.node, .old(let old)?): return "You have Node \(old). changehop needs 22.13 or later."
+        case (.node, _): return "changehop runs on it. Install it from nodejs.org; this window notices when it is done."
+        case (.git, _): return "It comes with Apple’s command line tools. Apple asks you before it downloads them."
+        case (.changehop, .old(let old)?) where Locator.isUsable(old): return "This app needs \(version), and its copy is \(old)."
+        case (.changehop, .old(let old)?): return "You have \(old), which is too old. Run `npm install -g changehop@latest`, or let the app download its own copy."
+        case (.changehop, _): return "Downloads \(version) from npm, for this app only."
+        case (.project, _): return "Choose its folder and your agents. You see every file before it is written."
+        case (.touch, _): return "So that only you can approve, and no agent."
         }
     }
 

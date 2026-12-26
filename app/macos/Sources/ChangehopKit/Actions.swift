@@ -10,7 +10,7 @@ public struct Handoff: Equatable, Sendable {
 
 /// Something the core has prepared and the person has not confirmed yet.
 public struct Ask: Identifiable, Sendable {
-    public enum Kind: Sendable { case approve, reject, undo, send, automatic, handoff, correct, delete, command, passphrase, passphraseOff, remove }
+    public enum Kind: Sendable { case approve, reject, undo, send, automatic, handoff, correct, delete, command, passphrase, passphraseOff, remove, allow, job }
 
     /// Red on the sheet: it takes something away.
     public var isHard: Bool { [.reject, .undo, .delete, .remove, .passphraseOff].contains(kind) }
@@ -25,6 +25,8 @@ public struct Ask: Identifiable, Sendable {
     public internal(set) var needsPassphrase: Bool
     /// For turning automatic mode on.
     public let plan: Wire.ModePlan?
+    /// For starting a job.
+    public let job: Wire.JobPlan?
     /// Waiting changes a brief would give away.
     public let reveals: [Wire.Change.Reference]
     public internal(set) var trouble: Trouble?
@@ -114,7 +116,25 @@ extension Store {
         await prepare(.handoff, "Hand off to \(brief.to.name)", "handoff", ["seen": brief.seen], ["to": .text(brief.to.id)], reason: "give a brief to \(brief.to.name)", reveals: brief.reveals)
     }
 
-    func prepare(_ kind: Ask.Kind, _ title: String, _ action: String, _ params: [String: any Sendable], _ about: [String: Wire.Value], reason: String, plan: Wire.ModePlan? = nil, reveals: [Wire.Change.Reference] = [], again: Bool = false) async {
+    /// The work of a step that waits for permission: exactly what is on screen.
+    public func askAllow(_ step: Wire.Job.Step) async {
+        guard let job, let seen = step.allow else { return }
+        await prepare(.allow, "Allow step \(step.n)?", "job.allow", ["job": job.seq, "step": step.n, "seen": seen], ["job": .number(Double(job.seq)), "step": .number(Double(step.n))], reason: "allow the work of step \(step.n)")
+    }
+
+    /// Let a paused job go on where it was. As on the command line, that needs no new yes.
+    public func continueJob() async {
+        guard let core, let path = projectPath else { return }
+        do {
+            let done: Wire.Done = try await core.call("job.continue", project: path)
+            await refresh()
+            said = done.text
+        } catch {
+            note(error)
+        }
+    }
+
+    func prepare(_ kind: Ask.Kind, _ title: String, _ action: String, _ params: [String: any Sendable], _ about: [String: Wire.Value], reason: String, plan: Wire.ModePlan? = nil, reveals: [Wire.Change.Reference] = [], again: Bool = false, job: Wire.JobPlan? = nil) async {
         guard let core, let path = projectPath, ask == nil, again || !isAsking else { return }
         isAsking = true
         defer { if !again { isAsking = false } }
@@ -122,7 +142,7 @@ extension Store {
         do {
             let c: Wire.Challenge = try await core.call("begin", project: path, ["action": action, "params": params])
             guard path == projectPath else { return }
-            ask = Ask(kind: kind, title: title, say: c.say, needsPassphrase: c.passphrase, plan: plan, reveals: reveals, action: action, project: path, params: params, about: about, reason: reason)
+            ask = Ask(kind: kind, title: title, say: c.say, needsPassphrase: c.passphrase, plan: plan, job: job, reveals: reveals, action: action, project: path, params: params, about: about, reason: reason)
         } catch {
             note(error)
         }
@@ -167,7 +187,12 @@ extension Store {
         var id = ""
         if case .text(let known)? = asked.about["id"] { id = known }
         switch asked.kind {
-        case .automatic, .command, .passphrase, .passphraseOff:
+        case .automatic, .command, .passphrase, .passphraseOff, .allow:
+            said = done.text
+        case .job:
+            drafting = nil
+            lastDraft = nil
+            page = .home
             said = done.text
         case .correct:
             // A decision that came with a change is replaced by a new one.

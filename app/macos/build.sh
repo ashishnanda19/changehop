@@ -25,6 +25,8 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin/Changehop" "$app/Contents/MacOS/changehop"
 cp Info.plist "$app/Contents/Info.plist"
 cp AppIcon.icns "$app/Contents/Resources/"
+# The agents' logos are the website's.
+for agent in claude-code antigravity cursor codex; do cp "$repo/site/src/logos/$agent.svg" "$app/Contents/Resources/agent-$agent.svg"; done
 # The app and the npm package have one version: the app installs the changehop it was built with.
 plutil -replace CFBundleShortVersionString -string "$version" "$app/Contents/Info.plist"
 if [ "$kind" != package ]; then
