@@ -18,7 +18,6 @@ export function MemoryMark() {
     <svg className="memory-mark" viewBox="0 0 100 100" aria-hidden="true">
       <rect className="logo-tile" width="100" height="100" rx="22" />
       {[70, 47, 24].flatMap((y, row) => [19, 42, 65].map((x, col) => (row === 2 && col > 0 ? null : <rect key={`${x} ${y}`} className="logo-ink" x={x} y={y - 7} width="17" height="17" rx="4" />)))}
-      <path className="memory-way" d="M50.5 26C53 12 71 10 73.5 24" />
       <circle className="memory-new" cx="73.5" cy="27" r="9" />
     </svg>
   );

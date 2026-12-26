@@ -12,22 +12,17 @@ import { Code } from "./Code";
 import { Command } from "./Copy";
 import { Hop } from "./Hop";
 import { AgentMark, FileMark, Logo } from "./marks";
-import { arc, at, type Place, useBeats } from "./play";
+import { at, type Place, useBeats } from "./play";
 import { clamp, passing, useScroll } from "./scroll";
 import { Land } from "./Sky";
 
 const spot = (x: number, y: number): Place => ({ wide: [x, y] });
 const on = (yes: boolean) => (yes ? "" : undefined);
 
-function Scene({ box, stage, ways = [], children }: { box: ReturnType<typeof useBeats>["box"]; stage: ReturnType<typeof useBeats>["stage"]; ways?: string[]; children: ReactNode }) {
+function Scene({ box, stage, children }: { box: ReturnType<typeof useBeats>["box"]; stage: ReturnType<typeof useBeats>["stage"]; children: ReactNode }) {
   return (
     <VStack className="scene" ref={box} {...stage} aria-hidden="true">
       <VStack className="stage">
-        <svg aria-hidden="true" className="ways" viewBox="0 0 340 250">
-          {ways.map((d) => (
-            <path key={d} d={d} />
-          ))}
-        </svg>
         {children}
       </VStack>
     </VStack>
@@ -146,7 +141,7 @@ const SAME_SAYS = ["Codex works on a file", "Antigravity is told, and waits", "C
 function Same() {
   const { beat, box, stage } = useBeats(SAME, 3);
   return (
-    <Scene box={box} stage={stage} ways={[arc(FILE.wide, TWO.wide, 44)]}>
+    <Scene box={box} stage={stage}>
       <span className="tile is-small" style={at(ONE)} data-busy={on(beat === 0 || beat === 1)}>
         <AgentMark id="codex" />
       </span>
@@ -256,7 +251,7 @@ function Away() {
   const isYes = beat === 3;
   const isOnPhone = beat === 1 || beat === 2;
   return (
-    <Scene box={box} stage={stage} ways={[arc(PHONE.wide, MAC.wide, 46)]}>
+    <Scene box={box} stage={stage}>
       <span className="phone" style={at(PHONE)} data-lit={on(beat > 0 && beat < 4)}>
         <span className="phone-in">
           <Logo />

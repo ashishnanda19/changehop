@@ -11,18 +11,10 @@ import { useCamera } from "./camera";
 import { Code } from "./Code";
 import { Hop } from "./Hop";
 import { AgentMark, FileMark, MemoryMark } from "./marks";
-import { arc, at, type Clock, type Place, useBeats } from "./play";
+import { at, type Clock, type Place, useBeats } from "./play";
 import { Land } from "./Sky";
 
 const spot = (x: number, y: number): Place => ({ wide: [x, y] });
-const Ways = ({ all }: { all: string[] }) => (
-  <svg aria-hidden="true" className="ways" viewBox="0 0 340 250">
-    {all.map((d) => (
-      <path key={d} d={d} />
-    ))}
-  </svg>
-);
-
 const FILES = [
   { name: "Page.tsx", place: spot(59, 84), breaks: true, code: ["const user =", "  getUser(id);", "user.name", "user.email", "user.photo"] },
   { name: "Form.tsx", place: spot(168, 84), breaks: false, code: ["const form =", "  useForm();", "form.email", "form.phone", "form.save()"] },
@@ -36,7 +28,6 @@ function Find(clock: Clock) {
   return (
     <VStack className="scene" ref={box} {...stage} aria-hidden="true">
       <VStack className="stage">
-        <Ways all={[arc([59, 84], [168, 84], 34), arc([168, 84], [277, 84], 34)]} />
         {FILES.map(({ name, place, breaks, code }, n) => (
           <span key={name} className="paper" style={at(place)} data-is={beat > n && beat < 4 ? (breaks ? "broken" : "fine") : undefined}>
             <span className="paper-name">
@@ -68,7 +59,6 @@ function Hand(clock: Clock) {
   return (
     <VStack className="scene" ref={box} {...stage} aria-hidden="true">
       <VStack className="stage">
-        <Ways all={[arc(LEFT.wide, RIGHT.wide, 48)]} />
         <span className="tile" style={at(LEFT)} data-busy={beat === 0 ? "" : undefined} data-asleep={beat > 0 && beat < 4 ? "" : undefined}>
           <AgentMark id="claude-code" />
           <span className="zzz">
@@ -106,7 +96,6 @@ function Know(clock: Clock) {
   return (
     <VStack className="scene" ref={box} {...stage} aria-hidden="true">
       <VStack className="stage">
-        <Ways all={[arc(WALL.wide, NEW.wide, 48)]} />
         <span className="tile" style={at(WALL)}>
           <MemoryMark />
           <span className="tile-name">Memory</span>

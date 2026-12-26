@@ -11,7 +11,7 @@ import { Check, FlaskConical, type LucideIcon, Play, ReceiptText, X } from "luci
 import { useRef, useState } from "react";
 import { Hop } from "./Hop";
 import { AgentMark } from "./marks";
-import { arc, at, type Place } from "./play";
+import { at, type Place } from "./play";
 import { BOX, STOP, word } from "./rest";
 import { clamp, part, pinned, smooth, useScroll } from "./scroll";
 import { Hills } from "./Sky";
@@ -128,16 +128,6 @@ export function Night() {
           </VStack>
           <VStack className="night-way" aria-hidden="true">
             <VStack className="stage">
-              <svg className="ways is-wide" viewBox="0 0 1180 210">
-                {RIDGE.slice(1).map((to, i) => (
-                  <path key={to[0]} data-on={moment === LAST || i < Math.max(now.where, moment > 2 ? 3 : 0) ? "" : undefined} d={arc(RIDGE[i]!, to, 46)} />
-                ))}
-              </svg>
-              <svg className="ways is-tall" viewBox="0 0 340 130">
-                {LOW.slice(1).map((to, i) => (
-                  <path key={to[0]} data-on={moment === LAST || i < Math.max(now.where, moment > 2 ? 3 : 0) ? "" : undefined} d={arc(LOW[i]!, to, 18)} />
-                ))}
-              </svg>
               {STATIONS.map(({ name, id, Icon, from, done }, i) => {
                 const fails = i === 3 && moment === 3;
                 const isDone = moment >= done && !(i === 2 && moment === 4);

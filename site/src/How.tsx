@@ -12,7 +12,7 @@ import { useCamera } from "./camera";
 import { Code } from "./Code";
 import { Hop } from "./Hop";
 import { AgentMark, FileMark, Logo } from "./marks";
-import { after, arc, type Place, useBeats } from "./play";
+import { after, type Place, useBeats } from "./play";
 import { Land } from "./Sky";
 
 
@@ -202,11 +202,6 @@ function Stations({ steps, beats }: { steps: readonly Step[]; beats: readonly nu
       <Land id="evening" />
       <VStack className="how-in camera" ref={see}>
         <VStack className="stage" aria-hidden="true">
-          <svg aria-hidden="true" className="ways" viewBox="0 0 1100 104">
-            {PLACES.slice(1).map((to, n) => (
-              <path key={to.wide[0]} data-on={step > n ? "" : undefined} d={arc(PLACES[n]!.wide, to.wide, 44)} />
-            ))}
-          </svg>
           <Hop place={PLACES[i]!} jump={i} height={i ? 44 : 0} tallHeight={26} seconds={0.6} carries={step >= END ? "approved" : "change"} mood={step >= END ? "happy" : "calm"} isHidden={step < 0} />
         </VStack>
         <ol>

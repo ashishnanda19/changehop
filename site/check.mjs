@@ -132,7 +132,7 @@ const opening = (async () => {
   const { page, done } = await open({ viewport: { width: 1440, height: 900 } }, "the opening");
   await page.waitForTimeout(1600);
   const covered = await page.evaluate(() => [".title-word > span", ".lead", ".hero-words .cta", ".worker .tile", ".gate-top b", ".flow-title"].filter((q) => { const e = document.querySelector(q); const r = e.getBoundingClientRect(); const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return !(e.contains(top) || top?.contains(e)) || top?.tagName === "CANVAS"; }));
-  ok("the opening: no lines between its agents", (await page.locator(".flow .ways").count()) === 0);
+  ok("no dotted or dashed lines anywhere", await page.evaluate(() => [...document.querySelectorAll("body *")].every((e) => { const s = getComputedStyle(e); const dash = s.strokeDasharray; return !["dotted", "dashed"].some((x) => [s.borderTopStyle, s.borderBottomStyle, s.borderLeftStyle, s.borderRightStyle].includes(x)) && (dash === "none" || dash.split(",").length === 1); })));
   ok("the opening: nothing covers its words and its drawing", covered.length === 0, covered.join(", "));
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.getByRole("button", { name: "Copy the command" }).click();

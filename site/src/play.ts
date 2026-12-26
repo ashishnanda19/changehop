@@ -59,8 +59,5 @@ export type Place = { wide: readonly [x: number, y: number]; tall?: readonly [x:
 
 export const at = ({ wide, tall = wide }: Place) => ({ "--wx": wide[0], "--wy": wide[1], "--tx": tall[0], "--ty": tall[1] }) as CSSProperties;
 
-/** The way of a jump: the same curve that the hopper flies. */
-export const arc = ([ax, ay]: readonly [number, number], [bx, by]: readonly [number, number], height: number) => `M${ax} ${ay}Q${(ax + bx) / 2} ${(ay + by) / 2 - 2 * height} ${bx} ${by}`;
-
 /** When something arrives, in seconds after its scene has begun. */
 export const after = (seconds: number) => ({ "--d": `${seconds}s` }) as CSSProperties;

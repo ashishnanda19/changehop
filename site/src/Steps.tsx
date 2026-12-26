@@ -11,7 +11,7 @@ import type { ReactNode } from "react";
 import { RELEASE } from "./facts";
 import { Hop } from "./Hop";
 import { Logo } from "./marks";
-import { after, arc, type Place, useBeats } from "./play";
+import { after, type Place, useBeats } from "./play";
 
 /** The middle of each window's upper edge. */
 const PLACES: Place[] = [0, 1, 2].map((i) => ({ wide: [183.3 + 406.7 * i, 88] }));
@@ -126,11 +126,6 @@ export function Steps({ all }: { all: readonly (readonly [title: string, text: s
     <VStack className="install" ref={box} {...stage} data-reveal="">
       <VStack className="track" aria-hidden="true">
         <VStack className="stage">
-          <svg aria-hidden="true" className="ways" viewBox="0 0 1180 90">
-            {PLACES.slice(1).map((to, n) => (
-              <path key={to.wide[0]} data-on={step > n ? "" : undefined} d={arc(PLACES[n]!.wide, to.wide, 40)} />
-            ))}
-          </svg>
           <Hop place={PLACES[i]!} jump={i} height={i ? 40 : 0} seconds={0.7} mood={step === END ? "happy" : "calm"} isHidden={step < 0} />
         </VStack>
       </VStack>
